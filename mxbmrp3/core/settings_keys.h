@@ -102,16 +102,20 @@ namespace Settings {
 
         // The decks' keys ([Decks])
         namespace Deck {
-            // 1: every deck draws its theme's Slanted layout (DeckHud::setSlanted)
-            constexpr const char* SLANTED = "slanted";
+            // [XxxDeck]: the deck's Shape by name, DeckHud::shapeName (DeckHud::setShape;
+            // "default" follows the set's); [Decks]: the set's (DeckHud::setSharedShape)
+            constexpr const char* SHAPE = "shape";
             // 0: no deck draws its bar / its stamp (DeckHud::setBars, setStamps)
             constexpr const char* BARS = "bars";
             constexpr const char* STAMPS = "stamps";
-            // Every deck's Title (0/1), background Opacity (0-1) and Scale
-            // (DeckHud::setSharedTitle, setSharedOpacity, setSharedScale)
+            // Every deck's Title (0/1, DeckHud::setSharedTitle)
             constexpr const char* TITLE = "title";
-            constexpr const char* OPACITY = "opacity";
-            constexpr const char* SCALE = "scale";
+            // Read only: 1.36's one background Opacity (0-1) and Scale for
+            // every deck, handed to each deck's own, and its Slanted switch
+            // (1: Lean), handed to the shared Shape (SettingsManager::migrateSharedDeckLook)
+            constexpr const char* LEGACY_OPACITY = "opacity";
+            constexpr const char* LEGACY_SCALE = "scale";
+            constexpr const char* LEGACY_SLANTED = "slanted";
             // [CarouselDeck] (DeckHud, THE CAROUSEL): each deck in the turn
             // (deck<Name>=0/1, e.g. deckTiming), the Auto step in seconds (0 off), the marker by
             // name, and the names and Notice focus switches

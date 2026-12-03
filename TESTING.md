@@ -476,6 +476,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `wheelie_widget_test.cpp` | the Wheelie widget **reads only on the back wheel** and fills its box at Lean's size. |
 | `rpm_widget_test.cpp` | the RPM strip **spans Gear + Speed, turns red exactly at the shift point** and flashes its red ones on the limiter. |
 | `deck_hud_test.cpp` | the decks are **off by default**, draw what they gather, fall back from an unknown style, honour skin keys, time a slide. |
+| `deck_shape_test.cpp` | each deck's **Shape is saved by name**, 1.36's Slanted carries over, Lean \\ draws Slant mirrored. |
 | `slide_widget_test.cpp` | Slide is **Lean's size** and fills the side the rear steps out to; none airborne or spectating. |
 | `toggle_strip_test.cpp` | the Toggles strip mirrors the sidebar's switches, folds, previews and docks. |
 | `render_probe_test.cpp` | the **render probe emits the primitive it claims to**, and an out-of-range pin falls back to cycling. |

@@ -429,15 +429,19 @@ int main(int argc, char** argv) {
         script.push_back({ Step::CLICK, 0.25, nullptr, nullptr, "" });
         script.push_back({ Step::WAIT, 0.9, nullptr, nullptr, "" });
     }
-    // The Decks tab: the Slanted layout for the whole set, then two more decks.
-    script.push_back(say("Your decks", "Slanted, for the whole set"));
+    // The Decks tab: two decks leaned (each row's Shape, its second ">": Upright
+    // to Lean /), then two more decks.
+    script.push_back(say("Your decks", "Each leans its own way"));
     script.push_back({ Step::MOVE, 0.8, region("decks"), nullptr, "decks tab" });
     script.push_back({ Step::CLICK, 0.25, nullptr, nullptr, "" });
     script.push_back({ Step::WAIT, 0.9, nullptr, nullptr, "" });
-    script.push_back({ Step::MOVE, 0.8, caret("decks.slanted"), nullptr, "slanted" });
-    script.push_back({ Step::WAIT, 0.2, nullptr, nullptr, "" });
-    script.push_back({ Step::CLICK, 0.25, nullptr, nullptr, "" });
-    script.push_back({ Step::WAIT, 2.5, nullptr, nullptr, "" });
+    for (const DdPick& row : { DdPick{ "decks.race", "Race" }, DdPick{ "decks.timing", "Timing" } }) {
+        script.push_back({ Step::MOVE, 0.8, rowCaret(row.row, row.item, 1), nullptr, row.item });
+        script.push_back({ Step::WAIT, 0.2, nullptr, nullptr, "" });
+        script.push_back({ Step::CLICK, 0.25, nullptr, nullptr, "" });
+        script.push_back({ Step::WAIT, 1.2, nullptr, nullptr, "" });
+    }
+    script.push_back({ Step::WAIT, 1.3, nullptr, nullptr, "" });
     script.push_back(say("Your decks", "Standings and Notices added"));
     for (const DdPick& row : { DdPick{ "decks.standings", "Standings" }, DdPick{ "decks.notice", "Notices" } }) {
         script.push_back({ Step::MOVE, 0.8, rowCaret(row.row, row.item, 0), nullptr, row.item });

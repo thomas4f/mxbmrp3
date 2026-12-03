@@ -2788,3 +2788,130 @@ TEST_CASE("exploration: Steady Hands counts riding since the last CRASH - the me
     CHECK(j2["exploration"].value("crashFreeSec", 0.0) == doctest::Approx(10.0));
     again.shutdown();
 }
+
+// Underdog and Above Your Weight (core/class_underdog.h has the rule; the unit
+// suite pins it alone): the player on an MX2-family bike, more than half of
+// the other starters on MX1, three at least. The grid is read at the gate
+// drop, so a rider who leaves before the flag still counts - their race entry,
+// and with it their class, is gone by then.
+namespace {
+struct ClassRace {
+    int session = RACE1;
+    const char* playerClass = "MX2 OEM";
+    const char* others[5] = { "MX1", "MX1", "MX1", "MX2", "MX2" };
+    int playerPosition = 2;
+    int leaverNum = 0;   // a rider removed after the drop, before the flag
+};
+void runClassRace(PluginHost& host, const ClassRace& r) {
+    static const char* const kNames[] = { "Bob", "Carl", "Dana", "Eve", "Finn" };
+    host.eventInit("TestTrack", "Alice", 1600.0f, 2, "Test 250", r.playerClass, "TestTrack");
+    host.raceEvent("TestTrack");
+    host.session(r.session, 3, 0);
+    host.addEntry(10, "Alice", "Test 250", r.playerClass);
+    for (int n = 21; n <= 25; ++n) host.addEntry(n, kNames[n - 21], "Test 450", r.others[n - 21]);
+    host.runInit(r.session);
+    host.runStart();
+    host.raceSessionState(r.session, 256);
+    host.raceSessionState(r.session, 16);
+    std::vector<ClassRow> grid;
+    for (int n = 21; n <= 25; ++n) grid.push_back({ .num = n, .laps = 0 });
+    grid.push_back({ .num = 10, .laps = 0 });
+    host.classify(r.session, -5000, grid, /*sessionState=*/32);
+    host.classify(r.session, 1000, grid, /*sessionState=*/16);
+    if (r.leaverNum > 0) host.removeEntry(r.leaverNum);
+    for (int lap = 1; lap <= 3; ++lap) host.raceLap(r.session, 10, lap, 92000);
+    std::vector<ClassRow> finish;
+    for (int n = 21; n <= 25; ++n) {
+        if ((int)finish.size() == r.playerPosition - 1) finish.push_back({ .num = 10, .best = 92000, .laps = 3 });
+        finish.push_back({ .num = n, .best = 93000, .laps = 3, .state = n == r.leaverNum ? 3 : 0 });
+    }
+    if ((int)finish.size() < 6) finish.push_back({ .num = 10, .best = 92000, .laps = 3 });
+    host.classify(r.session, 300000, finish);
+    host.runDeinit();
+    host.eventDeinit();
+}
+}  // namespace
+
+TEST_CASE("exploration: Underdog and Above Your Weight want MX2 against a mostly MX1 grid") {
+    cleanSaveDir();
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup(kSaveWin);
+
+    // Two of five on MX1 is not most of them, and MX3 is neither family.
+    {
+        ClassRace r;
+        r.playerPosition = 1;
+        r.others[2] = "MX3 OEM";   // neither family, so it counts against the majority
+        runClassRace(host, r);
+    }
+    CHECK(host.achievementValue("underdog") == doctest::Approx(0.0));
+    CHECK(host.achievementValue("above_your_weight") == doctest::Approx(0.0));
+
+    // On the big bike yourself, against all big bikes: no underdog.
+    {
+        ClassRace r;
+        r.playerClass = "MX1";
+        r.others[3] = "MX1";
+        r.others[4] = "MX1";
+        r.playerPosition = 1;
+        runClassRace(host, r);
+    }
+    CHECK(host.achievementValue("underdog") == doctest::Approx(0.0));
+    CHECK(host.achievementValue("above_your_weight") == doctest::Approx(0.0));
+
+    // Three of five on MX1, OEM and two-stroke names included, finished second:
+    // Underdog, not the win.
+    {
+        ClassRace r;
+        r.session = RACE2;
+        r.others[0] = "MX1 OEM";
+        r.others[1] = "MX1-2T OEM";
+        r.others[3] = "MX2-2T OEM";
+        runClassRace(host, r);
+    }
+    CHECK(host.achievementValue("underdog") == doctest::Approx(1.0));
+    CHECK(host.achievementValue("above_your_weight") == doctest::Approx(0.0));
+
+    // The win, with one of the three MX1 riders gone before the flag: the grid
+    // that lined up is the one that counts.
+    {
+        ClassRace r;
+        r.playerPosition = 1;
+        r.leaverNum = 23;
+        runClassRace(host, r);
+    }
+    CHECK(host.achievementValue("underdog") == doctest::Approx(2.0));   // a one-shot's tally keeps counting
+    CHECK(host.achievementTier("above_your_weight") == 1);
+    CHECK(host.achievementValue("outclassed") == doctest::Approx(0.0));   // never on MX1 yet
+    host.shutdown();
+}
+
+// Outclassed, their mirror: on MX1, with an MX2 bike classified ahead at the
+// flag. Read at the flag - only the riders who finished ahead matter.
+TEST_CASE("exploration: Outclassed is an MX2 bike finishing ahead of you on MX1") {
+    cleanSaveDir();
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup(kSaveWin);
+
+    // MX2 riders only behind you (Dana, Eve, Finn; Alice is second).
+    {
+        ClassRace r;
+        r.playerClass = "MX1";
+        r.others[2] = "MX2";
+        runClassRace(host, r);
+    }
+    CHECK(host.achievementValue("outclassed") == doctest::Approx(0.0));
+
+    // Bob, first, is on an MX2 OEM bike.
+    {
+        ClassRace r;
+        r.playerClass = "MX1 OEM";
+        r.others[0] = "MX2 OEM";
+        runClassRace(host, r);
+    }
+    CHECK(host.achievementTier("outclassed") == 1);
+    CHECK(host.achievementValue("underdog") == doctest::Approx(0.0));
+    host.shutdown();
+}

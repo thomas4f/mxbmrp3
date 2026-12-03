@@ -484,10 +484,16 @@ reg_absent_key   'HKLM\Software\MXBMRP3'                 "write-probe key cleane
 
 echo ""
 echo "== Case 2: uninstall (elevated-child) removes files + key =="
+# What an in-plugin update leaves: the previous .dlo and mxbmrp3_data, parked
+# until the next update (update_downloader_install.cpp). Ours, so it goes too.
+mkdir -p "${MXB}/mxbmrp3_update_backup/mxbmrp3_data"
+echo o > "${MXB}/mxbmrp3_update_backup/mxbmrp3.dlo"
+echo o > "${MXB}/mxbmrp3_update_backup/mxbmrp3_data/install_prefs.ini"
 "${WINE}" "${MXB}/mxbmrp3_uninstall.exe" /ELEVATED /S "/UMXB=$(winpath "${MXB}")" /UDATA=0 >/dev/null 2>&1
 wineserver -w
 assert_no_file "${MXB}/mxbmrp3.dlo"                      "dlo removed"
 assert_no_dir  "${MXB}/mxbmrp3_data"                     "mxbmrp3_data removed"
+assert_no_dir  "${MXB}/mxbmrp3_update_backup"            "update backup removed"
 assert_self_delete "${MXB}/mxbmrp3_uninstall.exe"  "uninstaller removed"
 reg_absent_key "${REG_KEY}"                              "HKLM key removed"
 
@@ -518,9 +524,14 @@ reg_has "${REG_KEY}" "KRPPath"     "game_krp"            "KRPPath key"
 
 echo ""
 echo "== Case 5: partial uninstall (GP only) keeps others, repoints entry =="
+mkdir -p "${GPB}/mxbmrp3_update_backup" "${KRP}/mxbmrp3_update_backup"
+echo o > "${GPB}/mxbmrp3_update_backup/mxbmrp3_gpb.dlo"
+echo o > "${KRP}/mxbmrp3_update_backup/mxbmrp3_krp.dlo"
 "${WINE}" "${MXB}/mxbmrp3_uninstall.exe" /ELEVATED /S "/UGPB=$(winpath "${GPB}")" /UDATA=0 >/dev/null 2>&1
 wineserver -w
 assert_no_file "${GPB}/mxbmrp3_gpb.dlo"                  "GP dlo removed"
+assert_no_dir  "${GPB}/mxbmrp3_update_backup"            "GP update backup removed"
+assert_file    "${KRP}/mxbmrp3_update_backup/mxbmrp3_krp.dlo" "KRP update backup kept (not selected)"
 assert_file    "${MXB}/mxbmrp3.dlo"                      "MX dlo kept"
 assert_file    "${KRP}/mxbmrp3_krp.dlo"                  "KRP dlo kept"
 reg_absent_value "${REG_KEY}" "GPBikesPath"             "GPBikesPath key cleared"
@@ -533,6 +544,7 @@ echo "== Case 6: full uninstall of the remainder deletes the key =="
 wineserver -w
 assert_no_file "${MXB}/mxbmrp3.dlo"                      "MX dlo removed"
 assert_no_file "${KRP}/mxbmrp3_krp.dlo"                  "KRP dlo removed"
+assert_no_dir  "${KRP}/mxbmrp3_update_backup"            "KRP update backup removed"
 # They live inside mxbmrp3_data\ so the existing RMDir /r covers them -- which is
 # the point of putting them there, and worth pinning so a later move beside the
 # DLO cannot leave them behind.

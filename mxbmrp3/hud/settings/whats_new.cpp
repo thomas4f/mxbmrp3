@@ -38,7 +38,10 @@ namespace {
 // bands does not exist on the Widgets tab until then.
 //
 // A row a PATCH release adds names that patch ("1.36.1"), so its tab tags
-// again for a player who opened it earlier in the line (tabKey).
+// again for a player who opened it earlier in the line (tabKey). 1.36.1 marks
+// the Carousel, which now shows achievements and messages too; that also tags
+// the Decks tab again, where every deck now has its own Shape, Opacity and Scale.
+// Those are columns of every row, not a row a marker could band.
 const Marker kMarkers[] = {
     { SettingsHud::TAB_GENERAL,      "general.live_updates",     "1.36" },
     { SettingsHud::TAB_WIDGETS,      "widgets.slide",            "1.36" },
@@ -46,6 +49,7 @@ const Marker kMarkers[] = {
     { SettingsHud::TAB_WIDGETS,      "widgets.wheelie",          "1.36" },
 #endif
     { SettingsHud::TAB_DECKS,        "decks.speed",              "1.36" },
+    { SettingsHud::TAB_DECKS,        "decks.carousel",           "1.36.1" },
     { SettingsHud::TAB_WIDGETS,      "widgets.prestige",         nullptr, Gate::Unlocked },
 };
 

@@ -15,14 +15,17 @@
 //     unit, the Race deck's place of the field, session and lap of a lap
 //     race, and an unknown style name falls back to Cabinet rather than
 //     blanking the deck;
-//   * a deck sits on the theme's panel; Title, Opacity and Scale are every
-//     deck's ([Decks]), and no deck has a theme of its own;
+//   * a deck sits on the theme's panel; Title is every deck's ([Decks]), and
+//     no deck has a theme of its own, but Opacity and Scale are each deck's,
+//     and 1.36's shared ones are handed to every deck;
 //   * Slant draws its lean as pack images
 //     (`art = image`), registered in sprite order; an unknown image draws solid;
 //   * a style layered over Cabinet (`base = cabinet`) is picked by name and
 //     its own keys win: the shape of a pack someone authors in Documents;
 //   * a text's `fit` holds a long string (a translation) inside its width:
-//     it shrinks, then is cut, and never runs over the next element;
+//     it is cut at its own size (never shrunk), and never runs over the next
+//     element; and every shipped fixed-length text (titles, labels, stamps,
+//     figures) fits its role's size whole, in every theme and language;
 //   * the riding gauges (Wheelie, Slide, Spin) draw in every shipped style;
 //     the Slide gauge times a slide past grip and keeps the session's longest
 //     as MAX (deck_coach.h's rules, here through real telemetry and the
@@ -45,8 +48,8 @@
 //   * the Session deck shows the server, the track and the format (the
 //     Session HUD's own helpers).
 //   * the Notice deck carries the toasts through one queue with the race
-//     notices: the toast card stands down while it is on (one toast, one
-//     place), a notice that calls for action goes ahead of a toast and the
+//     notices: the toast card, while it is on, shows the same toast as well
+//     (his call, 2 Dec), a notice that calls for action goes ahead of a toast and the
 //     stamp counts the one held, its clock stopped until the notice has
 //     gone, and with nothing up it draws nothing except
 //     a preview on the Decks tab.
@@ -59,13 +62,15 @@
 //     widget's own), the track strip carries its knob only while the player
 //     seeks, and a new track raises the stamp.
 //   * a skin's own keys reach the drawing (corners, tone colours, tint,
-//     hug-to, a needle's colour, glow, its [fonts]); Slanted is saved
-//     once; the Decks and Widgets switches survive a restart, each
-//     under its own key.
+//     hug-to, a needle's colour, glow, its [fonts]); the Decks and Widgets
+//     switches survive a restart, each under its own key (each deck's Shape:
+//     deck_shape_test.cpp).
 // The game rules themselves are unit-tested (test_deck_coach.cpp,
 // test_deck_meter.cpp, test_deck_score.cpp); this pins that the decks read them.
 // Self-contained doctest; see run_tests.sh / TESTING.md.
 // ============================================================================
+#include "../../../mxbmrp3/core/font_codepage.h"
+#include "deck_fixture.h"
 #include "deck_ids.h"
 #include "doctest.h"
 #include "ini.h"
@@ -88,46 +93,6 @@
 
 namespace {
 
-// What these cases stage under their save dirs, the plugin's Startup syncs into
-// the SHARED discovery tree (CWD-relative plugins\mxbmrp3_data), which outlives
-// this binary: every later test then had these themes and decks installed --
-// Appearance grew a Panel theme row and Gap Bar a Theme cycle, and
-// i18n_limits_test and settings_click_test failed in the full run only
-// (`run_tests.sh deck_hud_test i18n_limits_test settings_click_test`
-// reproduces it). So the synced themes, decks and gauges go when the binary
-// ends, as gauges_migration_test clears its own.
-// Every face a shipped deck style names (Cabinet's three, then the theme
-// styles'), then VT323: the tall face a player picks instead
-const char* const kStagedFonts[] = { "Tomorrow-BoldItalic", "Tomorrow-SemiBoldItalic", "Audiowide-Regular",
-                                     "PressStart2P-Regular", "IBMPlexSans-SemiBold", "IBMPlexSans-Regular",
-                                     "IBMPlexMono-Regular", "Sora-SemiBold", "Sora-Regular", "VT323-Regular" };
-
-// The staged faces leave the shared tree too: installed, they change how a
-// later case's text fits (the Notice deck's line break)
-void removeSyncedFonts() {
-    std::error_code ec;
-    for (const char* font : kStagedFonts)
-        std::filesystem::remove(std::filesystem::path("plugins/mxbmrp3_data/fonts") / (std::string(font) + ".fnt"), ec);
-}
-struct SyncedFontsCleanup {
-    ~SyncedFontsCleanup() { removeSyncedFonts(); }
-};
-
-struct SyncedPacksCleanup {
-    ~SyncedPacksCleanup() {
-        std::error_code ec;
-        for (const char* type : { "themes", "gauges" })
-            std::filesystem::remove_all(std::filesystem::path("plugins/mxbmrp3_data") / type, ec);
-        removeSyncedFonts();
-        for (int n = 1; n <= 4; ++n)   // the slant-edge ramps the smoothing case stages
-            std::filesystem::remove("plugins/mxbmrp3_data/textures/slant_edge_" + std::to_string(n) + ".tga", ec);
-        std::filesystem::remove("plugins/mxbmrp3_data/textures/glow_1.tga", ec);   // the Notice case's
-    }
-} g_syncedPacksCleanup;
-
-constexpr int RACE = 6;     // PiBoSo Race1 session enum
-constexpr int PLAYER = 10;  // first active RaceAddEntry after EventInit = the player
-
 // The ink of the first string reading `text` on a HUD; 0 if none
 unsigned long colourOf(PluginHost& host, const char* hud, const char* text) {
     const auto rows = host.hudStringRows(hud);
@@ -141,13 +106,6 @@ unsigned long colourOf(PluginHost& host, const char* hud, const char* text) {
 // back in its turn), with no notice taking it over and no Auto step
 std::string quietCarousel(const char* section) {
     return std::strcmp(section, "CarouselDeck") == 0 ? "auto=0\nnoticeFocus=0\ndeckTiming=1\n" : "";
-}
-
-bool has(const std::vector<PluginHost::StringRow>& rows, const char* text) {
-    for (const auto& r : rows) {
-        if (r.text == text) return true;
-    }
-    return false;
 }
 
 bool hasPrefix(const std::vector<PluginHost::StringRow>& rows, char c) {
@@ -211,55 +169,11 @@ std::string after(const std::vector<PluginHost::StringRow>& rows, const char* la
     return "";
 }
 
-std::string joined(const std::vector<PluginHost::StringRow>& rows) {
-    std::string out;
-    for (const auto& r : rows) out += "[" + r.text + "]";
-    return out;
-}
-
-// A shipped pack folder (ini and images) of one pack type, staged through the
-// user folder (under another name with `as`).
-void stagePack(const std::string& save, const char* type, const char* folder, const char* as = nullptr) {
-    CreateDirectoryA((save + "mxbmrp3\\" + type).c_str(), nullptr);
-    const std::string dir = save + "mxbmrp3\\" + type + "\\" + (as ? as : folder) + "\\";
-    CreateDirectoryA(dir.c_str(), nullptr);
-    const std::string from = std::string(MXB_REPO_DATA_DIR "/") + type + "/" + folder + "/";
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA((from + "*").c_str(), &fd);
-    REQUIRE_MESSAGE(h != INVALID_HANDLE_VALUE, "shipped pack missing: " << from);
-    do {
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-        REQUIRE(CopyFileA((from + fd.cFileName).c_str(), (dir + fd.cFileName).c_str(), FALSE) != 0);
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
-}
-
-// The shipped Cabinet Dark theme, which holds the shipped deck layouts (Cabinet
-// in decks.ini, Slant in decks-slanted.ini), staged through the user-asset
-// folder the plugin syncs at Startup (a test run discovers no repo data of its
-// own). The global theme stays None, whose decks draw Cabinet Dark's layouts.
-void stageCabinet(const std::string& save) {
-    CreateDirectoryA(save.c_str(), nullptr);
-    CreateDirectoryA((save + "mxbmrp3").c_str(), nullptr);
-    stagePack(save, "themes", "cabinet-dark");
-}
-
 // The test layouts written so far, by theme name: true when slanted
 std::map<std::string, bool>& testLayouts() {
     static std::map<std::string, bool> layouts;
     return layouts;
 }
-
-// The Decks switch ships off (a new install draws none): every case here
-// starts with it on, as a player who switched the decks on has it. The
-// default case below starts the plain way.
-int startDecks(PluginHost& host, const char* save) {
-    const int r = host.startup(save);
-    host.setMasterEnabled(PluginHost::Master::Decks, true);
-    return r;
-}
-
-void writeFile(const std::string& path, const char* text);
 
 // A test deck layout: `dir` (themes\<name>\) as a skin of Cabinet Dark with no
 // art of its own, holding `ini` as its decks.ini -- or as decks-slanted.ini
@@ -284,12 +198,18 @@ void writeLayout(const std::string& dir, std::string ini) {
 }
 
 // The settings that draw the decks in a layout: "cabinet" and "slant" are
-// Cabinet Dark's two under Theme None, "carbon", "modern" and "retro" their
-// dark theme's Regular, a test layout its own theme's; anything else is
-// written as the Slanted value, as a hand-edited file would hold it.
+// Cabinet Dark's Upright (under Theme None) and Lean (in its own theme:
+// Theme None leans nothing, DeckHud::themeLeans), "lean" leans in the theme
+// the case names, "carbon", "modern" and
+// "retro" their dark theme's Upright, a test layout its own theme's; anything
+// else is written as the Slanted value, as a hand-edited file would hold it.
+// As 1.36 saved it, one Slanted switch in [Decks], which becomes the set's
+// Shape, every deck on its Default following it
+// (SettingsManager::migrateSharedDeckLook).
 std::string deckIni(const std::string& style) {
     if (style == "cabinet") return "[Decks]\nslanted=0\n";
-    if (style == "slant") return "[Decks]\nslanted=1\n";
+    if (style == "slant") return "[Display]\npanelTheme=cabinet-dark\n[Decks]\nslanted=1\n";
+    if (style == "lean") return "[Decks]\nslanted=1\n";   // in the theme the case names
     if (style == "carbon" || style == "modern" || style == "retro")
         return "[Display]\npanelTheme=" + style + "-dark\n[Decks]\nslanted=0\n";
     if (const auto it = testLayouts().find(style); it != testLayouts().end())
@@ -306,40 +226,6 @@ void stageFonts(const std::string& save) {
                                   (save + "mxbmrp3\\fonts\\" + name).c_str(), FALSE) != 0,
                         "shipped font missing: " << name);
     }
-}
-
-void writeFile(const std::string& path, const char* text) {
-    FILE* f = fopen(path.c_str(), "wb");
-    REQUIRE(f != nullptr);
-    fputs(text, f);
-    fclose(f);
-}
-
-// A bike with a rev range: red from 11,700, the limiter at 13,000. The
-// Speed deck's meter draws only what the game says the range is.
-constexpr int SHIFT_RPM = 11700, LIMITER_RPM = 13000;
-
-// A five-lap race, the player second of two on lap 2, riding in third gear.
-void openRace(PluginHost& host, bool revRange = true) {
-    host.eventInit("TestTrack", "Alice", 1600.0f, 2, "Test 450", "MX1", "", 0, "", 0.0f,
-                   revRange ? SHIFT_RPM : 0, revRange ? LIMITER_RPM : 0, revRange ? LIMITER_RPM : 0);
-    host.raceEvent("TestTrack");
-    host.session(RACE, /*numLaps=*/5, /*lengthMs=*/0);
-    host.addEntry(PLAYER, "Alice");
-    host.addEntry(22, "Bob");
-    host.runInit(RACE);
-    host.classify(RACE, 100000, {
-        { .num = 22, .best = 90000, .laps = 1, .gap = 0 },
-        { .num = PLAYER, .best = 91000, .laps = 1, .gap = 1500 },
-    });
-    TelemetryRow t;
-    t.time = 1.0f;
-    t.gear = 3;
-    t.speed = 20.0f;   // m/s: 72 km/h, 45 mph
-    t.rpm = 6000;
-    host.telemetryFrame(t);
-    host.draw();
-    host.draw();
 }
 
 // fmx_test's 100 Hz ride on the injected FMX clock, each frame drawn; with
@@ -445,7 +331,7 @@ TEST_CASE("decks: the carousel's default turn leaves out Timing") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[CarouselDeck]\nauto=0\nmarker=count\nnoticeFocus=0\n" +
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\nauto=0\nmarker=count\nnoticeFocus=0\n" +
                                          deckIni("cabinet"));
     startDecks(host, save.c_str());
     openRace(host);
@@ -470,7 +356,7 @@ TEST_CASE("decks: the Cabinet style draws what the Speed and Race decks gather")
     // A hand-edited Slanted value that is not 1: the decks must still draw,
     // in the Regular layout.
     host.writeSettingsFile(save.c_str(),
-        "[Settings]\nversion=11\n"
+        "[Settings]\nversion=11\n" UPRIGHT_DECKS
         "[SpeedDeck]\nvisible=1\n"
         "[RaceDeck]\nvisible=1\n" + deckIni("Nope"));
     startDecks(host, save.c_str());
@@ -505,7 +391,7 @@ TEST_CASE("decks: a deck draws on the theme's panel") {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasThemeGeometry());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n");
         startDecks(host, save.c_str());
         host.installTheme("deckframe", 2.0f, 1.0f, /*titleBand=*/0, /*card=*/0);
         if (!themed) host.clearTheme();
@@ -523,11 +409,6 @@ TEST_CASE("decks: a deck draws on the theme's panel") {
 // Every shipped deck layout (deckIni): Cabinet Dark's two, then the dark
 // themes holding their own Regular
 const char* const kStyles[] = { "cabinet", "slant", "carbon", "modern", "retro" };
-
-void stageStyles(const std::string& save) {
-    stageCabinet(save);
-    for (const char* theme : { "carbon-dark", "modern-dark", "retro-dark" }) stagePack(save, "themes", theme);
-}
 
 // The decks line up with the classic HUDs: Cabinet sizes every box in whole
 // grid cells, a cell under the deck's top (the name tab hangs in it), so a deck
@@ -550,7 +431,7 @@ TEST_CASE("decks: deck_grid_test, every box is whole grid cells at any font size
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasUiFontSize());
-        std::string ini = "[Settings]\nversion=11\n";
+        std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
         for (const char* section : kDeckSections)
             ini += std::string("[") + section + "]\nvisible=1\n" + quietCarousel(section);
         ini += deckIni(style);
@@ -569,9 +450,12 @@ TEST_CASE("decks: deck_grid_test, every box is whole grid cells at any font size
                 const auto e = host.hudScreenEdges(id);
                 const double l = e.l / 1e6, w = (e.r - e.l) / 1e6, h = (e.b - e.t) / 1e6;
                 // Where a deck sits is the player's (a font change does not move
-                // it); only its default place is the deck's, on the default lattice
+                // it); only its default place is the deck's, on the default lattice,
+                // counted from the left edge or, for the right column, the right edge
+                const bool onLattice = whole(cells(l, cellW)) || whole(cells(1.0 - l, cellW));
                 if (font == 0.02f)
-                    CHECK_MESSAGE(whole(cells(l, cellW)), deck << ": left at " << cells(l, cellW) << " cells");
+                    CHECK_MESSAGE(onLattice,
+                                  deck << ": left at " << cells(l, cellW) << " cells, " << cells(1.0 - l, cellW) << " from the right");
                 if (!lean) {
                     CHECK_MESSAGE(whole(cells(w, cellW)), deck << " @" << font << ": " << cells(w, cellW) << " cells wide");
                     cabinetCells.push_back(cells(w, cellW));
@@ -599,7 +483,7 @@ TEST_CASE("decks: a style over Cabinet is picked by name and its keys win") {
     // The Speed deck on the skin is twice as wide as on Cabinet.
     PluginHost cab(dllPath());
     REQUIRE(cab.loaded());
-    cab.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n");
+    cab.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n");
     cab.startup(save.c_str());
     openRace(cab);
     const auto narrow = cab.hudScreenEdges("speed_deck");
@@ -607,7 +491,7 @@ TEST_CASE("decks: a style over Cabinet is picked by name and its keys win") {
 
     PluginHost wide(dllPath());
     REQUIRE(wide.loaded());
-    wide.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n" + deckIni("wide"));
+    wide.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n" + deckIni("wide"));
     wide.startup(save.c_str());
     openRace(wide);
     const auto broad = wide.hudScreenEdges("speed_deck");
@@ -664,7 +548,7 @@ TEST_CASE("decks: named sections draw in the file's order, and a skin changes or
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasInkHooks());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n") + deckIni(style));
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n") + deckIni(style));
         startDecks(host, save.c_str());
         openRace(host);
         std::vector<std::string> out;
@@ -687,14 +571,6 @@ TEST_CASE("decks: named sections draw in the file's order, and a skin changes or
     CHECK((!foreign.empty() && foreign.front() == "#ff0000"));
     CHECK(std::count(foreign.begin(), foreign.end(), "#0000ff") == 0);
     CHECK(std::count(foreign.begin(), foreign.end(), "#00ffff") > 0);
-}
-
-// How many of a deck's quads draw a texture (art = image, or theme art).
-int texturedQuads(PluginHost& host, const char* deck) {
-    int n = 0;
-    const int count = static_cast<int>(host.hudQuadRects(deck).size());
-    for (int i = 0; i < count; ++i) n += host.quadSprite(deck, i) > 0 ? 1 : 0;
-    return n;
 }
 
 // The lean is painted into IMAGES (`art = image`): the game draws a quad's
@@ -724,7 +600,7 @@ TEST_CASE("decks: Slant draws its images") {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasQuadSprite());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n") + deckIni(style));
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n") + deckIni(style));
         startDecks(host, save.c_str());
         openRace(host);
         CHECK(host.spriteOrderMismatches() == 0);
@@ -786,8 +662,8 @@ TEST_CASE("decks: a theme's deck_ image replaces the pack's") {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasQuadSprite());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[Display]\npanelTheme=") + theme +
-                                             "\n[SpeedDeck]\nvisible=1\n" + deckIni("slant"));
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[Display]\npanelTheme=") + theme +
+                                             "\n[SpeedDeck]\nvisible=1\n" + deckIni("lean"));
         startDecks(host, save.c_str());
         openRace(host);
         CHECK(host.spriteOrderMismatches() == 0);
@@ -836,10 +712,10 @@ TEST_CASE("decks: a deck follows its theme's own layout, Regular or Slanted") {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasQuadSprite());
-        std::string ini = "[Settings]\nversion=11\n";
+        std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
         if (!theme.empty()) ini += "[Display]\npanelTheme=" + theme + "\n";
         ini += "[SpeedDeck]\nvisible=1\n";
-        if (style) ini += deckIni(style);
+        if (style) ini += deckIni(!theme.empty() && std::string(style) == "slant" ? "lean" : style);
         host.writeSettingsFile(save.c_str(), ini);
         startDecks(host, save.c_str());
         openRace(host);
@@ -915,7 +791,7 @@ TEST_CASE("decks: a layout's pictures and a layoutless theme's layout follow the
         INFO("theme " << theme << (slanted ? " slanted" : ""));
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[Display]\npanelTheme=") + theme +
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[Display]\npanelTheme=") + theme +
                                              "\n[SpeedDeck]\nvisible=1\n[Decks]\nslanted=" + (slanted ? "1" : "0") + "\n");
         startDecks(host, save.c_str());
         openRace(host);
@@ -957,7 +833,7 @@ TEST_CASE("decks: a leaning meter part draws smooth: a core and a textured wedge
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasQuadSprite());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[") + section +
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[") + section +
                                              "]\nvisible=1\n" + deckIni("slant"));
         startDecks(host, save.c_str());
         openRace(host);
@@ -1029,7 +905,7 @@ TEST_CASE("decks: each wedge faces its core and leans with its part") {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasQuadSprite());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n") + deckIni(pack));
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n") + deckIni(pack));
         startDecks(host, save.c_str());
         openRace(host);
         const char* id = "speed_deck";
@@ -1091,7 +967,7 @@ TEST_CASE("decks: a text longer than its fit is cut to it") {
     writeLayout(dir, "[pack]\nbase = cabinet\n\n[speed-text-1]\nfit = 1\n");
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n" + deckIni("narrow"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n" + deckIni("narrow"));
     startDecks(host, save.c_str());
     openRace(host);
     const auto rows = host.hudStringRows("speed_deck");
@@ -1102,6 +978,193 @@ TEST_CASE("decks: a text longer than its fit is cut to it") {
         if (!r.text.empty() && r.text.size() < 5 && std::string("SPEED").compare(0, r.text.size(), r.text) == 0) cut = true;
     }
     CHECK_MESSAGE(cut, "the title is cut, not dropped: " << joined(rows));
+    // ...at its own size: the shrink is gone, so it stays the size of the
+    // deck's other 0.75 text in the same font (the KM/H unit)
+    PluginHost again(dllPath());
+    REQUIRE(again.loaded());
+    REQUIRE(again.hasStringSize());
+    again.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n" + deckIni("narrow"));
+    startDecks(again, save.c_str());
+    openRace(again);
+    const auto cutRows = again.hudStringRows("speed_deck");
+    int cutSize = 0, unitSize = 0;
+    for (size_t i = 0; i < cutRows.size(); ++i) {
+        const std::string& t = cutRows[i].text;
+        if (!t.empty() && t.size() < 5 && std::string("SPEED").compare(0, t.size(), t) == 0) cutSize = again.stringSize("speed_deck", static_cast<int>(i));
+        if (t == "KM/H" || t == "MPH") unitSize = again.stringSize("speed_deck", static_cast<int>(i));
+    }
+    again.shutdown();
+    REQUIRE(unitSize > 0);
+    CHECK_MESSAGE(cutSize == unitSize, "the cut title draws at " << cutSize << ", the unit beside it at " << unitSize);
+}
+
+// Text sizes go by role (decks.ini), one tier a role on every deck: titles
+// and labels 0.75, stamps 1, the main figure 1.5, side figures 1, inline
+// stats 0.75. A text of FIXED length (a title, label, stamp, time or value at
+// its longest) must fit that tier whole in every shipped theme and language;
+// a translation too long for it is shortened in its pack (a "deck" entry when
+// the words are shared with other HUDs), never given a smaller tier. Only
+// VARIABLE text (rider, track and song names, Notice text, the race clock's
+// overtime words, the session's name before its length on the Session deck)
+// may be cut: it is not listed here. Before the tiers the
+// drawer shrank whatever ran long, each text on its own, so a deck mixed
+// sizes; Lap Log's logged rows drew at 81% beside the running one.
+namespace {
+enum DeckKind { SPEED, RACE_K, TIMING, WHEELIE, SLIDE, COMBO, GAP, RIVAL, SPIN, INPUTS, STANDINGS, SESSION, NOTICE, FUEL, MEDIA, LAPLOG };
+struct FixedText {
+    int kind;
+    const char* field;
+    const char* context;   // the TRC context ("" = TR); nullptr = a figure, drawn as is
+    const char* text;      // the English (a printf format with `arg`) or the figure
+    const char* arg = nullptr;
+    const char* after = nullptr;   // what the deck appends ("LANDED" + " +12,345")
+    bool shout = false;            // drawn upper case (deck_format.h's upper)
+};
+// Every fixed-length text, at its longest. A new deck text of fixed length
+// belongs here, a variable one in the comment above.
+std::vector<FixedText> fixedDeckTexts() {
+    std::vector<FixedText> t;
+    const char* const titles[] = { "SPEED", "RACE", "TIMING", "WHEELIE", "SLIDE", "COMBO", "GAP", "RIVAL", "SPIN",
+                                   "INPUTS", "STANDINGS", "SESSION", nullptr, "FUEL", "NOW PLAYING", "LAP LOG" };
+    for (int k = 0; k <= LAPLOG; ++k) if (titles[k]) t.push_back({ k, "title", "", titles[k] });
+    for (const char* n : { "ALERT", "LAP", "RACE", "SETUP", "MUSIC", "ACHIEVEMENT", "MESSAGE" }) t.push_back({ NOTICE, "title", "", n });
+    // Stamps
+    t.push_back({ SPEED, "stamp", "", "REACT %.2f", "0.25" });
+    t.push_back({ RACE_K, "stamp", "deck", "FINAL LAP" });
+    t.push_back({ RACE_K, "stamp", nullptr, "+12" });
+    for (int k : { TIMING, LAPLOG })
+        for (const char* n : { "ALL-TIME PB", "FASTEST LAP", "SESSION PB" }) t.push_back({ k, "stamp", "deck", n });
+    t.push_back({ COMBO, "stamp", "", "LANDED", nullptr, " +12,345" });
+    t.push_back({ COMBO, "stamp", "", "BAILED" });
+    for (int k : { COMBO, WHEELIE, SLIDE, SPIN }) t.push_back({ k, "stamp", "", "NEW BEST" });
+    t.push_back({ GAP, "stamp", "", "BEST S%d", "4" });
+    t.push_back({ RIVAL, "stamp", "", "GAINED %s", "12.34" });
+    t.push_back({ RIVAL, "stamp", "", "LOST %s", "12.34" });
+    t.push_back({ MEDIA, "stamp", "", "PAUSED" });
+    t.push_back({ NOTICE, "stamp", nullptr, "+99" });
+    for (const char* n : { "Waiting", "Practice", "Testing", "Open Practice", "Pre-Qualify", "Qualify Practice", "Qualify",
+                           "Warmup", "Race 1", "Race 2", "Race", "Round", "Quarter-Finals", "Semi-Finals", "Final",
+                           "Qualify Heat", "Second Chance", "PreFinal", "Unknown", "Cancelled", "Race Over", "Pre-Start",
+                           "Sighting Lap", "Complete", "In Progress" })
+        t.push_back({ SESSION, "stamp", "deck", n, nullptr, nullptr, true });
+    // Labels
+    const std::pair<int, const char*> labels[] = {
+        { RACE_K, "pos-label" }, { RACE_K, "lap-label" }, { TIMING, "caption" }, { TIMING, "last-label" }, { TIMING, "best-label" },
+        { WHEELIE, "best-label" }, { SLIDE, "best-label" }, { SPIN, "best-label" }, { COMBO, "caption" }, { COMBO, "line1-label" },
+        { COMBO, "line2-label" }, { COMBO, "time-label" }, { COMBO, "dist-label" }, { COMBO, "high-label" }, { COMBO, "rot-label" },
+        { GAP, "line2-label" }, { RIVAL, "line1-label" }, { SESSION, "line1-label" }, { SESSION, "line2-label" },
+        { FUEL, "caption" }, { FUEL, "line1-label" }, { FUEL, "line2-label" } };
+    const char* const labelText[] = { "POS", "LAP", "CURRENT", "LAST", "BEST", "MAX", "MAX", "MAX", "POINTS", "SCORE", "BEST",
+                                      "TIME", "DIST", "HIGH", "ROT", "IDEAL", "GAP", "TRACK", "FORMAT", "LAPS LEFT", "FUEL", "AVG" };
+    for (size_t i = 0; i < std::size(labels); ++i) {
+        // FUEL and GAP are deck titles too: as labels, the deck's own short word
+        const bool titleWord = !std::strcmp(labelText[i], "FUEL") || !std::strcmp(labelText[i], "GAP");
+        t.push_back({ labels[i].first, labels[i].second, titleWord ? "deck" : "", labelText[i] });
+    }
+    t.push_back({ TIMING, "caption", "", "FINISHED" });   // through the flag
+    for (const char* n : { "VS PB", "VS ALL-TIME", "VS LAST", "VS SERVER" }) t.push_back({ GAP, "caption", "", n });
+    t.push_back({ GAP, "line1-label", "", "SECTOR" });
+    t.push_back({ GAP, "line1-label", "", "S%d", "4" });
+    for (const char* n : { "CHASING", "DEFENDING" }) t.push_back({ RIVAL, "caption", "", n });
+    for (const char* n : { "LAST", "BEST" }) t.push_back({ RIVAL, "line2-label", "", n });
+    // The Race deck's session, in its brief words (PluginConstants' Brief)
+    for (const char* n : { "WAITING", "PRACTICE", "TESTING", "PRE-QUAL", "Q-PRAC", "QUALIFY", "WARMUP", "RACE 1", "RACE 2",
+                           "RACE", "ROUND", "QUARTER", "SEMI", "FINAL", "HEAT", "2ND CH.", "PREFINAL" })
+        t.push_back({ RACE_K, "sub", "", n });
+    // Figures, at their longest
+    const FixedText figures[] = {
+        { SPEED, "speed", nullptr, "299" }, { SPEED, "unit", nullptr, "KM/H" }, { SPEED, "unit", nullptr, "MPH" },
+        { RACE_K, "pos", nullptr, "40/40" }, { RACE_K, "lap", nullptr, "30/30" },
+        { TIMING, "current", nullptr, "9:59.999" },
+        { TIMING, "current", nullptr, "INVALID" }, { TIMING, "current", nullptr, "59:59.99" },   // a struck lap, a race time
+        { TIMING, "last", nullptr, "9:59.999" }, { TIMING, "best", nullptr, "9:59.999" },
+        { TIMING, "delta", nullptr, "+12.34" }, { TIMING, "trap", nullptr, "156 KM/H -14" }, { TIMING, "trap-diff", nullptr, "-14" },
+        { GAP, "hero", nullptr, "+12.34" }, { GAP, "sub", nullptr, "9:59.999" }, { GAP, "line1", nullptr, "+9.999" },
+        { GAP, "line2", nullptr, "9:59.999" }, { RIVAL, "hero", nullptr, "#999" }, { RIVAL, "line1", nullptr, "12.34 s" },
+        { RIVAL, "line2", nullptr, "9:59.999" }, { COMBO, "hero", nullptr, "12,345" }, { COMBO, "line1", nullptr, "12,345" },
+        { COMBO, "line2", nullptr, "12,345" }, { COMBO, "mult", nullptr, "x9.9" }, { COMBO, "time", nullptr, "12.3s" },
+        { COMBO, "dist", nullptr, "123m" }, { COMBO, "high", nullptr, "12.3m" }, { COMBO, "rot", nullptr, "1080\xb0" },
+        { FUEL, "hero", nullptr, "99.9" }, { FUEL, "line1", nullptr, "99.9L" }, { FUEL, "line2", nullptr, "9.99" },
+        { STANDINGS, "row-pos", nullptr, "40" }, { STANDINGS, "row-num", nullptr, "#999" }, { STANDINGS, "row-pen", nullptr, "+15s" },
+        { STANDINGS, "row-gap", nullptr, "+59.99" }, { STANDINGS, "row-gap", nullptr, "+12L" }, { STANDINGS, "row-gap", nullptr, "9:59.99" },
+        { STANDINGS, "row-gap", nullptr, "DNS" }, { STANDINGS, "row-gap", nullptr, "DSQ" },
+        { SESSION, "line2", nullptr, "20:00 + 2 LAPS" }, { MEDIA, "elapsed", nullptr, "59:59" }, { MEDIA, "remain", nullptr, "-59:59" },
+        { LAPLOG, "row-lap", nullptr, "L30" }, { LAPLOG, "row-s1", nullptr, "59.9" }, { LAPLOG, "row-s2", nullptr, "59.9" },
+        { LAPLOG, "row-s3", nullptr, "59.9" }, { LAPLOG, "row-time", nullptr, "9:59.99" },
+        // GP Bikes' four smaller cells (no runtime gate drives a GP Bikes build,
+        // so their fit is pinned here and their filling by check_game_configs)
+        { LAPLOG, "row-s1-of-4", nullptr, "59.9" }, { LAPLOG, "row-s2-of-4", nullptr, "59.9" },
+        { LAPLOG, "row-s3-of-4", nullptr, "59.9" }, { LAPLOG, "row-s4-of-4", nullptr, "59.9" },
+    };
+    for (const FixedText& f : figures) t.push_back(f);
+    for (int k : { WHEELIE, SLIDE, SPIN }) {
+        t.push_back({ k, "hold", nullptr, "99.9s" });
+        t.push_back({ k, "best", nullptr, "99.9s" });
+    }
+    for (int k : { WHEELIE, SLIDE }) t.push_back({ k, "angle", nullptr, "-90\xb0" });
+    t.push_back({ SPIN, "hero", nullptr, "100%" });
+    return t;
+}
+
+// The string a fixed text draws as, in the active language
+std::string drawnAs(PluginHost& host, const FixedText& f) {
+    std::string s = f.context ? host.translate(f.context, f.text) : f.text;
+    if (f.arg) {
+        const size_t at = s.find('%');
+        if (at != std::string::npos) {
+            size_t end = at + 1;
+            while (end < s.size() && !std::isalpha(static_cast<unsigned char>(s[end]))) ++end;
+            s.replace(at, end + 1 - at, f.arg);
+        }
+    }
+    if (f.after) s += f.after;
+    if (f.shout) for (char& c : s) c = static_cast<char>(FontCodePage::upper(static_cast<unsigned char>(c)));
+    return s;
+}
+}  // namespace
+
+TEST_CASE("decks: every fixed-length text fits its tier whole, in every theme and language") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_tiers\\";
+    stageStyles(save);
+    stageFonts(save);
+    const char* const langs[] = { "", "de", "es", "fr", "it", "nb", "nl", "pt", "sv", "tr" };
+    for (const char* lang : langs) if (lang[0]) stagePack(save, "languages", lang);
+    struct SyncedLanguages {
+        ~SyncedLanguages() {
+            std::error_code ec;
+            for (const char* l : { "de", "es", "fr", "it", "nb", "nl", "pt", "sv", "tr" })
+                std::filesystem::remove_all(std::filesystem::path("plugins/mxbmrp3_data/languages") / l, ec);
+        }
+    } synced;
+    const auto texts = fixedDeckTexts();
+    std::string over;
+    int measured = 0;
+    for (const char* style : kStyles) {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
+        for (const char* section : kDeckSections) ini += std::string("[") + section + "]\nvisible=1\n" + quietCarousel(section);
+        ini += deckIni(style);
+        host.writeSettingsFile(save.c_str(), ini.c_str());
+        startDecks(host, save.c_str());
+        openRace(host);
+        for (const char* lang : langs) {
+            REQUIRE(host.setLanguage(lang));
+            host.draw();
+            for (const FixedText& f : texts) {
+                const std::string s = drawnAs(host, f);
+                const int share = host.deckTextFit(f.kind, f.field, s.c_str());
+                if (share < 0) continue;   // a deck this game has not, or a text without a fit
+                ++measured;
+                if (share > 1000)
+                    over += std::string(style) + " " + (lang[0] ? lang : "en") + ": " + kDeckIds[f.kind] + " " + f.field +
+                            " \"" + s + "\" takes " + std::to_string(share / 10.0) + "% of its room\n";
+            }
+        }
+        host.shutdown();
+    }
+    CHECK(measured > 3000);
+    CHECK_MESSAGE(over.empty(), over);
 }
 
 TEST_CASE("decks: a pack's before key ends a text just short of a later field") {
@@ -1120,7 +1183,7 @@ TEST_CASE("decks: a pack's before key ends a text just short of a later field") 
     for (int k = 0; k < 3; ++k) {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[SlideDeck]\nvisible=1\n") + deckIni(packs[k]));
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[SlideDeck]\nvisible=1\n") + deckIni(packs[k]));
         startDecks(host, save.c_str());
         openRace(host);
         const auto rows = host.hudStringRows("slide_deck");
@@ -1150,7 +1213,7 @@ TEST_CASE("decks: the riding gauges draw in every shipped style") {
         INFO("style " << style);
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        std::string ini = "[Settings]\nversion=11\n";
+        std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
         for (const char* section : { "WheelieDeck", "SlideDeck", "SpinDeck" })
             ini += std::string("[") + section + "]\nvisible=1\n";
         ini += deckIni(style);
@@ -1185,7 +1248,7 @@ TEST_CASE("decks: a dial's radius is in rows, drawn at its size") {
                                 "arc = 15 10 6 1\nfrom = -90\nsweep = 180\n");
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[WheelieDeck]\nvisible=1\n" + deckIni("dial"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[WheelieDeck]\nvisible=1\n" + deckIni("dial"));
     startDecks(host, save.c_str());
     openRace(host);
     const auto quads = host.hudQuadRects("wheelie_deck");
@@ -1204,7 +1267,7 @@ TEST_CASE("decks: the Slide gauge times a slide past grip and keeps the longest 
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SlideDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SlideDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("SlideTrack", "Player");
     host.addEntry(PLAYER, "Player");
@@ -1241,6 +1304,54 @@ TEST_CASE("decks: the Slide gauge times a slide past grip and keeps the longest 
     host.shutdown();
 }
 
+// SLIDE AT REST (his call, 3 Dec): riding straight, the Slide needle read 0
+// degrees inside its grip band and lit green, so it looked always on beside
+// Wheelie's, which rests grey outside a wheelie. It now rests in the dim
+// colour while it reads 0 degrees and lights from 1 degree on. The needle is
+// the deck's last quad. Fails if the needle lights at 0 again.
+TEST_CASE("decks: the Slide needle and angle rest dim at 0 degrees and light in grip") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_slide_rest\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasMotion());
+    REQUIRE(host.hasInkHooks());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SlideDeck]\nvisible=1\n");
+    startDecks(host, save.c_str());
+    host.eventInit("SlideTrack", "Player");
+    host.addEntry(PLAYER, "Player");
+    host.setMotion(0);
+    SlideRide sample{ host };
+    const auto needle = [&]() {
+        const int last = static_cast<int>(host.hudQuadRects("slide_deck").size()) - 1;
+        REQUIRE(last > 0);
+        return host.quadColor("slide_deck", last);
+    };
+    for (int i = 0; i < 10; ++i) sample(0.0f);
+    CHECK(has(host.hudStringRows("slide_deck"), "0\xB0"));
+    const unsigned long rest = needle();
+    const auto readout = [&]() {   // the ink of the angle, whatever it reads
+        const auto rows = host.hudStringRows("slide_deck");
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (!rows[i].text.empty() && rows[i].text.back() == '\xB0') return host.stringColor("slide_deck", static_cast<int>(i));
+        }
+        return 0ul;
+    };
+    const unsigned long readoutAtRest = readout();
+    for (int i = 0; i < 30; ++i) sample(3.0f);   // under GRIP_BELOW: grip, the green band
+    CHECK_FALSE(has(host.hudStringRows("slide_deck"), "0\xB0"));
+    const unsigned long grip = needle();
+    const unsigned long readoutInGrip = readout();
+    CHECK(rest != grip);
+    CHECK(host.luma601(rest & 0xFFFFFFu) < host.luma601(grip & 0xFFFFFFu));   // grey under green
+    for (int i = 0; i < 30; ++i) sample(0.0f);
+    CHECK(needle() == rest);   // and back to rest
+    CHECK(readoutAtRest != 0);
+    CHECK(host.luma601(readoutAtRest & 0xFFFFFFu) < host.luma601(readoutInGrip & 0xFFFFFFu));   // the 0 greys with it
+    CHECK(readout() == readoutAtRest);
+    host.shutdown();
+}
+
 // THE GAME DROPS A QUAD WOUND THE OTHER WAY (base_hud.h), silently: the Slide
 // gauge's arc sweeps backward (`sweep = -120` in every shipped pack), so its
 // blocks and needle swap their radii to keep the winding. Lose that swap and
@@ -1255,7 +1366,7 @@ TEST_CASE("decks: every riding gauge quad keeps the game's winding, and the need
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasMotion());
-        std::string ini = "[Settings]\nversion=11\n";
+        std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
         for (const char* section : { "WheelieDeck", "SlideDeck", "SpinDeck" })
             ini += std::string("[") + section + "]\nvisible=1\n";
         ini += deckIni(style);
@@ -1306,7 +1417,7 @@ TEST_CASE("decks: the Combo deck follows a chain from the trick to LANDED, and a
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasFmx());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[ComboDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[ComboDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -1399,7 +1510,7 @@ TEST_CASE("decks: the Combo deck's LANDED counts a chain's points times its mult
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasFmx());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[ComboDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[ComboDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -1448,7 +1559,7 @@ TEST_CASE("decks: the Combo deck shows the trick's stats, and stacks its chips b
         REQUIRE(host.loaded());
         REQUIRE(host.hasFmx());
         REQUIRE(host.hasMotion());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[ComboDeck]\nvisible=1\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[ComboDeck]\nvisible=1\n");
         startDecks(host, save.c_str());
         host.setMotion(motion);
         host.eventInit("TestTrack", "Alice");
@@ -1567,6 +1678,148 @@ TEST_CASE("decks: the Combo deck shows the trick's stats, and stacks its chips b
     }
 }
 
+// The chips hang off the deck's end that faces the screen's middle, so a
+// deck parked at the right edge (or Auto's corner) keeps them on screen, and
+// each follows that end as the deck draws it: up its lean, or up a standing
+// deck's slanted end. Before this, the stack always hung off the right end,
+// and Auto at the right edge drew it off the screen.
+TEST_CASE("decks: the Combo deck's chips hang off the end facing the middle, along its lean") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_combo_side\\";
+    stageCabinet(save);
+    // A chip's word, and the picture of the pill under it: of the quads under
+    // the word, the first starting nearest its left (the pill's base; the
+    // deck's own art under it starts further left)
+    struct Chip { double x, y; int sprite = -1; };
+    struct Look { std::vector<Chip> chips; double deckL = 1e9, deckR = -1e9; };
+    const auto look = [&](const std::string& ini) {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        REQUIRE(host.hasFmx());
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" + ini);
+        startDecks(host, save.c_str());
+        host.eventInit("TestTrack", "Alice");
+        host.raceEvent("TestTrack");
+        host.session(1 /*practice*/, 0, 480000);
+        host.addEntry(PLAYER, "Alice");
+        host.runInit(1);
+        host.runStart();
+        FmxRide bike{ host };
+        bike.ground(20);
+        for (int k = 0; k < 3; ++k) {
+            for (int i = 0; i < 150; ++i) {
+                TelemetryRow r;
+                r.frontMaterial = 0;
+                r.rearMaterial = 0;
+                r.pitchVel = -300.0f;
+                bike.tick(r);
+            }
+            bike.ground(80);
+        }
+        Look out;
+        const auto quads = host.hudQuadRects("combo_deck");
+        for (const auto& r : host.hudStringRows("combo_deck")) {
+            if (r.text == "BACKFLIP") {
+                Chip c{ r.x, r.y };
+                const double mid = r.y + 0.006;   // the word's anchor is its box's top, a little above the pill's
+                double nearest = -1e9;
+                for (size_t q = 0; q < quads.size(); ++q) {
+                    const auto& b = quads[q];
+                    if (r.x > b.l && r.x < b.r && mid > b.t && mid < b.b && b.l > nearest) {
+                        nearest = b.l;
+                        c.sprite = host.quadSprite("combo_deck", static_cast<int>(q));
+                    }
+                }
+                out.chips.push_back(c);
+            }
+            if (r.text == "TIME" || r.text == "DIST" || r.text == "HIGH" || r.text == "ROT") {
+                out.deckL = std::min(out.deckL, r.x);
+                out.deckR = std::max(out.deckR, r.x);
+            }
+        }
+        std::sort(out.chips.begin(), out.chips.end(), [](const Chip& a, const Chip& b) { return a.y > b.y; });
+        host.fmxSetNowUs(-1);
+        host.runDeinit();
+        host.shutdown();
+        return out;
+    };
+    const auto deck = [](const char* x, const char* shape) {
+        return std::string("[Display]\npanelTheme=cabinet-dark\n[Decks]\nshape=") + shape + "\n[ComboDeck]\nvisible=1\noffsetX=" + x + "\noffsetY=0.649\n";
+    };
+
+    SUBCASE("left of the middle: off its right end; right of it: off its left end, on screen") {
+        for (const char* shape : { "upright", "auto" }) {
+            INFO(shape);
+            const Look left = look(deck("0.0055", shape));
+            REQUIRE(left.chips.size() == 3);
+            for (const Chip& c : left.chips) CHECK_MESSAGE(c.x > left.deckR, c.x << " right of " << left.deckR);
+            const Look right = look(deck("0.81", shape));
+            REQUIRE(right.chips.size() == 3);
+            for (const Chip& c : right.chips) {
+                CHECK_MESSAGE(c.x < right.deckL, c.x << " left of " << right.deckL);
+                CHECK_MESSAGE(c.x > 0.0, "on screen: " << c.x);
+            }
+        }
+    }
+    SUBCASE("Auto standing at the right edge: off its slanted end, up that end's slant") {
+        // A cell in from the edge, Auto stands the deck's left end: Lean / in
+        // the bottom corner (its foot further out), Lean \ in the top one
+        const auto at = [](const char* y) {
+            return std::string("[Display]\npanelTheme=cabinet-dark\n[Decks]\nshape=auto\n[ComboDeck]\nvisible=1\noffsetX=0.8295\noffsetY=") + y + "\n";
+        };
+        const Look bottom = look(at("0.649"));
+        const Look top = look(at("0.25"));
+        for (const Look* l : { &bottom, &top }) {
+            REQUIRE(l->chips.size() == 3);
+            for (const Chip& c : l->chips) {
+                CHECK_MESSAGE(c.x < l->deckL, c.x << " left of " << l->deckL);
+                CHECK_MESSAGE(c.x > 0.0, "on screen: " << c.x);
+            }
+        }
+        for (size_t i = 1; i < 3; ++i) {
+            CHECK_MESSAGE(bottom.chips[i].x > bottom.chips[i - 1].x + 0.5 / 1920.0, "Lean /'s end climbs right");
+            CHECK_MESSAGE(top.chips[i].x < top.chips[i - 1].x - 0.5 / 1920.0, "Lean \\'s end climbs left");
+        }
+        // Up the slant painted in the end's picture, as steep as a deck leaning
+        // whole: stepped corner to corner of the picture (steeper), the top
+        // chip nearly touched the end and the foot one stood well off it
+        const Look lean = look(deck("0.0055", "lean"));
+        const Look back = look(deck("0.0055", "lean-back"));
+        REQUIRE(lean.chips.size() == 3);
+        REQUIRE(back.chips.size() == 3);
+        for (size_t i = 1; i < 3; ++i) {
+            const double standStep = (bottom.chips[i].x - bottom.chips[i - 1].x) * 1920.0;
+            const double leanStep = (lean.chips[i].x - lean.chips[i - 1].x) * 1920.0;
+            CHECK_MESSAGE(std::abs(standStep - leanStep) < 0.75, "Lean / end: " << standStep << " px a chip vs " << leanStep);
+            const double topStep = (top.chips[i].x - top.chips[i - 1].x) * 1920.0;
+            const double backStep = (back.chips[i].x - back.chips[i - 1].x) * 1920.0;
+            CHECK_MESSAGE(std::abs(topStep - backStep) < 0.75, "Lean \\ end: " << topStep << " px a chip vs " << backStep);
+        }
+        // ...and drawn as the lean's chips, not the Upright's boxes (his pick,
+        // 3 Dec): each pill the same picture as off a deck leaning that way
+        const Look up = look(deck("0.0055", "upright"));
+        REQUIRE(up.chips.size() == 3);
+        REQUIRE(lean.chips[0].sprite > 0);   // a picture, and the hook answered
+        for (size_t i = 0; i < 3; ++i) {
+            CHECK_MESSAGE(bottom.chips[i].sprite == lean.chips[i].sprite, "Lean / end's chip " << bottom.chips[i].sprite);
+            CHECK_MESSAGE(top.chips[i].sprite == back.chips[i].sprite, "Lean \\ end's chip " << top.chips[i].sprite);
+            CHECK_MESSAGE(bottom.chips[i].sprite != up.chips[i].sprite, "not the Upright's box");
+        }
+    }
+    SUBCASE("each chip follows the end's lean: Lean / climbs right, Lean \\ climbs left") {
+        const Look up = look(deck("0.0055", "upright"));
+        const Look lean = look(deck("0.0055", "lean"));
+        const Look back = look(deck("0.0055", "lean-back"));
+        REQUIRE(up.chips.size() == 3);
+        REQUIRE(lean.chips.size() == 3);
+        REQUIRE(back.chips.size() == 3);
+        for (size_t i = 1; i < 3; ++i) {
+            CHECK(std::abs((up.chips[i].x - up.chips[0].x) * 1920.0) < 0.5);
+            CHECK_MESSAGE(lean.chips[i].x > lean.chips[i - 1].x + 0.5 / 1920.0, "Lean / climbs right");
+            CHECK_MESSAGE(back.chips[i].x < back.chips[i - 1].x - 0.5 / 1920.0, "Lean \\ climbs left");
+        }
+    }
+}
+
 // ---- The later decks ---------------------------------------------------------
 
 namespace {
@@ -1605,7 +1858,7 @@ TEST_CASE("decks: every shipped style loads with no warning and draws every deck
         DeleteFileA(logPath.c_str());
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        std::string ini = "[Settings]\nversion=11\n";
+        std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
         for (const char* section : kDeckSections) ini += std::string("[") + section + "]\nvisible=1\n" + quietCarousel(section);
         ini += deckIni(style);
         host.writeSettingsFile(save.c_str(), ini);
@@ -1646,7 +1899,7 @@ TEST_CASE("decks: the Standings deck shows the leader, then the riders around yo
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[StandingsDeck]\nvisible=1\n[RivalDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[StandingsDeck]\nvisible=1\n[RivalDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -1748,6 +2001,147 @@ TEST_CASE("decks: the Standings deck shows the leader, then the riders around yo
     host.shutdown();
 }
 
+// Spectating, a Standings deck row follows the rider it names on a left
+// click, and the row under the pointer is banded, as the Standings HUD's rows
+// are. Each check is a way it fails quietly: no band (or one on your own row,
+// which keeps its own), a band or a click on a rider the game cannot follow
+// (in the pits), a click that asks the camera onto nobody, a band left behind
+// when the pointer leaves, and either offered while riding rather than
+// spectating.
+TEST_CASE("decks: spectating, a Standings deck row follows its rider on a click") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_standings_follow\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[StandingsDeck]\nvisible=1\n"
+                                         "[Colors]\nmuted=0xFF00FF00\n");   // the band's colour, told apart
+    startDecks(host, save.c_str());
+    host.eventInit("TestTrack", "Alice");
+    host.raceEvent("TestTrack");
+    host.session(RACE, /*numLaps=*/10, /*lengthMs=*/0);
+    host.addEntry(PLAYER, "Alice");
+    host.addEntry(101, "Ann");
+    host.addEntry(102, "Ben");
+    host.addEntry(103, "Cal");
+    host.runInit(RACE);
+    const auto classify = [&](int benPit) {
+        host.classify(RACE, 200000, {
+            { .num = 101, .best = 90000, .laps = 2, .gap = 0 },
+            { .num = PLAYER, .best = 90000, .laps = 2, .gap = 1000 },
+            { .num = 102, .best = 90000, .laps = 2, .gap = 2000, .pit = benPit },
+            { .num = 103, .best = 90000, .laps = 2, .gap = 3000 },
+        });
+        host.draw();
+        host.draw();
+    };
+    classify(0);
+    const std::vector<std::pair<int, std::string>> grid = { { 101, "Ann" }, { PLAYER, "Alice" }, { 102, "Ben" }, { 103, "Cal" } };
+    host.spectateVehicles(grid, /*curSelection=*/1);
+    REQUIRE(host.spectateSelect() == 1);
+
+    // Where a name sits: a point inside its row
+    const auto at = [&](const char* name, float* x, float* y) {
+        for (const auto& r : host.hudStringRows("standings_deck")) {
+            if (r.text != name) continue;
+            *x = static_cast<float>(r.x) + 0.004f;
+            *y = static_cast<float>(r.y) + 0.004f;
+            return true;
+        }
+        return false;
+    };
+    const auto quads = [&] { return host.hudQuadRects("standings_deck").size(); };
+    // Every quad's colour, in draw order; and how many are the Muted slot's
+    const auto colors = [&] {
+        std::vector<unsigned long> c;
+        for (size_t i = 0; i < quads(); ++i) c.push_back(host.quadColor("standings_deck", static_cast<int>(i)) & 0xFFFFFFul);
+        return c;
+    };
+    const auto muted = [&] {
+        const std::vector<unsigned long> c = colors();
+        return std::count(c.begin(), c.end(), 0x00FF00ul);
+    };
+    float x = 0.0f, y = 0.0f;
+    host.injectMouse(true, 0.02f, 0.02f, 0);   // the pointer up, off the deck
+    host.draw();
+    const size_t clean = quads();
+    const std::vector<unsigned long> cleanColors = colors();
+    const auto cleanMuted = muted();
+
+    // Over Cal's row: one band more; away again: gone
+    REQUIRE(at("CAL", &x, &y));
+    host.injectMouse(true, x, y, 0);
+    host.draw();
+    CHECK_MESSAGE(quads() == clean + 1, "the row under the pointer is banded");
+    CHECK_MESSAGE(muted() == cleanMuted + 1, "in the Muted colour, as the Standings HUD's band");
+    host.injectMouse(true, 0.02f, 0.02f, 0);
+    host.draw();
+    CHECK_MESSAGE(quads() == clean, "the band goes with the pointer");
+
+    // Your own row keeps its own band, and gets no second
+    REQUIRE(at("ALICE", &x, &y));
+    host.injectMouse(true, x, y, 0);
+    host.draw();
+    CHECK(quads() == clean);
+    CHECK_MESSAGE(colors() == cleanColors, "and its own band keeps its colour");
+
+    // A click on Cal's row: the camera is asked onto Cal
+    REQUIRE(at("CAL", &x, &y));
+    host.clickAt(x, y);
+    host.spectateVehicles(grid, /*curSelection=*/1);
+    CHECK_MESSAGE(host.spectateSelect() == 3, "the click follows Cal");
+
+    // Ben in the pits: no band, and a click asks for nobody
+    classify(1);
+    REQUIRE(at("BEN", &x, &y));
+    host.injectMouse(true, x, y, 0);
+    host.draw();
+    CHECK_MESSAGE(quads() == clean, "no band on a rider the game cannot follow");
+    host.clickAt(x, y);
+    host.spectateVehicles(grid, /*curSelection=*/1);
+    CHECK_MESSAGE(host.spectateSelect() == 1, "a click on him asks for nobody");
+
+    // The click is the topmost HUD's (BaseHud::ownsClick): with Cal's row
+    // moved under the open menu, the click is the menu's; the menu shut, the
+    // same spot follows Cal
+    classify(0);
+    REQUIRE(host.hasScreenEdges());
+    host.showSettings(true);
+    host.draw();
+    const PluginHost::ScreenEdges menu = host.hudScreenEdges("settings_hud");
+    REQUIRE(menu.r > menu.l);
+    const float mx = static_cast<float>(menu.l + menu.r) * 0.5e-6f;
+    const float my = static_cast<float>(menu.t + menu.b) * 0.5e-6f;
+    REQUIRE(at("CAL", &x, &y));
+    const PluginHost::ScreenEdges deckAt = host.hudScreenEdges("standings_deck");
+    const float dx = x - static_cast<float>(deckAt.l) * 1e-6f, dy = y - static_cast<float>(deckAt.t) * 1e-6f;
+    REQUIRE(host.setHudOffset("standings_deck", 0.0f, 0.0f));
+    host.draw();
+    const PluginHost::ScreenEdges home = host.hudScreenEdges("standings_deck");
+    REQUIRE(host.setHudOffset("standings_deck", mx - dx - static_cast<float>(home.l) * 1e-6f,
+                              my - dy - static_cast<float>(home.t) * 1e-6f));
+    host.draw();
+    host.clickAt(mx, my);
+    host.spectateVehicles(grid, /*curSelection=*/1);
+    CHECK_MESSAGE(host.spectateSelect() == 1, "the menu's click, not Cal's");
+    host.showSettings(false);
+    host.draw();
+    host.clickAt(mx, my);
+    host.spectateVehicles(grid, /*curSelection=*/1);
+    CHECK_MESSAGE(host.spectateSelect() == 3, "the menu shut, the same spot follows Cal");
+
+    // On track: neither
+    REQUIRE(at("CAL", &x, &y));
+    host.injectMouse(true, 0.02f, 0.02f, 0);
+    host.drawWithState(0);
+    host.drawWithState(0);
+    const size_t riding = quads();
+    host.injectMouse(true, x, y, 0);
+    host.drawWithState(0);
+    CHECK_MESSAGE(quads() == riding, "no band while riding");
+    host.injectMouse(false);
+    host.shutdown();
+}
+
 // The Standings deck's gaps are the splits' unless the Standings HUD's Live
 // updates is on, so the deck and the table never disagree: a live gap of
 // 1.00 s against an official 0.50 s shows "+0.50" with it off and "+1.00"
@@ -1759,7 +2153,7 @@ TEST_CASE("decks: the Standings deck shows each row's best lap outside a race") 
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[StandingsDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[StandingsDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     constexpr int PRACTICE = 1;   // PiBoSo practice session enum
     host.eventInit("TestTrack", "Alice");
@@ -1769,7 +2163,8 @@ TEST_CASE("decks: the Standings deck shows each row's best lap outside a race") 
     host.addEntry(101, "Ann");
     host.addEntry(102, "Ben");
     host.runInit(PRACTICE);
-    // Ann 1:30.000, you 1:30.512, Ben no lap yet
+    // Ann 1:30.000, you 1:30.512, Ben no lap yet (in hundredths, as the Lap
+    // Log deck: thousandths overflow the column)
     host.classify(PRACTICE, 200000, {
         { .num = 101, .best = 90000, .laps = 3, .gap = 0 },
         { .num = PLAYER, .best = 90512, .laps = 3, .gap = 512 },
@@ -1778,11 +2173,32 @@ TEST_CASE("decks: the Standings deck shows each row's best lap outside a race") 
     host.draw();
     host.draw();
     const auto rows = host.hudStringRows("standings_deck");
-    CHECK_MESSAGE(has(rows, "1:30.000"), "the leader's best lap: " << joined(rows));
-    CHECK_MESSAGE(has(rows, "1:30.512"), "your own best lap: " << joined(rows));
+    CHECK_MESSAGE(has(rows, "1:30.00"), "the leader's best lap: " << joined(rows));
+    CHECK_MESSAGE(has(rows, "1:30.51"), "your own best lap: " << joined(rows));
     CHECK_MESSAGE(!has(rows, "+0.51"), "no gap outside a race: " << joined(rows));
     CHECK_MESSAGE(has(rows, "-"), "no lap yet is the placeholder: " << joined(rows));
     host.shutdown();
+    // In hundredths whatever fits: with the short time format a lap under
+    // a minute fits even in thousandths, and still reads 59.51 (at 1:30.512
+    // a cut of the thousandths would read the same, hiding the format)
+    PluginHost shortForm(dllPath());
+    REQUIRE(shortForm.loaded());
+    shortForm.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[Display]\nshortTimeFormat=1\n[StandingsDeck]\nvisible=1\n");
+    startDecks(shortForm, save.c_str());
+    shortForm.eventInit("TestTrack", "Alice");
+    shortForm.raceEvent("TestTrack");
+    shortForm.session(PRACTICE, /*numLaps=*/0, /*lengthMs=*/600000);
+    shortForm.addEntry(PLAYER, "Alice");
+    shortForm.addEntry(101, "Ann");
+    shortForm.runInit(PRACTICE);
+    shortForm.classify(PRACTICE, 200000, { { .num = 101, .best = 59512, .laps = 3, .gap = 0 },
+                                           { .num = PLAYER, .best = 60000, .laps = 3, .gap = 488 } });
+    shortForm.draw();
+    shortForm.draw();
+    const auto shortRows = shortForm.hudStringRows("standings_deck");
+    CHECK_MESSAGE(has(shortRows, "59.51"), joined(shortRows));
+    CHECK_MESSAGE(!has(shortRows, "59.512"), "thousandths: " << joined(shortRows));
+    shortForm.shutdown();
 }
 
 TEST_CASE("decks: the Standings deck shows live gaps only with Live updates on") {
@@ -1792,7 +2208,7 @@ TEST_CASE("decks: the Standings deck shows live gaps only with Live updates on")
         INFO("liveUpdates " << live);
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[StandingsDeck]\nvisible=1\n"
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[StandingsDeck]\nvisible=1\n"
                                              "[General]\nliveUpdates=" + std::to_string(live) + "\n");
         startDecks(host, save.c_str());
         host.eventInit("TestTrack", "Alice");
@@ -1833,7 +2249,7 @@ TEST_CASE("decks: the Standings deck and HUD slide a pass with Motion on, snap w
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasMotion());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[StandingsDeck]\nvisible=1\n"
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[StandingsDeck]\nvisible=1\n"
                                              "[StandingsHud]\nvisible=1\n");
         startDecks(host, save.c_str());
         host.setMotion(motion);
@@ -1918,7 +2334,7 @@ TEST_CASE("decks: the Rival deck tags the gap gained or lost at each line") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[RivalDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RivalDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -1962,7 +2378,7 @@ TEST_CASE("decks: the Rival tag is lost defending, and silent with nothing to co
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[RivalDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RivalDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.setMotion(0);
     int64_t now = 1'000'000;
@@ -2016,7 +2432,7 @@ TEST_CASE("decks: the Speed deck stamps the reaction from the gate dropping, for
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -2066,7 +2482,7 @@ TEST_CASE("decks: a spectated rider earns no REACT stamp, and the Wheelie gauge 
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n[WheelieDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n[WheelieDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -2122,7 +2538,7 @@ TEST_CASE("decks: the Speed deck back-dates a drop the classification reports la
         stageCabinet(save);
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n");
         startDecks(host, save.c_str());
         host.eventInit("TestTrack", "Alice");
         host.raceEvent("TestTrack");
@@ -2161,7 +2577,7 @@ TEST_CASE("decks: the Timing deck holds a split with its top speed, and an inval
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[TimingDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[TimingDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);
     host.drawWithState(0);
@@ -2202,7 +2618,7 @@ TEST_CASE("decks: the Timing deck cuts its bar at a split learned from a crossin
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[TimingDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[TimingDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);   // no TrackCenterline: no split markers
     host.raceLap(RACE, PLAYER, 1, 91000);
@@ -2237,7 +2653,7 @@ TEST_CASE("decks: the Gap deck sets each sector against its best, tags a new one
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[GapDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[GapDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);
     // Struck, so it sets no best: the bests are PluginData's, valid laps only
@@ -2285,7 +2701,7 @@ TEST_CASE("decks: the Gap deck sets a sector against a best it never saw") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[GapDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[GapDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);
     REQUIRE(host.setHudVisible("gap_deck", false));
@@ -2314,7 +2730,7 @@ TEST_CASE("decks: an invalid lap's last sector sets no Timing trap best and no G
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[TimingDeck]\nvisible=1\n[GapDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[TimingDeck]\nvisible=1\n[GapDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);
     host.drawWithState(0);
@@ -2354,7 +2770,7 @@ TEST_CASE("decks: the Rival deck defends against a closer rider behind, with a m
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[RivalDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RivalDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -2402,7 +2818,7 @@ TEST_CASE("decks: the Spin gauge reads the rear wheel's slip and times it") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpinDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpinDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -2452,6 +2868,10 @@ TEST_CASE("decks: the Spin gauge reads the rear wheel's slip and times it") {
     spin = host.hudStringRows("spin_deck");
     CHECK_MESSAGE(has(spin, "0%"), joined(spin));
     CHECK_MESSAGE(!has(spin, "100%"), joined(spin));
+    // ...at rest, as Wheelie's angle outside a wheelie: 0% greys
+    const unsigned long restInk = colourOf(host, "spin_deck", "0%");
+    CHECK(restInk != spinningInk);
+    CHECK(host.luma601(restInk & 0xFFFFFFu) < host.luma601(spinningInk & 0xFFFFFFu));
     CHECK_MESSAGE(after(spin, "MAX") == "2.0", "the longest is kept: " << joined(spin));
     host.shutdown();
 }
@@ -2464,7 +2884,7 @@ TEST_CASE("decks: the Decks master switch off stops the Inputs deck's history") 
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasTelemetrySurfaces());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[InputsDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[InputsDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.setMasterEnabled(PluginHost::Master::Decks, false);
     openRace(host);
@@ -2504,7 +2924,7 @@ TEST_CASE("decks: the Inputs deck fills the shared history and draws it") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasTelemetrySurfaces());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[InputsDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[InputsDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);
     const size_t before = host.hudQuadRects("inputs_deck").size();
@@ -2586,7 +3006,7 @@ TEST_CASE("decks: the Inputs deck's show edge starts the history fresh, unless a
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasTelemetrySurfaces());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[InputsDeck]\nvisible=1\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[InputsDeck]\nvisible=1\n");
         startDecks(host, save.c_str());
         host.tmSetVisible(false);
         openRace(host);
@@ -2605,7 +3025,7 @@ TEST_CASE("decks: the Inputs deck's show edge starts the history fresh, unless a
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasTelemetrySurfaces());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[DashHud]\nvisible=1\npage=telemetry\npage_names=0\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[DashHud]\nvisible=1\npage=telemetry\npage_names=0\n");
         startDecks(host, save.c_str());
         host.tmSetVisible(false);
         host.session(1, 0);   // as dash_test's Telemetry page: no race, no notice over it
@@ -2625,7 +3045,7 @@ TEST_CASE("decks: the Inputs deck's show edge starts the history fresh, unless a
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasTelemetrySurfaces());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[InputsDeck]\nvisible=1\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[InputsDeck]\nvisible=1\n");
         startDecks(host, save.c_str());
         host.tmSetVisible(false);
         openRace(host);
@@ -2646,7 +3066,7 @@ TEST_CASE("decks: a crash ends the Spin gauge's timer and adds no spin") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpinDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpinDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -2686,7 +3106,7 @@ TEST_CASE("decks: the Session deck shows the server, track and format") {
         INFO("style " << style);
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        std::string ini = "[Settings]\nversion=11\n";
+        std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
         ini += std::string("[SessionDeck]\nvisible=1\n") + deckIni(style);
         host.writeSettingsFile(save.c_str(), ini);
         startDecks(host, save.c_str());
@@ -2702,8 +3122,8 @@ TEST_CASE("decks: the Session deck shows the server, track and format") {
         CHECK_MESSAGE(has(rows, "SESSION"), joined(rows));
         CHECK_MESSAGE(has(rows, "MXB-CLUB EU #2"), "the server: " << joined(rows));
         CHECK_MESSAGE(after(rows, "TRACK") == "SOUTHWICK", joined(rows));
-        // The length only: the session and its state are stamps on a change
-        CHECK_MESSAGE(after(rows, "FORMAT") == "5 LAPS", "the format: " << joined(rows));
+        // FORMAT, then the session in the Race deck's short words and its length
+        CHECK_MESSAGE(after(rows, "FORMAT") == "RACE 1, 5 LAPS", "the format: " << joined(rows));
         host.shutdown();
     }
 }
@@ -2717,7 +3137,7 @@ TEST_CASE("decks: the Session deck's server label follows a rider joining") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     // No server type and no name (GP Bikes / KRP, or spectating): the count decides
     host.eventInit("Southwick", "Alice", 1600.0f, 2, "Test 450", "MX1", "", /*serverType=*/-1, "");
@@ -2744,7 +3164,7 @@ TEST_CASE("decks: a deck held back while its data changes shows the change the f
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     host.eventInit("Southwick", "Alice", 1600.0f, 2, "Test 450", "MX1", "", /*serverType=*/-1, "");
     host.raceEvent("Southwick");
@@ -2767,7 +3187,7 @@ TEST_CASE("decks: a deck held back while its data changes shows the change the f
 }
 
 // The Session deck stamps the session, or its state, when it changes -- the
-// FORMAT row carries only the length. Nothing is stamped for what was there
+// format row names the session, never its state. Nothing is stamped for what was there
 // when the deck came up. Fails if the stamp is lost, or raised on the first
 // look.
 TEST_CASE("decks: the Session deck stamps a new session and a new state") {
@@ -2775,7 +3195,7 @@ TEST_CASE("decks: the Session deck stamps a new session and a new state") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     host.eventInit("Southwick", "Alice");
     host.raceEvent("Southwick");
@@ -2792,13 +3212,106 @@ TEST_CASE("decks: the Session deck stamps a new session and a new state") {
     host.draw();
     rows = host.hudStringRows("session_deck");
     CHECK_MESSAGE(has(rows, "RACE OVER"), "the new state, stamped: " << joined(rows));
-    CHECK_MESSAGE(after(rows, "FORMAT") == "5 LAPS", "the row keeps the length only: " << joined(rows));
+    CHECK_MESSAGE(after(rows, "FORMAT") == "RACE 1, 5 LAPS", "the row keeps the session, not its state: " << joined(rows));
 
     // A new session: the session is stamped, not its state
     host.session(RACE + 1, /*numLaps=*/5, /*lengthMs=*/0);
     host.draw();
     rows = host.hudStringRows("session_deck");
     CHECK_MESSAGE(has(rows, "RACE 2"), "the new session, stamped: " << joined(rows));
+    CHECK_MESSAGE(after(rows, "FORMAT") == "RACE 2, 5 LAPS", "and in the row: " << joined(rows));
+    host.shutdown();
+}
+
+// The stamp names the state in the deck's own words (the packs' "deck"
+// entries), not the Session HUD's: Spanish "Carrera Terminada" runs past the
+// stamp's room, so the deck says FINALIZADA. Fails if the stamp goes back to
+// the HUD's translation (it would be cut, the tier test cannot see that).
+TEST_CASE("decks: the Session deck's stamp speaks the deck's short words") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_session_words\\";
+    stageCabinet(save);
+    stagePack(save, "languages", "es");
+    struct SyncedLanguage {
+        ~SyncedLanguage() {
+            std::error_code ec;
+            std::filesystem::remove_all("plugins/mxbmrp3_data/languages/es", ec);
+        }
+    } synced;
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
+    startDecks(host, save.c_str());
+    REQUIRE(host.setLanguage("es"));
+    // The two words this pins really differ, so the case cannot pass vacuously
+    REQUIRE(host.translate("", "Race Over") == "Carrera Terminada");
+    REQUIRE(host.translate("deck", "Race Over") == "Finalizada");
+    host.eventInit("Southwick", "Alice");
+    host.raceEvent("Southwick");
+    host.session(RACE, /*numLaps=*/5, /*lengthMs=*/0);
+    host.addEntry(PLAYER, "Alice");
+    host.draw();
+    host.raceSessionState(RACE, /*state=*/512);
+    host.draw();
+    const auto rows = host.hudStringRows("session_deck");
+    CHECK_MESSAGE(has(rows, "FINALIZADA"), "the deck's word for Race Over: " << joined(rows));
+    // ...and the format row names the session in the pack's words too
+    const std::string race1 = host.translate("", "RACE 1");
+    REQUIRE(race1 != "RACE 1");
+    const std::string format = after(rows, host.translate("", "FORMAT").c_str());
+    CHECK_MESSAGE(format.rfind(race1 + ", ", 0) == 0, "the session's name, translated: " << joined(rows));
+    host.shutdown();
+}
+
+// The format row with a session and no length (practice, Testing) reads the
+// session alone, never a trailing comma or the placeholder; and a session whose name
+// and length run past the row's room loses letters off the NAME, so the
+// length always shows whole: Spanish "LIBRES Q, 30:00 + 2 VUELTAS" runs a
+// letter long in Cabinet. Fails if the row goes back to the deck's plain cut
+// (the last letters of the length) or prints the name with nothing after it.
+TEST_CASE("decks: the Session deck's format row keeps the length whole") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_session_format\\";
+    stageCabinet(save);
+    stagePack(save, "languages", "es");
+    struct SyncedLanguage {
+        ~SyncedLanguage() {
+            std::error_code ec;
+            std::filesystem::remove_all("plugins/mxbmrp3_data/languages/es", ec);
+        }
+    } synced;
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
+        startDecks(host, save.c_str());
+        host.eventInit("Southwick", "Alice");
+        host.raceEvent("Southwick");
+        host.session(1 /*practice*/, /*numLaps=*/0, /*lengthMs=*/0);
+        host.addEntry(PLAYER, "Alice");
+        host.draw();
+        const auto rows = host.hudStringRows("session_deck");
+        CHECK_MESSAGE(after(rows, "FORMAT") == "PRACTICE", joined(rows));
+        host.shutdown();
+    }
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SessionDeck]\nvisible=1\n" + deckIni("cabinet"));
+    startDecks(host, save.c_str());
+    REQUIRE(host.setLanguage("es"));
+    const std::string name = host.translate("", "Q-PRAC");
+    REQUIRE(name == "LIBRES Q");
+    host.eventInit("Southwick", "Alice");
+    host.raceEvent("Southwick");
+    host.session(3 /*qualify practice*/, /*numLaps=*/2, /*lengthMs=*/30 * 60000);
+    host.addEntry(PLAYER, "Alice");
+    host.draw();
+    const auto rows = host.hudStringRows("session_deck");
+    const std::string format = after(rows, host.translate("", "FORMAT").c_str());
+    const std::string tail = ", 30:00 + 2 VUELTAS";
+    REQUIRE_MESSAGE(format.size() > tail.size(), joined(rows));
+    CHECK_MESSAGE(format.compare(format.size() - tail.size(), tail.size(), tail) == 0, "the length whole: " << format);
+    const std::string kept = format.substr(0, format.size() - tail.size());
+    CHECK_MESSAGE(kept.size() < name.size(), "the name gave way: " << format);
+    CHECK_MESSAGE(name.rfind(kept, 0) == 0, "the name's own start: " << format);
     host.shutdown();
 }
 
@@ -2814,7 +3327,7 @@ TEST_CASE("decks: Bars and Stamps off drop every deck's bar and stamp, not its r
         stageCabinet(save);
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[RaceDeck]\nvisible=1\n[SpeedDeck]\nvisible=1\n"
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RaceDeck]\nvisible=1\n[SpeedDeck]\nvisible=1\n"
                                              "[SessionDeck]\nvisible=1\n" + deckIni("cabinet") + parts);
         startDecks(host, save.c_str());
         openRace(host);
@@ -2854,19 +3367,19 @@ TEST_CASE("decks: Bars switched on the Decks tab redraws every deck at once") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[RaceDeck]\nvisible=1\n" + deckIni("cabinet"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RaceDeck]\nvisible=1\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     openRace(host);
     host.showSettings(true);
     REQUIRE(host.openSettingsTab("Decks"));
     host.draw();
-    // Style leads the tab, so its switches are the first three arrow pairs:
-    // Slanted, Bars, Stamps
+    // Style leads the tab, so its switches are the first arrow pairs:
+    // Title, Bars, Stamps
     const std::string sig = host.regionSignature();
-    const size_t slantedAt = sig.find(":decks.slanted;"), barsAt = sig.find(":decks.bars;");
-    REQUIRE(slantedAt != std::string::npos);
-    REQUIRE(barsAt > slantedAt);
-    REQUIRE(sig.rfind(":common.", slantedAt) == std::string::npos);
+    const size_t titleAt = sig.find(":decks.title;"), barsAt = sig.find(":decks.bars;");
+    REQUIRE(titleAt != std::string::npos);
+    REQUIRE(barsAt > titleAt);
+    REQUIRE(sig.rfind(":common.", titleAt) == std::string::npos);
     const int bars = 1;
     const size_t on = host.hudQuadRects("race_deck").size();
     REQUIRE(host.clickCycle(bars, /*up=*/true));
@@ -2878,11 +3391,94 @@ TEST_CASE("decks: Bars switched on the Decks tab redraws every deck at once") {
     host.shutdown();
 }
 
-// The Notice deck alone: a hotkey's message on the deck, not on the toast
-// card, which stands down while the deck is on and comes back with it off.
-// Fails if the card and the deck each take their own toast (two places, or
-// the queue split between them), or the card keeps drawing under the deck.
-TEST_CASE("decks: the Notice deck carries the toasts and the toast card stands down") {
+// The starter set has no Notice deck, but its Carousel with Notice focus
+// carries the toasts as it carries the race notices (his pick A, 29 Nov:
+// toasts in the deck look whenever decks are on): a hotkey's message takes
+// the carousel over, and the toast card, on, shows the same toast as well
+// (his call, 2 Dec: each panel only when on, the deck too). With the
+// Notice deck on, that deck has them and the carousel turns on; with Notice
+// focus off, the card alone has them. Fails if the card and the carousel each
+// take a toast of their own, or the card hides while it is on.
+TEST_CASE("decks: the carousel carries the toasts while no Notice deck is on") {
+    constexpr long long T0 = 1000000000ll;
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_carousel_toast\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasMessages());
+    REQUIRE(host.hasMotion());
+    host.writeSettingsFile(save.c_str(),
+        "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\nmarker=count\n" + deckIni("cabinet") +
+        "[Hotkeys]\nstandings_key=112\nstandings_mod=0\n");
+    startDecks(host, save.c_str());
+    host.messagesStartup(/*fresh=*/false, "1.0", "1.0");
+    host.setMotion(/*Off: cuts*/ 0);
+    const auto rows = [&] { return host.hudStringRows("carousel_deck"); };
+    const auto at = [&](long long us) { host.setMotionNowUs(us); host.draw(); host.draw(); };
+    host.eventInit("TestTrack", "Alice");
+    host.session(1, 0, 0);
+    REQUIRE(host.setHudVisibleBoth("standings_hud", true));
+    // Staging the pack earned an achievement: the carousel shows it, under
+    // its tab, and the card the same one
+    at(T0);
+    CHECK_MESSAGE(has(rows(), "ACHIEVEMENT"), joined(rows()));
+    CHECK(host.hudHeldBack("achievement_widget") == 0);
+    CHECK_FALSE(host.hudStringRows("achievement_widget").empty());
+    // Past the race notices' 4 s it keeps the toast it carries (5 s)
+    constexpr long long T1 = T0 + 4500000;
+    at(T1);
+    CHECK_MESSAGE(has(rows(), "ACHIEVEMENT"), joined(rows()));
+    // A click on its title is the carousel's step, not the toast's: the menu
+    // stays shut, and the step gives the rider's deck back
+    double tx = -1.0, ty = -1.0;
+    for (const auto& r : rows()) if (r.text == "ACHIEVEMENT") { tx = r.x; ty = r.y; }
+    REQUIRE(tx >= 0.0);
+    const float cx = static_cast<float>(tx) + 0.01f, cy = static_cast<float>(ty) + 0.005f;
+    host.injectMouse(true, cx - 0.01f, cy, 0); at(T1);
+    host.injectMouse(true, cx, cy, 0); at(T1);
+    host.injectMouse(true, cx, cy, 1); at(T1);
+    host.injectMouse(true, cx, cy, 0); at(T1);
+    CHECK_FALSE(host.settingsVisible());
+    CHECK_FALSE_MESSAGE(has(rows(), "ACHIEVEMENT"), joined(rows()));
+    host.injectMouse(false);
+
+    // A message takes it from the achievement
+    REQUIRE(host.injectHotkey("standings"));
+    at(T1 + 1000);
+    CHECK(host.messageShowing() == "Standings hidden");
+    CHECK_MESSAGE(has(rows(), "MESSAGE"), joined(rows()));
+    CHECK_MESSAGE(has(rows(), "STANDINGS HIDDEN"), joined(rows()));
+
+    // The Notice deck on: it has the toast still up, and the carousel lets it go
+    REQUIRE(host.setHudVisibleBoth("notice_deck", true));
+    at(T1 + 2000);
+    CHECK(host.messageShowing() == "Standings hidden");
+    CHECK_MESSAGE(has(host.hudStringRows("notice_deck"), "MESSAGE"), joined(host.hudStringRows("notice_deck")));
+    at(T1 + 3000);
+    CHECK_FALSE_MESSAGE(has(rows(), "MESSAGE"), joined(rows()));
+    CHECK(host.hudHeldBack("achievement_widget") == 0);
+    CHECK_MESSAGE(has(host.hudStringRows("achievement_widget"), "Standings hidden"),
+                  joined(host.hudStringRows("achievement_widget")));
+
+    // No Notice deck and Notice focus off: the card alone has the toast
+    REQUIRE(host.setHudVisibleBoth("notice_deck", false));
+    host.writeSettingsFile(save.c_str(),
+        "[Settings]\nversion=11\n" "[CarouselDeck]\ndeckTiming=1\nvisible=1\nmarker=count\nnoticeFocus=0\n" +
+        deckIni("cabinet") + "[Hotkeys]\nstandings_key=112\nstandings_mod=0\n");
+    host.loadSettings(save.c_str());
+    host.setMasterEnabled(PluginHost::Master::Decks, true);
+    at(T1 + 4000);
+    CHECK(host.hudHeldBack("achievement_widget") == 0);
+    CHECK_FALSE_MESSAGE(has(rows(), "MESSAGE"), joined(rows()));
+    host.shutdown();
+}
+
+// The Notice deck: a hotkey's message on the deck, and the same one on the
+// toast card while the card is on (his call, 2 Dec: each panel only when on,
+// the deck too), which keeps it with the deck off. Fails if the card and the
+// deck each take their own toast (the queue split between them), or the card
+// hides while it is on.
+TEST_CASE("decks: the Notice deck carries the toasts, and the toast card shows them as well") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_notice\\";
     stageCabinet(save);
     // The message's icon, so the deck has one to draw
@@ -2892,12 +3488,13 @@ TEST_CASE("decks: the Notice deck carries the toasts and the toast card stands d
     REQUIRE(host.loaded());
     REQUIRE(host.hasMessages());
     host.writeSettingsFile(save.c_str(),
-        "[Settings]\nversion=11\n[NoticeDeck]\nvisible=1\n" + deckIni("cabinet") +
+        "[Settings]\nversion=11\n[NoticeDeck]\nvisible=1\n[CarouselDeck]\nvisible=0\n" + deckIni("cabinet") +
         "[Hotkeys]\nstandings_key=112\nstandings_mod=0\n");
     startDecks(host, save.c_str());
     host.messagesStartup(/*fresh=*/false, "1.0", "1.0");
+    // (No Carousel, which would carry them with the deck off: the case above.)
     // On track with a setup loaded: no notice up. Staging the pack earned an
-    // achievement, which the deck shows, under its tab, not the card
+    // achievement, which the deck shows, under its tab, and the card too
     host.eventInit("TestTrack", "Alice");
     host.session(1, 0, 0);
     REQUIRE(host.setHudVisibleBoth("standings_hud", true));
@@ -2915,7 +3512,7 @@ TEST_CASE("decks: the Notice deck carries the toasts and the toast card stands d
         return out;
     };
     const std::vector<int> achievementIcon = sprites();
-    CHECK(host.hudHeldBack("achievement_widget") == 1);
+    CHECK(host.hudHeldBack("achievement_widget") == 0);
 
     // A message takes the deck from the achievement, which waits ("+n")
     REQUIRE(host.injectHotkey("standings"));
@@ -2925,6 +3522,16 @@ TEST_CASE("decks: the Notice deck carries the toasts and the toast card stands d
     const auto rows = host.hudStringRows("notice_deck");
     CHECK_MESSAGE(has(rows, "MESSAGE"), joined(rows));
     CHECK_MESSAGE(has(rows, "STANDINGS HIDDEN"), joined(rows));
+    // The message at the detail line's size, 1: one size for every message
+    if (host.hasStringSize()) {
+        int note = 0, detail = 0;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i].text == "STANDINGS HIDDEN") note = host.stringSize("notice_deck", static_cast<int>(i));
+            if (rows[i].text.rfind("Press F1", 0) == 0) detail = host.stringSize("notice_deck", static_cast<int>(i));
+        }
+        CHECK(detail > 0);
+        CHECK_MESSAGE(note == detail, "the message at " << note << ", its detail at " << detail);
+    }
     CHECK_MESSAGE(hasPrefix(rows, '+'), joined(rows));
     // The message's own icon (every "hidden" card wears eye-slash), not the
     // achievement's left in the cache
@@ -2935,10 +3542,11 @@ TEST_CASE("decks: the Notice deck carries the toasts and the toast card stands d
     CHECK_MESSAGE(std::count(messageIcon.begin(), messageIcon.end(), eyeSlash) == 1, "the message's own icon drawn");
     // The detail runs over two lines where the first runs out of room
     CHECK_MESSAGE(joined(rows).find("[Press F1 to show it][again]") != std::string::npos, joined(rows));
-    CHECK(host.hudHeldBack("achievement_widget") == 1);
-    CHECK(host.hudStringRows("achievement_widget").empty());
+    CHECK(host.hudHeldBack("achievement_widget") == 0);
+    CHECK_MESSAGE(has(host.hudStringRows("achievement_widget"), "Standings hidden"),
+                  joined(host.hudStringRows("achievement_widget")));
 
-    // The deck off: the card takes the same toast back, nothing lost
+    // The deck off: the card keeps the same toast, nothing lost
     REQUIRE(host.setHudVisibleBoth("notice_deck", false));
     host.draw();
     host.draw();
@@ -2950,7 +3558,7 @@ TEST_CASE("decks: the Notice deck carries the toasts and the toast card stands d
     REQUIRE(host.setHudVisibleBoth("notice_deck", true));
     host.draw();
     host.draw();
-    CHECK(host.hudHeldBack("achievement_widget") == 1);
+    CHECK(host.hudHeldBack("achievement_widget") == 0);
     host.setMasterEnabled(PluginHost::Master::Decks, false);
     host.draw();
     host.draw();
@@ -2958,6 +3566,139 @@ TEST_CASE("decks: the Notice deck carries the toasts and the toast card stands d
     CHECK_MESSAGE(has(host.hudStringRows("achievement_widget"), "Standings hidden"),
                   joined(host.hudStringRows("achievement_widget")));
     host.shutdown();
+}
+
+// The startup messages on the deck that carries the toasts, the Dash switched
+// off staying off (his call, 2 Dec: a panel switched off never pops up for
+// what a deck shows, and the deck gets it whenever decks are on). "Updated
+// to" runs out on the Notice deck as on the Dash's card, and with the Decks
+// switch off the Dash pops up for it again; the welcome takes the Carousel
+// over, and a click on it opens the menu, which answers it. Fails if the Dash
+// still pops up beside a deck, or no deck shows the message.
+TEST_CASE("decks: the deck that carries the toasts shows the startup messages, and the Dash switched off stays off") {
+    enum { MSG_NONE = 0, MSG_UPDATE, MSG_UPDATED, MSG_WELCOME };
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_startup\\";
+    stageCabinet(save);
+    // Staging the pack earns an achievement, whose toast goes ahead of the
+    // message: run the toasts' clock (Motion's) past it until `text` shows
+    const auto waitFor = [](PluginHost& host, const char* deck, const char* text) {
+        long long now = 1'000'000;
+        for (int i = 0; i < 8 && !has(host.hudStringRows(deck), text); ++i) {
+            now += 6'000'000;
+            host.setMotionNowUs(now);
+            host.draw();
+            host.draw();
+        }
+    };
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        REQUIRE(host.hasMessages());
+        REQUIRE(host.hasMotion());
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[NoticeDeck]\nvisible=1\n[CarouselDeck]\nvisible=0\n" +
+                                             deckIni("cabinet"));
+        startDecks(host, save.c_str());
+        host.setMotionNowUs(1'000'000);   // before any toast is shown
+        host.setUpdateCheckEnabled(true);
+        host.messagesStartup(/*fresh=*/false, "1.0", "0.9");   // "Updated to 1.0" owed
+        host.eventInit("TestTrack", "Alice");
+        host.session(1, 0, 0);
+        host.draw();
+        host.draw();
+        waitFor(host, "notice_deck", "UPDATED TO 1.0");
+        REQUIRE(host.startupMessage() == MSG_UPDATED);
+        const auto rows = host.hudStringRows("notice_deck");
+        CHECK_MESSAGE(has(rows, "UPDATED TO 1.0"), joined(rows));
+        CHECK_MESSAGE(has(rows, "MESSAGE"), joined(rows));
+        CHECK(host.dashBorrowed() == 0);
+        // The Decks switch off: the Dash pops up for it, as before decks
+        host.setMasterEnabled(PluginHost::Master::Decks, false);
+        host.draw();
+        host.draw();
+        CHECK(host.dashBorrowed() == 1);
+        host.setMasterEnabled(PluginHost::Master::Decks, true);
+        host.draw();
+        host.draw();
+        CHECK(host.dashBorrowed() == 0);
+        // Its time on the deck runs it out, as on the card
+        host.startupMessageAdvance(5500);
+        host.draw();
+        host.draw();
+        CHECK(host.startupMessage() == MSG_NONE);
+        CHECK_FALSE_MESSAGE(has(host.hudStringRows("notice_deck"), "UPDATED TO 1.0"),
+                            joined(host.hudStringRows("notice_deck")));
+        host.shutdown();
+    }
+    {
+        // A fresh install's welcome on the starter Carousel (Notice focus)
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\n" +
+                                             deckIni("cabinet"));
+        startDecks(host, save.c_str());
+        host.setMotionNowUs(1'000'000);   // before any toast is shown
+        host.messagesStartup(/*fresh=*/true, "1.0");
+        host.eventInit("TestTrack", "Alice");
+        host.session(1, 0, 0);
+        host.draw();
+        host.draw();
+        waitFor(host, "carousel_deck", "WELCOME");
+        REQUIRE(host.startupMessage() == MSG_WELCOME);
+        const auto rows = host.hudStringRows("carousel_deck");
+        CHECK_MESSAGE(has(rows, "WELCOME"), joined(rows));
+        CHECK(host.dashBorrowed() == 0);
+        // A click on it, off the carousel's title, opens the menu
+        double wx = -1.0, wy = -1.0;
+        for (const auto& r : rows) if (r.text == "WELCOME") { wx = r.x; wy = r.y; }
+        REQUIRE(wx >= 0.0);
+        const float cx = static_cast<float>(wx) + 0.005f, cy = static_cast<float>(wy) + 0.005f;
+        host.injectMouse(true, cx - 0.01f, cy, 0); host.draw();
+        host.injectMouse(true, cx, cy, 0); host.draw();
+        host.injectMouse(true, cx, cy, 1); host.draw();
+        host.injectMouse(true, cx, cy, 0); host.draw();
+        host.injectMouse(false);
+        host.draw();
+        CHECK(host.settingsVisible());
+        CHECK(host.startupMessage() == MSG_NONE);   // answered
+        host.shutdown();
+    }
+    {
+        // Hidden (Hide all) and shown again, the Carousel takes the message
+        // up again: it let go while hidden, and no time it was not seen is
+        // spent. Fails if the carousel shows its deck with the message still
+        // owed (it did: the message it had seen was not new)
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\n" +
+                                             deckIni("cabinet"));
+        startDecks(host, save.c_str());
+        host.setMotionNowUs(1'000'000);   // before any toast is shown
+        host.setUpdateCheckEnabled(true);
+        host.messagesStartup(/*fresh=*/false, "1.0", "0.9");
+        host.eventInit("TestTrack", "Alice");
+        host.session(1, 0, 0);
+        host.draw();
+        host.draw();
+        waitFor(host, "carousel_deck", "UPDATED TO 1.0");
+        REQUIRE(host.startupMessage() == MSG_UPDATED);
+        host.startupMessageAdvance(3000);   // shown three seconds, then hidden
+        host.draw();
+        REQUIRE(host.injectHotkey("all_elements"));
+        host.draw();
+        REQUIRE(host.hudHeldBack("carousel_deck") == 1);
+        for (int i = 0; i < 5; ++i) host.draw();
+        CHECK(host.startupMessage() == MSG_UPDATED);
+        REQUIRE(host.injectHotkey("all_elements"));
+        host.draw();
+        host.draw();
+        CHECK_MESSAGE(has(host.hudStringRows("carousel_deck"), "UPDATED TO 1.0"), joined(host.hudStringRows("carousel_deck")));
+        // ...its clock paused, not restarted: the rest of its time, not all of it
+        host.startupMessageAdvance(2500);
+        host.draw();
+        host.draw();
+        CHECK(host.startupMessage() == MSG_NONE);
+        host.shutdown();
+    }
 }
 
 // The Fuel widget (which the Fuel deck borrows its unit from) rebuilds on
@@ -2969,7 +3710,7 @@ TEST_CASE("decks: the Fuel widget rebuilds on new data, not every frame") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[FuelWidget]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[FuelWidget]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);
     host.bmSetVisible(true);   // the rebuild counter moves only while the profiler runs
@@ -2997,7 +3738,7 @@ TEST_CASE("decks: the Fuel widget hidden keeps a change for the surface that sho
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[FuelWidget]\nvisible=0\ncompanionConfigured=1\ncompanionVisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[FuelWidget]\nvisible=0\ncompanionConfigured=1\ncompanionVisible=1\n");
     startDecks(host, save.c_str());
     host.setDisplayTarget(2 /*BOTH*/);
     // A tank to measure against (openRace's bike has none)
@@ -3033,7 +3774,7 @@ TEST_CASE("decks: the Decks switch off stops a deck's rebuilds") {
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n" + deckIni("cabinet"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     openRace(host);
     host.bmSetVisible(true);   // the rebuild counter moves only while the profiler runs
@@ -3092,7 +3833,7 @@ TEST_CASE("decks: an urgent notice goes ahead of a toast, which waits; nothing u
     REQUIRE(host.loaded());
     REQUIRE(host.hasGlow());
     host.writeSettingsFile(save.c_str(),
-        "[Settings]\nversion=11\n[NoticeDeck]\nvisible=1\n" + deckIni("glowing") +
+        "[Settings]\nversion=11\n" UPRIGHT_DECKS "[NoticeDeck]\nvisible=1\n" + deckIni("glowing") +
         "[Hotkeys]\nstandings_key=112\nstandings_mod=0\n"
         // The Notices HUD recoloured: a deck takes no HUD's settings, so its
         // notice keeps the deck's own colour (checked under "rider oncoming")
@@ -3103,10 +3844,19 @@ TEST_CASE("decks: an urgent notice goes ahead of a toast, which waits; nothing u
     long long now = 1'000'000;
     host.setMotionNowUs(now);
     host.messagesStartup(/*fresh=*/false, "1.0", "1.0");
+    // The toast card off: on, it shows the toast as well, and its clock runs
+    // there (his call, 2 Dec), so only the deck alone holds it (the last
+    // subcase has it on)
+    REQUIRE(host.setHudVisibleBoth("achievement_widget", false));
 
-    SUBCASE("a rider oncoming holds the toast") {
-        // The player (#4) at mid-lap and #7 riding backward ahead of them
-        // (glow_test's scene): RIDER ONCOMING
+    // The player (#4) at mid-lap and #7 riding backward ahead of them
+    // (glow_test's scene): RIDER ONCOMING; then both behind
+    const auto oncoming = [&](float wrongWay, int crashed) {
+        host.raceTrackPosition({ { .num = 4,  .trackPos = 0.500f, .posZ = 120.0f },
+                                 { .num = 22, .trackPos = 0.530f, .crashed = crashed, .posZ = 150.0f },
+                                 { .num = 7,  .trackPos = wrongWay, .posZ = 250.0f } });
+    };
+    const auto riderOncoming = [&] {
         host.eventInit("NoticeTrack", "Player");
         host.raceEvent("NoticeTrack", 2);
         host.session(RACE, 3, 0);
@@ -3118,24 +3868,63 @@ TEST_CASE("decks: an urgent notice goes ahead of a toast, which waits; nothing u
                                       { .num = 22, .laps = 2, .gap = 500 },
                                       { .num = 7,  .laps = 2, .gap = 3000 } });
         REQUIRE(host.setHudVisibleBoth("standings_hud", true));
-        auto positions = [&](float wrongWay, int crashed) {
-            host.raceTrackPosition({ { .num = 4,  .trackPos = 0.500f, .posZ = 120.0f },
-                                     { .num = 22, .trackPos = 0.530f, .crashed = crashed, .posZ = 150.0f },
-                                     { .num = 7,  .trackPos = wrongWay, .posZ = 250.0f } });
-        };
-        positions(0.640f, 0);
-        positions(0.635f, 1);
+        oncoming(0.640f, 0);
+        oncoming(0.635f, 1);
         std::this_thread::sleep_for(std::chrono::milliseconds(1600));
-        positions(0.630f, 1);
+        oncoming(0.630f, 1);
         // On track (view state 0): the warnings are the rider's own
         host.drawWithState(0);
         host.drawWithState(0);
         REQUIRE(host.injectHotkey("standings"));
         host.drawWithState(0);
         host.drawWithState(0);
+    };
+    const auto bothBehind = [&] {
+        host.raceTrackPosition({ { .num = 4,  .trackPos = 0.500f, .posZ = 120.0f },
+                                 { .num = 22, .trackPos = 0.300f, .posZ = -300.0f },
+                                 { .num = 7,  .trackPos = 0.200f, .posZ = -400.0f } });
+    };
+
+    SUBCASE("with the toast card on, the toast runs its time under the notice") {
+        // Fails if the deck holds a toast the card is showing (HudManager's
+        // `masked` without the card's watch): it would show again after
+        REQUIRE(host.setHudVisibleBoth("achievement_widget", true));
+        riderOncoming();
+        REQUIRE_MESSAGE(has(host.hudStringRows("notice_deck"), "ALERT"), joined(host.hudStringRows("notice_deck")));
+        float back = 0.625f;
+        for (int i = 0; i < 12; ++i) {
+            now += 500'000;
+            host.setMotionNowUs(now);
+            oncoming(back, 1);
+            back -= 0.005f;
+            host.drawWithState(0);
+        }
+        bool shown = false;
+        for (int i = 0; i < 60 && !shown; ++i) {
+            now += 100'000;
+            host.setMotionNowUs(now);
+            bothBehind();
+            host.drawWithState(0);
+            shown = has(host.hudStringRows("notice_deck"), "STANDINGS HIDDEN");
+        }
+        CHECK_MESSAGE(!shown, "a toast the card ran out came back on the deck");
+    }
+    SUBCASE("a rider oncoming holds the toast") {
+        riderOncoming();
         const auto rows = host.hudStringRows("notice_deck");
         CHECK_MESSAGE(has(rows, "ALERT"), joined(rows));
         CHECK_MESSAGE(!has(rows, "STANDINGS HIDDEN"), joined(rows));
+        // A short message at the one message size, 1 (a third over the 0.75
+        // tab), never bigger for being short: it was 1.5 while it fit
+        if (host.hasStringSize()) {
+            int note = 0, tab = 0;
+            for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+                if (rows[i].text == "RIDER ONCOMING") note = host.stringSize("notice_deck", i);
+                if (rows[i].text == "ALERT") tab = host.stringSize("notice_deck", i);
+            }
+            REQUIRE(tab > 0);
+            CHECK_MESSAGE(note * 3 == tab * 4, "the message at " << note << ", its 0.75 tab at " << tab);
+        }
         // The notice in the deck's colours, never the recoloured Notices HUD's
         int inked = 0;
         for (int i = 0; i < static_cast<int>(rows.size()); ++i)
@@ -3159,22 +3948,17 @@ TEST_CASE("decks: an urgent notice goes ahead of a toast, which waits; nothing u
         for (int i = 0; i < 9; ++i) {
             now += 500'000;
             host.setMotionNowUs(now);
-            positions(back, 1);
+            oncoming(back, 1);
             back -= 0.005f;
             host.drawWithState(0);
         }
         REQUIRE_MESSAGE(has(host.hudStringRows("notice_deck"), "ALERT"), "the notice outlasted the toast's time");
         // Both behind the player now: nothing ahead to warn of
-        const auto clear = [&] {
-            host.raceTrackPosition({ { .num = 4,  .trackPos = 0.500f, .posZ = 120.0f },
-                                     { .num = 22, .trackPos = 0.300f, .posZ = -300.0f },
-                                     { .num = 7,  .trackPos = 0.200f, .posZ = -400.0f } });
-        };
         bool shown = false;
         for (int i = 0; i < 60 && !shown; ++i) {
             now += 100'000;
             host.setMotionNowUs(now);
-            clear();
+            bothBehind();
             host.drawWithState(0);
             shown = has(host.hudStringRows("notice_deck"), "STANDINGS HIDDEN");
         }
@@ -3184,7 +3968,7 @@ TEST_CASE("decks: an urgent notice goes ahead of a toast, which waits; nothing u
         for (int i = 0; i < 12; ++i) {
             now += 500'000;
             host.setMotionNowUs(now);
-            clear();
+            bothBehind();
             host.drawWithState(0);
         }
         CHECK_MESSAGE(!has(host.hudStringRows("notice_deck"), "STANDINGS HIDDEN"),
@@ -3219,7 +4003,7 @@ TEST_CASE("decks: the Fuel deck shows the laps left, the fuel and the average a 
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasStringRows());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[FuelDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[FuelDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice", 1600.0f, 2, "Test 450", "MX1", "TestTrack",
                    /*serverType=*/0, /*serverName=*/"", /*maxFuel=*/8.0f);
@@ -3278,7 +4062,7 @@ TEST_CASE("decks: the Lap Log deck shows the last laps by sector, oldest on top,
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[LapLogDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[LapLogDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);
     host.drawWithState(0);
@@ -3306,15 +4090,25 @@ TEST_CASE("decks: the Lap Log deck shows the last laps by sector, oldest on top,
     CHECK_MESSAGE(!has(rows, "1:31.00"), "the oldest lap drops off: " << joined(rows));
     CHECK_MESSAGE(has(rows, "1:30.00"), joined(rows));
     CHECK_MESSAGE(has(rows, "1:32.00"), "the struck lap keeps its time: " << joined(rows));
-    CHECK_MESSAGE(has(rows, "29.50"), "a sector, in seconds to the hundredth: " << joined(rows));
-    CHECK_MESSAGE(has(rows, "29.00"), "the running lap's first sector: " << joined(rows));
+    CHECK_MESSAGE(has(rows, "29.5"), "a sector, in seconds to the tenth: " << joined(rows));
+    CHECK_MESSAGE(has(rows, "29.0"), "the running lap's first sector: " << joined(rows));
     REQUIRE(yOf(rows, "1:30.00") >= 0.0);
     CHECK_MESSAGE(yOf(rows, "1:30.00") < yOf(rows, "1:32.00"), "oldest on top: " << joined(rows));
-    CHECK_MESSAGE(yOf(rows, "1:32.00") < yOf(rows, "29.00"), "the lap running at the foot: " << joined(rows));
+    CHECK_MESSAGE(yOf(rows, "1:32.00") < yOf(rows, "29.0"), "the lap running at the foot: " << joined(rows));
+    // Each sector in its own cell, in lap order: L2 left to right
+    {
+        const double y = yOf(rows, "1:30.00");
+        std::vector<PluginHost::StringRow> row;
+        for (const auto& r : rows) if (std::fabs(r.y - y) < 0.008) row.push_back(r);
+        std::sort(row.begin(), row.end(), [](const auto& a, const auto& b) { return a.x < b.x; });
+        std::string order;
+        for (const auto& r : row) order += (order.empty() ? "" : " ") + r.text;
+        CHECK(order == "L2 29.5 31.0 29.5 1:30.00");
+    }
     // The best lap lit, the struck lap's time muted, the crossed sector good
     const unsigned long best = colourOf(host, "laplog_deck", "1:30.00");
     const unsigned long struck = colourOf(host, "laplog_deck", "1:32.00");
-    const unsigned long good = colourOf(host, "laplog_deck", "29.00");
+    const unsigned long good = colourOf(host, "laplog_deck", "29.0");
     CHECK(best != struck);
     CHECK(good != struck);
     CHECK_MESSAGE(good == best, "a best reads green, as a good sector does (it was the grey tertiary)");
@@ -3334,7 +4128,7 @@ TEST_CASE("decks: the Lap Log deck reads as the Lap Log HUD, the running lap liv
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[LapLogDeck]\nvisible=1\n" + deckIni("slant"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[LapLogDeck]\nvisible=1\n" + deckIni("slant"));
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -3406,23 +4200,23 @@ TEST_CASE("decks: the Lap Log deck reads as the Lap Log HUD, the running lap liv
     CHECK_MESSAGE(after != before, "the time ticks: " << before);
     CHECK_MESSAGE(after.find('.') != std::string::npos, "a time, in tenths: " << after);
 
-    // S1 at 19.00, under the best 20.00: shown the frame it's crossed,
+    // S1 at 19.0, under the best 20.0: shown the frame it's crossed,
     // the clock still
     host.raceSplit(PRACTICE, PLAYER, 3, 0, 19000);
     host.drawWithState(0);
-    CHECK_MESSAGE(rowHas("L4", "19.00"), joined(rowOf("L4")));
-    // S2 22.00, over the best 20.00: good and bad read apart
+    CHECK_MESSAGE(rowHas("L4", "19.0"), joined(rowOf("L4")));
+    // S2 22.0, over the best 20.0: good and bad read apart
     host.raceSplit(PRACTICE, PLAYER, 3, 1, 41000);
     host.drawWithState(0);
-    REQUIRE_MESSAGE(rowHas("L4", "22.00"), joined(rowOf("L4")));
-    CHECK(colourOf(host, "laplog_deck", "19.00") != colourOf(host, "laplog_deck", "22.00"));
+    REQUIRE_MESSAGE(rowHas("L4", "22.0"), joined(rowOf("L4")));
+    CHECK(colourOf(host, "laplog_deck", "19.0") != colourOf(host, "laplog_deck", "22.0"));
 
     // Into the pits mid-lap: the running row says PIT, its sectors kept
     host.runStop();
     host.runDeinit();
     host.drawWithState(0);
     CHECK_MESSAGE(rowHas("L4", "PIT"), joined(rowOf("L4")));
-    CHECK_MESSAGE(rowHas("L4", "19.00"), joined(rowOf("L4")));
+    CHECK_MESSAGE(rowHas("L4", "19.0"), joined(rowOf("L4")));
     host.shutdown();
 }
 
@@ -3441,7 +4235,7 @@ TEST_CASE("decks: the Lap Log deck draws every figure at one size, the running t
     REQUIRE(host.hasStringSize());
     auto setNowUs = host.sym<void (*)(long long)>("MXBMRP3_Test_LapTimerSetNowUs");
     REQUIRE(setNowUs != nullptr);
-    host.writeSettingsFile(save.c_str(), ("[Settings]\nversion=11\n" + deckIni("cabinet") +
+    host.writeSettingsFile(save.c_str(), ("[Settings]\nversion=11\n" UPRIGHT_DECKS + deckIni("cabinet") +
                                           "[LapLogDeck]\nvisible=1\nfont_digits=IBMPlexMono-Regular\n"
                                           // No hold at the line: the live gap, not the lap's official one
                                           "[General]\ndefaultFreeze=0\n").c_str());
@@ -3479,10 +4273,11 @@ TEST_CASE("decks: the Lap Log deck draws every figure at one size, the running t
 
     const auto rows = host.hudStringRows("laplog_deck");
     REQUIRE_MESSAGE(has(rows, "1:48.00"), joined(rows));
-    REQUIRE_MESSAGE(has(rows, "36.00"), joined(rows));
-    // Hundredths cut, as the game's thousandths are: 35.759 reads 35.75
-    CHECK_MESSAGE(has(rows, "35.75"), "cut, not rounded: " << joined(rows));
-    CHECK_MESSAGE(!has(rows, "35.76"), joined(rows));
+    REQUIRE_MESSAGE(has(rows, "36.0"), joined(rows));
+    // Sectors in tenths, cut as the game cuts its thousandths: 35.759 reads
+    // 35.7; the lap times beside them keep hundredths
+    CHECK_MESSAGE(has(rows, "35.7"), "cut, not rounded: " << joined(rows));
+    CHECK_MESSAGE(!has(rows, "35.8"), joined(rows));
     // Every figure (a lap time, a sector, the running time) at one size
     int size = 0;
     std::string running;
@@ -3536,7 +4331,7 @@ TEST_CASE("decks: the Lap Log deck's running time holds the lap's official gap a
     REQUIRE(host.loaded());
     auto setNowUs = host.sym<void (*)(long long)>("MXBMRP3_Test_LapTimerSetNowUs");
     REQUIRE(setNowUs != nullptr);
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[LapLogDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[LapLogDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     openRace(host);
     host.runStart();
@@ -3599,7 +4394,7 @@ TEST_CASE("decks: the Fuel deck's history is your own, on track, this session") 
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasStringRows());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[FuelDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[FuelDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.eventInit("TestTrack", "Alice", 1600.0f, 2, "Test 450", "MX1", "TestTrack",
                    /*serverType=*/0, /*serverName=*/"", /*maxFuel=*/8.0f);
@@ -3666,7 +4461,7 @@ TEST_CASE("decks: reloading the layouts keeps a skin of a skin's geometry") {
     writeLayout(skin, "[pack]\nbase = slant\n");
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    std::string ini = "[Settings]\nversion=11\n";
+    std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
     for (const char* section : kDeckSections) ini += std::string("[") + section + "]\nvisible=1\n" + quietCarousel(section);
     ini += deckIni("skin-slant");
     host.writeSettingsFile(save.c_str(), ini.c_str());
@@ -3746,7 +4541,7 @@ TEST_CASE("decks: Live updates on Both moves the decks' places with the live ord
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[General]\nliveUpdates=2\n"
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[General]\nliveUpdates=2\n"
                                          "[StandingsHud]\nvisible=0\n[RaceDeck]\nvisible=1\n"
                                          "[StandingsDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
@@ -3801,7 +4596,7 @@ TEST_CASE("decks: the Rival deck's gap follows Live updates, as the Standings HU
         INFO("liveUpdates " << live);
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[RivalDeck]\nvisible=1\n"
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RivalDeck]\nvisible=1\n"
                                              "[General]\nliveUpdates=" + std::to_string(live) + "\n");
         startDecks(host, save.c_str());
         host.eventInit("TestTrack", "Alice");
@@ -3842,7 +4637,7 @@ TEST_CASE("decks: a colour or font picked in Appearance reaches the decks") {
     REQUIRE(host.loaded());
     REQUIRE(host.hasStringFont());
     REQUIRE(host.hasPaletteHooks());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n" + deckIni("cabinet"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     REQUIRE(host.fontCount() >= 4);
     openRace(host);
@@ -3895,7 +4690,7 @@ TEST_CASE("decks: a style's [colors] is ignored; the theme's palette and the pla
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasInkHooks());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" + deckIni("palette") +
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS + deckIni("palette") +
                                                          "[SpeedDeck]\nvisible=1\n") + extra);
         startDecks(host, save.c_str());
         openRace(host);
@@ -3933,7 +4728,7 @@ TEST_CASE("decks: a deck's own font override beats its style's face") {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasStringFont());
-        host.writeSettingsFile(save.c_str(), (std::string("[Settings]\nversion=11\n" + deckIni("cabinet") + "[SpeedDeck]\nvisible=1\n") +
+        host.writeSettingsFile(save.c_str(), (std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS + deckIni("cabinet") + "[SpeedDeck]\nvisible=1\n") +
                                               extra).c_str());
         startDecks(host, save.c_str());
         openRace(host);
@@ -3953,38 +4748,6 @@ TEST_CASE("decks: a deck's own font override beats its style's face") {
     CHECK(own != packFont);
 }
 
-TEST_CASE("decks: Slanted is saved once, in [Decks], and every deck draws it") {
-    // One choice, one key: saved per deck, a hand edit or an old profile left
-    // the decks disagreeing with nothing to show it
-    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_style_once\\";
-    const std::string iniPath = save + "mxbmrp3\\mxbmrp3_settings.ini";
-    stageCabinet(save);
-    PluginHost host(dllPath());
-    REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" + deckIni("slant") +
-                                         "[SpeedDeck]\nvisible=1\n[RaceDeck]\nvisible=1\n");
-    startDecks(host, save.c_str());
-    REQUIRE(host.save());
-    const ini::Map saved = ini::parse(ini::readFile(iniPath));
-    const auto style = saved.find({ "Decks", "slanted" });
-    REQUIRE(style != saved.end());
-    CHECK(style->second == "1");
-    for (const auto& entry : saved) {
-        if (entry.first.second == "slanted")
-            CHECK_MESSAGE(entry.first.first == "Decks", "Slanted in [" << entry.first.first << "]");
-    }
-    host.shutdown();
-
-    // Any other value (an older build's pack name) draws Regular
-    PluginHost again(dllPath());
-    REQUIRE(again.loaded());
-    again.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" + deckIni("gone") + "[SpeedDeck]\nvisible=1\n");
-    again.startup(save.c_str());
-    openRace(again);
-    CHECK_MESSAGE(has(again.hudStringRows("speed_deck"), "SPEED"), joined(again.hudStringRows("speed_deck")));
-    again.shutdown();
-}
-
 TEST_CASE("decks: no rev range from the game, no rev meter on the Speed deck") {
     // As the RPM and Bars widgets: the meter shows the game's range or none,
     // never an invented one
@@ -3993,7 +4756,7 @@ TEST_CASE("decks: no rev range from the game, no rev meter on the Speed deck") {
     const auto quads = [&](bool range) {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n");
         startDecks(host, save.c_str());
         openRace(host, range);
         const size_t n = host.hudQuadRects("speed_deck").size();
@@ -4004,17 +4767,19 @@ TEST_CASE("decks: no rev range from the game, no rev meter on the Speed deck") {
     CHECK_MESSAGE(without < with, "meter quads: " << with << " with a range, " << without << " without");
 }
 
-// Every deck's Title, Opacity and Scale (the case below) are saved once, in
-// [Decks], and into no deck's section. A key a player wrote into a deck's
-// section is kept as written, like any hand edit, and overruled at every load.
-TEST_CASE("decks: Title, Opacity and Scale are saved in [Decks] alone") {
+// Every deck's Title is saved once, in [Decks], and into no deck's section;
+// each deck's Opacity and Scale into its own. A Title or Theme key a player
+// wrote into a deck's section is kept as written, like any hand edit, and
+// overruled at every load.
+TEST_CASE("decks: Title is saved in [Decks] alone, Opacity and Scale in each deck's section") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_shared_save\\";
     stageStyles(save);
-    const std::string shared = "[Decks]\nslanted=0\ntitle=0\nopacity=0.6\nscale=1.5\n";
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n"
-                                          "[SpeedDeck]\nvisible=1\n[RaceDeck]\nvisible=1\n" + shared);
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS
+                                          "[SpeedDeck]\nvisible=1\nbackgroundOpacity=0.6\nscale=1.5\n"
+                                          "[RaceDeck]\nvisible=1\nscale=0.8\n"
+                                          "[Decks]\nslanted=0\ntitle=0\n");
     startDecks(host, save.c_str());
     REQUIRE(host.save());
     const ini::Map saved = ini::parse(ini::readFile(save + "mxbmrp3\\mxbmrp3_settings.ini"));
@@ -4023,32 +4788,38 @@ TEST_CASE("decks: Title, Opacity and Scale are saved in [Decks] alone") {
     for (const auto& kv : saved) {
         const std::string& section = kv.first.first;
         const std::string& key = kv.first.second;
+        INFO("[" << section << "] " << key);
         if (section == "Decks") {
             decks = true;
             if (key == "title") CHECK(kv.second == "0");
-            if (key == "opacity") CHECK(std::stof(kv.second) == doctest::Approx(0.6f));
-            if (key == "scale") CHECK(std::stof(kv.second) == doctest::Approx(1.5f));
+            CHECK(key != "opacity");
+            CHECK(key != "scale");
             continue;
         }
         if (section.size() < 4 || section.compare(section.size() - 4, 4, "Deck") != 0) continue;
-        INFO("[" << section << "] " << key);
         CHECK(key != "showTitle");
         CHECK(key != "theme");
-        CHECK(key != "backgroundOpacity");
-        CHECK(key != "scale");
     }
     CHECK(decks);
+    const auto value = [&](const char* section, const char* key) {
+        const auto it = saved.find({ section, key });
+        return it == saved.end() ? -1.0f : std::stof(it->second);
+    };
+    CHECK(value("SpeedDeck", "backgroundOpacity") == doctest::Approx(0.6f));
+    CHECK(value("SpeedDeck", "scale") == doctest::Approx(1.5f));
+    CHECK(value("RaceDeck", "scale") == doctest::Approx(0.8f));
     host.shutdown();
 }
 
-// Title, Opacity and Scale are one each for every deck, saved once in [Decks],
-// and a deck draws in the panel theme, never one of its own (his pick B, 24
-// Nov: a set reads as one graphic, and lines up on its cell grid at any size).
-// A [SpeedDeck] holding its own -- an INI from before they were shared, or
-// one edited by hand -- cannot set that deck apart: [Decks] is applied after
-// the deck sections. Fails if a deck keeps a value of its own, or if a load
-// leaves a deck's own value standing.
-TEST_CASE("decks: Title, Opacity and Scale are every deck's, in the panel theme") {
+// Title is one for every deck, saved once in [Decks], and a deck draws in the
+// panel theme, never one of its own (a set reads as one graphic: his pick B,
+// 24 Nov). A [SpeedDeck] holding its own -- edited by hand -- cannot set that
+// deck apart: [Decks] is applied after the deck sections. Opacity and Scale
+// are each deck's own (his pick A, 29 Nov, after a streamer could not make
+// the Standings deck alone bigger): one deck's scale leaves the rest.
+// Fails if a deck keeps a theme or title of its own, or if a deck's scale
+// moves another's.
+TEST_CASE("decks: Title is every deck's, in the panel theme; Scale is each deck's own") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_shared_look\\";
     stageStyles(save);
     // The deck's layout: every quad's place and picture
@@ -4061,54 +4832,85 @@ TEST_CASE("decks: Title, Opacity and Scale are every deck's, in the panel theme"
         }
         return out;
     };
-    const std::string shared = "[Decks]\nslanted=0\ntitle=0\nopacity=0.6\nscale=1.5\n";
+    const std::string shared = "[Decks]\nslanted=0\ntitle=0\n";
 
     // The Speed deck drawn from `ini`, in a race
     const auto drawnFrom = [&](const std::string& ini) {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" + ini);
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS + ini);
         startDecks(host, save.c_str());
         openRace(host);
         const std::vector<long long> out = layout(host);
         host.shutdown();
         return out;
     };
-    const std::vector<long long> ref = drawnFrom("[SpeedDeck]\nvisible=1\n" + shared);
-    // Its own scale draws otherwise, or the comparison below proves nothing
-    REQUIRE(drawnFrom("[SpeedDeck]\nvisible=1\n[Decks]\nslanted=0\ntitle=0\nopacity=0.6\nscale=2.5\n") != ref);
+    const std::vector<long long> ref = drawnFrom("[SpeedDeck]\nvisible=1\nscale=1.5\n" + shared);
+    // Another scale draws otherwise, or the comparisons below prove nothing
+    REQUIRE(drawnFrom("[SpeedDeck]\nvisible=1\nscale=2.5\n" + shared) != ref);
 
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.writeSettingsFile(save.c_str(),
-        "[Settings]\nversion=11\n"
-        "[SpeedDeck]\nvisible=1\ntheme=retro-dark\nshowTitle=1\nbackgroundOpacity=0.2\nscale=2.5\n"
-        "[RaceDeck]\nvisible=1\n" + shared);
+        "[Settings]\nversion=11\n" UPRIGHT_DECKS
+        "[SpeedDeck]\nvisible=1\ntheme=retro-dark\nshowTitle=1\nscale=1.5\n"
+        "[RaceDeck]\nvisible=1\nscale=0.8\n" + shared);
     startDecks(host, save.c_str());
     openRace(host);
-    CHECK_MESSAGE(layout(host) == ref, "the Speed deck kept a theme, title or scale of its own");
+    CHECK_MESSAGE(layout(host) == ref, "the Speed deck kept a theme or title of its own");
     CHECK(host.hudScales("speed_deck").own == 1500);
-    CHECK(host.hudScales("race_deck").own == 1500);
+    CHECK(host.hudScales("race_deck").own == 800);
 
-    // One deck set apart live -- its own theme, which draws otherwise, and its
-    // own scale -- comes back with the rest on a load
+    // One deck's theme set live comes back with the rest on a load; its
+    // scale set live leaves the others
     REQUIRE(host.setHudTheme("speed_deck", "retro-dark"));
     REQUIRE(host.setHudScale("speed_deck", 2.5f));
     host.draw();
     REQUIRE(layout(host) != ref);
-    REQUIRE(host.hudScales("speed_deck").own == 2500);
+    CHECK(host.hudScales("race_deck").own == 800);
     host.loadSettings(save.c_str());
     host.draw();
     CHECK(layout(host) == ref);
     CHECK(host.hudScales("speed_deck").own == 1500);
+    host.shutdown();
+}
 
-    // A [Decks] without the three keys still overrules a deck's own: the
-    // shared values held (1.5 here) are pushed after every deck's section
-    host.writeSettingsFile(save.c_str(),
-        "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\nscale=2.5\n[Decks]\nslanted=0\n");
+// 1.36 kept one Opacity and Scale for every deck, in [Decks], and wrote none
+// into the deck sections. An INI it saved hands them to every deck (a player
+// who sized the set keeps it), and the next save writes them per deck and
+// drops them from [Decks]. Fails if an upgrade drops a player's deck size.
+TEST_CASE("decks: 1.36's one Opacity and Scale are handed to every deck, then saved per deck") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_legacy_look\\";
+    stageStyles(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS
+                                          "[SpeedDeck]\nvisible=1\n[RaceDeck]\nvisible=1\n"
+                                          "[Decks]\nslanted=0\ntitle=1\nopacity=0.6\nscale=1.5\n");
+    startDecks(host, save.c_str());
+    CHECK(host.hudScales("speed_deck").own == 1500);
+    CHECK(host.hudScales("race_deck").own == 1500);
+    CHECK(host.hudScales("standings_deck").own == 1500);   // a deck switched off too
+    REQUIRE(host.save());
+    const ini::Map saved = ini::parse(ini::readFile(save + "mxbmrp3\\mxbmrp3_settings.ini"));
+    REQUIRE_FALSE(saved.empty());
+    CHECK(saved.find({ "Decks", "opacity" }) == saved.end());
+    CHECK(saved.find({ "Decks", "scale" }) == saved.end());
+    for (const char* section : { "SpeedDeck", "RaceDeck", "StandingsDeck" }) {
+        INFO("[" << section << "]");
+        const auto opacity = saved.find({ section, "backgroundOpacity" });
+        const auto scale = saved.find({ section, "scale" });
+        REQUIRE(opacity != saved.end());
+        REQUIRE(scale != saved.end());
+        CHECK(std::stof(opacity->second) == doctest::Approx(0.6f));
+        CHECK(std::stof(scale->second) == doctest::Approx(1.5f));
+    }
+    // ...and reloads as saved: one deck changed stays changed
+    REQUIRE(host.setHudScale("race_deck", 0.8f));
+    REQUIRE(host.save());
     host.loadSettings(save.c_str());
-    host.draw();
-    CHECK_MESSAGE(host.hudScales("speed_deck").own == 1500, "a [Decks] without scale left the deck's own");
+    CHECK(host.hudScales("race_deck").own == 800);
+    CHECK(host.hudScales("speed_deck").own == 1500);
     host.shutdown();
 }
 
@@ -4139,8 +4941,8 @@ TEST_CASE("decks: a theme's slanted frame ends draw a Slant card") {
     const auto count = [&](const char* theme) {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[Display]\npanelTheme=") + theme +
-                                             "\n[SpeedDeck]\nvisible=1\n" + deckIni("slant") + "opacity=0.6\n");
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[Display]\npanelTheme=") + theme +
+                                             "\n[SpeedDeck]\nvisible=1\n" + deckIni("lean") + "opacity=0.6\n");
         startDecks(host, save.c_str());
         openRace(host);
         Count c;
@@ -4196,6 +4998,80 @@ TEST_CASE("decks: a theme's slanted frame ends draw a Slant card") {
     CHECK_MESSAGE(modern.whole == 2, "the pack's card and its outline, as before");
 }
 
+// The game's own renderer (Direct GL off) reads a picture's right-hand edge as
+// if it wrapped into its left-hand one. A left end's right-hand edge is its
+// seam with the band and its left-hand one is clear, so every leaning deck
+// showed a thin line down the left of its frame, wherever the seam fell on the
+// screen's pixels (1920x1080, 1 Dec; seven seam phases tried in game, all
+// showed it; #802 and #840 before). Drawn from its picture turned half round
+// (themeslice's <end>_turned.tga), corners turned back, it was gone in game.
+// Pins both ends of it: with the turned picture the left end's first corner
+// (the picture's top-left) is the box's bottom right, the right end stays
+// upright, and both meet the bands edge to edge; a theme without the turned
+// picture draws the left end as it is. No gate can see the line itself: only
+// the game's renderer reads that way.
+TEST_CASE("decks: a leaning deck's left end is drawn from its picture turned half round") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_slant_turned\\";
+    stageStyles(save);
+    stagePack(save, "themes", "carbon-dark");
+    stagePack(save, "themes", "carbon-dark", "carbon-unturned");
+    const std::string unturned = save + "mxbmrp3\\themes\\carbon-unturned\\";
+    REQUIRE(DeleteFileA((unturned + "frame_slant_left_turned.tga").c_str()) != 0);
+    REQUIRE(DeleteFileA((unturned + "frame_slant_right_mirror_turned.tga").c_str()) != 0);
+    constexpr double kCardH = 9 * 11.88, kCapW = kCardH * 90.0 / 324.0;
+    for (const char* theme : { "carbon-dark", "carbon-unturned" }) {
+        for (const char* shape : { "lean", "lean-back" }) {
+            CAPTURE(theme);
+            CAPTURE(shape);
+            const bool turned = std::string(theme) == "carbon-dark";
+            PluginHost host(dllPath());
+            REQUIRE(host.loaded());
+            host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[Display]\npanelTheme=") + theme +
+                                                 "\n[SpeedDeck]\nvisible=1\nshape=" + shape + "\n");
+            startDecks(host, save.c_str());
+            openRace(host);
+            host.draw();
+            const auto rects = host.hudQuadRects("speed_deck");
+            bool found = false;
+            for (size_t i = 0; i + 4 < rects.size() && !found; ++i) {
+                const double h = (rects[i].b - rects[i].t) * 1080.0, w = (rects[i].r - rects[i].l) * 1920.0;
+                if (std::abs(h - kCardH) > 0.5 || std::abs(w - kCapW) > 1.0) continue;
+                found = true;
+                // The left end, three bands, the right end, edge to edge
+                for (size_t b = i + 1; b <= i + 3; ++b) {
+                    CHECK(rects[b].l == doctest::Approx(rects[i].r));
+                    CHECK(rects[b].r == doctest::Approx(rects[i + 4].l));
+                }
+                float x = 0, y = 0;
+                REQUIRE(host.quadVertex("speed_deck", static_cast<int>(i), 0, &x, &y));
+                CHECK(x == doctest::Approx(turned ? rects[i].r : rects[i].l));
+                CHECK(y == doctest::Approx(turned ? rects[i].b : rects[i].t));
+                REQUIRE(host.quadVertex("speed_deck", static_cast<int>(i + 4), 0, &x, &y));
+                CHECK(x == doctest::Approx(rects[i + 4].l));
+                CHECK(y == doctest::Approx(rects[i + 4].t));
+                // ...from the turned picture (frame_slant_left / frame_slant_right_mirror
+                // _turned), never the plain one turned upside down
+                const std::string info = host.themeInfo(theme);
+                const auto sprites = [&info](const char* key) {
+                    const size_t at = info.find(std::string(key) + "=");
+                    REQUIRE(at != std::string::npos);
+                    int a = 0, b = 0;
+                    REQUIRE(std::sscanf(info.c_str() + at + std::strlen(key) + 1, "%d,%d", &a, &b) == 2);
+                    return std::pair<int, int>(a, b);
+                };
+                const bool back = std::string(shape) == "lean-back";
+                const int plain = back ? sprites("leftEnd").second : sprites("leftEnd").first;
+                const int turnedSprite = back ? sprites("turnedEnd").second : sprites("turnedEnd").first;
+                CHECK(plain > 0);
+                CHECK((turnedSprite > 0) == turned);
+                CHECK(host.quadSprite("speed_deck", static_cast<int>(i)) == (turned ? turnedSprite : plain));
+            }
+            CHECK(found);
+            host.shutdown();
+        }
+    }
+}
+
 // The fonts are normalised for digit width and centring, not height, and the
 // Speed deck's gear (5.23 text sizes in a 5.73-row band) was sized in Tomorrow,
 // whose digits are half the font size. Slant draws in the theme's faces, and
@@ -4218,9 +5094,9 @@ TEST_CASE("decks: a tall font's gear shrinks into its band") {
     const auto gearSize = [&](const char* theme, const char* speedDeck) {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        std::string ini = "[Settings]\nversion=11\n";
+        std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS;
         if (theme) ini += std::string("[Display]\npanelTheme=") + theme + "\n";
-        ini += std::string("[SpeedDeck]\nvisible=1\n") + speedDeck + deckIni("slant");
+        ini += std::string("[SpeedDeck]\nvisible=1\n") + speedDeck + deckIni(theme ? "lean" : "slant");
         host.writeSettingsFile(save.c_str(), ini);
         startDecks(host, save.c_str());
         openRace(host);
@@ -4374,7 +5250,7 @@ TEST_CASE("decks: a deck's title box cuts the panel's fill under it") {
     REQUIRE(host.loaded());
     REQUIRE(host.hasFillCut());
     host.writeSettingsFile(save.c_str(),
-        "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n" + deckIni("modern"));
+        "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n" + deckIni("modern"));
     startDecks(host, save.c_str());
     openRace(host);
     host.draw();
@@ -4403,7 +5279,7 @@ TEST_CASE("decks: a chip's word keeps its colour's own alpha") {
     REQUIRE(host.hasFmx());
     REQUIRE(host.hasInkHooks());
     // Every slot at half alpha, so whichever tone the chip takes is translucent
-    std::string ini = "[Settings]\nversion=11\n[ComboDeck]\nvisible=1\n[Colors]\n";
+    std::string ini = "[Settings]\nversion=11\n" UPRIGHT_DECKS "[ComboDeck]\nvisible=1\n[Colors]\n";
     for (const char* slot : { "primary", "secondary", "tertiary", "muted", "background", "positive", "warning",
                               "neutral", "negative", "accent" })
         ini += std::string(slot) + "=0x80FFFFFF\n";
@@ -4448,7 +5324,7 @@ TEST_CASE("decks: the Race deck runs its progress by the lap and its clock by th
     {
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[RaceDeck]\nvisible=1\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RaceDeck]\nvisible=1\n");
         startDecks(host, save.c_str());
         openRace(host);   // five laps, one done, the session 100 s in
         const auto at = [&](float trackPos) {
@@ -4469,7 +5345,7 @@ TEST_CASE("decks: the Race deck runs its progress by the lap and its clock by th
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
         REQUIRE(host.hasPaletteHooks());
-        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[RaceDeck]\nvisible=1\n");
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RaceDeck]\nvisible=1\n");
         startDecks(host, save.c_str());
         host.eventInit("TestTrack", "Alice");
         host.raceEvent("TestTrack");
@@ -4504,7 +5380,7 @@ TEST_CASE("decks: the Wheelie deck times a hold and lights the balance zone") {
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
     REQUIRE(host.hasPaletteHooks());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[WheelieDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[WheelieDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.setMotion(0);
     host.eventInit("TestTrack", "Player");
@@ -4601,7 +5477,7 @@ TEST_CASE("decks: a skin's corners, tone colours, tint, needle colour and faces 
         REQUIRE(host.loaded());
         REQUIRE(host.hasStringFont());
         REQUIRE(host.hasPaletteHooks());
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n"
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n"
                                              "[TimingDeck]\nvisible=1\n[WheelieDeck]\nvisible=1\n") + deckIni(style));
         startDecks(host, save.c_str());
         Seen seen;
@@ -4687,7 +5563,7 @@ TEST_CASE("decks: the Decks and Widgets switches each come back from a restart a
         {
             PluginHost host(dllPath());
             REQUIRE(host.loaded());
-            host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[SpeedDeck]\nvisible=1\n[SpeedWidget]\nvisible=1\n");
+            host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n[SpeedWidget]\nvisible=1\n");
             startDecks(host, save.c_str());
             host.setMasterEnabled(PluginHost::Master::Decks, decks);
             host.setMasterEnabled(PluginHost::Master::Widgets, !decks);
@@ -4722,7 +5598,7 @@ TEST_CASE("decks: the Now Playing deck plays, seeks and sets the volume") {
     REQUIRE(host.hasMediaHooks());
     REQUIRE(host.hasInjectedMouse());
     REQUIRE(host.hasQuadRects());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[General]\nnowPlaying=1\n[MediaDeck]\nvisible=1\n");
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[General]\nnowPlaying=1\n[MediaDeck]\nvisible=1\n");
     startDecks(host, save.c_str());
     host.draw();
     auto rows = host.hudStringRows("media_deck");
@@ -4898,7 +5774,7 @@ TEST_CASE("decks: the carousel steps through its decks, each named as it comes, 
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
-    const std::string base = "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nmarker=count\nnoticeFocus=0\n";
+    const std::string base = "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nmarker=count\nnoticeFocus=0\n";
     host.writeSettingsFile(save.c_str(), base + deckIni("cabinet"));
     startDecks(host, save.c_str());
     host.setMotionNowUs(T0);
@@ -5021,8 +5897,10 @@ TEST_CASE("decks: the carousel's Auto clock steps it, and a notice takes it over
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=5\nmarker=count\n" +
-                                         deckIni("cabinet"));
+    // Achievement toasts off: the one staging the pack earns would take the
+    // carousel over first (it carries the toasts with no Notice deck on)
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=5\nmarker=count\n" +
+                                         deckIni("cabinet") + "[Achievements]\nvisible=0\n");
     startDecks(host, save.c_str());
     host.setMotion(/*Off: cuts*/ 0);
     host.setMotionNowUs(T0);
@@ -5053,8 +5931,8 @@ TEST_CASE("decks: the carousel's Auto clock steps it, and a notice takes it over
     // notice does not take it over again
     PluginHost again(dllPath());
     REQUIRE(again.loaded());
-    again.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\nmarker=count\n" +
-                                          deckIni("cabinet"));
+    again.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nvisible=1\nmarker=count\n" +
+                                          deckIni("cabinet") + "[Achievements]\nvisible=0\n");
     again.startup(save.c_str());
     again.setMotion(0);
     again.setMotionNowUs(T0);
@@ -5086,7 +5964,7 @@ TEST_CASE("decks: the carousel fades out the deck it leaves, and a name it steps
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nmarker=count\nnoticeFocus=0\n" +
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nmarker=count\nnoticeFocus=0\n" +
                                          deckIni("cabinet"));
     startDecks(host, save.c_str());
     host.setMotionNowUs(T0);
@@ -5156,7 +6034,7 @@ TEST_CASE("decks: the carousel follows its turn, and comes back from hidden on t
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
-    const std::string base = "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nauto=0\nmarker=count\nnames=0\n";
+    const std::string base = "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nauto=0\nmarker=count\nnames=0\n";
     host.writeSettingsFile(save.c_str(), base + "visible=1\nnoticeFocus=0\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     host.setMotion(/*Off: cuts*/ 0);
@@ -5209,7 +6087,7 @@ TEST_CASE("decks: a carousel deck shown again stamps nothing that changed while 
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nmarker=count\nnames=0\nnoticeFocus=0\n"
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nmarker=count\nnames=0\nnoticeFocus=0\n"
                                          "deckTiming=0\ndeckGap=0\ndeckRival=0\ndeckLapLog=0\ndeckCombo=0\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     host.setMotion(/*Off: cuts*/ 0);
@@ -5243,7 +6121,7 @@ TEST_CASE("decks: the carousel's dots stand beside its title, one a deck in the 
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     const auto quadsWith = [&](const char* ini) {
-        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nnoticeFocus=0\n") +
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nnoticeFocus=0\n") +
                                              ini + deckIni("cabinet"));
         host.loadSettings(save.c_str());
         host.draw();
@@ -5253,7 +6131,7 @@ TEST_CASE("decks: the carousel's dots stand beside its title, one a deck in the 
     // Started as the cases load it: Timing in the turn, so no load moves the
     // carousel off a deck that left it mid-count, and no notice holding it
     // (the carousel is a starter deck, so it is up from the start)
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nauto=0\nnoticeFocus=0\n" +
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nauto=0\nnoticeFocus=0\n" +
                                          deckIni("cabinet"));
     startDecks(host, save.c_str());
     openRace(host);
@@ -5277,7 +6155,7 @@ TEST_CASE("decks: the carousel's dots stand still as it steps between names of d
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
-    const std::string base = "[Settings]\nversion=11\n[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nnames=0\nnoticeFocus=0\n";
+    const std::string base = "[Settings]\nversion=11\n" UPRIGHT_DECKS "[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nnames=0\nnoticeFocus=0\n";
     host.writeSettingsFile(save.c_str(), base + "marker=dots\n" + deckIni("cabinet"));
     startDecks(host, save.c_str());
     host.setMotion(/*Off*/ 0);
@@ -5328,7 +6206,7 @@ TEST_CASE("decks: the carousel turns through Now Playing only while something pl
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
     REQUIRE(host.hasMediaHooks());
-    const std::string base = "[Settings]\nversion=11\n[General]\nnowPlaying=1\n"
+    const std::string base = "[Settings]\nversion=11\n" UPRIGHT_DECKS "[General]\nnowPlaying=1\n"
                              "[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nmarker=count\nnames=0\nnoticeFocus=0\n";
     host.writeSettingsFile(save.c_str(), base + deckIni("cabinet"));
     startDecks(host, save.c_str());
@@ -5366,4 +6244,218 @@ TEST_CASE("decks: the carousel turns through Now Playing only while something pl
     CHECK_MESSAGE(has(rows(), "NOW PLAYING"), joined(rows()));
     CHECK_MESSAGE(has(rows(), "No player"), joined(rows()));
     host.shutdown();
+}
+
+// A rider out of the race reads as the Standings HUD writes them: the state's
+// word (RET, DNS, DSQ) where the gap goes, the row muted. Before, the deck
+// gave them the "no gap yet" placeholder in a normal row. Fails if
+// gatherStandings stops reading the rider's state.
+TEST_CASE("decks: the Standings deck shows a retired rider's RET, the row muted") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_standings_out\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[StandingsDeck]\nvisible=1\n");
+    startDecks(host, save.c_str());
+    host.eventInit("TestTrack", "Alice");
+    host.raceEvent("TestTrack");
+    host.session(RACE, /*numLaps=*/10, /*lengthMs=*/0);
+    host.addEntry(PLAYER, "Alice");
+    host.addEntry(101, "Ann");
+    host.addEntry(102, "Ben");
+    host.addEntry(103, "Cal");
+    host.addEntry(104, "Dee");
+    host.runInit(RACE);
+    // Cal racing, then retired with nothing else changed: the next draw shows it
+    const auto classify = [&](int calState) {
+        host.classify(RACE, 200000, {
+            { .num = 101, .best = 90000, .laps = 2, .gap = 0 },
+            { .num = PLAYER, .best = 90000, .laps = 2, .gap = 1000 },
+            { .num = 102, .best = 90000, .laps = 2, .gap = 2000 },
+            { .num = 103, .best = 90000, .laps = 1, .gap = 0, .state = calState },
+            { .num = 104, .best = 90000, .laps = 1, .gap = 0, .state = 2 },   // unknown
+        });
+    };
+    classify(0);
+    host.draw();
+    host.draw();
+    CHECK_MESSAGE(!has(host.hudStringRows("standings_deck"), "RET"), joined(host.hudStringRows("standings_deck")));
+    classify(3);   // retired
+    host.draw();
+    const auto rows = host.hudStringRows("standings_deck");
+    CHECK_MESSAGE(has(rows, "RET"), "on the very next draw: " << joined(rows));
+    // Unknown says so, but is not out of the race: its row is not muted
+    CHECK_MESSAGE(has(rows, "UNK"), joined(rows));
+    CHECK_MESSAGE(colourOf(host, "standings_deck", "DEE") == colourOf(host, "standings_deck", "BEN"),
+                  "an unknown state's row stays in the field's ink");
+    CHECK_MESSAGE(has(rows, "+1.00"), "the rider racing behind keeps the gap: " << joined(rows));
+    const unsigned long racing = colourOf(host, "standings_deck", "BEN");
+    const unsigned long out = colourOf(host, "standings_deck", "CAL");
+    REQUIRE(racing != 0);
+    REQUIRE(out != 0);
+    CHECK_MESSAGE(out != racing, "the retired row is muted");
+    CHECK(colourOf(host, "standings_deck", "RET") == out);
+    host.shutdown();
+}
+
+// The Timing deck says what the Timing HUD says at the line: INVALID held for
+// a lap the game struck (it held the lap's time as if clean), and nothing held
+// for a lap through the pits, whose time is no lap. Fails if stepCrossings
+// stops reading the line's verdict or holds a pit lap.
+TEST_CASE("decks: the Timing deck holds INVALID for a struck lap, and nothing for a pit lap") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_timing_invalid\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[TimingDeck]\nvisible=1\n");
+    startDecks(host, save.c_str());
+    openRace(host);
+    host.drawWithState(0);
+    host.raceLap(RACE, PLAYER, 1, 91000);
+    host.drawWithState(0);
+    // What the CURRENT caption's figure reads (the rows follow the layout)
+    const auto current = [&]() {
+        const auto r = host.hudStringRows("timing_deck");
+        for (size_t i = 0; i + 1 < r.size(); ++i) if (r[i].text == "CURRENT") return r[i + 1].text;
+        return std::string();
+    };
+    auto rows = host.hudStringRows("timing_deck");
+    CHECK_MESSAGE(current() == "1:31.000", "a clean lap holds its time: " << joined(rows));
+    // Cut, inside the clean lap's hold and in the same time: only INVALID
+    // tells the two apart (the deck's key must too, or no rebuild shows it)
+    host.raceLap(RACE, PLAYER, 2, 91000, 0, -1, -1, /*invalid=*/true);
+    host.drawWithState(0);
+    rows = host.hudStringRows("timing_deck");
+    CHECK_MESSAGE(current() == "INVALID", "the struck lap's time is not held: " << joined(rows));
+    // Through the pits (the player leaves the track), reported as struck
+    host.runDeinit();
+    host.raceLap(RACE, PLAYER, 3, 120000, 0, -1, -1, /*invalid=*/true);
+    host.drawWithState(0);
+    rows = host.hudStringRows("timing_deck");
+    CHECK_MESSAGE(!has(rows, "INVALID"), "a pit lap is no struck lap: " << joined(rows));
+    CHECK_MESSAGE(current() != "2:00.000", "nor a lap to hold: " << joined(rows));
+    host.shutdown();
+}
+
+// Through the flag the Timing deck shows the rider's race time under FINISHED,
+// as the Timing HUD holds it, and stops ticking; before, it ran the cool-down
+// lap on. Fails if gatherTiming stops reading the finish, or the deck's key
+// keeps the lap clock (it would rebuild every tenth after the flag).
+TEST_CASE("decks: the Timing deck shows the race time once through the flag, and stops ticking") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_timing_finish\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    // No hold at the line: the finish shows at once
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[TimingDeck]\nvisible=1\n"
+                                         "[General]\ndefaultFreeze=0\n");
+    auto setNowUs = host.sym<void (*)(long long)>("MXBMRP3_Test_LapTimerSetNowUs");
+    REQUIRE(setNowUs != nullptr);
+    startDecks(host, save.c_str());
+    openRace(host);
+    host.runStart();
+    // The lap timer runs from a line crossing seen on the track (the lap clock)
+    const long long t0 = 1'000'000'000LL;
+    setNowUs(t0 - 20'000);
+    host.raceTrackPosition({ { PLAYER, 0.99f } });
+    setNowUs(t0);
+    host.raceTrackPosition({ { PLAYER, 0.0f } });
+    setNowUs(t0 + 5'000'000LL);
+    host.raceTrackPosition({ { PLAYER, 0.05f } });
+    host.drawWithState(0);
+    host.drawWithState(0);
+    {
+        const auto r = host.hudStringRows("timing_deck");
+        CHECK_MESSAGE(has(r, "5.0"), "the lap ticks: " << joined(r));
+    }
+    // ...and each tenth it ticks rebuilds the deck (so the count below can see one)
+    host.bmSetVisible(true);   // the rebuild counter moves only while the profiler runs
+    REQUIRE(host.hudRebuildCount("timing_deck") >= 0);
+    const int ticking = host.hudRebuildCount("timing_deck");
+    setNowUs(t0 + 5'200'000LL);
+    host.drawWithState(0);
+    CHECK_MESSAGE(host.hudRebuildCount("timing_deck") > ticking, "a tenth on the clock rebuilds");
+    // The five laps of the race, 1:30 each, through the flag at 7:30
+    for (int lap = 0; lap < 5; ++lap) host.raceLap(RACE, PLAYER, lap, 90000);
+    host.classify(RACE, 450000, {
+        { .num = 22, .best = 90000, .laps = 5, .gap = 0 },
+        { .num = PLAYER, .best = 90000, .laps = 5, .gap = 1500 },
+    });
+    host.drawWithState(0);
+    host.drawWithState(0);
+    auto rows = host.hudStringRows("timing_deck");
+    CHECK_MESSAGE(has(rows, "FINISHED"), joined(rows));
+    CHECK_MESSAGE(has(rows, "7:30.00"), "the race time, in hundredths: " << joined(rows));
+    CHECK_MESSAGE(!has(rows, "CURRENT"), joined(rows));
+    // The lap timer runs on over the cool-down lap: nothing it does reaches the deck
+    const int rebuilds = host.hudRebuildCount("timing_deck");
+    const int elapsedAtFlag = host.elapsedLapTime();
+    for (int i = 1; i <= 5; ++i) {
+        setNowUs(t0 + 5'200'000LL + 1'000'000LL * i);
+        host.raceTrackPosition({ { PLAYER, 0.05f + 0.01f * static_cast<float>(i) } });
+        host.drawWithState(0);
+    }
+    REQUIRE_MESSAGE(host.elapsedLapTime() >= elapsedAtFlag + 5000, "the timer runs on: " << elapsedAtFlag << " -> " << host.elapsedLapTime());
+    CHECK_MESSAGE(host.hudRebuildCount("timing_deck") == rebuilds, "no rebuild after the flag");
+    CHECK(joined(host.hudStringRows("timing_deck")) == joined(rows));
+    host.shutdown();
+}
+
+// The finish can arrive with the lap timer already stopped (the classification
+// a beat after the line, the sim paused): nothing ticks then, so only the
+// finish itself in the deck's key shows it. And with the hold on, the line's
+// own lap time holds first, under CURRENT, as the Timing HUD holds it.
+TEST_CASE("decks: the Timing deck shows a finish that lands with the timer stopped, after the line's hold") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_timing_finish_late\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[TimingDeck]\nvisible=1\n");
+    startDecks(host, save.c_str());
+    openRace(host);
+    const auto current = [&]() {
+        const auto r = host.hudStringRows("timing_deck");
+        for (size_t i = 0; i + 1 < r.size(); ++i)
+            if (r[i].text == "CURRENT" || r[i].text == "FINISHED") return r[i].text + " " + r[i + 1].text;
+        return std::string();
+    };
+    // No runStart: the lap timer never runs
+    for (int lap = 0; lap < 5; ++lap) host.raceLap(RACE, PLAYER, lap, 90000);
+    host.drawWithState(0);
+    // The line held: the last lap's time, under CURRENT, though the race is done
+    host.classify(RACE, 450000, {
+        { .num = 22, .best = 90000, .laps = 5, .gap = 0 },
+        { .num = PLAYER, .best = 90000, .laps = 5, .gap = 1500 },
+    });
+    host.drawWithState(0);
+    CHECK_MESSAGE(current() == "CURRENT 1:30.000", "the line's hold first: " << joined(host.hudStringRows("timing_deck")));
+    host.shutdown();
+
+    // The same with no hold: the finish shows the moment it lands
+    PluginHost again(dllPath());
+    REQUIRE(again.loaded());
+    again.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[TimingDeck]\nvisible=1\n"
+                                          "[General]\ndefaultFreeze=0\n");
+    startDecks(again, save.c_str());
+    openRace(again);
+    for (int lap = 0; lap < 5; ++lap) again.raceLap(RACE, PLAYER, lap, 90000);
+    // The leader through the flag first (the session's own change), the
+    // player's finish then alone in its classification
+    again.classify(RACE, 440000, {
+        { .num = 22, .best = 90000, .laps = 5, .gap = 0 },
+        { .num = PLAYER, .best = 90000, .laps = 4, .gap = 1500 },
+    });
+    again.drawWithState(0);
+    again.drawWithState(0);
+    auto rows = again.hudStringRows("timing_deck");
+    CHECK_MESSAGE(!has(rows, "FINISHED"), "not yet: " << joined(rows));
+    again.classify(RACE, 450000, {
+        { .num = 22, .best = 90000, .laps = 5, .gap = 0 },
+        { .num = PLAYER, .best = 90000, .laps = 5, .gap = 1500 },
+    });
+    again.drawWithState(0);
+    rows = again.hudStringRows("timing_deck");
+    CHECK_MESSAGE(has(rows, "FINISHED"), joined(rows));
+    CHECK_MESSAGE(has(rows, "7:30.00"), joined(rows));
+    again.shutdown();
 }

@@ -1369,6 +1369,7 @@ private:
     ScrollView::State m_scrolls[ScrollView::COUNT];
     int m_achievementsJumpTo = -1;     // A row to scroll to at the next layout (-1: none)
     const char* m_listJumpTo = nullptr;   // A grouped list's row to scroll to (landListRow)
+    float m_tintPadX = 0.0f, m_tintPadY = 0.0f;   // an unthemed section tint's reach past its box (SettingsLayoutContext::placeTint)
     const char* m_achievementsTopGroup = "";   // The group at the list's top (for the tests)
 
     // Tooltip support (Phase 2 description system)

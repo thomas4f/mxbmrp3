@@ -686,6 +686,9 @@ void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* saveP
     // SETTINGS BUTTON -> TOGGLES STRIP (files with no strip section): see the function.
     migrateSettingsButton();
 
+    // ONE DECK LOOK -> EACH DECK'S (a 1.36 [Decks] opacity/scale/slanted): see the function.
+    migrateSharedDeckLook();
+
     // PRESTIGE WIDGET DEFAULT (files written at version <= 9): see SETTINGS_VERSION
     // and settlePrestigeDefault(), which does the work once the stats are loaded.
     m_prestigeDefaultPending = (loadedVersion > 0 && loadedVersion < 10);

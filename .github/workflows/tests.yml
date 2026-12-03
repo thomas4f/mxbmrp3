@@ -247,6 +247,11 @@ jobs:
       - name: Analytics fetcher self-test
         run: python3 tools/analytics_fetch.py --selftest
 
+      # The release's VirusTotal scan must space its requests (4/minute on the
+      # free key); a fake curl times them. Needs jq, which the runner ships.
+      - name: VirusTotal scan request pacing
+        run: ./tools/virustotal_scan_test.sh
+
       # The shipped .tga icons must still reproduce byte-for-byte from their SVG
       # sources under the PINNED renderer. Its gate SKIPs without cairosvg, and a
       # SKIP in CI is a silent hole, so install the pinned deps first — the

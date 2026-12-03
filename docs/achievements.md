@@ -41,6 +41,8 @@ A **Hidden** row does not appear in Settings > Achievements until it is earned, 
 | 16 | `rush_hour` | <img src="../assets/icons/traffic-light.svg" width="28" height="28" alt="" title="traffic-light"> | Rush Hour | Lap other riders 5 times | Lap other riders 25 times | Lap other riders 100 times | Lap other riders 500 times |
 | 17 | `back_from_dead` | <img src="../assets/icons/heart-pulse.svg" width="28" height="28" alt="" title="heart-pulse"> | Back From the Dead | Win a race after two or more crashes | - | - | - |
 | 18 | `nemesis` | <img src="../assets/icons/user-ninja.svg" width="28" height="28" alt="" title="user-ninja"> | Nemesis | Finish beside a rival thrice in a sitting | - | - | - |
+| 19 | `underdog` | <img src="../assets/icons/dog.svg" width="28" height="28" alt="" title="dog"> | Underdog | Finish on MX2 against a mostly MX1 grid | - | - | - |
+| 20 | `above_your_weight` | <img src="../assets/icons/hand-fist.svg" width="28" height="28" alt="" title="hand-fist"> | Above Your Weight | Win on MX2 against a mostly MX1 grid | - | - | - |
 
 ## Consistency
 
@@ -135,6 +137,7 @@ A **Hidden** row does not appear in Settings > Achievements until it is earned, 
 | 15 | `pile_up` | <img src="../assets/icons/truck-medical.svg" width="28" height="28" alt="" title="truck-medical"> | Pile-Up | Go down with three others | - | - | - |
 | 16 | `favorite_spot` | <img src="../assets/icons/campground.svg" width="28" height="28" alt="" title="campground"> | Favorite Spot | Crash three times in a row in one place | - | - | - |
 | 17 | `fall_from_grace` | <img src="../assets/icons/arrow-trend-down.svg" width="28" height="28" alt="" title="arrow-trend-down"> | Fall From Grace | Lead at the first split, then finish last | - | - | - |
+| 18 | `outclassed` | <img src="../assets/icons/face-flushed.svg" width="28" height="28" alt="" title="face-flushed"> | Outclassed | Finish behind an MX2 bike while on MX1 | - | - | - |
 
 ## mxbmrp3 (does not count towards progress)
 
@@ -191,4 +194,4 @@ A **Hidden** row does not appear in Settings > Achievements until it is earned, 
 | 19 | `flat_out` | <img src="../assets/icons/gauge.svg" width="28" height="28" alt="" title="gauge"> | Flat Out | A clean lap without touching the brakes | - | - | - |
 | 20 | `photocopy` | <img src="../assets/icons/copy.svg" width="28" height="28" alt="" title="copy"> | Photocopy | Your best lap equals a rival's, to the ms | - | - | - |
 
-125 achievements, 287 tiers.
+128 achievements, 290 tiers.

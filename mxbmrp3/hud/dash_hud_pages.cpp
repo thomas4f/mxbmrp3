@@ -36,7 +36,6 @@
 #include "../core/plugin_utils.h"
 #include "../core/tracked_riders_manager.h"
 #include "../core/pixel_text.h"
-#include "../core/update_checker.h"
 #include "../diagnostics/logger.h"
 
 using namespace PluginConstants;
@@ -698,26 +697,7 @@ void DashHud::addMessage(Startup message, float centerX, float width, float y, c
     }
     char name[32];   // es "ACTUALIZACIÓN DISPONIBLE" is 24 bytes; the card fits it to width
     char line[64];
-    switch (message) {
-        case Startup::Update:
-            snprintf(name, sizeof(name), "%s", TR("UPDATE AVAILABLE"));
-            snprintf(line, sizeof(line), TR("Click here to get %s"),
-                     UpdateChecker::getInstance().getLatestVersion().c_str());
-            break;
-        case Startup::Updated:
-            // One fixed line: the news itself is the "New" markers in the menu.
-            snprintf(name, sizeof(name), TR("UPDATED TO %s"), SystemMessages::getInstance().updatedLine());
-            snprintf(line, sizeof(line), "%s", TR("Click here to see what's new"));
-            break;
-        case Startup::Welcome:
-        case Startup::BrokenInstall:   // above
-        case Startup::None:
-        default:
-            snprintf(name, sizeof(name), "%s", TR("WELCOME"));
-            // The key that opens the menu, as bound; the menu button when none is.
-            HotkeyManager::getInstance().formatOpenSettingsHint(line, sizeof(line));
-            break;
-    }
+    SystemMessages::formatStartup(message, name, sizeof(name), line, sizeof(line));
     // Cut to the card, never wrapped, should a theme's padding leave it narrower.
     const int fits = static_cast<int>(width / PluginUtils::calculateMonospaceTextWidth(1, dim.fontSizeLarge));
     PluginUtils::fitTextInPlace(name, std::strlen(name), fits);

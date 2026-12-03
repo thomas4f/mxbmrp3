@@ -122,7 +122,9 @@
        the RemoveFolderEx action (which runs before CostInitialize). -->
   <SetProperty Id="$(var.G)_PAYLOAD" Action="$(var.G)PayloadPath" Value="[$(var.G)_MSI]mxbmrp3_data\" After="AppSearch" Sequence="execute"
                Condition="$(var.G)_MSI" />
-  <SetProperty Id="$(var.G)_WIPE_UN" Action="$(var.G)WipeUnPath" Value="[PersonalFolder]PiBoSo\$(var.DocsFolder)\mxbmrp3\" After="$(var.G)PayloadPath" Sequence="execute"
+  <SetProperty Id="$(var.G)_BACKUP" Action="$(var.G)BackupPath" Value="[$(var.G)_MSI]mxbmrp3_update_backup\" After="$(var.G)PayloadPath" Sequence="execute"
+               Condition="$(var.G)_MSI" />
+  <SetProperty Id="$(var.G)_WIPE_UN" Action="$(var.G)WipeUnPath" Value="[PersonalFolder]PiBoSo\$(var.DocsFolder)\mxbmrp3\" After="$(var.G)BackupPath" Sequence="execute"
                Condition="WIPEDATA=&quot;1&quot;" />
   <SetProperty Id="$(var.G)_WIPE_FRESH" Action="$(var.G)WipeFreshPath" Value="[PersonalFolder]PiBoSo\$(var.DocsFolder)\mxbmrp3\" After="$(var.G)WipeUnPath" Sequence="execute"
                Condition="FRESH=&quot;1&quot; AND NOT Installed" />
@@ -169,6 +171,10 @@
            RMDir /r does: a file an in-plugin update added since is not in this
            MSI's tables and would otherwise be left behind. -->
       <util:RemoveFolderEx Id="$(var.G)PayloadWipe" Property="$(var.G)_PAYLOAD" Condition="$(var.G)_PAYLOAD" On="uninstall" />
+      <!-- So does the folder an in-plugin update parks the previous .dlo and
+           mxbmrp3_data in until the next update (update_downloader_install.cpp):
+           our own files only, never the player's. -->
+      <util:RemoveFolderEx Id="$(var.G)BackupWipe" Property="$(var.G)_BACKUP" Condition="$(var.G)_BACKUP" On="uninstall" />
       <!-- The player's settings and data: only on request (uninstall pages, or
            Fresh install). Never on a plain uninstall or upgrade. -->
       <util:RemoveFolderEx Id="$(var.G)DataWipeUn" Property="$(var.G)_WIPE_UN" Condition="$(var.G)_WIPE_UN" On="uninstall" />

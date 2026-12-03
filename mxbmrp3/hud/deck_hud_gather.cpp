@@ -43,6 +43,19 @@ namespace {
 // meter, in degrees at full scale.
 constexpr float TILT_SCALE = 90.0f;
 constexpr float SLIP_SCALE = 60.0f;
+// The Session deck's stamp names each session and state as the Session HUD
+// does (PluginConstants::DisplayStrings), in the deck's own words: "deck"
+// entries a pack may say shorter, so a stamp fits its tier whole where the
+// HUD's full words would be cut. Marked here for the template only.
+[[maybe_unused]] constexpr const char* kDeckSessionWords[] = {
+    NC_("deck", "Waiting"), NC_("deck", "Practice"), NC_("deck", "Testing"), NC_("deck", "Open Practice"),
+    NC_("deck", "Pre-Qualify"), NC_("deck", "Qualify Practice"), NC_("deck", "Qualify"), NC_("deck", "Warmup"),
+    NC_("deck", "Race 1"), NC_("deck", "Race 2"), NC_("deck", "Race"), NC_("deck", "Round"),
+    NC_("deck", "Quarter-Finals"), NC_("deck", "Semi-Finals"), NC_("deck", "Final"), NC_("deck", "Qualify Heat"),
+    NC_("deck", "Second Chance"), NC_("deck", "PreFinal"), NC_("deck", "Unknown"), NC_("deck", "Cancelled"),
+    NC_("deck", "Race Over"), NC_("deck", "Pre-Start"), NC_("deck", "Sighting Lap"),
+    NC_("deck", "Complete"), NC_("deck", "In Progress"),
+};
 }  // namespace
 
 // ---- Speed -------------------------------------------------------------------
@@ -185,14 +198,24 @@ void DeckHud::gatherTiming() {
     char buf[24];
 
     setText(TITLE, title(Kind::Timing));
-    setText(CAPTION, TR("CURRENT"));
 
     // The lap ticking in tenths; for a while after each split and the line
-    // the official time to it, in thousandths
-    const int elapsed = pd.isLapTimerValid() ? pd.getElapsedLapTime() : -1;
-    const bool hold = held(now) && m_timing.heldTime > 0;
-    if (hold) {
+    // the official time to it, in thousandths, or INVALID for a lap the game
+    // struck; through the flag, the rider's race time, as the Timing HUD
+    // holds it, and the lap no longer ticks
+    const int finishMs = timingFinishMs();
+    const int elapsed = finishMs < 0 && pd.isLapTimerValid() ? pd.getElapsedLapTime() : -1;
+    const bool hold = held(now) && (m_timing.heldTime > 0 || m_timing.heldInvalid);
+    setText(CAPTION, finishMs >= 0 && !hold ? TR("FINISHED") : TR("CURRENT"));
+    if (hold && m_timing.heldInvalid) {
+        setText(CURRENT, Placeholders::INVALID_LAP, TONE_BAD);
+    } else if (hold) {
         PluginUtils::formatLapTime(m_timing.heldTime, buf, sizeof(buf));
+        setText(CURRENT, buf);
+    } else if (finishMs >= 0) {
+        // In hundredths: a race's minutes take two figures, and thousandths
+        // then overflow the cell
+        formatLapHundredths(buf, sizeof(buf), finishMs, pd.isShortTimeFormat());
         setText(CURRENT, buf);
     } else if (elapsed >= 0) {
         PluginUtils::formatLapTimeTenths(elapsed, buf, sizeof(buf));
@@ -253,7 +276,8 @@ void DeckHud::gatherTiming() {
 // are switched off in gpb_api.cpp).
 void DeckHud::fillSectorMeter(DeckMeter::Data& m) const {
     const PluginData& pd = PluginData::getInstance();
-    const int elapsed = pd.isLapTimerValid() ? pd.getElapsedLapTime() : -1;
+    // Through the flag the lap is over: the bar stands empty, as the time stops
+    const int elapsed = timingFinishMs() < 0 && pd.isLapTimerValid() ? pd.getElapsedLapTime() : -1;
     const IdealLapData* ideal = pd.getIdealLapData();
     m.show = true;
     float splits[SplitLearner::SLOTS];
@@ -339,8 +363,10 @@ void DeckHud::gatherSlide() {
     setText(TITLE, title(Kind::Slide));
     const float slip = (bike.isValid && own && std::isfinite(bike.slideAngle)) ? bike.slideAngle : 0.0f;
     // Plain values: the lit band and the needle carry the state
-    snprintf(buf, sizeof(buf), "%d\xB0", static_cast<int>(std::fabs(slip) + 0.5f));   // CP1252 degree sign
-    setText(ANGLE, buf, bike.isValid && own ? static_cast<uint8_t>(TONE_NORMAL) : static_cast<uint8_t>(TONE_EMPTY));
+    const int shown = static_cast<int>(std::fabs(slip) + 0.5f);
+    snprintf(buf, sizeof(buf), "%d\xB0", shown);   // CP1252 degree sign
+    // At rest while it reads 0 degrees, with the needle below
+    setText(ANGLE, buf, bike.isValid && own && shown != 0 ? static_cast<uint8_t>(TONE_NORMAL) : static_cast<uint8_t>(TONE_EMPTY));
     setGaugeTimes(m_spell.t, m_spell.active, m_spell.max);
 
     // The pendulum, from the middle out: grip in the middle, then sliding
@@ -350,7 +376,9 @@ void DeckHud::gatherSlide() {
     m.show = true;
     m.centered = true;
     m.band = true;
-    m.idle = !(bike.isValid && own);
+    // At rest while it reads 0 degrees, as Wheelie's needle rests outside a
+    // wheelie (his call, 3 Dec): grip lights only once there is a slip to show
+    m.idle = !(bike.isValid && own) || shown == 0;
     m.value = std::clamp(-slip / SLIP_SCALE, -1.0f, 1.0f);
     m.zoneFrom = 0.0f;
     m.zoneTo = DeckCoach::GRIP_BELOW / SLIP_SCALE;
@@ -495,7 +523,7 @@ void DeckHud::gatherStamp() {
     switch (m_stamp) {
     case Stamp::None:       return;
     case Stamp::NewBest:    setText(STAMP, TR("NEW BEST"), TONE_BEST); return;
-    case Stamp::FinalLap:   setText(STAMP, TR("FINAL LAP"), TONE_HOT); return;
+    case Stamp::FinalLap:   setText(STAMP, TRC("deck", "FINAL LAP"), TONE_HOT); return;
     case Stamp::PlacesUp:
         snprintf(buf, sizeof(buf), "+%d", m_stampValue);
         setText(STAMP, buf, TONE_GOOD);
@@ -512,9 +540,9 @@ void DeckHud::gatherStamp() {
         return;
     }
     case Stamp::Bailed:     setText(STAMP, TR("BAILED"), TONE_BAD); return;
-    case Stamp::AllTimePb:  setText(STAMP, TR("ALL-TIME PB"), TONE_NORMAL); return;
-    case Stamp::FastestLap: setText(STAMP, TR("FASTEST LAP"), TONE_BEST); return;
-    case Stamp::SessionPb:  setText(STAMP, TR("SESSION PB"), TONE_GOOD); return;
+    case Stamp::AllTimePb:  setText(STAMP, TRC("deck", "ALL-TIME PB"), TONE_NORMAL); return;
+    case Stamp::FastestLap: setText(STAMP, TRC("deck", "FASTEST LAP"), TONE_BEST); return;
+    case Stamp::SessionPb:  setText(STAMP, TRC("deck", "SESSION PB"), TONE_GOOD); return;
     case Stamp::BestSector:
         snprintf(buf, sizeof(buf), TR("BEST S%d"), m_stampValue);
         setText(STAMP, buf, TONE_BEST);
@@ -541,7 +569,8 @@ void DeckHud::gatherStamp() {
             : PluginUtils::getSessionStateString(sd.sessionState);
         if (!name) return;
         char shout[sizeof(m_rows.text[0])];
-        snprintf(shout, sizeof(shout), "%s", I18n::trCached(name));
+        // The deck's own words for it (kDeckSessionWords), short enough for the stamp
+        snprintf(shout, sizeof(shout), "%s", I18n::trcCached("deck", name));
         upper(shout);
         setText(STAMP, shout, TONE_NORMAL);
         return;

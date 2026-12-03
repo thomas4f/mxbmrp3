@@ -777,6 +777,24 @@ inline constexpr Entry kCatalogue[] = {
       nullptr,                                 "user-ninja",
       Metric::Exploration, Unit::Count, { 1, 0, 0, 0 }, false, false,
       Exploration::Signal::Nemesis, 1 },
+    // An MX2 bike against a grid that is mostly MX1, three of them at least
+    // (core/class_underdog.h). Factory and OEM are one family each. Listed:
+    // a rider can go and line up for it.
+    { "underdog",       N_("Underdog"),         Group::Racing, N_("Finish on MX2 against a mostly MX1 grid"),
+      nullptr,                                 "dog",
+      Metric::Exploration, Unit::Count, { 1, 0, 0, 0 }, false, false,
+      Exploration::Signal::Underdog, 1 },
+    { "above_your_weight", N_("Above Your Weight"), Group::Racing, N_("Win on MX2 against a mostly MX1 grid"),
+      nullptr,                                 "hand-fist",
+      Metric::Exploration, Unit::Count, { 1, 0, 0, 0 }, false, false,
+      Exploration::Signal::AboveYourWeight, 1 },
+    // Their mirror: on MX1, and an MX2 bike finished ahead of you. No majority
+    // and no floor: a rider finished ahead is already the field MIN_FIELD asks
+    // the other race rows for, and one smaller bike in front is the whole joke.
+    { "outclassed",     N_("Outclassed"),       Group::Misfortune, N_("Finish behind an MX2 bike while on MX1"),
+      nullptr,                                 "face-flushed",
+      Metric::Exploration, Unit::Count, { 1, 0, 0, 0 }, false, false,
+      Exploration::Signal::Outclassed, 1, true },
 };
 
 constexpr int COUNT = static_cast<int>(sizeof(kCatalogue) / sizeof(kCatalogue[0]));

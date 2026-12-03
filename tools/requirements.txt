@@ -45,5 +45,5 @@ markdown-it-py>=4.3.0
 #   - pymupdf:   reads the sheet as vector paths (Illustrator .ai is PDF).
 #   - fonttools: writes the TrueType font mxbmrp3_fontgen then rasterises.
 #   Both REQUIRED; the `outlines2ttf` gate SKIPs without them.
-pymupdf>=1.28.2
-fonttools>=4.68.0
+pymupdf>=2.2
+fonttools>=4.69.1

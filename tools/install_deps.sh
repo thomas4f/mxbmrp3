@@ -50,6 +50,8 @@ DEP_GROUPS=(
     "cppcheck|cppcheck||cppcheck"
     # xgettext / msgfmt: the translation template gate (tools/i18n/pot.sh).
     "gettext|gettext||xgettext msgfmt"
+    # jq: the VirusTotal scan script and its pacing gate (virustotal-scan).
+    "jq|jq||jq"
     # kramdown is what GitHub Pages runs the README through (Jekyll), which is
     # NOT what github.com renders with - check_pages_render.sh models the site.
     # The GFM parser is a separate package and both are needed; the gate SKIPs

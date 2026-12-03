@@ -408,6 +408,7 @@ void ExplorationStats::onSessionStart() {
     m_pendingLastGaspLaps = 0;
     m_holeshotArmed = false;
     m_awaitingOpeningSplit = false;
+    m_underdogGrid = false;
     m_cleanLapRun = 0;
     m_lapCount = 0;
     m_sessionLapTimes.clear();
@@ -559,8 +560,9 @@ void ExplorationStats::onRaceLapPosition(int position, int lapNum) {
     m_lastPositionLap = lapNum;
 }
 
-void ExplorationStats::onGateDrop(int starters) {
+void ExplorationStats::onGateDrop(int starters, bool underdog) {
     m_holeshotArmed = starters >= MIN_FIELD;
+    m_underdogGrid = underdog;
     m_awaitingOpeningSplit = true;
     // ...and the race scratch starts over, because A GATE DROP IS A RACE
     // BEGINNING. recordSessionStart() cannot tell a restart from a pit stop -

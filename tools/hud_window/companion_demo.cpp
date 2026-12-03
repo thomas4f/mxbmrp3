@@ -1000,7 +1000,10 @@ int main(int argc, char** argv) {
                 const std::string what = nt;
                 if (what == "achievement" || what == "both") host.configReloaded();   // Tinkerer
                 host.drawWithState(0);
-                if (what == "message" || what == "both") host.injectHotkey("standings");
+                if (what == "message" || what == "both") {
+                    host.setHudVisible("standings_hud", true);   // the hotkey's card is on hiding it
+                    host.injectHotkey("standings");
+                }
                 host.drawWithState(0);
                 host.drawWithState(0);
             }
@@ -1037,6 +1040,34 @@ int main(int argc, char** argv) {
             if (s == "glide" && a + 1 < argc) glideMs = std::atoi(argv[a + 1]);
             // "notes": a release out, with long notes, for the Updates tab.
             if (s == "notes") host.updateSetAvailable("9.9.9");
+            // "underdog": Underdog and Above Your Weight earned the real way -
+            // a race won on an MX2 OEM bike against three MX1 bikes of five -
+            // for the Achievements tab ("tab Achievements underdog").
+            if (s == "underdog") {
+                const char* const names[] = { "Bob", "Carl", "Dana", "Eve", "Finn" };
+                const char* const classes[] = { "MX1 OEM", "MX1", "MX1-2T OEM", "MX2", "MX2 OEM" };
+                const int race1 = 6;
+                host.eventInit("TestTrack", "Alice", 1600.0f, 2, "Test 250", "MX2 OEM", "TestTrack");
+                host.raceEvent("TestTrack");
+                host.session(race1, 3, 0);
+                host.addEntry(10, "Alice", "Test 250", "MX2 OEM");
+                for (int n = 21; n <= 25; ++n) host.addEntry(n, names[n - 21], "Test 450", classes[n - 21]);
+                host.runInit(race1);
+                host.runStart();
+                host.raceSessionState(race1, 256);
+                host.raceSessionState(race1, 16);
+                std::vector<ClassRow> grid;
+                for (int n = 21; n <= 25; ++n) grid.push_back({ .num = n, .laps = 0 });
+                grid.push_back({ .num = 10, .laps = 0 });
+                host.classify(race1, -5000, grid, /*sessionState=*/32);
+                host.classify(race1, 1000, grid, /*sessionState=*/16);
+                for (int lap = 1; lap <= 3; ++lap) host.raceLap(race1, 10, lap, 92000);
+                std::vector<ClassRow> finish;
+                finish.push_back({ .num = 10, .best = 92000, .laps = 3 });
+                for (int n = 21; n <= 25; ++n) finish.push_back({ .num = n, .best = 93000, .laps = 3 });
+                host.classify(race1, 300000, finish);
+                host.runDeinit();
+            }
         }
         host.showSettings(true);
         // "tab About": the About page is not in the tab list (see

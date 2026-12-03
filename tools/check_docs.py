@@ -97,8 +97,9 @@ DOC_BUDGETS = {
     # +95 for the reset-to-marker detector's row,
     # +170 for the settings lists' scrolling (a unit and an integration row),
     # +210 for the rider sit/stand reader's (a unit and an integration row),
-    # +400 for the decks' three (two unit tests and one integration).
-    "TESTING.md": 80_595,
+    # +400 for the decks' three (two unit tests and one integration),
+    # +125 for the deck Shape's integration row.
+    "TESTING.md": 80_720,
     "ARCHITECTURE.md": 91_500,
 }
 

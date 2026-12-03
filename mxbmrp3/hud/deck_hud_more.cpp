@@ -99,10 +99,15 @@ bool DeckHud::stepCrossings(int64_t nowUs) {
     }
     int sector = -1, at = -1;
     bool valid = true;
+    bool hold = true;
     if (r.line) {
         sector = SplitCrossingDetector::NUM_SPLITS;   // the lap's last
         at = r.lapTime;
         valid = r.lapValid;
+        // Timing, as the Timing HUD: a lap through the pits holds nothing (the
+        // new lap just ticks), one the game struck holds INVALID. Gap and
+        // Rival hold the line as before (Rival's gap there is still news)
+        hold = !(r.lapViaPits && m_kind == Kind::Timing);
     } else if (r.splitIndex >= 0) {
         sector = r.splitIndex;
         at = r.splitTime;
@@ -116,7 +121,8 @@ bool DeckHud::stepCrossings(int64_t nowUs) {
     m_crossMs = r.line ? 0 : (at > 0 ? at : -1);
     m_crossSector = sector;
     m_timing.heldTime = at;
-    m_holdUntilUs = holdMs > 0 && at > 0 ? nowUs + static_cast<int64_t>(holdMs) * 1000 : 0;
+    m_timing.heldInvalid = r.line && !valid;
+    m_holdUntilUs = hold && holdMs > 0 && (at > 0 || m_timing.heldInvalid) ? nowUs + static_cast<int64_t>(holdMs) * 1000 : 0;
     onSector(sector, run, valid);
     setDataDirty();
     return true;
@@ -356,7 +362,7 @@ void DeckHud::computeMoreKey(int (&key)[KEY_SIZE]) const {
             // Outside a race each row shows its best lap instead
             const int shown = !pd.isRaceSession() ? (s ? s->bestLap : -1) : (gap == INT_MAX ? laps * 7 + 3 : gap / 10);
             gaps = (gaps ^ static_cast<uint32_t>(shown)) * 16777619u;
-            pens = (pens ^ static_cast<uint32_t>(s ? s->penalty : 0)) * 16777619u;
+            pens = (pens ^ static_cast<uint32_t>(s ? s->penalty * 8 + s->state : 0)) * 16777619u;   // and the state word
         }
         key[0] = rankedPosition();
         key[1] = static_cast<int>(who);
@@ -453,8 +459,11 @@ void DeckHud::gatherSpin() {
 
     const PluginData& pd = PluginData::getInstance();
     if (m_spinShown >= 0.0f && pd.getBikeTelemetry().isValid && pd.getDisplayRaceNum() == pd.getPlayerRaceNum()) {
-        snprintf(buf, sizeof(buf), "%d%%", spinPercent(m_spinShown));
-        setText(HERO, buf);   // plain: the lit blocks carry the state
+        const int pct = spinPercent(m_spinShown);
+        snprintf(buf, sizeof(buf), "%d%%", pct);
+        // Plain: the lit blocks carry the state; at rest while it reads 0%,
+        // as Wheelie's angle rests outside a wheelie (his call, 3 Dec)
+        setText(HERO, buf, pct == 0 ? static_cast<uint8_t>(TONE_EMPTY) : static_cast<uint8_t>(TONE_NORMAL));
         m.value = clamp01(m_spinShown / DeckScore::SPIN_SCALE);
     } else {
         setText(HERO, Placeholders::GENERIC, TONE_EMPTY);
@@ -558,6 +567,13 @@ void DeckHud::rivalGaps(int* ahead, int* behind, int* shown) const {
                  ? m_rival.heldGap : live;
 }
 
+int DeckHud::timingFinishMs() {
+    const PluginData& pd = PluginData::getInstance();
+    if (!pd.isDisplayRiderFinished()) return -1;
+    const StandingsData* s = pd.getStanding(pd.getDisplayRaceNum());
+    return s && s->finishTime > 0 ? s->finishTime : -1;
+}
+
 int DeckHud::rivalLastLap() const {
     const IdealLapData* their = m_rival.num > 0 ? PluginData::getInstance().getIdealLapData(m_rival.num) : nullptr;
     return their && their->lastLapTime > 0 ? their->lastLapTime : -1;
@@ -574,7 +590,7 @@ void DeckHud::gatherRival() {
 
     setText(TITLE, title(Kind::Rival));
     setText(CAPTION, m_rival.defending ? TR("DEFENDING") : TR("CHASING"));
-    setText(LINE1_LABEL, TR("GAP"));
+    setText(LINE1_LABEL, TRC("deck", "GAP"));   // a label: the Gap deck's title, short
     setText(LINE2_LABEL, race ? TR("LAST") : TR("BEST"));
     DeckMeter::Data& m = m_rows.meter[RIVALS];
     m.show = true;
@@ -624,7 +640,7 @@ void DeckHud::gatherRival() {
 }
 
 // The Session HUD's rows, its own helpers: the server as the caption, then the
-// track and the format; shouted, like every name on a deck
+// track and the session's format under its name; shouted, like every name on a deck
 void DeckHud::gatherSession() {
     const PluginData& pd = PluginData::getInstance();
     const SessionData& sd = pd.getSessionData();
@@ -642,11 +658,24 @@ void DeckHud::gatherSession() {
     } else {
         setText(LINE1, Placeholders::GENERIC, TONE_EMPTY);
     }
-    // The length only ("10:00 + 2 LAPS"): the session and its state come
-    // as a stamp when they change (stepEvents)
+    // FORMAT, then the session in the Race deck's short words and its length
+    // ("QUALIFY, 1:00 + 2 LAPS"), a fixed label like every other deck's (his
+    // pick, 3 Dec); either alone when the other is missing ("TESTING"). A
+    // change of session also comes as a stamp (stepEvents), as does its state.
+    // Too long for its room, the name loses letters, never the length.
     setText(LINE2_LABEL, TR("FORMAT"));
-    PluginUtils::formatSessionFormatWords(sd.sessionLength, sd.sessionNumLaps, buf, sizeof(buf), /*shown=*/true);
-    upper(buf);
+    const char* brief = PluginUtils::getSessionString(sd.eventType, sd.session, /*brief=*/true);
+    const char* name = brief && brief[0] ? I18n::trCached(brief) : "";
+    char length[sizeof(m_rows.text[0])];
+    PluginUtils::formatSessionFormatWords(sd.sessionLength, sd.sessionNumLaps, length, sizeof(length), /*shown=*/true);
+    int keep = static_cast<int>(std::strlen(name));
+    for (;;) {
+        if (keep > 0 && length[0] != '\0') snprintf(buf, sizeof(buf), "%.*s, %s", keep, name, length);
+        else snprintf(buf, sizeof(buf), "%.*s%s", keep, name, length);
+        upper(buf);
+        if (keep <= 1 || length[0] == '\0' || fitPermille(LINE2, buf) <= 1000) break;
+        --keep;
+    }
     if (buf[0] != '\0') setText(LINE2, buf);
     else setText(LINE2, Placeholders::GENERIC, TONE_EMPTY);
 }
@@ -665,7 +694,7 @@ void DeckHud::gatherFuel() {
     char buf[24];
     setText(TITLE, title(Kind::Fuel));
     setText(CAPTION, TR("LAPS LEFT"));
-    setText(LINE1_LABEL, TR("FUEL"));
+    setText(LINE1_LABEL, TRC("deck", "FUEL"));   // the tank: the title's word, short
     setText(LINE2_LABEL, TR("AVG"));
 
     const float laps = own ? pd.getFuelLapsRemaining() : -1.0f;

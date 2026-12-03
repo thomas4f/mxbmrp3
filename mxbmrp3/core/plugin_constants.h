@@ -482,8 +482,8 @@ namespace PluginConstants {
                 constexpr const char* SR_SEMI_FINALS = N_("SEMI");
                 constexpr const char* SR_FINAL = N_("FINAL");
                 constexpr const char* KRP_QUALIFY_HEAT = N_("HEAT");
-                constexpr const char* KRP_SECOND_CHANCE_HEAT = N_("2ND CHANCE");
-                constexpr const char* KRP_PRE_FINAL = N_("PRE-FINAL");
+                constexpr const char* KRP_SECOND_CHANCE_HEAT = N_("2ND CH.");
+                constexpr const char* KRP_PRE_FINAL = N_("PREFINAL");
                 constexpr const char* KRP_FINAL = N_("FINAL");
             }
         }

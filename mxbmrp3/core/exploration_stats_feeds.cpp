@@ -50,6 +50,14 @@ void ExplorationStats::onRaceExtras(const RaceExtras& race) {
         moved = true;
     }
     if (race.bestLapTwin) { add(Signal::Photocopy, 1.0); moved = true; }
+    if (race.outclassed) { add(Signal::Outclassed, 1.0); moved = true; }
+    // Underdog and Above Your Weight: the grid was read at the drop (the field
+    // has a floor of its own there), and the row is paid at the flag.
+    if (m_underdogGrid && race.position > 0) {
+        add(Signal::Underdog, 1.0);
+        if (race.position == 1) add(Signal::AboveYourWeight, 1.0);
+        moved = true;
+    }
     // Nemesis: the same rider beside you at the flag, three races this launch.
     const char* const sides[2] = { race.aheadName, race.behindName };
     for (const char* name : sides) {

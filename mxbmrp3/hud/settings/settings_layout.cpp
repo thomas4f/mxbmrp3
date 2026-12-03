@@ -1007,6 +1007,7 @@ void SettingsLayoutContext::anchorDropdown(int cycleIndex, float x, float rowY, 
     DropdownState& d = parent->m_dropdown;
     if (d.open != cycleIndex || d.tab != parent->m_activeTab) return;
     d.anchored = true;
+    m_rowAnchor = m_rowOpen;   // in a list's row, closeScrollRow moves it with the row
     d.x = x;
     d.y = rowY;
     d.w = width;   // the list's narrowest; buildDropdownPopup widens it to its entries
@@ -1394,26 +1395,6 @@ float SettingsLayoutContext::spacingHeight() const {
          * layout().cellW * PluginConstants::UI_ASPECT_RATIO * parent->getScale();
 }
 
-SettingsLayoutContext::WidgetColumns SettingsLayoutContext::widgetColumns() const {
-    // Name (11 chars + air: "Now Playing"), Visible / Title (3-char values), Texture
-    // (the remainder, 8: the de/sv/es "Default"), Opacity / Scale (4-char percentages):
-    // every control is value + 4 wide. Texture gives the name one char, its gap the other.
-    // The scrollbar lives in the panel's padding, so the columns keep all their width.
-    constexpr int NAME_CHARS = 12, WIDE_GAP_CHARS = 2, GAP_CHARS = 2;
-    constexpr int TOGGLE_CHARS = 3 + 4;
-    constexpr int PERCENT_CHARS = 4 + 4;
-    const int fixedChars = NAME_CHARS + 2 * TOGGLE_CHARS + WIDE_GAP_CHARS + 2 * GAP_CHARS + 5 + 2 * PERCENT_CHARS;
-    WidgetColumns cols;
-    cols.texChars = std::max(3, layout().settingsContentAreaChars() - fixedChars);
-    const float cw = charWidth();
-    cols.visX = labelX + cw * NAME_CHARS;
-    cols.titleX = cols.visX + cw * (TOGGLE_CHARS + WIDE_GAP_CHARS);
-    cols.texX = cols.titleX + cw * (TOGGLE_CHARS + GAP_CHARS);
-    cols.opacityX = cols.texX + cw * (cols.texChars + 4 + 1);
-    cols.scaleX = cols.opacityX + cw * (PERCENT_CHARS + GAP_CHARS);
-    return cols;
-}
-
 void SettingsLayoutContext::addWidgetRow(
     const char* name,
     BaseHud* hud,
@@ -1422,19 +1403,18 @@ void SettingsLayoutContext::addWidgetRow(
     bool enableOpacity,
     bool enableScale,
     const char* tooltipId,
-    bool menuOnlyPointerRow
+    bool menuOnlyPointerRow, const HudGroupList::Column* own
 ) {
     ColorConfig& colors = ColorConfig::getInstance();
 
     const float nameX = labelX;
-    const WidgetColumns cols = widgetColumns();
+    const WidgetColumns cols = widgetColumns(own);
 
     addRowTooltip(name, tooltipId);
 
     // Widget name, in the row-label colour every other settings row uses
     parent->addString(name, nameX, currentY, Justify::LEFT,
         Fonts::getNormal(), colors.getSecondary(), fontSize);
-
 
     // Visibility toggle (shows actual value, grayed out when disabled). The pointer
     // row is special: its toggle drives the menu-only-cursor mode, not the widget's
@@ -1458,71 +1438,76 @@ void SettingsLayoutContext::addWidgetRow(
             hud, enableVisibility, !visOn);
         parent->m_find.noteValue(visOn ? TR("On") : TR("Off"));
     }
-
-    // Title toggle, greyed on a widget that carries no caption. The column is shared by
-    // every row, so unlike the per-HUD tabs it cannot be dropped -- and it does not need
-    // to be, since a whole column of On/Off values reads as a comparison rather than as
-    // a broken control. getShowTitle() is already forced false there (see
-    // BaseHud::m_titleSupported), so there is no stale value to mask.
-    const bool enableTitle = hud->m_titleSupported;
-    const bool titleOn = hud->getShowTitle();
-    addInlineCycle(cols.titleX, titleOn ? TR("On") : TR("Off"), 3,
-        SettingsHud::ClickRegion::TITLE_TOGGLE, SettingsHud::ClickRegion::TITLE_TOGGLE,
-        hud, enableTitle, !titleOn);
-
-    // Same column, same rule as the per-HUD tabs (addStandardHudControls): a widget
-    // with real texture variants keeps the Texture cycle, everything else gets its
-    // panel-theme override. Widgets were left on Texture when the per-tab control
-    // changed, so most of them showed a permanently-"Off" cycle while the identical
-    // setting was reachable for full HUDs.
-    bool hasTextures = !hud->getAvailableTextureVariants().empty();
-    if (hud->m_packKind != BaseHud::PackKind::None) {
-        // The pad picker: this column selects a PACK (gamepads/<name>/ -- art plus the
-        // geometry that places buttons on it), not a texture variant, so without this
-        // branch the widget would fall into the panel-theme one below -- offering a
-        // theme cycle on a panel whose entire body is a photograph, and leaving no way
-        // to choose a pad. m_packKind is the same flag the per-HUD tabs route on, so
-        // the two can't disagree about which HUDs are pack HUDs.
-        const AssetManager& assets = AssetManager::getInstance();
-        // No "Off": the pack artwork IS the widget, so the cycle is packs only (see
-        // BaseHud::m_textureRequired).
-        //
-        // Pack HUD != gamepad: the gauges are the second pack widget in this table.
-        const bool isGauges = (hud->m_packKind == BaseHud::PackKind::Gauges);
-        const size_t packCount =
-            isGauges ? assets.getGaugesCount() : assets.getGamepadCount();
-        std::string packValue = TR("None");
-        if (isGauges) {
-            packValue = activeGaugesDisplayName(hud);
-        } else if (const GamepadAsset* active =
-                       static_cast<const GamepadWidget*>(hud)->activeLayout()) {
-            packValue = active->displayName;
-        }
-        // Needs somewhere to GO now: with one pack installed and no Off entry the
-        // arrows would step from a pack to itself.
-        addInlineCycleControl(cols.texX, packValue.c_str(), cols.texChars,
-            SettingsHud::packCycle(hud), hud, enableBgTexture && packCount > 1,
-            isGauges ? "gauges.pack" : "gamepad.pack");
-    } else if (!hasTextures && AssetManager::getInstance().getThemeCount() > 0) {
-        const std::string& ov = hud->getThemeOverride();
-        std::string themeValue;
-        if (ov.empty()) {
-            themeValue = TR("Default");
-        } else if (ov == BaseHud::THEME_NONE) {
-            themeValue = TR("None");
-        } else if (const ThemeAsset* t = AssetManager::getInstance().getThemeByName(ov)) {
-            themeValue = t->displayName;
-        } else {
-            themeValue = TR("Default");   // unknown name renders as the global theme
-        }
-        addInlineCycleControl(cols.texX, themeValue.c_str(), cols.texChars,
-            SettingsHud::themeOverrideCycle(hud), hud, enableBgTexture, "common.theme");
+    if (own) {   // the list's own column in place of Title and Texture (HudGroupList::List::own)
+        const SettingsHud::CycleControl c = own->control(*hud);
+        const bool ownOn = !own->enabled || own->enabled();
+        addInlineCycleControl(cols.titleX, c.nameOf(c.get()).c_str(), own->chars, c, hud, ownOn, own->tooltipId);
     } else {
-        char texValue[8];
-        int texVariant = hud->getTextureVariant();
-        snprintf(texValue, sizeof(texValue), (!hasTextures || texVariant == 0) ? TR("Off") : "%d", texVariant);
-        addInlineCycleControl(cols.texX, texValue, cols.texChars,
-            SettingsHud::textureCycle(hud), hud, enableBgTexture && hasTextures, "common.texture");
+        // Title toggle, greyed on a widget that carries no caption. The column is shared by
+        // every row, so unlike the per-HUD tabs it cannot be dropped -- and it does not need
+        // to be, since a whole column of On/Off values reads as a comparison rather than as
+        // a broken control. getShowTitle() is already forced false there (see
+        // BaseHud::m_titleSupported), so there is no stale value to mask.
+        const bool enableTitle = hud->m_titleSupported;
+        const bool titleOn = hud->getShowTitle();
+        addInlineCycle(cols.titleX, titleOn ? TR("On") : TR("Off"), 3,
+            SettingsHud::ClickRegion::TITLE_TOGGLE, SettingsHud::ClickRegion::TITLE_TOGGLE,
+            hud, enableTitle, !titleOn);
+
+        // Same column, same rule as the per-HUD tabs (addStandardHudControls): a widget
+        // with real texture variants keeps the Texture cycle, everything else gets its
+        // panel-theme override. Widgets were left on Texture when the per-tab control
+        // changed, so most of them showed a permanently-"Off" cycle while the identical
+        // setting was reachable for full HUDs.
+        bool hasTextures = !hud->getAvailableTextureVariants().empty();
+        if (hud->m_packKind != BaseHud::PackKind::None) {
+            // The pad picker: this column selects a PACK (gamepads/<name>/ -- art plus the
+            // geometry that places buttons on it), not a texture variant, so without this
+            // branch the widget would fall into the panel-theme one below -- offering a
+            // theme cycle on a panel whose entire body is a photograph, and leaving no way
+            // to choose a pad. m_packKind is the same flag the per-HUD tabs route on, so
+            // the two can't disagree about which HUDs are pack HUDs.
+            const AssetManager& assets = AssetManager::getInstance();
+            // No "Off": the pack artwork IS the widget, so the cycle is packs only (see
+            // BaseHud::m_textureRequired).
+            //
+            // Pack HUD != gamepad: the gauges are the second pack widget in this table.
+            const bool isGauges = (hud->m_packKind == BaseHud::PackKind::Gauges);
+            const size_t packCount =
+                isGauges ? assets.getGaugesCount() : assets.getGamepadCount();
+            std::string packValue = TR("None");
+            if (isGauges) {
+                packValue = activeGaugesDisplayName(hud);
+            } else if (const GamepadAsset* active =
+                           static_cast<const GamepadWidget*>(hud)->activeLayout()) {
+                packValue = active->displayName;
+            }
+            // Needs somewhere to GO now: with one pack installed and no Off entry the
+            // arrows would step from a pack to itself.
+            addInlineCycleControl(cols.texX, packValue.c_str(), cols.texChars,
+                SettingsHud::packCycle(hud), hud, enableBgTexture && packCount > 1,
+                isGauges ? "gauges.pack" : "gamepad.pack");
+        } else if (!hasTextures && AssetManager::getInstance().getThemeCount() > 0) {
+            const std::string& ov = hud->getThemeOverride();
+            std::string themeValue;
+            if (ov.empty()) {
+                themeValue = TR("Default");
+            } else if (ov == BaseHud::THEME_NONE) {
+                themeValue = TR("None");
+            } else if (const ThemeAsset* t = AssetManager::getInstance().getThemeByName(ov)) {
+                themeValue = t->displayName;
+            } else {
+                themeValue = TR("Default");   // unknown name renders as the global theme
+            }
+            addInlineCycleControl(cols.texX, themeValue.c_str(), cols.texChars,
+                SettingsHud::themeOverrideCycle(hud), hud, enableBgTexture, "common.theme");
+        } else {
+            char texValue[8];
+            int texVariant = hud->getTextureVariant();
+            snprintf(texValue, sizeof(texValue), (!hasTextures || texVariant == 0) ? TR("Off") : "%d", texVariant);
+            addInlineCycleControl(cols.texX, texValue, cols.texChars,
+                SettingsHud::textureCycle(hud), hud, enableBgTexture && hasTextures, "common.texture");
+        }
     }
 
     // BG Opacity (shows muted value without arrows when disabled)

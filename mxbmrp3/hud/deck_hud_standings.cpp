@@ -19,9 +19,11 @@
 #include <vector>
 
 #include "../core/hud_manager.h"
+#include "../core/input_manager.h"
 #include "../core/i18n.h"
 #include "../core/motion.h"
 #include "../core/plugin_data.h"
+#include "../core/plugin_manager.h"
 #include "../core/plugin_utils.h"
 #include "../core/ui_config.h"
 #include "standings_hud.h"
@@ -93,11 +95,21 @@ void DeckHud::gatherStandings(int rows) {
             snprintf(text[ROW_ME - ROW_FIELD_FIRST], sizeof(text[0]), "%s", "1");
             tone[ROW_POS - ROW_FIELD_FIRST] = tone[ROW_NAME - ROW_FIELD_FIRST] = TONE_BEST;
         }
+        // Out of the race (DNS, retired, disqualified): the word in place of
+        // the gap and the row muted, as the Standings HUD shows it
+        // (StandingsGap::planGap's StateAbbr; its plate's muted rule)
+        if (s && s->state != RiderState::NORMAL) {
+            snprintf(g, sizeof(text[0]), "%s", PluginUtils::getRiderStateAbbreviation(s->state));
+            if (s->state == RiderState::DNS || s->state == RiderState::RETIRED || s->state == RiderState::DSQ)
+                for (int f = 0; f < ROW_FIELD_COUNT; ++f) tone[f] = TONE_EMPTY;
+            continue;
+        }
         if (!race) {
             // Outside a race the places are by best lap: each row's own, yours
-            // too, so the times compare at a glance
+            // too, so the times compare at a glance. In hundredths, as the Lap
+            // Log deck's: thousandths overflow the column at the row's size
             if (s && s->bestLap > 0) {
-                PluginUtils::formatLapTime(s->bestLap, g, sizeof(text[0]));
+                formatLapHundredths(g, sizeof(text[0]), s->bestLap, pd.isShortTimeFormat());
                 if (me) tone[ROW_GAP - ROW_FIELD_FIRST] = TONE_BEST;
             } else {
                 snprintf(g, sizeof(text[0]), "%s", Placeholders::GENERIC);
@@ -118,4 +130,49 @@ void DeckHud::gatherStandings(int rows) {
     // Where each row is in its slide: stepAnimations, which an animation
     // frame runs again without gathering
     if (slide) m_placeSlide.commit(n - 1, DigitRoll::nowUs());
+}
+
+// The row at (x, y), the deck's own space in screen units (the cursor less
+// where the deck sits); -1 off every row. A row is the band its template's
+// boxes span, moved down to the row at rest, across the deck's width.
+int DeckHud::standingsRowAt(float x, float y) const {
+    if (!m_drawLayout) return -1;
+    const DeckLayout::Deck& deck = m_drawLayout->geometry.decks[static_cast<int>(Kind::Standings)];
+    if (x < 0.0f || x > lx(deck.width)) return -1;
+    float top = 0.0f, bottom = 0.0f;
+    bool any = false;
+    for (int i = 0; i < deck.boxCount; ++i) {
+        const DeckLayout::Box& b = deck.boxes[i];
+        if (!b.present || !b.row) continue;
+        const float t = std::min({ b.quad[1], b.quad[3], b.quad[5], b.quad[7] });
+        const float u = std::max({ b.quad[1], b.quad[3], b.quad[5], b.quad[7] });
+        top = any ? std::min(top, t) : t;
+        bottom = any ? std::max(bottom, u) : u;
+        any = true;
+    }
+    if (!any) return -1;
+    for (int r = 0; r < m_rows.rowCount; ++r) {
+        const float dy = DeckLayout::rowOffset(deck, r, m_rows.rowBreakAt);
+        if (y >= ly(top + dy) && y <= ly(bottom + dy)) return r;
+    }
+    return -1;
+}
+
+void DeckHud::followStandings() {
+    const PluginData& pd = PluginData::getInstance();
+    const InputManager& input = InputManager::getInstance();
+    int hover = -1;
+    if (pd.getDrawState() == PluginConstants::ViewState::SPECTATE && input.isCursorEnabled()) {
+        CursorPosition cursor = input.getCursorPosition();
+        mapCursorToHudSpace(cursor.x, cursor.y);
+        const int r = cursor.isValid ? standingsRowAt(cursor.x - getOffsetX(), cursor.y - getOffsetY()) : -1;
+        // Only a rider the game can follow (on track, not in the pits)
+        if (r >= 0 && pd.isRiderSpectatable(m_rows.rowNum[r])) hover = m_rows.rowNum[r];
+    }
+    if (hover != m_hoverNum) {
+        m_hoverNum = hover;
+        setLayoutDirty();   // the band moves; nothing to gather
+    }
+    if (hover >= 0 && input.getLeftButton().isClicked() && ownsClick())
+        PluginManager::getInstance().requestSpectateRider(hover);
 }

@@ -252,7 +252,6 @@ void DashHud::update() {
     }
 
     followNotices();
-    tickMessage();
     followMessageClick();
     followRiderClick();
     followMediaInput();

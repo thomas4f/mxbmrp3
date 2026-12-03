@@ -18,6 +18,72 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.36.1] - 2026-12-03
+
+Each deck gets its own Opacity, Scale and Shape, with an Auto shape that
+leans decks toward the middle, and a click on a Standings deck row
+follows a rider.
+
+### Added
+- While spectating, click a rider's row on the Standings deck to follow
+  them; the row under the pointer is highlighted, as on the Standings HUD.
+- Two new achievements (MX Bikes): Underdog, for finishing a race on an
+  MX2 bike when most of the grid is on MX1, and Above Your Weight, for
+  winning one. OEM classes count with their factory class.
+
+### Changed
+- Each deck has its own Opacity and Scale (Settings > Decks), so one
+  deck, like Standings, can stand larger than the rest. Your 1.36 values
+  carry over to every deck.
+- Leaning decks and the Combo deck's trick chips draw solid like upright
+  ones, so a deck's Opacity alone sets how see-through it is, and the
+  upright Standings deck's highlight fills the whole row.
+- Settings > Decks > Style has a Shape in place of the Slanted switch:
+  Upright, Lean /, the new Lean \ or Auto, the default, which leans each
+  deck toward the middle and turns it as you drag it across. Each deck
+  can also pick its own. A set you leaned in 1.36 stays leaned; one you
+  kept upright takes Auto, so pick Upright to keep it straight.
+- With decks on, each panel shows notices and messages only while it is
+  switched on, and the deck that carries them shows them too: the
+  achievement card no longer hides while a deck shows the same toast, and
+  update and welcome messages show on the deck instead of bringing up a
+  switched-off Dash.
+- The Carousel deck also shows achievements and messages while no
+  Notices deck is on.
+- Deck text keeps one size per role on every deck and theme: numbers,
+  labels and stamps no longer shrink to fit, names too long for their
+  room are cut, and long translations are shortened. A Notice message
+  shows at one size, however long, and Lap Log sectors read in tenths.
+- On GP Bikes, the Lap Log deck shows all four sectors, one size
+  smaller, instead of adding the last two together.
+- The Session deck's format row names the session with its length, such
+  as QUALIFY, 1:00 + 2 LAPS.
+- Decks have new default places, used by a new install and by Reset;
+  an updated install keeps the places it had.
+- The Slide deck's needle and angle rest dim while they read 0°, and the
+  Spin deck's percent while it reads 0%, as Wheelie's do outside a
+  wheelie.
+
+### Fixed
+- A one-line message in the Notice deck sits centred in its panel.
+- The Timing deck holds your finish time after the flag, shows INVALID
+  for a lap the game struck, and on a lap through the pits holds no time
+  and keeps ticking.
+- The Standings deck shows RET, DNS and DSQ where the gap goes, with the
+  row muted.
+- The Combo deck's trick chips hang off the end facing the middle of the
+  screen, so they stay on screen at the right edge, slanted like the deck.
+- A leaning deck no longer shows a thin seam line down its end, which
+  came and went with where it sat, its scale and the screen size
+  (Direct GL off).
+- With Panel theme None, the group cards in Settings > Widgets and
+  Decks are tinted like the sections on the other tabs.
+- In a scrolled settings list (Widgets, Decks), a dropdown opened rows
+  below its box, or ran off the panel; it now opens at its box, and
+  the mouse wheel closes it.
+- Uninstalling also removes the `mxbmrp3_update_backup` folder an
+  update from inside the plugin leaves in `plugins`.
+
 ## [1.36.0] - 2026-11-27
 
 Arcade-style Decks drawn in your theme, a Cabinet theme and a Stance

@@ -14,7 +14,6 @@
 #include "../core/input_manager.h"
 #include "../core/settings_manager.h"
 #include "../core/system_messages.h"
-#include "../core/update_checker.h"
 
 void DashHud::followNotices() {
     const NoticeTracker& tracker = NoticeTracker::getInstance();
@@ -41,25 +40,16 @@ void DashHud::followNotices() {
 void DashHud::followBorrowed() {
     // One load and a switch a frame.
     const SystemMessages& messages = SystemMessages::getInstance();
+    // A deck that carries the toasts shows the others itself (his call, 2 Dec:
+    // a panel switched off never pops up for what a deck shows); a broken
+    // install still takes the Dash, whose block letters need no font.
     const bool borrowed = !isVisibleAnySurface() &&
-                          (messages.installProblem() || borrows(messages.pendingStartup()));
+                          (messages.installProblem() ||
+                           (SystemMessages::interrupts(messages.pendingStartup()) &&
+                            !HudManager::getInstance().toastDeck()));
     if (borrowed != m_borrowed) {
         m_borrowed = borrowed;
         setDataDirty();
-    }
-}
-
-bool DashHud::borrows(Startup message) {
-    switch (message) {
-        case Startup::BrokenInstall:
-        case Startup::Update:   // offered only with the update check on
-        case Startup::Welcome:  // a new install ships with the Dash off
-            return true;
-        case Startup::Updated:
-            return UpdateChecker::getInstance().isEnabled();
-        case Startup::None:
-        default:
-            return false;
     }
 }
 
@@ -69,7 +59,7 @@ DashHud::Startup DashHud::cardMessage() const {
     // Borrowed, the card is the message's alone.
     if (m_borrowed) {
         const Startup owed = messages.pendingStartup();
-        return borrows(owed) ? owed : Startup::None;
+        return SystemMessages::interrupts(owed) ? owed : Startup::None;
     }
     if ((m_options & OPT_NOTICE_TAKEOVER) &&
         NoticeTracker::getInstance().current().kind != NoticeTracker::Kind::None) {
@@ -87,27 +77,8 @@ void DashHud::answerMessage(Startup message) {
     setDataDirty();
 }
 
-void DashHud::tickMessage() {
-    const Startup message = m_page == Page::NOTICES ? cardMessage() : Startup::None;
-    const auto now = std::chrono::steady_clock::now();
-    if (message != m_timedMessage) {
-        m_timedMessage = message;
-        m_messageShownMs = 0.0f;
-        m_messageTick = now;
-        return;
-    }
-    if (message == Startup::None || message == Startup::Welcome || message == Startup::BrokenInstall) return;
-    float dtMs = std::chrono::duration<float, std::milli>(now - m_messageTick).count();
-    m_messageTick = now;
-    // A gap between Draws (a menu, a load) is not time on screen.
-    if (dtMs > 100.0f) dtMs = 100.0f;
-    if (isHeldBack()) return;
-    m_messageShownMs += dtMs;
-    if (m_messageShownMs >= MESSAGE_SHOWN_MS) {
-        SystemMessages::getInstance().expireStartup(message);
-        SettingsManager::getInstance().markDirty();
-        setDataDirty();
-    }
+DashHud::Startup DashHud::shownStartup() const {
+    return m_page == Page::NOTICES ? cardMessage() : Startup::None;
 }
 
 void DashHud::followMessageClick() {

@@ -9,6 +9,7 @@
 // ============================================================================
 #include "stats_manager.h"
 #include "plugin_data.h"
+#include "class_underdog.h"
 #include "race_finish_extras.h"
 
 #include <vector>
@@ -61,6 +62,8 @@ void StatsManager::recordRaceFinishExtras(const PluginData& pd, int playerRaceNu
         r.state = so->state;
         r.gapLaps = so->gapLaps;
         r.bestLapMs = so->bestLap;
+        const RaceEntryData* entry = pd.getRaceEntry(num);
+        r.mx2 = ClassUnderdog::familyOf(entry ? entry->category : nullptr) == ClassUnderdog::Family::MX2;
         s_riders.push_back(r);
     }
     const RaceFinishExtras::Facts f =
@@ -78,6 +81,12 @@ void StatsManager::recordRaceFinishExtras(const PluginData& pd, int playerRaceNu
     extras.lapsPutOn = f.lapsPutOn;
     extras.lastOfFinishers = f.lastOfFinishers;
     extras.bestLapTwin = f.bestLapTwin;
+    // Outclassed: on MX1 yourself, and an MX2 bike finished ahead. Read at the
+    // flag, not the drop: only the riders who finished ahead matter, and they
+    // are all still entered.
+    const RaceEntryData* self = pd.getRaceEntry(playerRaceNum);
+    extras.outclassed = f.behindAnMx2 &&
+        ClassUnderdog::familyOf(self ? self->category : nullptr) == ClassUnderdog::Family::MX1;
     extras.aheadName = ahead ? ahead->name : nullptr;
     extras.behindName = behind ? behind->name : nullptr;
     m_exploration.onRaceExtras(extras);

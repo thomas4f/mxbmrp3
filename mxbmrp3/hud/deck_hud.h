@@ -55,9 +55,9 @@
 //
 // What a deck shows is gathered here (deck_hud_gather.cpp); how it LOOKS is
 // its theme's layout (themes/<name>/decks.ini or decks-slanted.ini,
-// hud/deck_layout.h), drawn by one generic drawer (deck_hud_draw.cpp). The
-// Slanted switch on the Decks tab picks the Slanted layout for every deck, so
-// a set reads as one graphic.
+// hud/deck_layout.h), drawn by one generic drawer (deck_hud_draw.cpp). Each
+// deck's Shape on the Decks tab picks which: Upright, Lean (the Slanted
+// layout) or Lean back (that one mirrored).
 //
 // REBUILDS. A deck rebuilds only when what it SHOWS changed: update() reads a
 // handful of quantized numbers (the shown tenth, the lit block, the gear) into
@@ -72,6 +72,7 @@
 #include "deck_layout.h"
 #include "deck_meter.h"
 #include "../core/fmx_trick_stats.h"
+#include "../core/system_messages.h"
 #include "digit_roll.h"
 #include "now_playing_card.h"
 #include "official_gap_freeze.h"
@@ -123,10 +124,18 @@ public:
 
     // The kind it draws (a carousel's: the deck showing now)
     Kind kind() const { return m_kind; }
+    // How much of its `fit` a string would take in this deck's widest text of
+    // `field`, in thousandths, at the size the drawer gives it (the font, the
+    // band's cap, the tail); -1 when no text of that field has a fit. For
+    // deck_hud_test's tier check, against the layout the last rebuild drew.
+    int fitPermille(int field, const char* text) const;
     bool isCarousel() const { return m_carousel; }
     // A carousel on screen whose notices take it over: NoticeTracker must step
     // for it, as for the Dash (DashHud::watchesNotices), with no other panel up
     bool watchesNotices() const { return m_carousel && isVisibleAnySurface() && (m_carOptions & CAR_NOTICES) != 0; }
+    // The startup message it shows (None: none), while it carries the toasts
+    // (HudManager::toastDeck): HudManager runs their shown clock off it.
+    SystemMessages::Startup shownStartup() const;
 
     // THE CAROUSEL. One deck-sized frame showing the decks it is given, one at
     // a time, in this order (the wide ones, the Decks workbench's set). A step
@@ -136,9 +145,11 @@ public:
     // (PageFlip, page_flip.h, as the Dash's pages). The title tab carries a
     // marker of where in the turn it is. With Notice focus on, a new race
     // notice takes it over for CAROUSEL_NOTICE_US (its clock waits), as on the
-    // Dash; a step dismisses it. Combo only where the game has FMX; Now Playing
-    // only while a player plays or pauses (carouselOn). Notice stays out:
-    // Notice focus is its turn.
+    // Dash; a step dismisses it. With no Notice deck on, a toast (an
+    // achievement, a message) or a startup message takes it over too, while
+    // it is up (HudManager::toastDeck). Combo only where
+    // the game has FMX; Now Playing only while a player plays or pauses
+    // (carouselOn). Notice stays out: Notice focus is its turn.
     static constexpr Kind CAROUSEL_KINDS[] = { Kind::Timing, Kind::Gap, Kind::Rival, Kind::Session, Kind::Inputs,
                                                Kind::LapLog,
 #if GAME_HAS_FMX
@@ -163,12 +174,51 @@ public:
     // which puts the deck's name up first (Deck names on)
     void carouselStep(int direction, bool named);
 
-    // SLANTED, ONE SWITCH FOR EVERY DECK (Settings > Decks), so a set reads as
-    // one graphic: the theme's decks-slanted.ini layout, else its decks.ini
-    // (AssetManager::getThemeDeck). Saved once, in [Decks]
-    // (SettingsManager::cap_Decks).
-    static void setSlanted(bool slanted);
-    static bool slanted() { return s_slanted; }
+    // SHAPE, EACH DECK ITS OWN (its row on the Decks tab, its section's
+    // `shape`), so a set can lean toward the middle of the screen from both
+    // sides: the theme's layout of that shape (AssetManager::getThemeDeck).
+    // A layout's Shape, or AUTO: the one that leans toward the middle from the
+    // corner the deck sits in -- Lean / top left and bottom right, Lean \ top
+    // right and bottom left, Upright in the middle column or row (drawnShape),
+    // turning as the deck is dragged across (his call, 1 Dec: see it flip
+    // before letting go).
+    // SHARED SHAPE (his pick, 2 Dec): one Shape for the set (Settings >
+    // Decks > Style, [Decks] shape, Auto by default), and each deck's own
+    // starts on DEFAULT, which follows it; any other choice overrides it for
+    // that deck. 1.36's Slanted switch becomes the shared Shape (Lean).
+    static constexpr int SHAPE_AUTO = DeckLayout::SHAPE_COUNT;
+    static constexpr int SHAPE_DEFAULT = SHAPE_AUTO + 1;          // a deck's: the shared Shape
+    static constexpr int SHARED_SHAPE_CHOICES = SHAPE_AUTO + 1;   // the shared one's: no Default
+    static constexpr int SHAPE_CHOICES = SHAPE_DEFAULT + 1;
+    static const char* shapeName(int choice);     // its saved name
+    static int shapeByName(const std::string& name);   // -1 = none
+    void setShape(int choice);
+    int shape() const { return m_shape; }   // as chosen: SHAPE_DEFAULT follows sharedShape()
+    static void setSharedShape(int choice);
+    static int sharedShape() { return s_shape; }
+    DeckLayout::Shape drawnShape() const;
+    // THEME NONE NEVER LEANS (his call, 2 Dec): its Upright is a flat fill,
+    // its leans Cabinet Dark's painted pictures, a mix; every deck stands
+    // Upright, its Shape kept for the theme picked next. False then.
+    bool themeLeans() const;
+    // AUTO AT A SCREEN EDGE (his call, 2 Dec): a leaning deck whose outer end
+    // is at the window's left or right edge stands that end upright and leans
+    // only the inner one -- | / and | \ on the left, \ | and / | on the right
+    // -- drawn in its theme's Upright layout from the frame's own pieces
+    // (addOneEnd), its slanted end added on the inner side. A deck whose first
+    // box is the theme's frame outside the row template stands that frame
+    // (standsEnd); the Standings deck, whose lean is row strips, stands each
+    // row (standsRows, addStandingRow). Only in a theme with slanted ends; any
+    // other keeps the full lean. Set by drawnShape.
+    enum Stand : uint8_t { STAND_NONE = 0, STAND_LEFT, STAND_RIGHT };
+    // The tests both the decision (autoStand) and the draw ask of box 0
+    static bool standsEnd(const DeckLayout::Box& b) { return b.present && !b.row && b.art == DeckLayout::ART_PANEL; }
+    static bool standsRows(const DeckLayout::Box& b) {
+        return b.present && b.row && b.art == DeckLayout::ART_SOLID && b.hug == DeckLayout::F_NONE;
+    }
+    Stand drawnStand() const { return isAuto() ? m_autoStand : STAND_NONE; }   // as drawnShape last decided
+    Stand autoStand(bool left) const;
+    bool handleMouseInput(bool allowInput = true) override;
     // BARS AND STAMPS, likewise one switch each for every deck (Settings >
     // Decks > Style), saved in [Decks]. Bars off drops the bar a deck runs
     // along its foot (isBar); a meter that is the deck's readout (Speed's
@@ -178,19 +228,15 @@ public:
     static bool bars() { return s_bars; }
     static void setStamps(bool on);
     static bool stamps() { return s_stamps; }
-    // TITLE, OPACITY AND SCALE, one each for every deck too (Settings > Decks >
-    // Style), saved in [Decks]: a set keeps one look, and lines up on its cell
-    // grid at any size. Each deck's own BaseHud value follows them
-    // (applyShared), and so does its theme: a deck draws in the panel theme,
-    // never in one of its own. app_Decks applies them after the per-deck
-    // sections, so a hand-edited [XxxDeck] key cannot set one deck apart.
+    // TITLE, one switch for every deck too (Settings > Decks > Style), saved
+    // in [Decks], and no deck has a theme of its own: a deck draws in the
+    // panel theme. Each deck's own BaseHud title follows it (applyShared);
+    // app_Decks applies it after the per-deck sections, so a hand-edited
+    // [XxxDeck] showTitle or theme cannot set one deck apart. OPACITY AND
+    // SCALE are each deck's own (its row on the Decks tab, its [XxxDeck]
+    // section), so one deck can stand larger than the rest.
     static void setSharedTitle(bool on);
     static bool sharedTitle() { return s_title; }
-    static void setSharedOpacity(float opacity);   // 0..1, to the percent
-    static float sharedOpacity() { return s_opacity; }
-    static void setSharedScale(float scale);       // MIN_SCALE..MAX_SCALE, to the percent
-    static float sharedScale() { return s_scale; }
-    static constexpr float MIN_SCALE = 0.1f, MAX_SCALE = 3.0f;   // a HUD's Scale range
     static void applyShared();
     const DeckAsset* activeLayout() const;
     // Measure the faces the shown decks draw in (AssetManager::digitInk), at a
@@ -226,7 +272,7 @@ private:
     // layout draws it.
     struct Rows {
         // 48: the Session deck's format line ("Race 1 (10:00 + 2 laps), In
-        // Progress") whole; a layout's `fit` shrinks or cuts what is wider
+        // Progress") whole; a layout's `fit` cuts what is wider
         char text[DeckLayout::FIELD_COUNT][48];
         uint8_t tone[DeckLayout::FIELD_COUNT];
         // The pill field's words, oldest first, each its own tone
@@ -294,9 +340,9 @@ private:
     // Notice (deck_hud_notice.cpp): what is up, into the rows; false when
     // nothing is (the deck then draws nothing, and takes no click)
     bool gatherNotice(const DeckLayout::Deck* deck);
-    // Notice: what the deck shows, the toast or the notice. Read by the
-    // gather, the key and the click alike.
-    enum class NoticeUp : uint8_t { None, Notice, Toast, Preview };
+    // Notice: what the deck shows, the toast, the notice or a startup message
+    // (SystemMessages::Startup). Read by the gather, the key and the click alike.
+    enum class NoticeUp : uint8_t { None, Notice, Toast, Startup, Preview };
     NoticeUp noticeUp() const;
     void clickNotice();
     // Notice: the detail over the two detail lines, broken where the layout's
@@ -306,6 +352,11 @@ private:
     // around the player), into places[]; the count, and the first row after
     // a skip (-1 none). Read by the gather and the key alike.
     int standingsPlaces(int rows, int* places, int* breakAt) const;
+    // Standings, spectating: the row under the pointer, banded, and a left
+    // click on it follows that rider, as the Standings HUD's rows do. Once a
+    // frame (update); the row drawn as its rest place (rowOffset)
+    void followStandings();
+    int standingsRowAt(float x, float y) const;
     // The signed gap from the player to the rider in place `p` (ahead < 0),
     // ms; INT_MAX when there is none (alone, no lap yet, a lap apart: then
     // *laps says how many, signed the same way). In a race, the Standings
@@ -350,6 +401,9 @@ private:
     bool ranks() const { return m_kind == Kind::Race || m_kind == Kind::Rival || m_kind == Kind::Standings; }
     void rivalGaps(int* ahead, int* behind, int* shown) const;
     int rivalLastLap() const;   // ms, -1 before their first
+    // Timing: the shown rider's race time once through the flag, as the
+    // Timing HUD holds it; -1 before (or with no time to show)
+    static int timingFinishMs();
 
     // The quantized picture key update() compares (see REBUILDS above).
     static constexpr int KEY_SIZE = 14;
@@ -377,7 +431,12 @@ private:
     bool addArt(DeckLayout::Art art, int sprite, float x, float y, float w, float h, unsigned long fill);
     // A `caps` box: the theme's frame leaning over an upright rect, design px
     void addSlantFrame(const ThemeAsset& theme, float x, float y, float w, float h, unsigned long fill);
-    float drawPills(const DeckLayout::Text& t, int font, float fs, unsigned long color, bool draw);
+    float drawPills(const DeckLayout::Deck& deck, const DeckLayout::Text& t, int font, float fs, unsigned long color,
+                    bool draw);
+    // The deck's drawn outline at height y on one side, design px: the card's
+    // edge as its art leans (the layout's lean), or a standing deck's slanted
+    // end past it (drawnStand) unless !end. A stack hanging off the deck follows it.
+    float outlineX(const DeckLayout::Deck& deck, bool left, float y, bool end = true) const;
     float lx(float px) const;
     float ly(float py) const;
     void addCorners(const float* corners, unsigned long color, int sprite = PluginConstants::SpriteIndex::SOLID_COLOR);
@@ -387,21 +446,41 @@ private:
                    float shear = 0.0f, unsigned smooth = SMOOTH_LEFT | SMOOTH_RIGHT);
     // An upright rect's rim, k px thick (a box's and a pill's border)
     void addRimPx(float l, float t, float r, float b, float k, unsigned long color);
+    // The slant-edge ramp's sprite for a lean px wide at 1080p, 0 = none
+    static int slantEdgeSprite(float px);
+    // A slant-edge wedge over [x0, x1] x [t, b], turned a quarter `turn` times
+    void addWedgePx(float x0, float x1, float t, float b, int turn, unsigned long color, int edge);
+    // A row standing at a screen edge: its face and rim, its slanted end inside
+    void addStandingRow(float x, float y, float w, float h, unsigned long fill, float border, unsigned long rim);
+    // That row in its Lean strip's look: false with no Lean to take it from
+    bool drawStandingRows(float x, float y, float w, float h, float bgOpacity);
     unsigned long resolve(const DeckLayout::Color& c, ColorSlot fallback) const;
     // A layout image as this rebuild's theme draws it (DeckAsset::themedImages).
     int themed(int sprite) const;
     unsigned long imageColor(int sprite, int drawn, unsigned long fill) const;
     const DeckAsset* m_drawLayout = nullptr;   // set by each rebuild, for themed(), getFont() and getColor()
+    bool leansBack() const;                    // m_drawLayout is a Lean back one: the theme's mirrored ends
+    Stand m_drawStand = STAND_NONE;            // set by each rebuild: an end stands (drawnStand)
+    bool m_drawStandBack = false;              // ...and the other leans back (\)
+    // The face with its outer end upright, from the theme's frame pieces: its
+    // corners and edge on the outer end, its top, centre and bottom, and the
+    // slanted end past the box on the inner side; and that end's width
+    void addOneEnd(const struct ThemeAsset& theme, float x, float y, float w, float h, unsigned long fill);
+    float standEndWidth(const DeckLayout::Deck& deck) const;
     int m_drawTheme = -1;                    // its theme's index, -1 = none
     // activeLayout()'s memo: the layout and theme index resolved for one theme
-    // generation and theme (the name lookups are string scans, and Speed and
-    // Inputs rebuild near every frame). gen 0 = invalid; a Style change moves
-    // s_slantedGen past it.
+    // generation, theme and shape (the name lookups are string scans, and Speed
+    // and Inputs rebuild near every frame). gen 0 = invalid.
     struct LayoutMemo {
         unsigned int gen = 0;
-        unsigned int slantedGen = 0;
+        DeckLayout::Shape shape = DeckLayout::SHAPE_UPRIGHT;
+        Stand stand = STAND_NONE;
         const ThemeAsset* theme = nullptr;
         const DeckAsset* layout = nullptr;
+        // The theme's Upright, Lean / and Lean \ layouts, for the edge test
+        // (drawnShape); a lean the theme cannot draw is its Upright
+        const DeckAsset* upright = nullptr;
+        const DeckAsset* lean[2] = {};
         int themeIndex = -1;
     };
     mutable LayoutMemo m_layoutMemo;
@@ -426,13 +505,17 @@ private:
 
     Kind m_kind;                         // const but for a carousel's steps
     const bool m_carousel = false;
-    static bool s_slanted;               // setSlanted()
-    static unsigned int s_slantedGen;    // bumped by each change of it (LayoutMemo)
+    int m_shape = SHAPE_DEFAULT;         // setShape(): a DeckLayout::Shape, SHAPE_AUTO or SHAPE_DEFAULT
+    // The Shape it draws by: its own, or the shared one on Default
+    int effectiveShape() const { return m_shape == SHAPE_DEFAULT ? s_shape : m_shape; }
+    bool isAuto() const { return effectiveShape() == SHAPE_AUTO; }
+    mutable DeckLayout::Shape m_autoShape = DeckLayout::SHAPE_UPRIGHT;   // AUTO's, as last decided
+    mutable Stand m_autoStand = STAND_NONE;                              // ...and its end at a screen edge
+    bool m_reshaping = false;            // rebuildRenderData's one redraw for AUTO
+    static int s_shape;                  // setSharedShape()
     static bool s_bars;                  // setBars()
     static bool s_stamps;                // setStamps()
     static bool s_title;                 // setSharedTitle()
-    static float s_opacity;              // setSharedOpacity()
-    static float s_scale;                // setSharedScale()
     static void dirtyAllDecks();         // after a switch every deck reads
 
     // Session / rider the state below belongs to
@@ -444,6 +527,10 @@ private:
     // Standings: rows sliding to a new place (Motion on), as long as the
     // Standings HUD's do (row_slide.h)
     RowSlide m_placeSlide;
+    // Standings: the rider whose row the pointer is on, spectating (-1 none),
+    // and, while drawing, whether the row being drawn is that one
+    int m_hoverNum = -1;
+    bool m_rowHover = false;
     int m_rollRaceNum = -1;
 
     // EACH DECK'S STATE in a struct of its own, every member at its reset
@@ -470,13 +557,15 @@ private:
     SessionSeen m_session;
 
     // Timing: when each record notice was last raised, so a new one is news;
-    // the official time to the crossing held; the top speed through each
+    // the official time to the crossing held, or that the lap held was struck
+    // (INVALID, as the Timing HUD says it); the top speed through each
     // sector (the trap chip): this run's, the last's, the bests, and the
     // difference shown (in the shown unit; INT_MIN: no best to beat)
     static constexpr int MAX_SECTORS = 4;
     struct TimingState {
         std::chrono::steady_clock::time_point seenRecord[3] = {};
         int heldTime = -1;
+        bool heldInvalid = false;
         float trapRunMs = 0.0f, trapMs = 0.0f, trapBestMs[MAX_SECTORS] = {};
         int trapDiff = INT_MIN;
     };
@@ -574,9 +663,11 @@ private:
     void resetCarousel();
     int m_carIndex = 0;                        // into CAROUSEL_KINDS
     bool m_carHold = false;                    // a notice holds it (Kind::Notice)
+    SystemMessages::Startup m_carSeenStartup = SystemMessages::Startup::None;   // the startup message last taken over for
     int64_t m_carHoldUs = 0;                   // when the hold began
     int64_t m_carStepUs = 0;                   // the Auto clock's last step
     uint32_t m_carSeenNotice = 0;              // NoticeTracker's revision last taken over
+    uint32_t m_carSeenToast = 0;               // ToastFeed's, likewise (HudManager::toastDeck)
     PageFlip m_flip;
     // Once a frame while shown: the members, a click on the title, a notice,
     // the Auto clock and the flip's redraws
@@ -619,6 +710,11 @@ private:
     // The widest of the carousel's names at fs (design px), so the dots after
     // the title stand still as the decks step
     float widestName(int font, float fs) const;
+    // A text's drawn size (design px scaled) in this font: its size, capped so
+    // a tall face's figures stand in its band; and a string's whole run at fs,
+    // its tail drawn smaller. The drawer and fitPermille share both.
+    float textSize(const DeckLayout::Text& t, int font, float size) const;
+    float runWidth(const DeckLayout::Text& t, int font, const char* str, float fs) const;
     void drawMarker(const DeckLayout::Text& t, float x, unsigned long on);
     int m_dotSprite = 0;
     unsigned int m_dotSpriteGen = 0xFFFFFFFFu;

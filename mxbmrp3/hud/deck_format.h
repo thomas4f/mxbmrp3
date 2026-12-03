@@ -30,9 +30,16 @@ inline void formatLapHundredths(char* buf, size_t n, int ms, bool shortForm) {
     if (shortForm && m == 0) snprintf(buf, n, "%d.%02d", s, h);
     else snprintf(buf, n, "%d:%02d.%02d", m, s, h);
 }
-// "15.37": a sector, in hundredths; from a minute on, as a lap time
-// ("1:02.37"). Sectors are mostly under one, so the "0:" always goes.
-inline void formatSector(char* buf, size_t n, int ms) { formatLapHundredths(buf, n, ms, /*shortForm=*/true); }
+// "15.3": a sector, in tenths (cut, as the game cuts its thousandths), a
+// step calmer than the lap time beside it; from a minute on, as a lap time
+// ("1:02.3"). Sectors are mostly under one, so the "0:" always goes.
+inline void formatSector(char* buf, size_t n, int ms) {
+    if (n == 0) return;
+    if (ms < 0) { buf[0] = '\0'; return; }
+    const int m = ms / 60000, s = (ms % 60000) / 1000, t = (ms % 1000) / 100;
+    if (m == 0) snprintf(buf, n, "%d.%d", s, t);
+    else snprintf(buf, n, "%d:%02d.%d", m, s, t);
+}
 // A value at the step it is shown at, for a deck's picture key: a change
 // below the step must not rebuild.
 inline int quantize(float v, float step) { return std::isfinite(v) ? static_cast<int>(std::floor(v / step)) : 0; }

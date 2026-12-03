@@ -458,8 +458,10 @@ __declspec(dllexport) int MXBMRP3_Test_ColorOverridden(int slot) {
 __declspec(dllexport) unsigned long MXBMRP3_Test_ThemeOrDefaultColor(int slot) {
     return ColorConfig::getThemeOrDefaultColor(static_cast<ColorSlot>(slot));
 }
-// One named theme's identity, as "own=<n>;center=<sprite>;base=<name>;primary=<hex>",
-// or an empty string when no theme of that name is installed.
+// One named theme's identity, as "own=<n>;center=<sprite>;base=<name>;primary=<hex>"
+// (then its slanted frame's left end, plain and turned, upright and leaning back:
+// "leftEnd=<s>,<s>;turnedEnd=<s>,<s>"), or an empty string when no theme of that
+// name is installed.
 //
 // FOUR ANSWERS IN ONE HOOK because they are one question -- did this skin layer
 // correctly? `own` is the number of files the folder itself registers (zero for
@@ -474,10 +476,12 @@ __declspec(dllexport) void MXBMRP3_Test_ThemeInfo(const char* name, char* out, i
     const ThemeAsset* t = AssetManager::getInstance().getThemeByName(name);
     if (!t) return;
     const size_t primary = static_cast<size_t>(ColorSlot::PRIMARY);
-    snprintf(out, static_cast<size_t>(cap), "own=%zu;center=%d;base=%s;primary=%08lX;primarySet=%d",
+    snprintf(out, static_cast<size_t>(cap),
+             "own=%zu;center=%d;base=%s;primary=%08lX;primarySet=%d;leftEnd=%d,%d;turnedEnd=%d,%d",
              t->spriteFiles.size(), t->centerSprite, t->baseName.c_str(),
              static_cast<unsigned long>(t->colors[primary]),
-             t->colorSet[primary] ? 1 : 0);
+             t->colorSet[primary] ? 1 : 0, t->slantLeftSprite[0], t->slantLeftSprite[1],
+             t->slantLeftTurnedSprite[0], t->slantLeftTurnedSprite[1]);
 }
 
 // One named gauges pack as "base=<name>;tachoMax=<f>;speedoMax=<f>", empty when

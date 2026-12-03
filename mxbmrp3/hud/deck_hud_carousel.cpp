@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "../core/asset_manager.h"
+#include "../core/hud_manager.h"
 #include "../core/input_manager.h"
 #include "../core/media_manager.h"
 #include "../core/motion.h"
@@ -21,6 +22,7 @@
 #include "../core/i18n.h"
 #include "notice_tracker.h"
 #include "now_playing_card.h"
+#include "toast_feed.h"
 
 using namespace DeckLayout;
 
@@ -30,7 +32,7 @@ namespace {
 constexpr float DOT = 0.4f;
 constexpr float DOT_GAP = 0.25f;
 constexpr float DOT_LEAD = 0.55f;
-// The name may take this much of the deck's width before it shrinks
+// The name may take this much of the deck's width; past it, it is cut
 constexpr float NAME_ROOM = 0.9f;
 
 int countOn(uint32_t on) {
@@ -49,6 +51,7 @@ void DeckHud::resetCarousel() {
     m_carHold = false;
     m_carStepUs = 0;
     m_carSeenNotice = NoticeTracker::getInstance().revision();
+    m_carSeenToast = ToastFeed::getInstance().revision();
     m_kind = carouselMember();
     m_flip.stopFade();
     m_flip.clearName();
@@ -169,19 +172,41 @@ void DeckHud::followCarousel() {
     }
 
     // NOTICE FOCUS: a new race notice takes it over (unnamed), for
-    // CAROUSEL_NOTICE_US from the latest one or until none is up
+    // CAROUSEL_NOTICE_US from the latest one or until none is up; and, while
+    // it carries the toasts (HudManager::toastDeck: no Notice deck on), so
+    // does a new toast, for as long as the toast is up
+    const auto hold = [&] {
+        if (!m_carHold) {
+            m_carHold = true;
+            carouselShow(Kind::Notice, false);
+        }
+        m_carHoldUs = now;
+    };
     const NoticeTracker& notices = NoticeTracker::getInstance();
     if (notices.revision() != m_carSeenNotice) {
         m_carSeenNotice = notices.revision();
-        if ((m_carOptions & CAR_NOTICES) && notices.current().kind != NoticeTracker::Kind::None) {
-            if (!m_carHold) {
-                m_carHold = true;
-                carouselShow(Kind::Notice, false);
-            }
-            m_carHoldUs = now;
-        }
+        if ((m_carOptions & CAR_NOTICES) && notices.current().kind != NoticeTracker::Kind::None) hold();
     }
-    if (m_carHold && (now - m_carHoldUs >= CAROUSEL_NOTICE_US || noticeUp() == NoticeUp::None)) endCarouselHold(now);
+    const ToastFeed& feed = ToastFeed::getInstance();
+    if (feed.revision() != m_carSeenToast) {
+        m_carSeenToast = feed.revision();
+        if (feed.showing() && HudManager::getInstance().toastDeck() == this) hold();
+    }
+    // A startup message it carries takes it too, and keeps it until answered
+    // or run out, as a toast does
+    const bool startupUp = noticeUp() == NoticeUp::Startup;
+    const SystemMessages::Startup startup = startupUp ? SystemMessages::getInstance().pendingStartup()
+                                                      : SystemMessages::Startup::None;
+    if (startup != m_carSeenStartup) {
+        m_carSeenStartup = startup;
+        if (startupUp) hold();
+    }
+    // A toast it carries keeps it, under a notice that outranks it too (the
+    // toast's clock waits there, and shows after): let go then, it would run
+    // out unseen
+    const bool toastUp = (feed.showing() && HudManager::getInstance().toastDeck() == this) || startupUp;
+    if (m_carHold && (noticeUp() == NoticeUp::None || (!toastUp && now - m_carHoldUs >= CAROUSEL_NOTICE_US)))
+        endCarouselHold(now);
 
     // AUTO: on to the next deck this often, unnamed (only the rider's step is)
     const int autoS = AUTO_STEPS_S[std::clamp(m_carAuto, 0, AUTO_STEP_COUNT - 1)];
@@ -250,12 +275,14 @@ void DeckHud::finishCarousel(const Deck& deck) {
             if (deck.texts[i].present && !deck.texts[i].row) size = std::max(size, deck.texts[i].size);
         }
         const int font = getFont(FontCategory::TITLE);
-        float fs = ly(size);
+        const float fs = ly(size);
         const float room = lx((r - l) * NAME_ROOM);
-        const AssetManager& assets = AssetManager::getInstance();
-        while (fs > ly(size) * FIT_MIN_SHARE && assets.textWidth(font, m_carName, fs) > room) fs *= 0.9f;
+        // Cut like any deck text, at its size (deck_layout.h's `fit`)
+        char name[sizeof(m_carName)];
+        snprintf(name, sizeof(name), "%.*s", std::max(AssetManager::getInstance().fitChars(font, m_carName, room, fs), 0),
+                 m_carName);
         m_nameString = static_cast<int>(m_strings.size());
-        addString(m_carName, lx((l + r) * 0.5f), inkCenteredY(ly(t), ly(b - t), fs), PluginConstants::Justify::CENTER,
+        addString(name, lx((l + r) * 0.5f), inkCenteredY(ly(t), ly(b - t), fs), PluginConstants::Justify::CENTER,
                   font, Motion::scaleAlpha(getColor(ColorSlot::PRIMARY), in * share), fs);
     }
     // The deck stepped away from, as it was on screen, fading out

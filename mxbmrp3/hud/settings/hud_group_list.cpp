@@ -8,12 +8,12 @@
 // heading -- no label over the name column, the list's title stands there --
 // and the groups scroll under it, each in its own card, its name a row of the
 // list that shares its first entry's view (addListHeading). A list ends its
-// tab, so it fills down to the footer (planFilled). A switchesOnly list (the
-// Decks tab's) draws only each row's Visible switch, two to a line in the
-// Style card's cells -- and so has no labels and no labels' card: a heading
-// over nothing would be the one empty card in the panel. Its groups start
-// where that card stood, and the list takes its line and seam, so the tab
-// keeps its height.
+// tab, so it fills down to the footer (planFilled). A list without look
+// columns (the Decks tab's, whose Title and theme are its Style card's) draws
+// Visible, Opacity and Scale only, Opacity and Scale moved up beside Visible.
+//
+// THE COLUMNS (widgetColumns) are placed here too, once for the labels' card
+// and each row (addWidgetRow) alike.
 //
 // THE LANDING is decided when the tab opens rather than when it is drawn: a
 // drawing that edits what it draws would also pull the list back every time it
@@ -27,6 +27,7 @@
 #include "../settings_hud.h"
 #include "../../core/i18n.h"
 
+#include <algorithm>
 #include <cstring>
 
 const HudGroupList::List* HudGroupList::of(int tabId) {
@@ -47,83 +48,67 @@ void SettingsHud::landListRow(int tabId) {
     }
 }
 
+SettingsLayoutContext::WidgetColumns SettingsLayoutContext::widgetColumns(const HudGroupList::Column* own) const {
+    // Name (11 chars + air: "Now Playing"), Visible / Title (3-char values), Texture
+    // (the remainder, 8: the de/sv/es "Default"), Opacity / Scale (4-char percentages):
+    // every control is value + 4 wide. Texture gives the name one char, its gap the other.
+    // The scrollbar lives in the panel's padding, so the columns keep all their width.
+    constexpr int NAME_CHARS = 12, WIDE_GAP_CHARS = 2, GAP_CHARS = 2;
+    constexpr int TOGGLE_CHARS = 3 + 4;
+    constexpr int PERCENT_CHARS = 4 + 4;
+    const int fixedChars = NAME_CHARS + 2 * TOGGLE_CHARS + WIDE_GAP_CHARS + 2 * GAP_CHARS + 5 + 2 * PERCENT_CHARS;
+    WidgetColumns cols;
+    cols.texChars = std::max(3, layout().settingsContentAreaChars() - fixedChars);
+    const float cw = charWidth();
+    cols.visX = labelX + cw * NAME_CHARS;
+    cols.titleX = cols.visX + cw * (TOGGLE_CHARS + WIDE_GAP_CHARS);
+    cols.texX = cols.titleX + cw * (TOGGLE_CHARS + GAP_CHARS);
+    cols.opacityX = own ? cols.titleX + cw * (own->chars + 4 + GAP_CHARS)   // after the list's own
+                        : cols.texX + cw * (cols.texChars + 4 + 1);
+    cols.scaleX = cols.opacityX + cw * (PERCENT_CHARS + GAP_CHARS);
+    return cols;
+}
+
 void SettingsLayoutContext::addHudGroupList(const HudGroupList::List& list, float viewLines) {
     SettingsHud& hud = *parent;
 
-    if (list.switchesOnly) {
-        // No labels' card: the list takes its heading line and the seam under it
-        const float seam = hud.cardPadBotY() + hud.contentGapY() + hud.cardPadTopY();
-        viewLines += 1.0f + seam / lineHeightNormal;
+    const WidgetColumns cols = widgetColumns(list.own);
+    const float headingY = addSectionHeading(I18n::tr(list.title));
+    const auto columnLabel = [&](const char* text, float x) {
+        hud.addString(text, x, headingY, PluginConstants::Justify::LEFT,
+            PluginConstants::Fonts::getStrong(), ColorConfig::getInstance().getPrimary(), fontSize);
+    };
+    columnLabel(TR("Visible"), cols.visX);
+    if (list.own) {
+        columnLabel(I18n::tr(list.own->label), cols.titleX);
     } else {
-        const WidgetColumns cols = widgetColumns();
-        const float headingY = addSectionHeading(I18n::tr(list.title));
-        const auto columnLabel = [&](const char* text, float x) {
-            hud.addString(text, x, headingY, PluginConstants::Justify::LEFT,
-                PluginConstants::Fonts::getStrong(), ColorConfig::getInstance().getPrimary(), fontSize);
-        };
-        columnLabel(TR("Visible"), cols.visX);
         columnLabel(TR("Title"), cols.titleX);
         columnLabel(TR("Texture"), cols.texX);
-        columnLabel(TR("Opacity"), cols.opacityX);
-        columnLabel(TR("Scale"), cols.scaleX);
     }
+    columnLabel(TR("Opacity"), cols.opacityX);
+    columnLabel(TR("Scale"), cols.scaleX);
 
     // The labels' row is a card of its own, fixed; the groups scroll under it
     beginUntitledSection();
     beginScroll(list.scroll, viewLines);
     const char* jumpTo = hud.m_listJumpTo;
     hud.m_listJumpTo = nullptr;
-    const auto lands = [jumpTo](const HudGroupList::Row* row) {
-        return jumpTo && row && std::strcmp(jumpTo, row->tooltipId) == 0;
-    };
-    // A Visible switch as a cell of a two-cell line, "Name  < On >" as the
-    // Style card's switches draw, on the surface being edited (as addWidgetRow)
-    const auto addSwitch = [&](const HudGroupList::Row& row, BaseHud* target) {
-        addToggleControl(I18n::tr(row.name), target->isVisibleOnActiveSurface(),
-                         SettingsHud::ClickRegion::HUD_TOGGLE, target, static_cast<uint32_t*>(nullptr), 0u,
-                         true, row.tooltipId);
-    };
     for (int g = 0; g < list.groupCount; ++g) {
         bool first = true;   // the group's name shares its first row; a group with none is left out
-        // switchesOnly: the line's left cell, waiting for its right one
-        const HudGroupList::Row* left = nullptr;
-        BaseHud* leftTarget = nullptr;
-        // Opens the next line of the list; false when it is out of view
-        const auto openLine = [&](bool landsHere) {
-            if (first) scrollGroup();
-            if (landsHere) scrollToHere();
-            const bool drawn = scrollRow(first ? 2.0f : 1.0f);
-            if (drawn && first) addListHeading(I18n::tr(list.groups[g]));
-            first = false;
-            return drawn;
-        };
-        const auto addSwitchLine = [&](const HudGroupList::Row* right, BaseHud* rightTarget) {
-            if (!openLine(lands(left) || lands(right))) return;
-            beginColumns(2, right ? 2 : 1);
-            addSwitch(*left, leftTarget);
-            if (right) addSwitch(*right, rightTarget);
-            endColumns();
-        };
         for (int i = 0; i < list.rowCount; ++i) {
             const HudGroupList::Row& row = list.rows[i];
             if (row.group != g) continue;
             BaseHud* target = row.get(hud);
             if (!target) continue;
-            if (list.switchesOnly) {
-                if (!left) {
-                    left = &row;
-                    leftTarget = target;
-                    continue;
-                }
-                addSwitchLine(&row, target);
-                left = nullptr;
-                continue;
-            }
-            if (!openLine(lands(&row))) continue;
+            if (first) scrollGroup();
+            if (jumpTo && std::strcmp(jumpTo, row.tooltipId) == 0) scrollToHere();
+            const bool drawn = scrollRow(first ? 2.0f : 1.0f);
+            if (drawn && first) addListHeading(I18n::tr(list.groups[g]));
+            first = false;
+            if (!drawn) continue;
             addWidgetRow(I18n::tr(row.name), target, !row.pointer, true, !row.pointer, true,
-                         row.tooltipId, row.pointer);
+                         row.tooltipId, row.pointer, list.own);
         }
-        if (left) addSwitchLine(nullptr, nullptr);
     }
     endScroll();
 }

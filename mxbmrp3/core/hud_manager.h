@@ -369,12 +369,16 @@ public:
     // not on screen cannot take a click through the prompt (it did: the draw
     // pass skipped it while the input pass still fed it). The Toggles strip
     // and the pointer are not held back; they are how the menu comes back.
-    // The toast card stands down the same way while the Notice deck carries
-    // the toasts (noticeDeckCarriesToasts): one toast, one place.
     bool standsDown(const BaseHud* hud) const;
-    // The Notice deck is on (and decks are not toggled off): it shows the
-    // toasts, through one queue with the race notices.
-    bool noticeDeckCarriesToasts() const;
+    // The deck that shows the toasts, through one queue with the race notices,
+    // while decks are not toggled off: the Notice deck when it is on, else the
+    // Carousel with Notice focus; nullptr: none. The toast card shows them as
+    // well while it is on, and the startup messages show there in place of
+    // the Dash popping up switched off.
+    const class DeckHud* toastDeck() const;
+    // Once a frame, after the HUDs update: SystemMessages::tickStartupShown off
+    // the panel that shows the startup message up.
+    void tickStartupShown();
     // True for a HUD the frame is not drawing for a reason OTHER than its own
     // visibility flag: the prompt above, the hide-all-HUDs hotkey, the widgets
     // toggle. The one answer the draw pass and the input pass share, so a HUD

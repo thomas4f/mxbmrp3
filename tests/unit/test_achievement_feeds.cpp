@@ -3,13 +3,16 @@
 // The pure rules behind the November achievement rows: Slalom (slalom.h),
 // Leapfrog (leapfrog.h), Grounded and Flat Out (lap_purity.h), Feather Touch
 // (feather_touch.h), and the four read off the final classification - Rush
-// Hour, Fall From Grace, Photocopy and Nemesis (race_finish_extras.h).
+// Hour, Fall From Grace, Photocopy, Nemesis and Outclassed
+// (race_finish_extras.h) - and the class rule behind Underdog and Above Your
+// Weight (class_underdog.h).
 //
 // test_plugin_utils.cpp provides the doctest impl + main; this TU only
 // registers more tests.
 // ============================================================================
 #include "doctest.h"
 
+#include "core/class_underdog.h"
 #include "core/feather_touch.h"
 #include "core/lap_purity.h"
 #include "core/leapfrog.h"
@@ -152,8 +155,45 @@ TEST_CASE("Race finish extras read the classification") {
         const Rider none[2] = { rider(1, RACING, 0, -1), rider(2, RACING, 0, -1) };
         CHECK_FALSE(RaceFinishExtras::of(none, 2, 0).bestLapTwin);   // no lap is not a match
     }
+    SUBCASE("an MX2 bike that finished ahead, not one behind or retired (Outclassed)") {
+        Rider field[4] = { rider(1, RACING, 0, 60000), rider(2, RETIRED, 0, 61000),
+                           rider(3, RACING, 0, 62000), rider(4, RACING, 0, 63000) };
+        field[3].mx2 = true;   // behind the player: not one that beat you
+        field[1].mx2 = true;   // ahead in the order, but it did not finish
+        CHECK_FALSE(RaceFinishExtras::of(field, 4, 2).behindAnMx2);
+        field[0].mx2 = true;
+        CHECK(RaceFinishExtras::of(field, 4, 2).behindAnMx2);
+    }
     SUBCASE("alone in the race is not last") {
         const Rider field[1] = { rider(1, RACING, 0, 60000) };
         CHECK_FALSE(RaceFinishExtras::of(field, 1, 0).lastOfFinishers);
     }
+}
+
+TEST_CASE("Underdog reads the class family from the name's first word") {
+    using ClassUnderdog::Family;
+    using ClassUnderdog::familyOf;
+    CHECK(familyOf("MX1") == Family::MX1);
+    CHECK(familyOf("MX1 OEM") == Family::MX1);
+    CHECK(familyOf("MX1-2T OEM") == Family::MX1);
+    CHECK(familyOf("MX2") == Family::MX2);
+    CHECK(familyOf("MX2 OEM") == Family::MX2);
+    CHECK(familyOf("MX2-2T OEM") == Family::MX2);
+    CHECK(familyOf("MX3 OEM") == Family::Other);
+    CHECK(familyOf("MX-E OEM") == Family::Other);
+    CHECK(familyOf("MX10") == Family::Other);   // a mod's class is not MX1 by prefix alone
+    CHECK(familyOf("MX") == Family::Other);
+    CHECK(familyOf("") == Family::Other);
+    CHECK(familyOf(nullptr) == Family::Other);
+}
+
+TEST_CASE("Underdog wants an MX2 bike against a mostly MX1 grid of three or more") {
+    using ClassUnderdog::Family;
+    using ClassUnderdog::isUnderdog;
+    CHECK(isUnderdog(Family::MX2, 3, 3));        // the smallest grid that counts
+    CHECK(isUnderdog(Family::MX2, 5, 3));        // three of five is a majority
+    CHECK_FALSE(isUnderdog(Family::MX2, 6, 3));  // half is not more than half
+    CHECK_FALSE(isUnderdog(Family::MX2, 2, 2));  // under the three-bike floor
+    CHECK_FALSE(isUnderdog(Family::MX1, 5, 5));  // on the big bike yourself
+    CHECK_FALSE(isUnderdog(Family::Other, 5, 5));
 }

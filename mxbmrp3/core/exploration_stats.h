@@ -97,7 +97,9 @@ public:
     // that is a field (MIN_FIELD), which the first opening line claims. A
     // pit start never arms it, and neither does joining a race already under
     // way - both are correct, a holeshot is won off the gate.
-    void onGateDrop(int starters);
+    // `underdog` arms Underdog and Above Your Weight for this race, counted at
+    // the flag (onRaceExtras) so neither toasts in the first corner.
+    void onGateDrop(int starters, bool underdog);
     // A rider crossed an opening line (handlers/opening_line.h). Only the first
     // one after a gate drop is looked at; the rest of the race's lines cost one
     // bool test.
@@ -220,6 +222,7 @@ public:
         int lapsPutOn = 0;             // Rush Hour
         bool lastOfFinishers = false;  // Fall From Grace, with the holeshot
         bool bestLapTwin = false;      // Photocopy
+        bool outclassed = false;       // on MX1, with an MX2 bike finished ahead
         const char* aheadName = nullptr;   // Nemesis: the finishers either side
         const char* behindName = nullptr;
     };
@@ -335,6 +338,7 @@ private:
     bool m_holeshotArmed = false;      // a gate dropped and no opening split has been seen yet
     bool m_gotHoleshot = false;        // ...and it was the player's (Perfect Race's first quarter)
     bool m_awaitingOpeningSplit = false;   // ...and the player has not reached it yet (Charger's start)
+    bool m_underdogGrid = false;       // this race's grid made the player the underdog (class_underdog.h)
     int m_cleanLapRun = 0;             // consecutive clean laps so far (Spotless keeps the best)
     int m_lastLaps[5] = {};
     int m_lapCount = 0;                // laps in the current Metronome window; zeroed by a hit

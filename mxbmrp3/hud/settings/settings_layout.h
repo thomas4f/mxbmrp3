@@ -33,18 +33,29 @@ struct Row {
     // The Pointer row: Visible drives the menu-only cursor (addWidgetRow's menuOnlyPointerRow)
     bool pointer = false;
 };
+// A list's own column, in place of Title and Texture: its label, its values'
+// width in characters, and a row's control (a dropdown from 3 values on);
+// greyed while `enabled` says it does nothing (a greyed box takes no hover:
+// the row's tooltip, or one beside the list, says why)
+struct Column {
+    const char* label;                                  // N_()
+    int chars;
+    SettingsHud::CycleControl (*control)(BaseHud&);
+    const char* tooltipId;
+    bool (*enabled)() = nullptr;                        // nullptr: always
+};
 struct List {
     int tabId;
     ScrollView::Id scroll;
-    const char* title;                      // N_(): the column-label card's heading; nullptr when switchesOnly
+    const char* title;                      // N_(): the column-label card's heading
     const char* const* groups;              // N_() names, in list order
     int groupCount;
     const Row* rows;                        // grouped by `group`, most-used first in each
     int rowCount;
-    // Only a Visible switch a row, two rows a line, and no column labels or
-    // their card: a list whose other columns are one setting for every row (the
-    // Decks tab's, in its Style card)
-    bool switchesOnly = false;
+    // Non-null: no Title or Texture column, for a list whose rows share them
+    // (the Decks tab's, in its Style card), but this one of its own (the
+    // Decks' Shape); Opacity and Scale follow it
+    const Column* own = nullptr;
 };
 const List& widgets();   // settings_tab_widgets.cpp
 const List& decks();     // settings_tab_decks.cpp
@@ -620,7 +631,8 @@ struct SettingsLayoutContext {
         float visX, titleX, texX, opacityX, scaleX;
         int texChars;
     };
-    WidgetColumns widgetColumns() const;
+    // own: no Title or Texture, that column at Title's place (HudGroupList::List::own)
+    WidgetColumns widgetColumns(const HudGroupList::Column* own = nullptr) const;
 
     // Add a widget row for the Widgets tab table
     // The enable* parameters follow the visual column order:
@@ -640,7 +652,9 @@ struct SettingsLayoutContext {
         // m_bVisible (the pointer must stay drawable so it can still appear in the
         // settings menu), so it toggles the menu-only-cursor mode instead. On = the
         // pointer is summoned by mouse movement during play; Off = menu-only.
-        bool menuOnlyPointerRow = false
+        bool menuOnlyPointerRow = false,
+        // No Title or Texture column, this one instead (HudGroupList::List::own)
+        const HudGroupList::Column* own = nullptr
     );
 
     // A GROUPED HUD LIST (HudGroupList, above): the column labels' card, then
@@ -668,6 +682,11 @@ struct SettingsLayoutContext {
     // settings_fit_test's overflow number reports.
     std::vector<float> planSectionY;
     size_t nextSection = 0;
+    // UNTHEMED SECTIONS: where no theme paints a card, a faint tint of the
+    // primary colour over the card box (x, y, w, h; layout coordinates),
+    // reaching m_tintPad* past it. One look for the plan's sections
+    // (SettingsHud's render) and a grouped list's group cards (endScroll).
+    static void placeTint(const SettingsHud& hud, SPluginQuad_t& q, float x, float y, float w, float h);
 
 private:
     void openSectionCard();
@@ -708,12 +727,13 @@ private:
     bool m_scrollCull = true;
     bool m_scrollMoving = false;   // gliding or held: an edge row fades rather than vanishes
     bool m_rowOpen = false;
+    bool m_rowAnchor = false;      // the open dropdown anchored on the open row: it moves with it
     float m_rowTop = 0.0f;
     size_t m_rowQuad = 0, m_rowString = 0, m_rowRegion = 0;
     // The open list's group cards: each reserved before its rows (a card sits
     // behind them) and laid out at endScroll around every row it has, in view
     // or not (top/bot). `string`: where its rows' strings start.
-    struct ScrollGroup { int quad, string; float top, bot; };
+    struct ScrollGroup { int quad, string; float top, bot; bool tint; };   // tint: quad is one unthemed tint, not a card's slices
     static constexpr int MAX_SCROLL_GROUPS = 24;
     ScrollGroup m_groups[MAX_SCROLL_GROUPS] = {};
     int m_groupCount = 0;

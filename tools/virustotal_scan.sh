@@ -68,9 +68,15 @@ pace() {
 
 # Every request has a deadline: a VirusTotal that never answers must not hang
 # the release job until its timeout. 300 s covers a 32 MB upload.
+#
+# Each call leaves the body in $resp and returns curl's status. They are never
+# called inside $( ): pace() would then run in a subshell, last_req would never
+# advance here, and no request would wait - which is how the 1.36.0 release
+# run polled its first file nonstop until the daily quota was gone. Pinned by
+# tools/virustotal_scan_test.sh.
 CURL=(curl -sS --fail-with-body --connect-timeout 20 --max-time 300 -H "x-apikey: ${VT_API_KEY:-}")
-vt_get()  { pace; "${CURL[@]}" "$1"; }
-vt_post() { pace; "${CURL[@]}" -F "file=@$2" "$1"; }
+vt_get()  { pace; resp=$("${CURL[@]}" "$1"); }
+vt_post() { pace; resp=$("${CURL[@]}" -F "file=@$2" "$1"); }
 
 : > "$OUT"
 files=("$@"); names=(); shas=(); ids=()
@@ -89,14 +95,14 @@ else
         f=${files[i]}
         url=$API/files
         if (( $(stat -c %s "$f") > 32 * 1024 * 1024 )); then
-            if ! url=$(vt_get "$API/files/upload_url" | jq -er '.data' 2>/dev/null); then
+            if ! vt_get "$API/files/upload_url" || ! url=$(jq -er '.data' <<<"$resp" 2>/dev/null); then
                 problem "${names[i]}: no upload URL"; continue
             fi
         fi
         # Every parse is guarded: a 200 that is not the JSON we expect (an HTML
         # maintenance page, say) is an API problem like any other, never a
         # set -e exit from jq.
-        if ! resp=$(vt_post "$url" "$f"); then
+        if ! vt_post "$url" "$f"; then
             problem "${names[i]}: upload failed: $resp"; continue
         fi
         if ! id=$(jq -er '.data.id // empty' <<<"$resp" 2>/dev/null); then
@@ -111,7 +117,7 @@ else
     for i in "${!names[@]}"; do
         [[ -n "${ids[i]}" ]] || continue
         while :; do
-            if ! resp=$(vt_get "$API/analyses/${ids[i]}"); then
+            if ! vt_get "$API/analyses/${ids[i]}"; then
                 problem "${names[i]}: analysis lookup failed: $resp"; ids[i]=""; break
             fi
             if ! status=$(jq -er '.data.attributes.status' <<<"$resp" 2>/dev/null); then

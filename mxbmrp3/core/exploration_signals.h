@@ -112,6 +112,9 @@ enum class Signal : uint8_t {
     Photocopy,            // flag: a best lap equal to another rider's, to the millisecond
     FeatherTouch,         // count: big jumps landed softly
     Nemesis,              // flag: next to the same rider at the flag in three races of one launch
+    Underdog,             // flag: a race finished on MX2 against a mostly MX1 grid
+    AboveYourWeight,      // flag: ...and won
+    Outclassed,           // flag: on MX1, finished behind an MX2 bike
     COUNT
 };
 
@@ -205,6 +208,9 @@ constexpr SignalInfo kSignals[] = {
     { Signal::Photocopy,          "photocopy" },
     { Signal::FeatherTouch,       "featherTouch" },
     { Signal::Nemesis,            "nemesis" },
+    { Signal::Underdog,           "underdog" },
+    { Signal::AboveYourWeight,    "aboveYourWeight" },
+    { Signal::Outclassed,         "outclassed" },
 };
 
 constexpr int SIGNAL_COUNT = static_cast<int>(Signal::COUNT);

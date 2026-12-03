@@ -15,6 +15,7 @@
 #include "../core/asset_manager.h"
 #include "../core/hud_manager.h"
 #include "../core/i18n.h"
+#include "../core/input_manager.h"
 #include "gap_bar_hud.h"
 #include "../core/plugin_constants.h"
 #include "../core/motion.h"
@@ -126,14 +127,10 @@ float DeckHud::ly(float py) const {
     return py * (layout().cellH / defaultCellH) * m_fScale / REF_H;
 }
 
-bool DeckHud::s_slanted = false;   // the theme's Regular layout
-unsigned int DeckHud::s_slantedGen = 1;
-
+int DeckHud::s_shape = SHAPE_AUTO;   // his call, 1 Dec: lean toward the middle from where it sits
 bool DeckHud::s_bars = true;
 bool DeckHud::s_stamps = true;
 bool DeckHud::s_title = true;      // the deck's name, in its own art
-float DeckHud::s_opacity = 1.0f;
-float DeckHud::s_scale = 1.0f;
 
 void DeckHud::dirtyAllDecks() {
     HudManager& hm = HudManager::getInstance();
@@ -142,11 +139,106 @@ void DeckHud::dirtyAllDecks() {
     }
 }
 
-void DeckHud::setSlanted(bool slanted) {
-    if (s_slanted == slanted) return;
-    s_slanted = slanted;
-    ++s_slantedGen;
+const char* DeckHud::shapeName(int choice) {
+    if (choice == SHAPE_AUTO) return "auto";
+    if (choice == SHAPE_DEFAULT) return "default";
+    return choice >= 0 && choice < DeckLayout::SHAPE_COUNT ? DeckLayout::kShapeNames[choice] : "";
+}
+
+int DeckHud::shapeByName(const std::string& name) {
+    for (int k = 0; k < SHAPE_CHOICES; ++k) {
+        if (name == shapeName(k)) return k;
+    }
+    return -1;
+}
+
+void DeckHud::setShape(int choice) {
+    if (choice < 0 || choice >= SHAPE_CHOICES || m_shape == choice) return;
+    m_shape = choice;
+    setDataDirty();
+}
+
+void DeckHud::setSharedShape(int choice) {
+    if (choice < 0 || choice >= SHARED_SHAPE_CHOICES || s_shape == choice) return;
+    s_shape = choice;
     dirtyAllDecks();
+}
+
+// AUTO by where the deck's centre sits on the screen (its game position; the
+// companion draws the same look): each corner leans toward the middle, so the
+// slants meet there -- top left and bottom right Lean /, top right and bottom
+// left Lean \ (his call, 2 Dec) -- and a deck in the middle column or the
+// middle row stands Upright. Each middle is a band, not a line, and one a
+// leaning deck must go further in to leave than to enter, so a deck dropped on
+// its edge cannot flip between shapes as their slightly different widths move
+// its centre. A deck being dragged turns as it crosses (handleMouseInput).
+bool DeckHud::themeLeans() const {
+    const ThemeAsset* theme = activeTheme();
+    return theme && theme->hasArt();
+}
+
+DeckLayout::Shape DeckHud::drawnShape() const {
+    if (!themeLeans()) {
+        m_autoStand = STAND_NONE;
+        return DeckLayout::SHAPE_UPRIGHT;
+    }
+    if (!isAuto()) return static_cast<DeckLayout::Shape>(effectiveShape());
+    constexpr float CENTRED = 0.10f, CENTRED_HOLD = 0.11f;   // of the screen's width or height, either side of its middle
+    const float offX = m_fOffsetX + 0.5f * (m_fBoundsLeft + m_fBoundsRight) - 0.5f;
+    const float offY = m_fOffsetY + 0.5f * (m_fBoundsTop + m_fBoundsBottom) - 0.5f;
+    const float band = m_autoShape == DeckLayout::SHAPE_UPRIGHT ? CENTRED_HOLD : CENTRED;
+    m_autoShape = std::fabs(offX) < band || std::fabs(offY) < band ? DeckLayout::SHAPE_UPRIGHT
+                : (offX < 0.0f) == (offY < 0.0f)                   ? DeckLayout::SHAPE_LEAN
+                                                                   : DeckLayout::SHAPE_LEAN_BACK;
+    m_autoStand = autoStand(offX < 0.0f);
+    return m_autoShape;
+}
+
+// AUTO AT A SCREEN EDGE (deck_hud.h): measured on the deck's Upright box,
+// [offset, offset + its Upright width], whatever it draws now, so the
+// shape's own change of width cannot flip it back. A leaning deck pushed to
+// the edge stops where its tip meets it, so the edge counts from the lean's
+// overhang on (its Lean less its Upright width), plus two columns, so the
+// starter set's decks, a column in from the edge, count (his call, 2 Dec); a
+// column more to leave, as the middle's bands hold. The overhang is the
+// theme's widest, one edge for every deck: the Standings deck leans row by
+// row, a sliver of a framed deck's overhang, and stood only nearer the edge
+// than the deck beside it (his call, 3 Dec).
+DeckHud::Stand DeckHud::autoStand(bool left) const {
+    if (m_autoShape == DeckLayout::SHAPE_UPRIGHT) return STAND_NONE;
+    const bool back = m_autoShape == DeckLayout::SHAPE_LEAN_BACK;
+    const DeckAsset* upright = m_layoutMemo.upright;
+    const DeckAsset* lean = m_layoutMemo.lean[back];
+    // A theme that cannot lean this way stands the deck Upright whole
+    if (!upright || !lean || lean->shape != m_autoShape) return STAND_NONE;
+    const DeckLayout::Deck& u = upright->geometry.decks[static_cast<int>(m_kind)];
+    if (u.width <= 0.0f || u.boxCount <= 0 || !(standsEnd(u.boxes[0]) || standsRows(u.boxes[0]))) return STAND_NONE;
+    const ThemeAsset* theme = activeTheme();
+    if (!theme || !theme->hasSlantCaps(back)) return STAND_NONE;
+    const WindowBounds& wb = InputManager::getInstance().getWindowBounds();
+    const float gap = left ? m_fOffsetX - wb.left : wb.right - (m_fOffsetX + lx(u.width));
+    float widest = 0.0f;
+    for (int k = 0; k < DeckLayout::DECK_COUNT; ++k)
+        widest = std::max(widest, lean->geometry.decks[k].width - upright->geometry.decks[k].width);
+    const float overhang = lx(widest);
+    const float hold = lx(DeckLayout::COLUMN_PX) * (m_autoStand != STAND_NONE ? 3.0f : 2.0f);
+    if (gap >= overhang + hold) return STAND_NONE;
+    return left ? STAND_LEFT : STAND_RIGHT;
+}
+
+bool DeckHud::handleMouseInput(bool allowInput) {
+    const bool dragging = isDragging();
+    const bool handled = BaseHud::handleMouseInput(allowInput);
+    if (isAuto() && (dragging || isDragging())) {
+        // A move redraws the layout only (rebuildLayout); a shape is a new
+        // layout, so a deck that crosses redraws whole, under the pointer
+        const DeckLayout::Shape before = m_autoShape;
+        const Stand standBefore = m_autoStand;
+        if (drawnShape() != before || m_autoStand != standBefore) setDataDirty();
+        // Dropped: a shape it took on the way may not fit where it lands
+        if (!isDragging()) HudManager::getInstance().requestPositionValidation();
+    }
+    return handled;
 }
 
 void DeckHud::setBars(bool on) {
@@ -166,26 +258,12 @@ void DeckHud::setSharedTitle(bool on) {
     applyShared();
 }
 
-void DeckHud::setSharedOpacity(float opacity) {
-    if (!std::isfinite(opacity)) return;   // persisted: never a NaN or an Inf
-    s_opacity = std::round(std::clamp(opacity, 0.0f, 1.0f) * 100.0f) / 100.0f;
-    applyShared();
-}
-
-void DeckHud::setSharedScale(float scale) {
-    if (!std::isfinite(scale)) return;
-    s_scale = std::round(std::clamp(scale, MIN_SCALE, MAX_SCALE) * 100.0f) / 100.0f;
-    applyShared();
-}
-
 void DeckHud::applyShared() {
     HudManager& hm = HudManager::getInstance();
     for (int i = 0; i < HudManager::DECK_HUD_COUNT; ++i) {
         DeckHud* deck = hm.getDeckHud(i);
         if (!deck) continue;
         deck->setShowTitle(s_title);
-        deck->setBackgroundOpacity(s_opacity);
-        deck->setScale(s_scale);
         deck->clearThemeOverride();
     }
 }
@@ -205,18 +283,43 @@ const DeckHud::LayoutMemo& DeckHud::resolveLayout() const {
     const AssetManager& assets = AssetManager::getInstance();
     const ThemeAsset* theme = activeTheme();   // memoised on the same generation
     const unsigned int gen = assets.themeGeneration();
-    if (m_layoutMemo.gen == gen && m_layoutMemo.slantedGen == s_slantedGen && m_layoutMemo.theme == theme) return m_layoutMemo;
+    const DeckLayout::Shape shape = drawnShape();
+    const Stand stand = drawnStand();
+    if (m_layoutMemo.gen == gen && m_layoutMemo.shape == shape && m_layoutMemo.stand == stand &&
+        m_layoutMemo.theme == theme)
+        return m_layoutMemo;
+    // AUTO's shape changed on its own (a place given it): keep it on screen,
+    // as a drop does -- not the redraw that corrects a first guess made
+    // before the deck had a size (rebuildRenderData), which moved nothing
+    if (isAuto() && !isDragging() && !m_reshaping && m_layoutMemo.gen != 0 &&
+        (m_layoutMemo.shape != shape || m_layoutMemo.stand != stand))
+        HudManager::getInstance().requestPositionValidation();
+    const bool restyled = m_layoutMemo.gen != gen || m_layoutMemo.theme != theme;
     m_layoutMemo.gen = gen;
-    m_layoutMemo.slantedGen = s_slantedGen;
+    m_layoutMemo.shape = shape;
+    m_layoutMemo.stand = stand;
     m_layoutMemo.theme = theme;
     // The layout of the panel theme (a deck has no Theme of its own:
-    // applyShared), so a theme switch restyles every deck.
-    m_layoutMemo.layout = theme ? assets.getThemeDeck(*theme, s_slanted) : nullptr;
+    // applyShared), so a theme switch restyles every deck; an end standing
+    // draws in the Upright one
+    m_layoutMemo.layout = theme ? assets.getThemeDeck(*theme, stand ? DeckLayout::SHAPE_UPRIGHT : shape) : nullptr;
+    m_layoutMemo.upright = theme ? assets.getThemeDeck(*theme, DeckLayout::SHAPE_UPRIGHT) : nullptr;
+    m_layoutMemo.lean[0] = theme ? assets.getThemeDeck(*theme, DeckLayout::SHAPE_LEAN) : nullptr;
+    m_layoutMemo.lean[1] = theme ? assets.getThemeDeck(*theme, DeckLayout::SHAPE_LEAN_BACK) : nullptr;
+    // The edge test reads the two above: a theme's first resolve decides again
+    if (restyled && isAuto()) {
+        drawnShape();
+        if (m_autoStand != stand) return resolveLayout();
+    }
     // The theme's index, for its own pictures of the layout's images
     const std::vector<ThemeAsset>& themes = assets.getThemes();
     m_layoutMemo.themeIndex = theme && !themes.empty() && theme >= themes.data() && theme < themes.data() + themes.size()
         ? static_cast<int>(theme - themes.data()) : -1;
     return m_layoutMemo;
+}
+
+bool DeckHud::leansBack() const {
+    return m_drawLayout && m_drawLayout->shape == DeckLayout::SHAPE_LEAN_BACK;
 }
 
 const DeckAsset* DeckHud::activeLayout() const {
@@ -248,28 +351,31 @@ void DeckHud::resetToDefaults() {
     // default_positions_test.
     m_bVisible = m_kind == Kind::Timing || m_kind == Kind::Race || m_kind == Kind::Speed ||
                  m_kind == Kind::Fuel;
-    // The shared Title, Opacity and Scale (applyShared)
-    m_bShowTitle = s_title;
-    m_fBackgroundOpacity = s_opacity;
-    setScale(s_scale);
+    m_bShowTitle = s_title;   // the shared Title (applyShared)
+    m_shape = SHAPE_DEFAULT;   // the shared Shape (his pick, 2 Dec)
+    m_autoShape = DeckLayout::SHAPE_UPRIGHT;
+    m_fBackgroundOpacity = 1.0f;
+    setScale(1.0f);
     // Whole cells, as every deck box is (deck_grid_test)
     switch (m_kind) {
     case Kind::Timing:    setPosition(cellsX(1.0f), cellsY(1.0f)); break;
     case Kind::Race:      setPosition(cellsX(1.0f), cellsY(11.0f)); break;
     case Kind::Standings: setPosition(cellsX(1.0f), cellsY(22.0f)); break;
-    case Kind::Gap:       setPosition(cellsX(1.0f), cellsY(55.0f)); break;
-    case Kind::LapLog:    setPosition(cellsX(1.0f), cellsY(65.0f)); break;
-    case Kind::Rival:     setPosition(cellsX(1.0f), cellsY(75.0f)); break;
-    case Kind::Wheelie:   setPosition(cellsX(32.0f), cellsY(55.0f)); break;
-    case Kind::Spin:      setPosition(cellsX(32.0f), cellsY(65.0f)); break;
-    case Kind::Slide:     setPosition(cellsX(32.0f), cellsY(75.0f)); break;
+    case Kind::Rival:     setPosition(cellsX(22.0f), cellsY(11.0f)); break;
+    case Kind::Gap:       setPosition(cellsX(32.0f), cellsY(1.0f)); break;
+    case Kind::Combo:     setPosition(cellsX(1.0f), cellsY(59.0f)); break;
+    case Kind::Wheelie:   setPosition(cellsX(1.0f), cellsY(69.0f)); break;
+    case Kind::Slide:     setPosition(cellsX(22.0f), cellsY(69.0f)); break;
+    case Kind::LapLog:    setPosition(cellsX(1.0f), cellsY(79.0f)); break;
+    case Kind::Spin:      setPosition(cellsX(32.0f), cellsY(79.0f)); break;
     case Kind::Notice:    setPosition(cellsX(76.0f), cellsY(11.0f)); break;   // the Notices HUD's top, centred (Regular)
-    case Kind::Session:   setPosition(cellsX(76.0f), cellsY(76.0f)); break;
-    case Kind::Combo:     setPosition(cellsX(87.0f), cellsY(66.0f)); break;
-    case Kind::Inputs:    setPosition(cellsX(107.0f), cellsY(76.0f)); break;
-    case Kind::Media:     setPosition(cellsX(118.0f), cellsY(66.0f)); break;
-    case Kind::Speed:     setPosition(cellsX(138.0f), cellsY(76.0f)); break;
-    case Kind::Fuel:      setPosition(cellsX(159.0f), cellsY(76.0f)); break;
+    case Kind::Session:   setPosition(cellsX(118.0f), cellsY(69.0f)); break;
+    case Kind::Inputs:    setPosition(cellsX(108.0f), cellsY(79.0f)); break;
+    case Kind::Speed:     setPosition(cellsX(138.0f), cellsY(79.0f)); break;
+    // The right column a cell in from the screen's edge, as the left is:
+    // each deck's width (Media 30 columns, Fuel 20) and one cell short of it
+    case Kind::Media:     setPosition(1.0f - cellsX(31.0f), cellsY(69.0f)); break;
+    case Kind::Fuel:      setPosition(1.0f - cellsX(21.0f), cellsY(79.0f)); break;
     case Kind::COUNT:   break;
     }
     if (m_carousel) {
@@ -400,8 +506,8 @@ void DeckHud::stepEvents(int64_t nowUs) {
     }
     case Kind::Session: {
         // The session or its state changing: the new one as a stamp (the
-        // FORMAT row carries only the length). A new session wins over its
-        // state, which changes with it.
+        // format row names the session, but not its state). A new session
+        // wins over its state, which changes with it.
         const SessionData& sd = pd.getSessionData();
         const int type = sd.eventType * 1000 + sd.session;
         const bool seen = m_session.seenType != INT_MIN;
@@ -508,12 +614,13 @@ void DeckHud::update() {
         m_wasUnshown = true;
         forgetUnshown();
         // A carousel shown again opens on its deck, nothing held, its Auto
-        // clock starting then
+        // clock starting then; a startup message still up takes it again
         if (m_carousel) {
             if (m_carHold) {
                 m_carHold = false;
                 carouselShow(carouselMember(), false);
             }
+            m_carSeenStartup = SystemMessages::Startup::None;
             m_flip.stopFade();
             m_flip.clearName();
             m_carStepUs = 0;
@@ -570,6 +677,7 @@ void DeckHud::update() {
     }
 
     if (m_kind == Kind::Notice) clickNotice();
+    if (m_kind == Kind::Standings) followStandings();
     if (m_carousel) followCarousel();
 
     int key[KEY_SIZE] = {};
@@ -617,8 +725,11 @@ void DeckHud::computeKey(int (&key)[KEY_SIZE]) const {
     }
     case Kind::Timing: {
         const int64_t now = DigitRoll::nowUs();
-        const int elapsed = pd.isLapTimerValid() ? pd.getElapsedLapTime() : -1;
-        key[0] = held(now) ? -2 - m_timing.heldTime : (elapsed >= 0 ? elapsed / 100 : -1);
+        const int finishMs = timingFinishMs();
+        const int elapsed = finishMs < 0 && pd.isLapTimerValid() ? pd.getElapsedLapTime() : -1;
+        // Held: the time, or INVALID (a struck lap may carry the same time)
+        key[0] = held(now) ? (m_timing.heldInvalid ? -2 : -3 - m_timing.heldTime) : (elapsed >= 0 ? elapsed / 100 : -1);
+        key[9] = finishMs;   // the finish can land with the timer already stopped
         const IdealLapData* ideal = pd.getIdealLapData();
         key[1] = ideal ? ideal->lastLapTime : -1;
         const LapLogEntry* best = pd.getBestLapEntry();
@@ -630,7 +741,7 @@ void DeckHud::computeKey(int (&key)[KEY_SIZE]) const {
         key[5] = cur ? cur->split2 : -1;
         key[6] = cur ? cur->split3 : -1;
         const RiderTrackState* t = pd.getPlayerTrackPosition();
-        key[7] = t ? quantize(t->trackPos, 0.01f) : -1;
+        key[7] = t && elapsed >= 0 ? quantize(t->trackPos, 0.01f) : -1;   // the bar's fill (fillSectorMeter)
         float splits[SplitLearner::SLOTS];
         const int n = pd.collectSplitPositions(splits);
         key[8] = n;
@@ -691,6 +802,7 @@ void DeckHud::computeKey(int (&key)[KEY_SIZE]) const {
         key[1] = static_cast<int>(ToastFeed::getInstance().revision());
         key[2] = ToastFeed::getInstance().waiting();
         key[3] = static_cast<int>(noticeUp());
+        key[4] = static_cast<int>(SystemMessages::getInstance().pendingStartup());
         break;
     }
     case Kind::COUNT:
@@ -705,10 +817,13 @@ void DeckHud::computeKey(int (&key)[KEY_SIZE]) const {
 void DeckHud::rebuildRenderData() {
     if (ranks() && !m_rankFresh) refreshRank();   // a rebuild from outside update() reads a fresh place too
     const LayoutMemo& resolved = resolveLayout();
+    const DeckLayout::Shape drawnAs = resolved.shape;
     // The layout this rebuild draws in, for its images and fonts (the Notice
     // deck fits its detail to the font in the gather)
     m_drawLayout = resolved.layout;
     m_drawTheme = resolved.themeIndex;
+    m_drawStand = resolved.stand;
+    m_drawStandBack = resolved.shape == DeckLayout::SHAPE_LEAN_BACK;
     const DeckLayout::Deck* deck = m_drawLayout ? &m_drawLayout->geometry.decks[static_cast<int>(m_kind)] : nullptr;
     const bool drawable = deck && deck->width > 0.0f && deck->height > 0.0f;
 
@@ -749,6 +864,14 @@ void DeckHud::rebuildRenderData() {
     if (!s_stamps) m_rows.text[DeckLayout::STAMP][0] = '\0';
     stepAnimations();
     drawGathered();
+    // AUTO decides by where the deck's middle is, which takes its size: the
+    // first build has none yet (nor one whose shape a place changed), so a
+    // build that turns out on the wrong side of the middle redraws once
+    if (isAuto() && !m_reshaping && (drawnShape() != drawnAs || drawnStand() != m_drawStand)) {
+        m_reshaping = true;
+        rebuildRenderData();
+        m_reshaping = false;
+    }
 }
 
 void DeckHud::rebuildLayout() {
@@ -788,7 +911,11 @@ void DeckHud::drawGathered() {
         return;
     }
     // No layout installed: a small empty panel, still movable, nothing drawn.
-    setBounds(0.0f, 0.0f, lx(drawable ? deck->width : 64.0f), ly(drawable ? deck->height : 32.0f));
+    // An end standing adds its slanted end on the inner side (addOneEnd)
+    const float end = drawable ? lx(standEndWidth(*deck)) : 0.0f;
+    setBounds(m_drawStand == STAND_RIGHT ? -end : 0.0f, 0.0f,
+              lx(drawable ? deck->width : 64.0f) + (m_drawStand == STAND_LEFT ? end : 0.0f),
+              ly(drawable ? deck->height : 32.0f));
     if (!drawable) return;
     // Each title-art box is a card cover the panel's fill is cut around
     // (finalizeThemedFill); a pool of one strip overflows on the first, and the

@@ -586,6 +586,39 @@ def make_template(path, corner=CORNER, sets=SETS, ends=False):
     return w, h
 
 
+# MIRRORS ARE CUT TOO, never drawn. A picture that leans (the slanted ends, the
+# deck pictures: their lean is painted in) is also written flipped left to right
+# as <name>_mirror.tga, for the decks that lean the other way (Settings > Decks
+# > Shape, Lean \). The game draws a picture only as authored -- it has no
+# mirrored quad, its winding culls one -- so the flip has to be a file; cutting
+# it here means it can never disagree with its original. Every pixel out is
+# still a pixel in. Assembling skips them: the original is the art.
+MIRROR = "_mirror"
+
+# A LEFT END IS ALSO CUT TURNED half round, as <name>_turned.tga, for the same
+# reason: the game draws a picture only as authored, and reads its right-hand
+# edge as if it wrapped into its left-hand one. A left end's right-hand edge is
+# the seam, its left-hand one clear, so the seam read part clear (a thin line down
+# the deck). Drawn from the turned picture, its corners turned back, the end looks
+# the same and the misread edge is the clear outer side (DeckHud::addSlantFrame).
+TURNED = "_turned"
+LEFT_ENDS = ("frame_slant_left", "frame_slant_right" + MIRROR)   # each frame's left end
+
+
+def leans(name):
+    return name.startswith(("deck_", "frame_slant_")) and not name.endswith((MIRROR, TURNED))
+
+
+def turned(picture):
+    return [r[::-1] for r in picture[::-1]]
+
+
+def cut_names(name):
+    """The files a cell named `name` cuts to, its own first."""
+    out = [name] + ([name + MIRROR] if leans(name) else [])
+    return out + [n + TURNED for n in out if n in LEFT_ENDS]
+
+
 def slice_master(master, outdir=None, force_ini=False):
     """Cut a master by its .cells; (folder, names written, art warnings)."""
     out, cells = read_cells(master)
@@ -601,6 +634,15 @@ def slice_master(master, outdir=None, force_ini=False):
         pictures[name] = crop(rows, x, y, cw, ch)
         write_tga(os.path.join(outdir, name + ".tga"), pictures[name])
         written.append(name + ".tga")
+        cut = {name: pictures[name]}
+        if leans(name):   # its mirror, for the decks that lean the other way
+            cut[name + MIRROR] = [r[::-1] for r in pictures[name]]
+        for n in LEFT_ENDS:   # a left end, turned
+            if n in cut:
+                cut[n + TURNED] = turned(cut[n])
+        for n in cut_names(name)[1:]:
+            write_tga(os.path.join(outdir, n + ".tga"), cut[n])
+            written.append(n + ".tga")
 
     # A sheet with a frame is a theme, and a theme needs its ini
     if "frame_corner_tl" in pictures:
@@ -664,7 +706,8 @@ def assemble(theme_dir, out_png):
     The sets go in as 3x3 blocks (widened to square cells where can_fit allows);
     every other picture -- slanted ends, deck pictures -- goes in whole, as it is.
     """
-    tgas = sorted(f[:-4] for f in os.listdir(theme_dir) if f.lower().endswith(".tga"))
+    tgas = sorted(f[:-4] for f in os.listdir(theme_dir)
+                  if f.lower().endswith(".tga") and not f[:-4].endswith((MIRROR, TURNED)))   # cut, not art
     have = set(tgas)
     # A set rides along when its centre is there (title_center enables the title
     # set, as in the plugin); then all nine of its files are required.
@@ -725,12 +768,12 @@ def check_shipped():
         out, cells = read_cells(master)
         if not out:
             continue                      # debug: a measuring sheet, never shipped
+        cut = sorted(n for c in cells for n in cut_names(c[0]))
         shipped = sorted(x[:-4] for x in os.listdir(out) if x.lower().endswith(".tga"))
-        assert shipped == sorted(c[0] for c in cells), \
-            f"{f}: {out} holds {shipped}, the master cuts {sorted(c[0] for c in cells)}"
+        assert shipped == cut, f"{f}: {out} holds {shipped}, the master cuts {cut}"
         with tempfile.TemporaryDirectory() as td:
             slice_master(master, td)
-            for name, *_ in cells:
+            for name in cut:
                 a = open(os.path.join(td, name + ".tga"), "rb").read()
                 b = open(os.path.join(out, name + ".tga"), "rb").read()
                 assert a == b, f"{f}: {name}.tga differs from its cell -- edit the master and re-cut"
@@ -790,10 +833,25 @@ def selftest():
                         a[2] + a[4] <= b[2] or b[2] + b[4] <= a[2]), f"{a[0]} overlaps {b[0]}"
         cut = os.path.join(td, "cut")
         _, written, _ = slice_master(m, cut)
-        assert len([x for x in written if x.endswith(".tga")]) == len(sizes), written
+        leaning = [n for n in sizes if leans(n)]
+        assert len(leaning) == 5, leaning
+        assert len([x for x in written if x.endswith(".tga")]) == len(sizes) + len(leaning) + len(LEFT_ENDS), written
         for n in sizes:
             assert same(os.path.join(cut, n + ".tga"), os.path.join(theme, n + ".tga")), \
                 f"{n} changed through the round trip"
+        # Each leaning picture's mirror is it flipped, pixel for pixel; and a
+        # folder holding mirrors assembles as if they were not there.
+        for n in leaning:
+            orig = read_tga(os.path.join(cut, n + ".tga"))[2]
+            assert read_tga(os.path.join(cut, n + MIRROR + ".tga"))[2] == [r[::-1] for r in orig], \
+                f"{n}{MIRROR} is not {n} flipped"
+        # Each left end's turned copy is it turned half round, pixel for pixel
+        for n in LEFT_ENDS:
+            orig = read_tga(os.path.join(cut, n + ".tga"))[2]
+            assert read_tga(os.path.join(cut, n + TURNED + ".tga"))[2] == turned(orig), f"{n}{TURNED} is not {n} turned"
+        again = os.path.join(td, "again.png")
+        assemble(cut, again)
+        assert sorted(c[0] for c in read_cells(again)[1]) == sorted(sizes), "a mirror or turned end was assembled as art"
         assert slice_master(m)[0] == os.path.normpath(theme), "a cut without --out ignores `out`"
 
         # A theme.ini is bootstrapped, and an existing one is never clobbered.
@@ -847,7 +905,7 @@ def selftest():
             t = os.path.join(td, f"t{c}.png")
             make_template(t, c, SETS_WITH_TITLE, ends=True)
             _, written, _ = slice_master(t, os.path.join(td, f"c{c}"))
-            assert len([x for x in written if x.endswith(".tga")]) == 38, written
+            assert len([x for x in written if x.endswith(".tga")]) == 42, written   # + the ends' mirrors, turned left ends
             for x in written:
                 if x.endswith(".tga"):
                     _, _, cell = read_tga(os.path.join(td, f"c{c}", x))

@@ -410,6 +410,8 @@ public:
         m_padStemName       = sym<void(*)(int, char*, int)>("MXBMRP3_Test_GamepadStemName");
         m_spriteOrderMism   = sym<int(*)()>("MXBMRP3_Test_SpriteOrderMismatches");
         m_deckImageDups     = sym<int(*)()>("MXBMRP3_Test_DeckImageDuplicates");
+        m_deckTextFit       = sym<int(*)(int, const char*, const char*)>("MXBMRP3_Test_DeckTextFit");
+        m_translate         = sym<int(*)(const char*, const char*, char*, int)>("MXBMRP3_Test_Translate");
         m_spriteOrderSwap   = sym<int(*)(int, int)>("MXBMRP3_Test_SpriteOrderWithSwap");
         m_installWarning    = sym<int(*)(int, int, int, int)>("MXBMRP3_Test_InstallWarning");
         m_setPackShowBg     = sym<void(*)(int, int)>("MXBMRP3_Test_SetPackShowBg");
@@ -2407,6 +2409,19 @@ public:
     int spriteOrderMismatches() { return m_spriteOrderMism ? m_spriteOrderMism() : -1; }
     // Deck pictures registered twice within one layout (-1 = hook missing)
     int deckImageDuplicates() { return m_deckImageDups ? m_deckImageDups() : -1; }
+    // How much of its `fit` `text` takes in deck `kind`'s widest text of
+    // `field`, in thousandths; -1 = none (or hook absent). MXBMRP3_Test_DeckTextFit.
+    int deckTextFit(int kind, const char* field, const char* text) {
+        return m_deckTextFit ? m_deckTextFit(kind, field, text) : -1;
+    }
+    // TRC(context, english) / TR(english) as the plugin would draw it now
+    // ("" context = TR). MXBMRP3_Test_Translate.
+    std::string translate(const char* context, const char* english) {
+        if (!m_translate) return english;
+        char buf[256] = {};
+        m_translate(context, english, buf, static_cast<int>(sizeof(buf)));
+        return buf;
+    }
     // Re-run the checker with sprite table entries a and b (1-based) swapped,
     // restoring the table; non-zero = the checker catches skew (-1 = unavailable).
     int spriteOrderWithSwap(int a, int b) {
@@ -3337,8 +3352,8 @@ public:
     unsigned long effectiveColor(int slot)      { return m_effColor ? m_effColor(slot) : 0; }
     int  colorOverridden(int slot)              { return m_colorOverridden ? m_colorOverridden(slot) : -1; }
     unsigned long themeOrDefaultColor(int slot) { return m_themeOrDefColor ? m_themeOrDefColor(slot) : 0; }
-    // One named theme as "own=<n>;center=<sprite>;base=<name>;primary=<hex>;primarySet=<0|1>",
-    // empty when no such theme is installed. See MXBMRP3_Test_ThemeInfo for why
+    // One named theme as "own=<n>;center=<sprite>;base=<name>;primary=<hex>;primarySet=<0|1>;
+    // leftEnd=<lean>,<lean back>;turnedEnd=<lean>,<lean back>", empty when no such theme is installed. See MXBMRP3_Test_ThemeInfo for why
     // these four travel together.
     std::string themeInfo(const char* name) {
         char buf[256] = {0};
@@ -4235,6 +4250,8 @@ private:
     void        (*m_padStemName)(int, char*, int) = nullptr;
     int         (*m_spriteOrderMism)() = nullptr;
     int         (*m_deckImageDups)() = nullptr;
+    int         (*m_deckTextFit)(int, const char*, const char*) = nullptr;
+    int         (*m_translate)(const char*, const char*, char*, int) = nullptr;
     int         (*m_spriteOrderSwap)(int, int) = nullptr;
     int         (*m_installWarning)(int, int, int, int) = nullptr;
     void        (*m_setPackShowBg)(int, int) = nullptr;

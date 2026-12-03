@@ -192,8 +192,8 @@ msgstr "- Vorne"
 msgid "- Rear"
 msgstr "- Hinten"
 
-msgid "2ND CHANCE"
-msgstr "2. CHANCE"
+msgid "2ND CH."
+msgstr "2. CH."
 
 msgid "99 Problems"
 msgstr "99 Probleme"
@@ -236,20 +236,20 @@ msgstr "EINGABEN"
 msgid "PRACTICE"
 msgstr "TRAINING"
 
-msgid "PRE-FINAL"
-msgstr "VORFINALE"
+msgid "PREFINAL"
+msgstr "VORFIN."
 
 msgid "PRE-QUAL"
-msgstr "VORQUALI"
+msgstr "V-QUALI"
 
 msgid "Q-PRAC"
-msgstr "QUALI-TR."
+msgstr "Q-TRAIN."
 
 msgid "QUALIFY"
-msgstr "QUALIFYING"
+msgstr "QUALI"
 
 msgid "QUARTER"
-msgstr "VIERTELF."
+msgstr "VIERTEL"
 
 msgid "RACE 1"
 msgstr "RENNEN 1"
@@ -258,7 +258,7 @@ msgid "RACE 2"
 msgstr "RENNEN 2"
 
 msgid "ROUND"
-msgstr "DURCHGANG"
+msgstr "DURCHG."
 
 #. max 38 characters
 msgid "Rate or recommend it on mxb-mods,"
@@ -286,6 +286,10 @@ msgstr "ERFOLG"
 msgid "ALERT"
 msgstr "WARNUNG"
 
+msgid "ALL-TIME PB"
+msgstr "ALLZEIT-PB"
+
+msgctxt "deck"
 msgid "ALL-TIME PB"
 msgstr "ALLZEIT-PB"
 
@@ -773,6 +777,10 @@ msgstr "Unleserlich"
 msgid "Cancelled"
 msgstr "Abgebrochen"
 
+msgctxt "deck"
+msgid "Cancelled"
+msgstr "Abgebrochen"
+
 msgid "Carbon Footprint"
 msgstr "CO2-Fußabdruck"
 
@@ -1016,6 +1024,10 @@ msgstr "Vergleiche"
 msgid "Compass"
 msgstr "Kompass"
 
+msgid "Complete"
+msgstr "Abgeschlossen"
+
+msgctxt "deck"
 msgid "Complete"
 msgstr "Abgeschlossen"
 
@@ -1623,8 +1635,16 @@ msgstr "Extras"
 msgid "FASTEST LAP"
 msgstr "SCHNELLSTE RUNDE"
 
+msgctxt "deck"
+msgid "FASTEST LAP"
+msgstr "SCHNELLSTE RD."
+
 msgid "FINAL LAP"
 msgstr "SCHLUSSRUNDE"
+
+msgctxt "deck"
+msgid "FINAL LAP"
+msgstr "LETZTE RD."
 
 msgid "FINISHED"
 msgstr "IM ZIEL"
@@ -1645,6 +1665,10 @@ msgstr "FPS"
 
 msgid "FUEL"
 msgstr "SPRIT"
+
+msgctxt "deck"
+msgid "FUEL"
+msgstr "TANK"
 
 msgid "Factory Fresh"
 msgstr "Fabrikneu"
@@ -1712,6 +1736,10 @@ msgstr "Filter"
 msgid "Filter outliers"
 msgstr "Ausreißer weg"
 
+msgid "Final"
+msgstr "Finale"
+
+msgctxt "deck"
 msgid "Final"
 msgstr "Finale"
 
@@ -1940,6 +1968,10 @@ msgstr "GAME OVER - Klicken zum Beenden"
 
 msgid "GAP"
 msgstr "ABSTAND"
+
+msgctxt "deck"
+msgid "GAP"
+msgstr "ABST."
 
 #. max 15 characters
 msgid "Gained/lost"
@@ -2323,6 +2355,10 @@ msgstr "Aufprall-Vignette"
 msgid "In Progress"
 msgstr "Läuft"
 
+msgctxt "deck"
+msgid "In Progress"
+msgstr "Läuft"
+
 msgctxt "tooltip"
 msgid "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash."
 msgstr "Im Rennen. Aus: an Splits; Abstände: live; Beide: dazu live Reihenfolge, auch im Positions-Widget und Dash."
@@ -2442,7 +2478,7 @@ msgid "LAPPER AHEAD"
 msgstr "ÜBERRUNDETER VORAUS"
 
 msgid "LAPS LEFT"
-msgstr "RESTRUNDEN"
+msgstr "ÜBRIG"
 
 msgid "LAST"
 msgstr "LETZTE"
@@ -2667,6 +2703,12 @@ msgstr "Führungswechsel"
 msgid "Lean"
 msgstr "Neigung"
 
+msgid "Lean /"
+msgstr "Schräg /"
+
+msgid "Lean \\"
+msgstr "Schräg \\"
+
 msgid "Leap Forward"
 msgstr "Satz nach vorn"
 
@@ -2753,6 +2795,24 @@ msgstr "Erzfeind"
 
 msgid "Finish beside a rival thrice in a sitting"
 msgstr "Dreimal neben einem Rivalen, ein Spiel"
+
+msgid "Underdog"
+msgstr "Außenseiter"
+
+msgid "Finish on MX2 against a mostly MX1 grid"
+msgstr "Komm auf MX2 ins Ziel, Feld meist MX1"
+
+msgid "Above Your Weight"
+msgstr "Eine Klasse höher"
+
+msgid "Win on MX2 against a mostly MX1 grid"
+msgstr "Gewinne auf MX2, Feld meist MX1"
+
+msgid "Outclassed"
+msgstr "Deklassiert"
+
+msgid "Finish behind an MX2 bike while on MX1"
+msgstr "Ins Ziel hinter einem MX2-Bike, auf MX1"
 
 msgctxt "tooltip"
 msgid "Lifetime milestones as Bronze-to-Platinum progress bars, plus a toast when a tier is earned."
@@ -3292,6 +3352,10 @@ msgstr "Deckkr."
 msgid "Open Practice"
 msgstr "Freies Training"
 
+msgctxt "deck"
+msgid "Open Practice"
+msgstr "Freies Training"
+
 msgid "Open every settings tab"
 msgstr "Öffne jeden Options-Tab"
 
@@ -3591,12 +3655,28 @@ msgstr "Positiv"
 msgid "Practice"
 msgstr "Training"
 
+msgctxt "deck"
+msgid "Practice"
+msgstr "Training"
+
+msgid "Pre-Qualify"
+msgstr "Vorquali"
+
+msgctxt "deck"
 msgid "Pre-Qualify"
 msgstr "Vorquali"
 
 msgid "Pre-Start"
 msgstr "Vorstart"
 
+msgctxt "deck"
+msgid "Pre-Start"
+msgstr "Vorstart"
+
+msgid "PreFinal"
+msgstr "Vorfinale"
+
+msgctxt "deck"
 msgid "PreFinal"
 msgstr "Vorfinale"
 
@@ -3699,12 +3779,28 @@ msgstr "Stick bewegen übernimmt Free-Roam und pausiert die Regie. Läuft weiter
 msgid "Qualify"
 msgstr "Qualifying"
 
+msgctxt "deck"
+msgid "Qualify"
+msgstr "Qualifying"
+
+msgid "Qualify Heat"
+msgstr "Quali-Lauf"
+
+msgctxt "deck"
 msgid "Qualify Heat"
 msgstr "Quali-Lauf"
 
 msgid "Qualify Practice"
 msgstr "Quali-Training"
 
+msgctxt "deck"
+msgid "Qualify Practice"
+msgstr "Quali-Training"
+
+msgid "Quarter-Finals"
+msgstr "Viertelfinale"
+
+msgctxt "deck"
 msgid "Quarter-Finals"
 msgstr "Viertelfinale"
 
@@ -3737,9 +3833,21 @@ msgstr ""
 msgid "Race"
 msgstr "Rennen"
 
+msgctxt "deck"
+msgid "Race"
+msgstr "Rennen"
+
 msgid "Race 1"
 msgstr "Rennen 1"
 
+msgctxt "deck"
+msgid "Race 1"
+msgstr "Rennen 1"
+
+msgid "Race 2"
+msgstr "Rennen 2"
+
+msgctxt "deck"
 msgid "Race 2"
 msgstr "Rennen 2"
 
@@ -3747,6 +3855,10 @@ msgstr "Rennen 2"
 msgid "Race Events"
 msgstr "Rennereignisse"
 
+msgid "Race Over"
+msgstr "Rennen vorbei"
+
+msgctxt "deck"
 msgid "Race Over"
 msgstr "Rennen vorbei"
 
@@ -4057,6 +4169,10 @@ msgstr "Rotationsbögen"
 msgid "Round"
 msgstr "Lauf"
 
+msgctxt "deck"
+msgid "Round"
+msgstr "Lauf"
+
 #. max 15 characters
 msgid "Rows to show"
 msgstr "Gezeigte Zeilen"
@@ -4120,6 +4236,10 @@ msgstr "ABSCHNITT"
 msgid "SESSION"
 msgstr "SESSION"
 
+msgid "SESSION PB"
+msgstr "SESSION-PB"
+
+msgctxt "deck"
 msgid "SESSION PB"
 msgstr "SESSION-PB"
 
@@ -4198,6 +4318,10 @@ msgstr "Sitzfleisch"
 msgid "Second Chance"
 msgstr "Zweite Chance"
 
+msgctxt "deck"
+msgid "Second Chance"
+msgstr "Zweite Chance"
+
 msgid "Second Screen"
 msgstr "Zweiter Bildschirm"
 
@@ -4238,6 +4362,10 @@ msgctxt "tooltip"
 msgid "Select which controller to use for gamepad widget and rumble effects."
 msgstr "Wähle den Controller für das Gamepad-Widget und die Vibrationseffekte."
 
+msgid "Semi-Finals"
+msgstr "Halbfinale"
+
+msgctxt "deck"
 msgid "Semi-Finals"
 msgstr "Halbfinale"
 
@@ -4341,6 +4469,9 @@ msgstr "Einstellungen, deren Name, Tab oder Beschreibung jedes getippte Wort ent
 #. max 21 characters
 msgid "Setup, every setting"
 msgstr "Setup, jede Option"
+
+msgid "Shape"
+msgstr "Form"
 
 #, c-format
 msgid "Shift %s times"
@@ -4786,6 +4917,10 @@ msgstr "Zeigt deine aktuelle Rennposition (P1, P2 usw.)."
 msgid "Sighting Lap"
 msgstr "Einführungsrunde"
 
+msgctxt "deck"
+msgid "Sighting Lap"
+msgstr "Einführung"
+
 msgid "Silver"
 msgstr "Silber"
 
@@ -5152,6 +5287,10 @@ msgstr "Testet die Update-Installation, ohne das echte Plugin zu überschreiben.
 msgid "Testing"
 msgstr "Testen"
 
+msgctxt "deck"
+msgid "Testing"
+msgstr "Testen"
+
 #. max 8 characters
 msgid "Texture"
 msgstr "Textur"
@@ -5236,10 +5375,6 @@ msgid "The less-used HUDs and tools. Click a name to open its settings."
 msgstr "Die seltener genutzten HUDs und Werkzeuge. Klick auf einen Namen öffnet seine Einstellungen."
 
 msgctxt "tooltip"
-msgid "Leans every deck, in your theme's own slanted layout."
-msgstr "Neigt alle Decks, im eigenen schrägen Layout deines Themes."
-
-msgctxt "tooltip"
 msgid "The rider's color on standings, map, and radar."
 msgstr "Die Farbe des Fahrers in Wertung, Karte und Radar."
 
@@ -5272,14 +5407,6 @@ msgid "Each deck's name, and the box that holds it."
 msgstr "Der Name jedes Decks und die Box, die ihn hält."
 
 msgctxt "tooltip"
-msgid "Every deck's background, from clear to solid."
-msgstr "Der Hintergrund jedes Decks, von durchsichtig bis deckend."
-
-msgctxt "tooltip"
-msgid "Every deck's size, so a set still lines up."
-msgstr "Die Größe jedes Decks, damit ein Satz in einer Linie bleibt."
-
-msgctxt "tooltip"
 msgid "The toast card shown when a tier is earned. Off still tracks."
 msgstr "Die Meldekarte bei einer erreichten Stufe. Aus zählt trotzdem."
 
@@ -5289,6 +5416,10 @@ msgstr "Der laufende Titel, seine Tasten und die Lautstärke zum Ziehen."
 
 msgid "Theme"
 msgstr "Theme"
+
+msgctxt "tooltip"
+msgid "Theme None draws every deck upright. Pick a theme to lean them."
+msgstr "Mit Theme Keine steht jedes Deck gerade. Wähle ein Theme, um sie zu neigen."
 
 msgctxt "tooltip"
 msgid "Thickness of the track outline line."
@@ -5716,6 +5847,10 @@ msgstr "Einheit der Temperaturanzeige. Celsius oder Fahrenheit."
 msgid "Unknown"
 msgstr "Unbekannt"
 
+msgctxt "deck"
+msgid "Unknown"
+msgstr "Unbekannt"
+
 msgid "Unknown error"
 msgstr "Unbekannter Fehler"
 
@@ -5754,6 +5889,17 @@ msgstr "Versatz oben"
 #. max 23 characters
 msgid "Upper texture"
 msgstr "Textur oben"
+
+msgid "Upright"
+msgstr "Gerade"
+
+msgctxt "tooltip"
+msgid "Every deck's Shape: upright, or leaning either way. Auto leans each toward the middle from its corner."
+msgstr "Die Form jedes Decks: gerade oder zu einer Seite geneigt. Auto neigt jedes von seiner Ecke zur Mitte."
+
+msgctxt "tooltip"
+msgid "This deck's Shape. Default follows the Shape under Style; any other sets this deck apart."
+msgstr "Die Form dieses Decks. Standard folgt der Form unter Stil; jede andere hebt dieses Deck ab."
 
 msgid "Usage survey"
 msgstr "Nutzungsumfrage"
@@ -5867,6 +6013,14 @@ msgstr "FALSCHE RICHTUNG"
 msgid "Waiting"
 msgstr "Warte"
 
+msgctxt "deck"
+msgid "Waiting"
+msgstr "Warte"
+
+msgid "Warmup"
+msgstr "Warmup"
+
+msgctxt "deck"
 msgid "Warmup"
 msgstr "Warmup"
 
@@ -6240,13 +6394,9 @@ msgstr "DREH"
 msgid "SCORE"
 msgstr "GESAMT"
 
-msgctxt "deck style"
-msgid "Slanted"
-msgstr "Schräg"
-
 msgctxt "tooltip"
-msgid "A new notice takes the carousel over for 4 s."
-msgstr "Ein neuer Hinweis übernimmt das Karussell für 4 s."
+msgid "Notices take the carousel over for 4 s; achievements and messages while shown."
+msgstr "Hinweise übernehmen das Karussell für 4 s, Erfolge und Nachrichten solange sie stehen."
 
 msgctxt "tooltip"
 msgid "Your own step shows the deck's name, then its readouts."

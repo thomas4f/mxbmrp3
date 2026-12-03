@@ -326,6 +326,9 @@ the tested one is how the stub gap reached a release unnoticed.
   at that commit and opens a **draft** GitHub Release with every asset attached
   and the passing test run linked - review, then **Publish**. It fails fast if
   that `vX.Y.Z` tag already exists (bump `resource.h` first).
+  The notes' VirusTotal table comes from `tools/virustotal_scan.sh`, and is
+  left out when VirusTotal could not be reached; gate `virustotal-scan` pins
+  its request pacing.
 - **Dry run**: same, box **unticked** - builds and uploads the artifacts (zip,
   both installers, symbols, SBOM), no tag, no Release. Use it to validate.
 

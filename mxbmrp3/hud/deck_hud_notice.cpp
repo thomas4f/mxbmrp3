@@ -34,6 +34,7 @@
 #include "../core/ui_config.h"
 #include "notice_tracker.h"
 #include "notices_hud.h"
+#include "settings_hud.h"
 #include "toast_feed.h"
 
 using namespace PluginConstants;
@@ -96,30 +97,54 @@ DeckHud::NoticeUp DeckHud::noticeUp() const {
     HudManager& hm = HudManager::getInstance();
     // Hide-all: only that hotkey's own message comes through
     if (!hm.areHudsEnabled()) return feed.isThroughHideAll() ? NoticeUp::Toast : NoticeUp::None;
-    // The carousel, held by a race notice (Notice focus), shows that notice only:
-    // the toasts are the toast card's and the Notice deck's
-    if (m_carousel) return notice.kind != NKind::None ? NoticeUp::Notice : NoticeUp::None;
+    // The carousel, held by a race notice (Notice focus), shows that notice
+    // only, unless it carries the toasts too (HudManager::toastDeck: no
+    // Notice deck on); then it has the Notice deck's order, and no preview
+    const bool toasts = !m_carousel || hm.toastDeck() == this;
+    if (!toasts) return notice.kind != NKind::None ? NoticeUp::Notice : NoticeUp::None;
     if (NoticeTracker::aboveToasts(notice.kind)) return NoticeUp::Notice;
     if (feed.showing()) return NoticeUp::Toast;
     if (notice.kind != NKind::None) return NoticeUp::Notice;
+    // A startup message waits under any notice, as on the Dash's card; the
+    // broken install stays the Dash's (its block letters need no font)
+    if (SystemMessages::interrupts(SystemMessages::getInstance().pendingStartup())) return NoticeUp::Startup;
+    if (m_carousel) return NoticeUp::None;
     // Its tab's positioning preview (the Decks tab's previewHud)
     return isPreviewing() ? NoticeUp::Preview : NoticeUp::None;
 }
 
+SystemMessages::Startup DeckHud::shownStartup() const {
+    if (m_carousel && !m_carHold) return SystemMessages::Startup::None;   // on another deck
+    return noticeUp() == NoticeUp::Startup ? SystemMessages::getInstance().pendingStartup()
+                                           : SystemMessages::Startup::None;
+}
+
 void DeckHud::clickNotice() {
-    // A click on a toast opens the menu where it points, as on the toast card
-    // (ownsClick: on screen, the topmost under the pointer)
-    if (noticeUp() != NoticeUp::Toast || !ownsClick()) return;
+    // A click on a toast opens the menu where it points, as on the toast card,
+    // and on a startup message the menu, which opens on the tab it names and
+    // answers it (HudManager) (ownsClick: on screen, the topmost under the pointer)
+    const NoticeUp up = noticeUp();
+    if ((up != NoticeUp::Toast && up != NoticeUp::Startup) || !ownsClick()) return;
     const InputManager& input = InputManager::getInstance();
     if (!input.isCursorEnabled() || !input.getLeftButton().isClicked()) return;
     CursorPosition cursor = input.getCursorPosition();
     mapCursorToHudSpace(cursor.x, cursor.y);
-    if (cursor.isValid && isPointInBounds(cursor.x, cursor.y)) ToastFeed::getInstance().click();
+    // A carousel's title is its step (followCarousel), not the toast's
+    const float cx = cursor.x - getOffsetX(), cy = cursor.y - getOffsetY();
+    if (m_carousel && cx >= lx(m_carTitleL) && cx <= lx(m_carTitleR) && cy >= ly(m_carTitleT) && cy <= ly(m_carTitleB))
+        return;
+    if (!cursor.isValid || !isPointInBounds(cursor.x, cursor.y)) return;
+    if (up == NoticeUp::Toast) {
+        ToastFeed::getInstance().click();
+        return;
+    }
+    SettingsHud& settings = HudManager::getInstance().getSettingsHud();
+    if (!settings.isVisible()) settings.show();   // vis-gate: the menu's own state
 }
 
 // The detail over the two detail lines: the first takes what fits the layout's
 // note-detail text (its font, size and fit), broken at the last space; the
-// rest goes to the second, which the drawer shrinks or cuts like any text.
+// rest goes to the second, which the drawer cuts like any text.
 void DeckHud::setNoticeDetail(const DeckLayout::Deck* deck, const char* detail) {
     if (!detail || !detail[0]) return;
     const Text* line = nullptr;
@@ -163,6 +188,7 @@ bool DeckHud::gatherNotice(const DeckLayout::Deck* deck) {
     const char* detail = "";
     unsigned long ink = 0;
     unsigned long iconInk = 0;
+    char startupLine[64] = "";
     if (up == NoticeUp::Notice) {
         snprintf(note, sizeof(note), "%s", notice.text);
         tab = noticeTab(notice.kind);
@@ -191,6 +217,15 @@ bool DeckHud::gatherNotice(const DeckLayout::Deck* deck) {
         detail = message.detail;
         ink = warning ? getColor(ColorSlot::NEGATIVE) : getColor(ColorSlot::PRIMARY);
         iconInk = warning ? ink : getColor(ColorSlot::ACCENT);
+    } else if (up == NoticeUp::Startup) {
+        // The Dash card's caption and line, as a plugin message
+        SystemMessages::formatStartup(SystemMessages::getInstance().pendingStartup(), note, sizeof(note),
+                                      startupLine, sizeof(startupLine));
+        tab = TR("MESSAGE");
+        icon = "circle-exclamation";
+        detail = startupLine;
+        ink = getColor(ColorSlot::PRIMARY);
+        iconInk = getColor(ColorSlot::ACCENT);
     } else {
         // The preview: what a message looks like, so the deck can be placed
         snprintf(note, sizeof(note), "%s", TR("PREVIEW"));

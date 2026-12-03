@@ -10,6 +10,7 @@
 #include "../core/plugin_utils.h"
 #include "../core/hud_manager.h"
 #include "../core/stats_manager.h"
+#include "../core/class_underdog.h"
 #include "draw_handler.h"
 
 void Handlers::handleRaceClassification(
@@ -62,12 +63,27 @@ void Handlers::handleRaceClassification(
         // delivers this same edge, and the stats must not start a race nobody
         // is riding. The lap timer and the spotter cue above are display, and
         // follow whoever is being watched.
+        //
+        // The same pass reads each starter's class for Underdog and Above
+        // Your Weight (core/class_underdog.h): at the drop, because a rider who
+        // leaves before the flag takes their class with them.
         if (pluginData.isPlayerRunning()) {
+            const int playerNum = pluginData.getPlayerRaceNum();
             int starters = 0;
+            int otherMx1 = 0;
+            ClassUnderdog::Family playerFamily = ClassUnderdog::Family::Other;
             for (int i = 0; i < iNumEntries; ++i) {
-                if (pasRaceClassificationEntry[i].state != Unified::EntryState::DNS) ++starters;
+                const Unified::RaceClassificationEntry& e = pasRaceClassificationEntry[i];
+                if (e.state == Unified::EntryState::DNS) continue;
+                ++starters;
+                const RaceEntryData* entry = pluginData.getRaceEntry(e.raceNum);
+                const ClassUnderdog::Family family =
+                    ClassUnderdog::familyOf(entry ? entry->category : nullptr);
+                if (e.raceNum == playerNum) playerFamily = family;
+                else if (family == ClassUnderdog::Family::MX1) ++otherMx1;
             }
-            StatsManager::getInstance().onRaceStart(starters);
+            const bool underdog = ClassUnderdog::isUnderdog(playerFamily, starters - 1, otherMx1);
+            StatsManager::getInstance().onRaceStart(starters, underdog);
         }
     }
 

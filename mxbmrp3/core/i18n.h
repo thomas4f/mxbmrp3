@@ -109,6 +109,19 @@ inline const char* trCached(const char* english) {
     cache.emplace(english, shown);
     return shown;
 }
+// trCached in a context (one per call site's purpose, a literal): the same
+// pointer-keyed cache, holding the context it resolved for.
+inline const char* trcCached(const char* context, const char* english) {
+    if (!g_active || !english) return english;
+    static std::unordered_map<const char*, std::pair<const char*, const char*>> cache;
+    static unsigned int cacheGeneration = 0;
+    if (cacheGeneration != g_generation) { cache.clear(); cacheGeneration = g_generation; }
+    auto it = cache.find(english);
+    if (it != cache.end() && it->second.first == context) return it->second.second;
+    const char* shown = trc(context, english);
+    cache[english] = { context, shown };
+    return shown;
+}
 
 // Make `cat` the active language (nullptr = English) and move the generation.
 // The previous catalogue must outlive every pointer it handed out; the loader

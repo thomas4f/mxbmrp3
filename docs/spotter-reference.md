@@ -258,6 +258,9 @@ shipped ini - the three deliberately agree.
 | `achievement_photocopy` | on | you earned Photocopy - Your best lap equals a rival's, to the ms |
 | `achievement_feather_touch` | on | you earned Feather Touch - Land ... jumps of 25m under 10G (every tier; {tier} says which) |
 | `achievement_nemesis` | on | you earned Nemesis - Finish beside a rival thrice in a sitting |
+| `achievement_underdog` | on | you earned Underdog - Finish on MX2 against a mostly MX1 grid |
+| `achievement_above_your_weight` | on | you earned Above Your Weight - Win on MX2 against a mostly MX1 grid |
+| `achievement_outclassed` | on | you earned Outclassed - Finish behind an MX2 bike while on MX1 |
 
 ## Variables
 

@@ -27,6 +27,7 @@
 // ============================================================================
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -57,13 +58,14 @@ struct IniUnit { const char* element; const char* prop; const char* units; };
 inline constexpr IniUnit kIniUnits[] = {
     { "", "size", "cr" }, { "", "row-pitch", "r" }, { "", "row-break", "r" }, { "", "row-lean", "l" },
     { "box", "rect", "cr" }, { "box", "corners", "cr" }, { "box", "skew", "c" }, { "box", "pad", "c" },
-    { "box", "border", "r" }, { "box", "glow", "r" },
+    { "box", "border", "r" }, { "box", "stand-rim", "r" }, { "box", "glow", "r" },
     { "text", "x", "c" }, { "text", "y", "r" }, { "text", "h", "r" }, { "text", "size", "t" },
     { "text", "fit", "c" }, { "text", "pill-pad", "c" }, { "text", "pill-gap", "r" }, { "text", "pill-h", "r" },
     { "text", "pill-border", "r" }, { "text", "stack-lean", "l" },
     { "meter", "rect", "cr" }, { "meter", "arc", "crrr" }, { "meter", "skew", "c" }, { "meter", "mid", "c" },
     { "meter", "mark", "c" }, { "meter", "over", "r" }, { "meter", "needle", "r" }, { "meter", "needle-in", "r" },
     { "meter", "line", "r" }, { "meter", "well-pad", "r" }, { "meter", "knob", "c" },
+    { "pack", "lean", "l" },
 };
 
 // What the reader multiplies a key's i-th number by: design px per unit, or
@@ -129,9 +131,11 @@ enum Field : int8_t {
     // filled once per row. ROW_PEN is the rider's time penalty ("+5s"), empty
     // without one; ROW_ME is set only on the player's row (Lap Log: the lap
     // running). Both suit a box's `when`. Lap Log's: the lap ("L7"), its
-    // sectors (s3 the rest of the lap) and its time.
+    // sectors and its time; a game timing four sectors (GP Bikes) fills the
+    // four _OF4 cells instead of the three, so a layout sizes each set.
     ROW_POS, ROW_NUM, ROW_NAME, ROW_GAP, ROW_PEN, ROW_ME,
     ROW_LAP, ROW_S1, ROW_S2, ROW_S3, ROW_TIME,
+    ROW_S1_OF4, ROW_S2_OF4, ROW_S3_OF4, ROW_S4_OF4,
     FIELD_COUNT
 };
 inline constexpr const char* kFieldNames[FIELD_COUNT] = {
@@ -147,6 +151,7 @@ inline constexpr const char* kFieldNames[FIELD_COUNT] = {
     "track", "artist", "elapsed", "remain", "loop-one",
     "row-pos", "row-num", "row-name", "row-gap", "row-pen", "row-me",
     "row-lap", "row-s1", "row-s2", "row-s3", "row-time",
+    "row-s1-of-4", "row-s2-of-4", "row-s3-of-4", "row-s4-of-4",
 };
 inline constexpr int ROW_FIELD_FIRST = ROW_POS;
 inline constexpr int ROW_FIELD_COUNT = FIELD_COUNT - ROW_POS;
@@ -211,7 +216,8 @@ inline constexpr FieldMask kDeckFields[DECK_COUNT] = {
     fields(NOTE, NOTE_ALONE, NOTE_DETAIL, NOTE_DETAIL2),                                 // notice
     fields(CAPTION, HERO, LINE1_LABEL, LINE1, LINE2_LABEL, LINE2),                       // fuel
     fields(TRACK, ARTIST, ELAPSED, REMAIN, LOOP_ONE),                                    // media
-    fields(ROW_LAP, ROW_S1, ROW_S2, ROW_S3, ROW_TIME, ROW_ME),                           // laplog
+    fields(ROW_LAP, ROW_S1, ROW_S2, ROW_S3, ROW_TIME, ROW_ME,                            // laplog
+           ROW_S1_OF4, ROW_S2_OF4, ROW_S3_OF4, ROW_S4_OF4),
 };
 inline constexpr MeterMask kDeckMeters[DECK_COUNT] = {
     meters(RPM), meters(PROGRESS), meters(SECTORS), meters(TILT), meters(SLIP), meters(CHAIN_TIME),
@@ -263,6 +269,15 @@ inline constexpr const char* kControlNames[CONTROL_COUNT] = { "shuffle", "prev",
 // An image as the ini names it (its .tga stem in the layout folder) and the
 // sprite the reader resolved it to (0 = none: drawn solid instead).
 inline constexpr int IMAGE_NAME = 32;
+
+// A DECK'S SHAPE (Settings > Decks, each deck its own): the theme's Regular
+// layout (decks.ini), its Slanted one (decks-slanted.ini, leaning like italic
+// type), or that one mirrored (mirror(), leaning back). Saved by name.
+enum Shape : int8_t { SHAPE_UPRIGHT = 0, SHAPE_LEAN, SHAPE_LEAN_BACK, SHAPE_COUNT };
+inline constexpr const char* kShapeNames[SHAPE_COUNT] = { "upright", "lean", "lean-back" };
+// A leaning picture's mirror, deck_<stem>_mirror.tga: cut beside it by
+// tools/themeslice (the game draws a picture only as painted, never flipped)
+inline constexpr const char* MIRROR_SUFFIX = "_mirror";
 
 // trace: the meter's history (the Telemetry HUD's, 2 s) as a line across the
 // rect, the newest at the right. column: a bar filled from the bottom.
@@ -317,6 +332,10 @@ struct Box {
     float border = 0.0f;
     Color borderColor;
     float borderOpacity = 1.0f;
+    // stand-rim = px: a row's outline picture, drawn as a rim that thick when
+    // the row stands at a screen edge (DeckHud::drawStandingRows) -- the
+    // outline's thickness painted into the picture, which a quad cannot cut.
+    float standRim = 0.0f;
     // row = 1: part of the deck's row template (Deck::rows), drawn once per
     // row, row-pitch px further down each time.
     bool row = false;
@@ -338,7 +357,6 @@ struct Box {
     bool upright = true;     // finalize(): an axis-aligned rect (theme art needs one)
 };
 
-inline constexpr float FIT_MIN_SHARE = 0.6f;
 inline constexpr float TAIL_OPACITY = 0.7f;
 
 struct Text {
@@ -349,9 +367,8 @@ struct Text {
     // stand taller than h (AssetManager::digitInk) is drawn smaller to fit it.
     float x = 0.0f, y = 0.0f, h = 0.0f;
     float size = 20.0f;      // font size, design px
-    // The widest the string may run, design px (0 = no limit): a longer one,
-    // a translation say, shrinks to as little as FIT_MIN_SHARE of `size`, and
-    // past that is cut. On a rebuild, never per frame.
+    // The widest the string may run, design px (0 = no limit): a longer one
+    // is cut to it at its own size, never shrunk. On a rebuild, never per frame.
     float fit = 0.0f;
     Align align = ALIGN_LEFT;
     // tail = a share of size: the string from its first '/' or letter on
@@ -502,6 +519,10 @@ inline constexpr int FONT_CATEGORIES = 6;
 struct DeckGeometry {
     Deck decks[DECK_COUNT];
     SectionNames names;
+    // [pack] lean: how far the layout's pictures lean, px across per px up
+    // (decks-slanted.ini: 0.2 columns a row). mirror() turns the layout about
+    // it; 0 = upright, nothing to mirror.
+    float lean = 0.0f;
     // [fonts] <category> = <font>: the layout's own face for each category, a
     // font index (0 = none: the theme's). A theme's font set, for the decks.
     int fonts[FONT_CATEGORIES] = {};
@@ -541,6 +562,75 @@ inline void finalize(DeckGeometry& g) {
             if (m.gapAsWritten >= 0.0f) m.gap = m.kind == METER_ARC ? m.gapAsWritten : m.gapAsWritten * COLUMN_PX;
         }
     }
+}
+
+// THE LAYOUT LEANING BACK (SHAPE_LEAN_BACK), from the Slanted one: what leans
+// leans the other way and what stands upright stays upright, each where the
+// lean puts it. A deck's lean runs along its card, its first box: a point at
+// height y moves  lean * (2y - top - bottom)  across, which takes the card's
+// leaning edges onto their mirror images and leaves the card's own rect where
+// it is (its middle moves 0). So each part is turned about its own middle --
+// a box's or meter's skew, a box's corners, a picture (its _mirror file), a
+// row's and a stack's lean -- and then moved by its middle's height: a
+// string by its band's, never sheared (strings cannot lean). A string placed
+// against another (after / before) and a box that hugs one move with them.
+// Arcs are upright drawings: moved, not turned. Run on finalized geometry, and
+// finalize()s it again; the result leans by -lean, so mirroring it again gives
+// the layout back (but its pictures' names). Pinned by test_deck_meter.cpp.
+// An image's stem, its mirror's: "tab" -> "tab_mirror" (a stem too long to
+// take the suffix keeps its own picture)
+inline void mirrorImage(char (&stem)[IMAGE_NAME]) {
+    const size_t n = std::strlen(stem), m = std::strlen(MIRROR_SUFFIX);
+    if (n > 0 && n + m < sizeof(stem)) std::memcpy(stem + n, MIRROR_SUFFIX, m + 1);
+}
+
+inline void mirror(DeckGeometry& g) {
+    const float k = g.lean;
+    for (Deck& d : g.decks) {
+        if (d.boxCount == 0 || !d.boxes[0].present) continue;
+        const Box& card = d.boxes[0];
+        const float top = card.hasCorners ? std::min(card.corners[1], card.corners[7]) : card.rect[1];
+        const float bottom = card.hasCorners ? std::max(card.corners[3], card.corners[5]) : card.rect[1] + card.rect[3];
+        const auto shift = [&](float y) { return k * (2.0f * y - top - bottom); };
+        for (int i = 0; i < d.boxCount; ++i) {
+            Box& b = d.boxes[i];
+            if (!b.present) continue;
+            if (b.hasCorners) {
+                const float* q = b.corners;   // TL, BL, BR, TR: flipped, the right pair becomes the left
+                const float l = std::min({ q[0], q[2], q[4], q[6] }), r = std::max({ q[0], q[2], q[4], q[6] });
+                const float dx = shift((std::min({ q[1], q[3], q[5], q[7] }) + std::max({ q[1], q[3], q[5], q[7] })) * 0.5f);
+                const float flipped[8] = { l + r - q[6] + dx, q[7], l + r - q[4] + dx, q[5],
+                                           l + r - q[2] + dx, q[3], l + r - q[0] + dx, q[1] };
+                for (int c = 0; c < 8; ++c) b.corners[c] = flipped[c];
+            } else {
+                b.rect[0] += shift(b.rect[1] + b.rect[3] * 0.5f);
+                b.skew = -b.skew;
+            }
+            if (b.art == ART_IMAGE) mirrorImage(b.image);
+        }
+        for (int i = 0; i < d.textCount; ++i) {
+            Text& t = d.texts[i];
+            if (!t.present) continue;
+            if (t.after == F_NONE && t.before == F_NONE) t.x += shift(t.y + t.h * 0.5f);
+            t.stackLean = -t.stackLean;
+            mirrorImage(t.pillImage);
+        }
+        for (int i = 0; i < d.meterCount; ++i) {
+            MeterEl& m = d.meters[i];
+            if (!m.present) continue;
+            if (m.kind == METER_ARC) {
+                m.arc[0] += shift(m.arc[1]);
+            } else {
+                // The rect is the strip's foot; its top runs `skew` further right
+                m.rect[0] += m.skew + shift(m.rect[1] + m.rect[3] * 0.5f);
+                m.skew = -m.skew;
+            }
+            mirrorImage(m.wellImage);
+        }
+        d.rowLean = -d.rowLean;
+    }
+    g.lean = -k;   // it leans the other way now: mirrored again, it is the layout back
+    finalize(g);
 }
 
 }  // namespace DeckLayout

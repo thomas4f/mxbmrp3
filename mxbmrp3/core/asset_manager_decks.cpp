@@ -17,6 +17,8 @@
 #include <cmath>
 #include <cstring>
 #include <iterator>
+#include <unordered_map>
+#include <utility>
 
 namespace {
 
@@ -261,6 +263,7 @@ bool applyBoxKey(DeckAsset& layout, int deckId, Box& b, const char* key, const c
     if (std::strcmp(prop, "pad") == 0 && numeric) { b.pad = value; return true; }
     if (std::strcmp(prop, "border") == 0 && numeric) { b.border = std::max(value, 0.0f); return true; }
     if (std::strcmp(prop, "border-opacity") == 0 && numeric) { b.borderOpacity = std::clamp(value, 0.0f, 1.0f); return true; }
+    if (std::strcmp(prop, "stand-rim") == 0 && numeric) { b.standRim = std::max(value, 0.0f); return true; }
     if (std::strcmp(prop, "row") == 0 && numeric) { b.row = value != 0.0f; return true; }
     if (std::strcmp(prop, "glow") == 0 && numeric) { b.glow = std::max(value, 0.0f); return true; }
     if (std::strcmp(prop, "caps") == 0 && numeric) { b.caps = value != 0.0f; return true; }
@@ -467,6 +470,11 @@ bool applyDeckKey(DeckAsset& layout, const char* key, float value, const char* r
         setLayoutFont(layout, key, key + 6, raw ? raw : "");
         return true;
     }
+    if (std::strcmp(key, "pack.lean") == 0) {   // DeckGeometry::lean
+        if (numeric) layout.geometry.lean = value * iniScale("pack", "lean", 0);
+        else warnKey(layout, key, raw, "needs a number: columns across per row up");
+        return true;
+    }
 
     const char* dot = std::strrchr(key, '.');
     if (!dot) return false;
@@ -553,24 +561,28 @@ void AssetManager::readDeckIni(const std::string& iniPath, DeckAsset& deck) {
     DeckLayout::finalize(deck.geometry);
 }
 
-// The two layout files a theme folder may hold (DeckAsset::slanted)
-const char* AssetManager::deckIniName(bool slanted) { return slanted ? "decks-slanted.ini" : "decks.ini"; }
+// The two layout files a theme folder may hold; Lean back is Lean's, mirrored
+const char* AssetManager::deckIniName(DeckLayout::Shape shape) {
+    return shape == DeckLayout::SHAPE_UPRIGHT ? "decks.ini" : "decks-slanted.ini";
+}
 
-// A theme's deck layouts: themes/<name>/decks.ini (Regular) and decks-slanted.ini
-// (Slanted). Two phases, as discoverPitboards(): layouts with no base, then
-// skins over them, chained (a skin starts from its base's geometry, so it states
-// only what it changes). A layout's `base` names another theme, whose layout of
-// the same style it builds on; in decks-slanted.ini `base = regular` is this
-// theme's own Regular layout (Slant over Cabinet).
+// A theme's deck layouts: themes/<name>/decks.ini (Upright) and decks-slanted.ini
+// (Lean), and Lean's mirror (Lean back). Three phases, as discoverPitboards()
+// and then some: layouts with no base, then skins over them, chained (a skin
+// starts from its base's geometry, so it states only what it changes); then
+// every Lean layout once more, mirrored (DeckLayout::mirror). A layout's `base`
+// names another theme, whose layout of the same shape it builds on; in
+// decks-slanted.ini `base = regular` is this theme's own Upright layout (Slant
+// over Cabinet).
 void AssetManager::discoverDecks() {
     const std::string themesRoot = std::string(DISCOVERY_DIR) + "\\" + THEMES_SUBDIR + "\\";
-    struct Found { std::string theme, ini, base; bool slanted; };
+    struct Found { std::string theme, ini, base; Shape shape; };
     std::vector<Found> found;
     for (const ThemeAsset& theme : m_themes) {
-        for (const bool slanted : { false, true }) {
-            const std::string ini = themesRoot + theme.name + "\\" + deckIniName(slanted);
+        for (const Shape shape : { SHAPE_UPRIGHT, SHAPE_LEAN }) {
+            const std::string ini = themesRoot + theme.name + "\\" + deckIniName(shape);
             if (GetFileAttributesA(ini.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
-            found.push_back({ theme.name, ini, readPackStringKey(ini, PackIni::kKeyBase), slanted });
+            found.push_back({ theme.name, ini, readPackStringKey(ini, PackIni::kKeyBase), shape });
         }
     }
 
@@ -581,11 +593,26 @@ void AssetManager::discoverDecks() {
     spriteIndex += static_cast<int>(m_gamepads.size()) * GamepadSprite::COUNT;
     spriteIndex += static_cast<int>(m_pitboards.size()) * PitboardSprite::COUNT;
     spriteIndex += static_cast<int>(m_gauges.size()) * GaugeSprite::COUNT;
+    // Each picture file's size, read once: every layout asks every theme for
+    // the same stems (addThemedImages), so without it discovery opens each file
+    // once per layout -- and twice as many since Lean back.
+    std::unordered_map<std::string, std::pair<int, int>> tgaSizes;
+    const auto tgaSize = [&](const std::string& path, int& w, int& h) {
+        auto it = tgaSizes.find(path);
+        if (it == tgaSizes.end()) {
+            int rw = 0, rh = 0;
+            if (!readTgaDimensions(path, rw, rh)) rw = rh = -1;
+            it = tgaSizes.emplace(path, std::make_pair(rw, rh)).first;
+        }
+        w = it->second.first;
+        h = it->second.second;
+        return w >= 0;
+    };
     // The pictures the layout names (`art = image`, a well, a pill): each the
     // first deck_<name>.tga found in its own theme's folder, then down its base
     // chain; in name order. Only those named, so a theme holding both layouts
-    // registers Slant's pictures once, for Slant.
-    const auto addImages = [&](DeckAsset& deck) {
+    // registers Slant's pictures once, for Slant (and their mirrors for Lean back).
+    const auto namedImages = [](const DeckAsset& deck) {
         std::vector<std::string> named;
         const auto want = [&](const char* stem) { if (stem[0]) named.emplace_back(stem); };
         for (const Deck& d : deck.geometry.decks) {
@@ -595,16 +622,24 @@ void AssetManager::discoverDecks() {
         }
         std::sort(named.begin(), named.end());   // the same sprite order on every machine
         named.erase(std::unique(named.begin(), named.end()), named.end());
-        for (const std::string& stem : named) {
+        return named;
+    };
+    // The theme a picture is found in, its own then down the base chain; "" = none
+    const auto pictureFrom = [&](const DeckAsset& deck, const std::string& file, int& w, int& h) {
+        for (const DeckAsset* at = &deck; at;) {
+            if (tgaSize(themesRoot + at->name + "\\" + file + ".tga", w, h)) return at->name;
+            const DeckAsset* next = at->baseName.empty() ? nullptr : findDeck(at->baseName, at->shape);
+            if (!next && at->shape != SHAPE_UPRIGHT && at->baseName == DECK_BASE_REGULAR)
+                next = findDeck(at->name, SHAPE_UPRIGHT);
+            at = next == at ? nullptr : next;
+        }
+        return std::string();
+    };
+    const auto addImages = [&](DeckAsset& deck) {
+        for (const std::string& stem : namedImages(deck)) {
             const std::string file = "deck_" + stem;
             int w = 0, h = 0;
-            std::string from;
-            for (const DeckAsset* at = &deck; at && from.empty();) {
-                if (readTgaDimensions(themesRoot + at->name + "\\" + file + ".tga", w, h)) from = at->name;
-                const DeckAsset* next = at->baseName.empty() ? nullptr : findDeck(at->baseName, at->slanted);
-                if (!next && at->slanted && at->baseName == DECK_BASE_REGULAR) next = findDeck(at->name, false);
-                at = next == at ? nullptr : next;
-            }
+            const std::string from = pictureFrom(deck, file, w, h);
             if (from.empty()) continue;   // resolveImages warns and draws it solid
             if (deck.imageStems.empty()) deck.firstImage = spriteIndex;
             deck.imageStems.push_back(stem);
@@ -626,9 +661,9 @@ void AssetManager::discoverDecks() {
             for (size_t k = 0; k < own; ++k) {
                 const std::string file = "deck_" + deck.imageStems[k];
                 std::string from;
-                if (readTgaDimensions(themesRoot + theme.name + "\\" + file + ".tga", w, h)) from = theme.name;
+                if (tgaSize(themesRoot + theme.name + "\\" + file + ".tga", w, h)) from = theme.name;
                 else if (!theme.baseName.empty() &&
-                         readTgaDimensions(themesRoot + theme.baseName + "\\" + file + ".tga", w, h)) from = theme.baseName;
+                         tgaSize(themesRoot + theme.baseName + "\\" + file + ".tga", w, h)) from = theme.baseName;
                 if (from.empty()) continue;
                 if (getThemePath(from, file.c_str()) == deck.imagePaths[k]) continue;   // the layout's own picture
                 if (w == 1 && h == 1) { deck.themedImages[ti * own + k] = -1; continue; }   // hidden
@@ -644,18 +679,21 @@ void AssetManager::discoverDecks() {
             }
         }
     };
-    const auto add = [&](const Found& f, const DeckAsset* baseLayout) {
-        DeckAsset deck;
-        deck.name = f.theme;
-        deck.slanted = f.slanted;
-        deck.baseName = f.base;
-        if (baseLayout) deck.geometry = baseLayout->geometry;   // the base's drawing first; the layout overrides
-        readDeckIni(f.ini, deck);
+    const auto finish = [&](DeckAsset&& deck) {
         addImages(deck);
         addThemedImages(deck);
         resolveImages(deck);
-        DEBUG_INFO_F("AssetManager: Found %s deck layout in theme '%s'", f.slanted ? "Slanted" : "Regular", f.theme.c_str());
+        DEBUG_INFO_F("AssetManager: Found the %s deck layout in theme '%s'", kShapeNames[deck.shape], deck.name.c_str());
         m_decks.push_back(std::move(deck));
+    };
+    const auto add = [&](const Found& f, const DeckAsset* baseLayout) {
+        DeckAsset deck;
+        deck.name = f.theme;
+        deck.shape = f.shape;
+        deck.baseName = f.base;
+        if (baseLayout) deck.geometry = baseLayout->geometry;   // the base's drawing first; the layout overrides
+        readDeckIni(f.ini, deck);
+        finish(std::move(deck));
     };
     std::vector<Found> skins;
     for (const Found& f : found) {
@@ -669,8 +707,8 @@ void AssetManager::discoverDecks() {
         added = false;
         for (size_t s = 0; s < skins.size();) {
             const Found& f = skins[s];
-            const DeckAsset* baseLayout = f.slanted && f.base == DECK_BASE_REGULAR ? findDeck(f.theme, false)
-                                                                                  : findDeck(f.base, f.slanted);
+            const DeckAsset* baseLayout = f.shape == SHAPE_LEAN && f.base == DECK_BASE_REGULAR
+                                        ? findDeck(f.theme, SHAPE_UPRIGHT) : findDeck(f.base, f.shape);
             if (!baseLayout) { ++s; continue; }
             add(f, baseLayout);
             skins.erase(skins.begin() + static_cast<std::ptrdiff_t>(s));
@@ -679,30 +717,71 @@ void AssetManager::discoverDecks() {
     }
     for (const Found& f : skins) {
         DEBUG_WARN_F("AssetManager: theme '%s' %s skipped - its base '%s' has no such layout, or the bases loop",
-                     f.theme.c_str(), deckIniName(f.slanted), f.base.c_str());
+                     f.theme.c_str(), deckIniName(f.shape), f.base.c_str());
+    }
+    // Then each Lean layout leaning back, in the same order, so a mirror's
+    // base mirror is in before it. The pictures are their _mirror files.
+    for (size_t i = 0, n = m_decks.size(); i < n; ++i) {
+        if (m_decks[i].shape != SHAPE_LEAN) continue;
+        DeckAsset deck;
+        deck.name = m_decks[i].name;
+        deck.shape = SHAPE_LEAN_BACK;
+        deck.baseName = m_decks[i].baseName;
+        deck.displayName = m_decks[i].displayName;
+        deck.geometry = m_decks[i].geometry;
+        // Only a layout that says how far it leans, with every picture's
+        // mirror: else no Lean back for this theme, and a deck set to it
+        // stands Upright (getThemeDeck) rather than drawing its pictures as
+        // solid boxes -- a theme made before Lean back, or a plugin newer
+        // than the theme folder beside it.
+        if (deck.geometry.lean == 0.0f) {
+            DEBUG_INFO_F("AssetManager: theme '%s' has no Lean back - its %s states no [pack] lean",
+                         deck.name.c_str(), deckIniName(SHAPE_LEAN));
+            continue;
+        }
+        DeckLayout::mirror(deck.geometry);
+        std::string missing;
+        for (const std::string& stem : namedImages(deck)) {
+            int w = 0, h = 0;
+            if (pictureFrom(deck, "deck_" + stem, w, h).empty()) { missing = stem; break; }
+        }
+        if (!missing.empty()) {
+            DEBUG_WARN_F("AssetManager: theme '%s' has no Lean back - no deck_%s.tga (the theme slicer cuts the mirrors)",
+                         deck.name.c_str(), missing.c_str());
+            continue;
+        }
+        finish(std::move(deck));
     }
 
     DEBUG_INFO_F("AssetManager: Found %zu deck layout(s)", m_decks.size());
 }
 
 // RELOAD_CONFIG re-reads each layout over its base's freshly re-read geometry
-// (bases come first in m_decks, as discovery appended them). The pictures, like
-// the base binding, are discovery-time; only the layout is re-read.
+// (bases come first in m_decks, as discovery appended them), and mirrors each
+// Lean one again for Lean back (after them all). The pictures, like the base
+// binding, are discovery-time; only the layout is re-read.
 void AssetManager::reloadDeckLayouts() {
     const std::string themesRoot = std::string(DISCOVERY_DIR) + "\\" + THEMES_SUBDIR + "\\";
     for (DeckAsset& deck : m_decks) {
+        if (deck.shape == SHAPE_LEAN_BACK) {
+            const DeckAsset* lean = findDeck(deck.name, SHAPE_LEAN);
+            if (lean) deck.geometry = lean->geometry;
+            DeckLayout::mirror(deck.geometry);
+            resolveImages(deck);
+            continue;
+        }
         deck.geometry = DeckLayout::DeckGeometry{};
         if (!deck.baseName.empty()) {
-            const bool own = deck.slanted && deck.baseName == DECK_BASE_REGULAR;
+            const bool own = deck.shape == SHAPE_LEAN && deck.baseName == DECK_BASE_REGULAR;
             for (const DeckAsset& candidate : m_decks) {
                 if (&candidate == &deck) break;
-                if (candidate.name == (own ? deck.name : deck.baseName) && candidate.slanted == (own ? false : deck.slanted)) {
+                if (candidate.name == (own ? deck.name : deck.baseName) && candidate.shape == (own ? SHAPE_UPRIGHT : deck.shape)) {
                     deck.geometry = candidate.geometry;
                     break;
                 }
             }
         }
-        readDeckIni(themesRoot + deck.name + "\\" + deckIniName(deck.slanted), deck);
+        readDeckIni(themesRoot + deck.name + "\\" + deckIniName(deck.shape), deck);
         resolveImages(deck);
     }
 }
@@ -723,19 +802,27 @@ int DeckAsset::imageSprite(const char* stem) const {
     return 0;
 }
 
-const DeckAsset* AssetManager::findDeck(const std::string& theme, bool slanted) const {
+const DeckAsset* AssetManager::findDeck(const std::string& theme, Shape shape) const {
     for (const DeckAsset& d : m_decks) {
-        if (d.slanted == slanted && d.name == theme) return &d;
+        if (d.shape == shape && d.name == theme) return &d;
     }
     return nullptr;
 }
 
-const DeckAsset* AssetManager::getThemeDeck(const ThemeAsset& theme, bool slanted) const {
-    if (const DeckAsset* own = findDeck(theme.name, slanted)) return own;
-    if (const DeckAsset* base = theme.baseName.empty() ? nullptr : findDeck(theme.baseName, slanted)) return base;
-    if (const DeckAsset* shipped = findDeck(DEFAULT_DECK_THEME, slanted)) return shipped;
+const DeckAsset* AssetManager::getThemeDeck(const ThemeAsset& theme, Shape shape) const {
+    if (const DeckAsset* own = findDeck(theme.name, shape)) return own;
+    if (const DeckAsset* base = theme.baseName.empty() ? nullptr : findDeck(theme.baseName, shape)) return base;
+    // Lean back is a theme's Lean mirrored; a theme whose Lean cannot be
+    // (discoverDecks) stands its decks Upright, in its own look, rather than in
+    // another theme's lean
+    if (shape == SHAPE_LEAN_BACK && (findDeck(theme.name, SHAPE_LEAN) ||
+                                     (!theme.baseName.empty() && findDeck(theme.baseName, SHAPE_LEAN))))
+        return getThemeDeck(theme, SHAPE_UPRIGHT);
+    if (const DeckAsset* shipped = findDeck(DEFAULT_DECK_THEME, shape)) return shipped;
+    // ...and one that borrows the shipped Lean, when that has none either
+    if (shape == SHAPE_LEAN_BACK) return getThemeDeck(theme, SHAPE_UPRIGHT);
     for (const DeckAsset& d : m_decks) {
-        if (d.slanted == slanted) return &d;
+        if (d.shape == shape) return &d;
     }
     return m_decks.empty() ? nullptr : &m_decks.front();
 }

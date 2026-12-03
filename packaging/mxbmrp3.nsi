@@ -1767,6 +1767,9 @@ Section "Uninstall"
     DetailPrint "$(MXB_DP_UN_FROM)"
     Delete "$MXBikesInstallPath\${MXBIKES_DLO}"
     RMDir /r "$MXBikesInstallPath\mxbmrp3_data"
+    ; An in-plugin update parks the previous .dlo and mxbmrp3_data here and keeps
+    ; them until the next update (update_downloader_install.cpp): our files only.
+    RMDir /r "$MXBikesInstallPath\mxbmrp3_update_backup"
     ; /REBOOTOK on the SELF-delete only. The uninstaller runs as NSIS's temp copy
     ; (Au_.exe), and its Delete of the original exe races the original stub still
     ; closing its own image handle. A plain Delete loses that race silently (no
@@ -1786,6 +1789,7 @@ Section "Uninstall"
     DetailPrint "$(MXB_DP_UN_FROM)"
     Delete "$GPBikesInstallPath\${GPBIKES_DLO}"
     RMDir /r "$GPBikesInstallPath\mxbmrp3_data"
+    RMDir /r "$GPBikesInstallPath\mxbmrp3_update_backup"  ; see the MX Bikes note
     Delete /REBOOTOK "$GPBikesInstallPath\${PLUGIN_NAME_LC}_uninstall.exe"  ; see the MX Bikes note
     ; Clear this path from registry (delete from both hives; no-op on the absent one)
     DeleteRegValue HKLM64 "${REG_UNINSTALL_KEY_PATH}\${PLUGIN_NAME}" "GPBikesPath"
@@ -1799,6 +1803,7 @@ Section "Uninstall"
     DetailPrint "$(MXB_DP_UN_FROM)"
     Delete "$KRPInstallPath\${KRP_DLO}"
     RMDir /r "$KRPInstallPath\mxbmrp3_data"
+    RMDir /r "$KRPInstallPath\mxbmrp3_update_backup"  ; see the MX Bikes note
     Delete /REBOOTOK "$KRPInstallPath\${PLUGIN_NAME_LC}_uninstall.exe"  ; see the MX Bikes note
     ; Clear this path from registry (delete from both hives; no-op on the absent one)
     DeleteRegValue HKLM64 "${REG_UNINSTALL_KEY_PATH}\${PLUGIN_NAME}" "KRPPath"

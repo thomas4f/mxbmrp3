@@ -22,6 +22,7 @@
 // and the stored defaults are derived for (see center_stack.h).
 // Self-contained doctest; see run_tests.sh.
 // ============================================================================
+#include "deck_fixture.h"
 #include "deck_ids.h"
 #include "doctest.h"
 #include "integration_main.h"
@@ -509,10 +510,16 @@ TEST_CASE("default positions: every deck opens on screen, clear of every HUD tha
     std::vector<std::pair<const char*, Edges>> on;
     for (const char* name : kShippedOn) on.emplace_back(name, host.hudScreenEdges(name));
     int measured = 0;
-    for (const char* style : { "0", "1" }) {
+    // Each Shape the set opens in: all Upright, the default, Auto (his call,
+    // 1 Dec), which leans each deck toward the middle from its side, and all
+    // Lean (1.36's Slanted, as laid out). Lean last: its migration writes the
+    // Shape into the base the next load of this process would start from
+    for (const char* style : { "upright", "auto", "lean" }) {
     INFO("style " << std::string(style));
+    const std::string shape = style;
     std::string ini = "[Settings]\nversion=11\n\n[Messages]\ndashTried=1\n";
-    ini += std::string("\n[Decks]\nslanted=") + style + "\n";
+    if (shape == "upright") ini += UPRIGHT_DECKS;
+    if (shape == "lean") ini += "\n[Decks]\nslanted=1\n";
     host.writeSettingsFile(saveWin, ini);
     host.loadSettings(saveWin);
     host.setMasterEnabled(PluginHost::Master::Decks, true);
@@ -536,25 +543,28 @@ TEST_CASE("default positions: every deck opens on screen, clear of every HUD tha
         }
         for (const auto& [otherName, d] : decks) {
             INFO("deck: " << otherName << " " << str(d));
-            // Slanted, side by side decks nest: each box's leaning end reaches
-            // under its neighbour's by the lean, under a cell, as laid out in game
-            const int tuck = style[0] == '1' ? static_cast<int>(host.layoutCells().cellW * 1e6) : 0;
+            // Leaning side by side, decks nest: each box's leaning end reaches
+            // under its neighbour's by the lean, under a cell, as laid out in
+            // game -- Auto's too, which leans neighbours the same way
+            const int tuck = shape != "upright" ? static_cast<int>(host.layoutCells().cellW * 1e6) : 0;
             CHECK_FALSE(overlaps(Edges{ e.l, e.t, e.r - tuck, e.b }, Edges{ d.l, d.t, d.r - tuck, d.b }));
         }
         decks.emplace_back(name, e);
     }
     {
-        // Each deck's slot, in whole cells (DeckHud::resetToDefaults), in both
-        // styles: the layout Thomas set in game, Slanted, copied cell for cell,
-        // but the Notice deck at the Notices HUD's top, centred in Regular
+        // Each deck's slot, in whole cells (DeckHud::resetToDefaults), in every
+        // style: the layout Thomas set in game (his Practice profile, 2 Dec),
+        // copied cell for cell, but the Notice deck at the Notices HUD's top,
+        // centred in Regular. A negative x is from the screen's right edge: the
+        // right column sits a cell in from it, as the left does from its own
         struct Slot { const char* id; int x, y; };
         static const Slot kSlots[] = {
             {"timing_deck", 1, 1},     {"race_deck", 1, 11},      {"standings_deck", 1, 22},
-            {"gap_deck", 1, 55},       {"laplog_deck", 1, 65},    {"rival_deck", 1, 75},
-            {"wheelie_deck", 32, 55},  {"spin_deck", 32, 65},     {"slide_deck", 32, 75},
-            {"notice_deck", 76, 11},   {"session_deck", 76, 76},  {"combo_deck", 87, 66},
-            {"inputs_deck", 107, 76},  {"media_deck", 118, 66},   {"speed_deck", 138, 76},
-            {"fuel_deck", 159, 76},    {"carousel_deck", 76, 1},
+            {"rival_deck", 22, 11},    {"gap_deck", 32, 1},       {"combo_deck", 1, 59},
+            {"wheelie_deck", 1, 69},   {"slide_deck", 22, 69},    {"laplog_deck", 1, 79},
+            {"spin_deck", 32, 79},     {"notice_deck", 76, 11},   {"session_deck", 118, 69},
+            {"inputs_deck", 108, 79},  {"speed_deck", 138, 79},   {"media_deck", -31, 69},
+            {"fuel_deck", -21, 79},    {"carousel_deck", 76, 1},
         };
         const auto cells = host.layoutCells();
         const double cellW = cells.cellW * 1e6, cellH = cells.cellH * 1e6;
@@ -563,14 +573,15 @@ TEST_CASE("default positions: every deck opens on screen, clear of every HUD tha
             for (const auto& [n, e] : decks) {
                 if (n != slot.id) continue;
                 INFO(n << " " << str(e));
-                CHECK(std::abs(e.l - slot.x * cellW) <= cellW / 4);
+                const double left = slot.x >= 0 ? slot.x * cellW : 1e6 + slot.x * cellW;
+                CHECK(std::abs(e.l - left) <= cellW / 4);
                 CHECK(std::abs(e.t - slot.y * cellH) <= cellH / 4);
                 ++placed;
             }
         }
         CHECK(placed == static_cast<int>(decks.size()));
     }
-    if (style[0] == '0') {
+    if (shape != "lean") {   // the Notice deck and the Carousel stand Upright, centred, on Auto too
         // What the Notice deck's slot is FOR, not just its cell: it opens
         // where the Notices HUD does, its top on that HUD's top and centred on
         // screen. The Notices HUD draws only with a notice up, so its top is
@@ -596,8 +607,8 @@ TEST_CASE("default positions: every deck opens on screen, clear of every HUD tha
         CHECK(carousels == 1);
     }
     }
-    // Every deck the game has, in both styles: Combo and Wheelie are the
+    // Every deck the game has, in every style: Combo and Wheelie are the
     // bike games' (FMX's)
-    CHECK(measured == 2 * (static_cast<int>(std::size(kDeckIds)) - (host.hasFmx() ? 0 : 2)));
+    CHECK(measured == 3 * (static_cast<int>(std::size(kDeckIds)) - (host.hasFmx() ? 0 : 2)));
     host.shutdown();
 }

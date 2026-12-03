@@ -6,6 +6,7 @@
 #include "atomic_file_writer.h"
 #include "i18n.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -143,6 +144,30 @@ void SystemMessages::onStartup(bool freshInstall, const char* currentLine) {
     m_currentLine = line;
 }
 
+bool SystemMessages::tickStartupShown(Startup onScreen, bool counting) {
+    const auto now = std::chrono::steady_clock::now();
+    // None up (the HUDs hidden, a notice over the message): its clock
+    // paused, so the same message back on screen gets the rest of its time
+    if (onScreen == Startup::None) {
+        m_startupTick = now;
+        return false;
+    }
+    if (onScreen != m_timedStartup) {
+        m_timedStartup = onScreen;
+        m_startupShownMs = 0.0f;
+        m_startupTick = now;
+        return false;
+    }
+    float dtMs = std::chrono::duration<float, std::milli>(now - m_startupTick).count();
+    m_startupTick = now;
+    if (!counting || (onScreen != Startup::Update && onScreen != Startup::Updated)) return false;
+    // A gap between Draws (a menu, a load) is not time on screen.
+    m_startupShownMs += std::min(dtMs, 100.0f);
+    if (m_startupShownMs < STARTUP_SHOWN_MS) return false;
+    expireStartup(onScreen);
+    return true;
+}
+
 SystemMessages::Startup SystemMessages::pendingStartup() const {
     if (m_owesUpdate) return Startup::Update;
     if (m_owesUpdated) return Startup::Updated;
@@ -188,5 +213,7 @@ void SystemMessages::testReset() {
     m_installProblem = nullptr;
     m_owesUpdate = false;
     m_owesUpdated = m_owesWelcome = false;
+    m_timedStartup = Startup::None;
+    m_startupShownMs = 0.0f;
 }
 #endif

@@ -1,11 +1,13 @@
 // ============================================================================
 // hud/settings/settings_tab_decks.cpp
 // Tab renderer for the decks (hud/deck_hud.h): the settings every deck reads
-// (Slanted, Title, Bars, Stamps, Opacity, Scale) and how the carousel turns,
-// in fixed cards; then each deck's Visible switch, two to a line, in groups --
-// the Widgets tab's grouped HUD list (hud_group_list.cpp), drawn by the same
-// code. A deck has no look of its own: a set reads as one graphic, and lines
-// up on its cell grid at any size (DeckHud::applyShared).
+// (Title, Bars, Stamps) and how the carousel turns, in fixed cards; then a row
+// per deck -- Visible, Shape, Opacity and Scale, its own, so one deck can stand
+// larger than the rest, and decks either side of the screen can lean toward
+// its middle (by hand, or Auto) -- in groups that scroll: the Widgets tab's grouped HUD list
+// (hud_group_list.cpp), drawn by the same code, with Shape in place of the
+// Title and Texture columns (a deck draws in the panel theme, with the shared
+// Title: DeckHud::applyShared).
 //
 // GROUPS by what a deck shows: where you are in the race, your times against
 // the others', the bike, how it moves, and the rest. The names are the Widgets
@@ -19,7 +21,6 @@
 #include "../../core/asset_manager.h"
 #include "../../core/hud_manager.h"
 
-#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -71,8 +72,8 @@ DeckHud* firstDeck() {
     return nullptr;
 }
 
-// Off / On as a two-step cycle, for a switch every deck reads (Slanted, Title,
-// Bars, Stamps): it draws as every toggle row does, with no click type of its own.
+// Off / On as a two-step cycle, for a switch every deck reads (Title, Bars,
+// Stamps): it draws as every toggle row does, with no click type of its own.
 SettingsHud::CycleControl deckSwitch(bool (*get)(), void (*set)(bool)) {
     SettingsHud::CycleControl c;
     c.count = 2;
@@ -84,23 +85,52 @@ SettingsHud::CycleControl deckSwitch(bool (*get)(), void (*set)(bool)) {
     return c;
 }
 
-// A percentage every deck reads (Opacity, Scale), a slider like a HUD's own
-// (SettingsLayoutContext::addOpacityControl), 1% a step
-SettingsHud::SteppedControl deckPercent(float (*get)(), void (*set)(float), float min, float max) {
-    return SettingsHud::SteppedControl::accessor(get, set, 0.01f, min, max, firstDeck());
+// The Shapes (DeckHud::setShape), in DeckLayout::Shape order, then Auto, then
+// a deck's Default (the shared Shape): dropdowns. A layout sizes its decks its
+// own way, so a change keeps each one on screen.
+const char* const kShapes[] = { N_("Upright"), N_("Lean /"), N_("Lean \\"), N_("Auto"), N_("Default") };
+static_assert(sizeof(kShapes) / sizeof(kShapes[0]) == DeckHud::SHAPE_CHOICES, "one name per shape");
+
+// A deck's own, listed Default first, as a Widgets row's Texture lists it
+SettingsHud::CycleControl shapeControl(BaseHud& hud) {
+    DeckHud* d = static_cast<DeckHud*>(&hud);
+    const auto toChoice = [](int i) { return i == 0 ? DeckHud::SHAPE_DEFAULT : i - 1; };
+    SettingsHud::CycleControl c;
+    c.count = DeckHud::SHAPE_CHOICES;
+    c.get = [d]() { return d->shape() == DeckHud::SHAPE_DEFAULT ? 0 : d->shape() + 1; };
+    c.set = [d, toChoice](int i) { d->setShape(toChoice(i)); };
+    c.nameOf = [toChoice](int i) { return std::string(I18n::tr(kShapes[toChoice(i)])); };
+    c.dirtyHud = d;
+    c.postStep = []() { HudManager::getInstance().requestPositionValidation(); };
+    return c;
 }
 
-void addDeckPercent(SettingsLayoutContext& ctx, const char* label, const SettingsHud::SteppedControl& control,
-                    float value, bool enabled, const char* tooltipId) {
-    char text[16];
-    snprintf(text, sizeof(text), "%d%%", static_cast<int>(std::round(value * 100.0f)));
-    ctx.addSteppedControl(label, text, control, control.dirtyHud, enabled, false, tooltipId);
+// The set's (DeckHud::setSharedShape), in the Style card
+SettingsHud::CycleControl sharedShapeControl() {
+    SettingsHud::CycleControl c;
+    c.count = DeckHud::SHARED_SHAPE_CHOICES;
+    c.get = []() { return DeckHud::sharedShape(); };
+    c.set = [](int i) { DeckHud::setSharedShape(i); };
+    c.nameOf = [](int i) { return std::string(I18n::tr(kShapes[i])); };
+    c.dirtyHud = firstDeck();
+    c.postStep = []() { HudManager::getInstance().requestPositionValidation(); };
+    return c;
 }
+
+// Theme None draws every deck Upright (DeckHud::drawnShape), so its Shapes
+// grey out, kept for the theme picked next (his call, 2 Dec)
+bool shapesDraw() {
+    const DeckHud* d = firstDeck();
+    return !d || d->themeLeans();
+}
+
+const HudGroupList::Column kShapeColumn = { N_("Shape"), 8, &shapeControl, "decks.shape", &shapesDraw };
+
 }  // namespace
 
 const HudGroupList::List& HudGroupList::decks() {
-    static const List list = { SettingsHud::TAB_DECKS, ScrollView::DECKS, nullptr,
-                               kGroups, GROUP_COUNT, kRows, ROW_COUNT, true };
+    static const List list = { SettingsHud::TAB_DECKS, ScrollView::DECKS, N_("Decks"),
+                               kGroups, GROUP_COUNT, kRows, ROW_COUNT, &kShapeColumn };
     return list;
 }
 
@@ -109,29 +139,23 @@ BaseHud* SettingsHud::renderTabDecks(SettingsLayoutContext& ctx) {
 
     ctx.addSectionHeading(TR("Style"));
     {
-        // Slanted: each deck's theme's Regular or Slanted layout (AssetManager::getThemeDeck)
-        SettingsHud::CycleControl slanted = deckSwitch(&DeckHud::slanted, &DeckHud::setSlanted);
-        // A layout sizes its decks its own way: keep each one on screen.
-        slanted.postStep = []() { HudManager::getInstance().requestPositionValidation(); };
         const SettingsHud::CycleControl title = deckSwitch(&DeckHud::sharedTitle, &DeckHud::setSharedTitle);
         const SettingsHud::CycleControl bars = deckSwitch(&DeckHud::bars, &DeckHud::setBars);
         const SettingsHud::CycleControl stamps = deckSwitch(&DeckHud::stamps, &DeckHud::setStamps);
-        const SettingsHud::SteppedControl opacity =
-            deckPercent(&DeckHud::sharedOpacity, &DeckHud::setSharedOpacity, 0.0f, 1.0f);
-        const SettingsHud::SteppedControl scale =
-            deckPercent(&DeckHud::sharedScale, &DeckHud::setSharedScale, DeckHud::MIN_SCALE, DeckHud::MAX_SCALE);
-        const bool any = slanted.dirtyHud != nullptr;
-        ctx.beginColumns(2, 6);
-        ctx.addCycleControl(TRC("deck style", "Slanted"), slanted.nameOf(slanted.get()).c_str(), slanted,
-                            slanted.dirtyHud, any, !DeckHud::slanted(), "decks.slanted");
+        const bool any = title.dirtyHud != nullptr;
+        ctx.beginColumns(2, 4);
         ctx.addCycleControl(TR("Title"), title.nameOf(title.get()).c_str(), title,
                             title.dirtyHud, any, !DeckHud::sharedTitle(), "decks.title");
         ctx.addCycleControl(TR("Bars"), bars.nameOf(bars.get()).c_str(), bars,
                             bars.dirtyHud, any, !DeckHud::bars(), "decks.bars");
         ctx.addCycleControl(TR("Stamps"), stamps.nameOf(stamps.get()).c_str(), stamps,
                             stamps.dirtyHud, any, !DeckHud::stamps(), "decks.stamps");
-        addDeckPercent(ctx, TR("Opacity"), opacity, DeckHud::sharedOpacity(), any, "decks.opacity");
-        addDeckPercent(ctx, TR("Scale"), scale, DeckHud::sharedScale(), any, "decks.scale");
+        // The set's Shape, which each deck's Default follows; greyed under
+        // Theme None, as the decks' own are
+        const SettingsHud::CycleControl shape = sharedShapeControl();
+        const bool leans = shapesDraw();
+        ctx.addCycleControl(TR("Shape"), shape.nameOf(shape.get()).c_str(), shape, shape.dirtyHud, any && leans, false,
+                            leans ? "decks.shared_shape" : "decks.shape_none");
         ctx.endColumns();
     }
 
@@ -173,14 +197,12 @@ BaseHud* SettingsHud::renderTabDecks(SettingsLayoutContext& ctx) {
     }
 
     // The decks, grouped. As tall as the flat table they replaced: its rows,
-    // plus the second table's heading, less the line the Style card grew by
-    // when Title, Opacity and Scale joined it -- and the list itself adds the
-    // labels' card it does not draw -- so the panel keeps the height it had.
-    // Two decks a line, the list holds them all. A list ends the tab, so a
-    // taller tab elsewhere only grows it down to the footer.
+    // plus the second table's heading -- that table's seam is the labels'
+    // card's now -- so the panel keeps the height it had. A list ends the tab,
+    // so a taller tab elsewhere only grows it down to the footer.
     int rows = 0;
     for (const HudGroupList::Row& row : kRows) rows += row.get(*ctx.parent) ? 1 : 0;
-    ctx.addHudGroupList(HudGroupList::decks(), static_cast<float>(rows));
+    ctx.addHudGroupList(HudGroupList::decks(), static_cast<float>(rows + 1));
 
     // No single active HUD: a multi-deck tab
     return nullptr;

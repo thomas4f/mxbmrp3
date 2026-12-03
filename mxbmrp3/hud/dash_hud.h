@@ -114,7 +114,6 @@ public:
     // The startup message the card drew last, and time on screen for it
     // without waiting it out (STARTUP MESSAGES).
     SystemMessages::Startup testShownMessage() const { return m_shownMessage; }
-    void testAdvanceMessage(float ms) { m_messageShownMs += ms; }
 #endif
 
     // A cycle page's settings key ("standings", "timing", "laps", "time", "fuel",
@@ -163,6 +162,9 @@ public:
     // Shown for a startup message while switched off (STARTUP MESSAGES): drawn
     // on both surfaces, and its steps answer, until the message is done.
     bool isBorrowed() const { return m_borrowed; }
+    // The startup message its card shows (None: none); HudManager runs the
+    // shown clock (SystemMessages::tickStartupShown) off it while it is up.
+    SystemMessages::Startup shownStartup() const;
     // The broken-install message in block letters (no fonts to draw text with)
     // or in the real font; HudManager::buildInstallWarning decides.
     void setInstallPixelText(bool pixels) { m_installPixels = pixels; setDataDirty(); }
@@ -593,35 +595,29 @@ private:
     // STARTUP MESSAGES (SystemMessages: a broken install, an update available,
     // "Updated to", the welcome) hold the card the same way, under any race
     // notice the Dash takes over for (a broken install over those too) and
-    // whatever Notice focus says: the Dash is where they are told. Switched off,
-    // as a new install ships it, the Dash is still shown (BORROWED) for each --
-    // "Updated to" only with the update check on -- and only the message shows, without the
-    // strip, until it is done; a broken install drops the strip too (its icons
-    // may be what is missing). A step while one shows answers it for this
-    // launch; the update and "Updated to" also go after MESSAGE_SHOWN_MS on screen, the
-    // welcome only when answered, a broken install never. The settings menu
-    // opening answers all but the broken install (HudManager), and a click on
-    // the card opens it, on the tab the message names.
-    static constexpr float MESSAGE_SHOWN_MS = 5000.0f;
+    // whatever Notice focus says. Switched off, as a new install ships it, the
+    // Dash is still shown (BORROWED) for each (SystemMessages::interrupts) --
+    // unless a deck that carries the toasts shows it (his call, 2 Dec: a panel
+    // switched off never pops up for what a deck shows), which a broken install
+    // never is -- and only the message shows, without the strip, until it is
+    // done; a broken install drops the strip too (its icons may be what is
+    // missing). A step while one shows answers it for this launch; the update
+    // and "Updated to" also go after SystemMessages::STARTUP_SHOWN_MS on screen
+    // (one clock, wherever shown), the welcome only when answered, a broken
+    // install never. The settings menu opening answers all but the broken
+    // install (HudManager), and a click on the card opens it, on the tab the
+    // message names.
     using Startup = SystemMessages::Startup;
     // The message the Notices page shows (None under a race notice).
     Startup cardMessage() const;
     void answerMessage(Startup message);
-    // Its time on screen, once a frame while visible: the clock runs only while
-    // the card shows it and the HUDs are not hidden.
-    void tickMessage();
     // A left click on the card while it shows one opens the menu, once a frame.
     void followMessageClick();
-    // Whether the message owed shows with the Dash switched off, as above.
-    static bool borrows(Startup message);
     // Once a frame: switched off, shown while a message it is shown for is owed.
     void followBorrowed();
     bool m_borrowed = false;
     bool m_installPixels = true;
     Startup m_shownMessage = Startup::None;   // the one last drawn
-    Startup m_timedMessage = Startup::None;   // the one m_messageShownMs belongs to
-    float m_messageShownMs = 0.0f;
-    std::chrono::steady_clock::time_point m_messageTick{};
 
     // FIRST-STEP HINT: "Page Up / Page Down" (the Dash - / Dash + bindings, as
     // bound) over the page until the first step, which the Dash drops for good.

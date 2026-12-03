@@ -29,16 +29,28 @@
 void AssetManager::discoverThemes() {
     const std::string themesRoot = std::string(DISCOVERY_DIR) + "\\" + THEMES_SUBDIR;
     // A theme's slanted frame ends from `dir` (ThemeAsset::slantLeftSprite), for
-    // the standalone and skin paths alike; `add` registers one picture
+    // the standalone and skin paths alike, and their mirrors where it has them
+    // (the frame leaning back: its left end the right one flipped), each left end
+    // with its turned copy where it has one; `add` registers one picture
     const auto readSlantEnds = [](const std::string& dir, ThemeAsset& theme, auto& add) {
-        int lw = 0, lh = 0, rw = 0, rh = 0;
-        readTgaDimensions(dir + "frame_slant_left.tga", lw, lh);
-        readTgaDimensions(dir + "frame_slant_right.tga", rw, rh);
-        if (lh <= 0 || rh <= 0) return;
-        theme.slantLeftSprite = add("frame_slant_left");
-        theme.slantRightSprite = add("frame_slant_right");
-        theme.slantLeftAspect = static_cast<float>(lw) / static_cast<float>(lh);
-        theme.slantRightAspect = static_cast<float>(rw) / static_cast<float>(rh);
+        static const char* const kEnds[2][2] = { { "frame_slant_left", "frame_slant_right" },
+                                                 { "frame_slant_right_mirror", "frame_slant_left_mirror" } };
+        for (int back = 0; back < 2; ++back) {
+            int lw = 0, lh = 0, rw = 0, rh = 0;
+            readTgaDimensions(dir + kEnds[back][0] + ".tga", lw, lh);
+            readTgaDimensions(dir + kEnds[back][1] + ".tga", rw, rh);
+            if (lh <= 0 || rh <= 0) {   // a skin's own ends never lean back on its base's mirrors
+                theme.slantLeftSprite[back] = theme.slantRightSprite[back] = theme.slantLeftTurnedSprite[back] = 0;
+                continue;
+            }
+            theme.slantLeftSprite[back] = add(kEnds[back][0]);
+            int tw = 0, th = 0;
+            readTgaDimensions(dir + kEnds[back][0] + "_turned.tga", tw, th);
+            theme.slantLeftTurnedSprite[back] = tw == lw && th == lh ? add(std::string(kEnds[back][0]) + "_turned") : 0;
+            theme.slantRightSprite[back] = add(kEnds[back][1]);
+            theme.slantLeftAspect[back] = static_cast<float>(lw) / static_cast<float>(lh);
+            theme.slantRightAspect[back] = static_cast<float>(rw) / static_cast<float>(rh);
+        }
     };
     const std::string searchPath = themesRoot + "\\*";
 

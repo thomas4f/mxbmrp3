@@ -249,6 +249,9 @@ mxb_gate(analytics-selftest fast 300 "python3"
 # committed data loss, so it must run everywhere rather than skip on a bare box.
 mxb_gate(analytics-fetch-selftest fast 120 "python3"
          "python3 tools/analytics_fetch.py --selftest")
+# The release's VirusTotal scan spaces its requests to the free key's 4/minute,
+# against a fake curl (its header has the 1.36.0 quota story). bash + jq, ~4s.
+mxb_gate(virustotal-scan fast 120 "jq" "./tools/virustotal_scan_test.sh")
 
 # The shipped icons are generated build output that is ALSO committed, so they
 # can drift from their SVG sources. Regenerates all 208 and requires a byte

@@ -51,6 +51,7 @@ constexpr int TRACKED_RIDERS = 1;   // ScrollView::TRACKED_RIDERS
 constexpr int ACHIEVEMENTS = 2;     // ScrollView::ACHIEVEMENTS
 constexpr int FIND_RESULTS = 3;     // ScrollView::FIND_RESULTS
 constexpr int WIDGETS = 4;          // ScrollView::WIDGETS
+constexpr int DECKS = 6;            // ScrollView::DECKS
 
 void start(PluginHost& host, const char* dir) {
     REQUIRE(host.loaded());
@@ -457,4 +458,91 @@ TEST_CASE("settings scroll: an unload WITHOUT Shutdown() with the panel open giv
     CHECK(PluginHost::gameOwnsWheelWindow());
     const int game0 = PluginHost::wheelGameCount();
     CHECK(PluginHost::wheelSend(-NOTCH) == game0 + 1);   // reaches the game, not unmapped code
+}
+
+// Unthemed (Panel theme None, the build's default here), every section takes a
+// faint tint box -- and the group cards of a grouped list did not: they were
+// drawn from theme art only, so the Widgets and Decks lists stood bare under
+// tinted Style and Carousel cards (1 Dec). Every string the list draws inside
+// its view must now sit on a tint, as every other row of the panel does.
+TEST_CASE("settings scroll: unthemed, a grouped list's group cards take the section tint") {
+    PluginHost host(dllPath());
+    start(host, "Z:\\tmp\\mxbmrp3-tests\\settings_scroll_tint\\");
+    REQUIRE(host.hasQuadRects());
+    REQUIRE(host.hasInkHooks());
+    struct Tab { const char* name; int id; };
+    for (const Tab tab : { Tab{ "Widgets", WIDGETS }, Tab{ "Decks", DECKS } }) {
+        CAPTURE(tab.name);
+        REQUIRE(host.openSettingsTab(tab.name));
+        host.draw();
+        const PluginHost::ScrollView v = host.settingsScroll(tab.id);
+        REQUIRE(v.laidOut);
+        // The tints: solid quads at the primary colour's 6%
+        std::vector<PluginHost::QuadRect> tints;
+        const auto rects = host.hudQuadRects("settings_hud");
+        for (size_t i = 0; i < rects.size(); ++i) {
+            const int alpha = static_cast<int>(host.quadColor("settings_hud", static_cast<int>(i)) >> 24);
+            if (std::abs(alpha - 15) <= 1 && rects[i].r - rects[i].l > v.w * 0.5) tints.push_back(rects[i]);
+        }
+        const float lh = v.h / v.viewLines;
+        int rows = 0, bare = 0;
+        for (const PluginHost::DrawnText& t : host.lastStrings()) {
+            if (t.alpha == 0 || t.x < v.x - lh * 0.05f || t.x > v.x + v.w) continue;
+            if (t.y < v.y || t.y + lh > v.y + v.h) continue;   // wholly in the view
+            ++rows;
+            bool on = false;
+            for (const PluginHost::QuadRect& q : tints)
+                on = on || (t.x >= q.l && t.x <= q.r && t.y >= q.t && t.y + lh * 0.5 <= q.b);
+            if (!on) {
+                ++bare;
+                INFO(t.text);
+                CHECK(on);
+            }
+        }
+        CHECK(rows > 10);   // the case is looking at the list at all
+        CHECK(bare == 0);
+    }
+    host.shutdown();
+}
+
+TEST_CASE("settings scroll: unthemed, a group's tint the view cuts stops at the list's frame") {
+    // Each group's tint is laid out around ALL its rows, those scrolled out of
+    // view included, and only the frame's cut (ClipMarks::card) keeps it in
+    // the list: without it, a group half out of view lays its tint over the
+    // column labels' card above, or past the footer.
+    PluginHost host(dllPath());
+    start(host, "Z:\\tmp\\mxbmrp3-tests\\settings_scroll_tint_frame\\");
+    REQUIRE(host.hasQuadRects());
+    struct Tab { const char* name; int id; };
+    for (const Tab tab : { Tab{ "Widgets", WIDGETS }, Tab{ "Decks", DECKS } }) {
+        CAPTURE(tab.name);
+        REQUIRE(host.openSettingsTab(tab.name));
+        host.draw();
+        host.stepScroll(tab.id, -100);   // from the top: the tab may open on a New row
+        int cut = 0, rests = 0;
+        for (int guard = 0; guard < 120; ++guard, ++rests) {
+            host.draw();
+            const PluginHost::ScrollView v = host.settingsScroll(tab.id);
+            REQUIRE(v.laidOut);
+            const float lh = v.h / v.viewLines;
+            const float eps = lh * 0.05f;
+            INFO("at line " << v.target);
+            const auto rects = host.hudQuadRects("settings_hud");
+            for (size_t i = 0; i < rects.size(); ++i) {
+                const PluginHost::QuadRect& q = rects[i];
+                const int alpha = static_cast<int>(host.quadColor("settings_hud", static_cast<int>(i)) >> 24);
+                if (std::abs(alpha - 15) > 1 || q.r - q.l <= v.w * 0.5) continue;
+                if (q.b <= v.y + eps || q.t >= v.y + v.h - eps) continue;   // not one of the list's
+                // Inside the view; one that reaches its edge was cut there
+                CHECK(q.t >= v.y - eps);
+                CHECK(q.b <= v.y + v.h + eps);
+                if (std::abs(q.t - v.y) < eps || std::abs(q.b - (v.y + v.h)) < eps) ++cut;
+            }
+            host.stepScroll(tab.id, 1);
+            if (host.settingsScroll(tab.id).target == doctest::Approx(v.target)) break;
+        }
+        CHECK(rests > 1);   // the list scrolls at all
+        CHECK(cut > 0);     // and some rest has a group the view cuts
+    }
+    host.shutdown();
 }

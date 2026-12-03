@@ -2,13 +2,16 @@
 // hud/deck_hud_laplog.cpp
 // The Lap Log deck (deck_hud.h): the last laps, oldest on top, and the lap
 // running at the foot, each a row of the layout's row template (deck_layout.h,
-// Deck::rows): its number, three sectors and its time. The third sector is the
-// rest of the lap, so a game timing four (GP Bikes) folds its last two into it.
+// Deck::rows): its number, its sectors and its time. A game timing three
+// fills the row-s cells; one timing four (GP Bikes) fills the four smaller
+// row-sN-of-4 cells instead, so a layout places both and each draws only on
+// the game that fills it.
 // A sector or lap that is your best is lit, and a lap that sets nothing
 // (struck, or through the pits) muted; the running lap's sectors read good or
 // bad against your best ones, as they are crossed, and its time against the
 // reference lap at this point (the Lap Log HUD's gap row). Logged times are
-// in hundredths: in thousandths a monospaced face overflows the columns.
+// in hundredths, their sectors in tenths: finer, a monospaced face
+// overflows the columns.
 // ============================================================================
 #include "deck_hud.h"
 #include "deck_format.h"
@@ -31,22 +34,18 @@ namespace {
 
 // A row's cells, in the order of its fields
 constexpr int F_LAP = ROW_LAP - ROW_FIELD_FIRST;
-constexpr int F_S1 = ROW_S1 - ROW_FIELD_FIRST;
-constexpr int F_S2 = ROW_S2 - ROW_FIELD_FIRST;
-constexpr int F_S3 = ROW_S3 - ROW_FIELD_FIRST;
 constexpr int F_TIME = ROW_TIME - ROW_FIELD_FIRST;
 constexpr int F_ME = ROW_ME - ROW_FIELD_FIRST;
 
-// The rest of the lap after the second sector: one sector, or two on a game
-// timing four; -1 when any part of it is missing
-int lastSector(int s3, int s4) {
+// The sector cells this game fills, in lap order
 #if GAME_SECTOR_COUNT >= 4
-    return s3 > 0 && s4 > 0 ? s3 + s4 : -1;
+constexpr int CELLS = 4;
+constexpr int F_SECTOR[CELLS] = { ROW_S1_OF4 - ROW_FIELD_FIRST, ROW_S2_OF4 - ROW_FIELD_FIRST,
+                                    ROW_S3_OF4 - ROW_FIELD_FIRST, ROW_S4_OF4 - ROW_FIELD_FIRST };
 #else
-    (void)s4;
-    return s3;
+constexpr int CELLS = 3;
+constexpr int F_SECTOR[CELLS] = { ROW_S1 - ROW_FIELD_FIRST, ROW_S2 - ROW_FIELD_FIRST, ROW_S3 - ROW_FIELD_FIRST };
 #endif
-}
 
 void sectorCell(char* text, size_t n, uint8_t& tone, int ms, int best) {
     if (ms <= 0) {
@@ -68,9 +67,8 @@ void DeckHud::gatherLapLog(int rows) {
     const LapLogEntry* bestEntry = pd.getBestLapEntry();
     const IdealLapData* ideal = pd.getIdealLapData();
     const int bestLap = bestEntry && bestEntry->isComplete ? bestEntry->lapTime : -1;
-    const int bestS1 = ideal ? ideal->bestSector1 : -1;
-    const int bestS2 = ideal ? ideal->bestSector2 : -1;
-    const int bestS3 = ideal ? lastSector(ideal->bestSector3, ideal->bestSector4) : -1;
+    const int best[4] = { ideal ? ideal->bestSector1 : -1, ideal ? ideal->bestSector2 : -1,
+                          ideal ? ideal->bestSector3 : -1, ideal ? ideal->bestSector4 : -1 };
     const bool shortForm = pd.isShortTimeFormat();
 
     // The lap running, as the Lap Log HUD shows it (LapLogPlan::runningLapShown)
@@ -102,9 +100,9 @@ void DeckHud::gatherLapLog(int rows) {
             // without says why (through the pits, or struck out)
             const bool timed = e.lapTime > 0 && e.isComplete;
             const bool counts = timed && e.isValid;
-            sectorCell(text[F_S1], len, tone[F_S1], e.sector1, counts ? bestS1 : -1);
-            sectorCell(text[F_S2], len, tone[F_S2], e.sector2, counts ? bestS2 : -1);
-            sectorCell(text[F_S3], len, tone[F_S3], lastSector(e.sector3, e.sector4), counts ? bestS3 : -1);
+            const int sector[4] = { e.sector1, e.sector2, e.sector3, e.sector4 };
+            for (int i = 0; i < CELLS; ++i)
+                sectorCell(text[F_SECTOR[i]], len, tone[F_SECTOR[i]], sector[i], counts ? best[i] : -1);
             if (timed) {
                 formatLapHundredths(text[F_TIME], len, e.lapTime, shortForm);
                 if (counts && bestLap > 0 && e.lapTime <= bestLap) tone[F_TIME] = TONE_BEST;
@@ -120,9 +118,7 @@ void DeckHud::gatherLapLog(int rows) {
         if (!running) {
             // Nothing logged and nothing running: one empty row
             snprintf(text[F_LAP], len, "%s", Placeholders::GENERIC);
-            snprintf(text[F_S1], len, "%s", Placeholders::GENERIC);
-            snprintf(text[F_S2], len, "%s", Placeholders::GENERIC);
-            snprintf(text[F_S3], len, "%s", Placeholders::GENERIC);
+            for (int i = 0; i < CELLS; ++i) snprintf(text[F_SECTOR[i]], len, "%s", Placeholders::GENERIC);
             snprintf(text[F_TIME], len, "%s", Placeholders::GENERIC);
             for (int f = 0; f < ROW_FIELD_COUNT; ++f) tone[f] = TONE_EMPTY;
             continue;
@@ -134,22 +130,21 @@ void DeckHud::gatherLapLog(int rows) {
         snprintf(text[F_LAP], len, "L%d", pd.getLapTimerCurrentLap() + 1);
         tone[F_LAP] = TONE_BEST;
         const CurrentLapData* cur = pd.getCurrentLapData();
-        const int s1 = cur && cur->split1 > 0 ? cur->split1 : -1;
-        const int s2 = s1 > 0 && cur->split2 > s1 ? cur->split2 - s1 : -1;
-        const int sector[2] = { s1, s2 };
-        const int best[2] = { bestS1, bestS2 };
-        const int field[2] = { F_S1, F_S2 };
-        for (int i = 0; i < 2; ++i) {
-            if (sector[i] <= 0) {
-                snprintf(text[field[i]], len, "%s", Placeholders::GENERIC);
-                tone[field[i]] = TONE_EMPTY;
+        // A sector is timed once its split is crossed, and the one before it
+        const int split[3] = { cur ? cur->split1 : -1, cur ? cur->split2 : -1, cur ? cur->split3 : -1 };
+        int prev = 0;
+        for (int i = 0; i < CELLS; ++i) {
+            const int f = F_SECTOR[i];
+            const int ms = i < CELLS - 1 && prev >= 0 && split[i] > prev ? split[i] - prev : -1;
+            prev = ms > 0 ? split[i] : -1;
+            if (ms <= 0) {
+                snprintf(text[f], len, "%s", Placeholders::GENERIC);
+                tone[f] = TONE_EMPTY;
                 continue;
             }
-            formatSector(text[field[i]], len, sector[i]);
-            if (best[i] > 0) tone[field[i]] = sector[i] <= best[i] ? TONE_GOOD : TONE_BAD;
+            formatSector(text[f], len, ms);
+            if (best[i] > 0) tone[f] = ms <= best[i] ? TONE_GOOD : TONE_BAD;
         }
-        snprintf(text[F_S3], len, "%s", Placeholders::GENERIC);
-        tone[F_S3] = TONE_EMPTY;
         const int elapsed = pitLap ? -1 : pd.getElapsedLapTime();
         if (pitLap) {
             snprintf(text[F_TIME], len, "%s", Placeholders::PIT_LAP);

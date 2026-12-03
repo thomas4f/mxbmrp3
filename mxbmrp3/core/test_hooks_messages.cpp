@@ -149,9 +149,10 @@ __declspec(dllexport) void MXBMRP3_Test_UpdateCheckEnabled(int on) {
     UpdateChecker::getInstance().setEnabled(on != 0);
 }
 
-// Time on screen for the Dash's startup message, without waiting it out.
+// Time on screen for the startup message up (the Dash's card or a deck's),
+// without waiting it out.
 __declspec(dllexport) void MXBMRP3_Test_StartupMessageAdvance(int ms) {
-    HudManager::getInstance().getDashHud().testAdvanceMessage(static_cast<float>(ms));
+    SystemMessages::getInstance().testAdvanceStartupShown(static_cast<float>(ms));
 }
 
 // One click on the active tab's Reset: arms "Confirm?" and resets nothing.

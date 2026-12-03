@@ -317,9 +317,16 @@ struct ThemeAsset {
     int titleCornerSprites[4] = {0, 0, 0, 0};
     int titleEdgeSprites[4]   = {0, 0, 0, 0};
     bool hasTitleArt() const { return titleCenterSprite > 0; }
-    // frame_slant_left/right.tga, both or neither: a deck `caps` box's ends (DeckHud::addSlantFrame)
-    int slantLeftSprite = 0, slantRightSprite = 0; float slantLeftAspect = 0.0f, slantRightAspect = 0.0f;
-    bool hasSlantCaps() const { return slantLeftSprite > 0 && slantRightSprite > 0; }
+    // frame_slant_left/right.tga, both or neither: a deck `caps` box's ends (DeckHud::addSlantFrame).
+    // [1]: the frame leaning back (SHAPE_LEAN_BACK), the ends' mirrors (tools/themeslice
+    // cuts them): its left end is the right one flipped, frame_slant_right_mirror.tga.
+    int slantLeftSprite[2] = {}, slantRightSprite[2] = {}; float slantLeftAspect[2] = {}, slantRightAspect[2] = {};
+    // <left end>_turned.tga: that left end turned half round (themeslice cuts it). The
+    // game's renderer reads a picture's right-hand edge as if it wrapped into its
+    // left-hand one; drawn from this, turned back, the left end's inner side is the
+    // picture's LEFT edge (DeckHud::addSlantFrame has the why). 0: none, drawn as is.
+    int slantLeftTurnedSprite[2] = {};
+    bool hasSlantCaps(bool back) const { return slantLeftSprite[back] > 0 && slantRightSprite[back] > 0; }
 
     // ICON OVERRIDES: themes/<name>/icons/<icon>.tga, keyed by the icon's filename
     // stem, valued with the sprite index the override was registered at.
@@ -565,15 +572,16 @@ struct GaugesAsset {
     int sprites[GaugeSprite::COUNT] = {};
 };
 
-// A THEME'S DECK LAYOUT -- themes/<name>/decks.ini (Regular) or decks-slanted.ini
-// (Slanted): the decks' look (hud/deck_hud.h), drawn from flat quads, strings,
-// the active theme's slices and deck_<stem>.tga pictures (deck_layout.h). `base`
-// names another theme whose layout of the same style it builds on (`regular`, in
-// decks-slanted.ini: this theme's own Regular); a skin states only what it changes.
+// A THEME'S DECK LAYOUT, one per Shape -- themes/<name>/decks.ini (Upright),
+// decks-slanted.ini (Lean) or that one mirrored (Lean back, DeckLayout::mirror):
+// the decks' look (hud/deck_hud.h), drawn from flat quads, strings, the active
+// theme's slices and deck_<stem>.tga pictures (deck_layout.h). `base` names
+// another theme whose layout of the same shape it builds on (`regular`, in
+// decks-slanted.ini: this theme's own Upright); a skin states only what it changes.
 struct DeckAsset {
     std::string name;          // the theme folder, e.g. "cabinet-dark"
-    bool slanted = false;      // decks-slanted.ini
-    std::string displayName;   // [pack] name (unused by the UI: Style is Regular/Slanted)
+    DeckLayout::Shape shape = DeckLayout::SHAPE_UPRIGHT;
+    std::string displayName;   // [pack] name (unused by the UI: Shape names the layouts)
     std::string baseName;      // [pack] base: a theme, or "regular"
     DeckLayout::DeckGeometry geometry;
     // The pictures its boxes, pills and wells name (`art = image`), each the
@@ -1044,7 +1052,8 @@ public:
     static constexpr const char* DEFAULT_GAUGES = "classic";
 
     // ========================================================================
-    // Deck Layouts -- each theme's decks.ini / decks-slanted.ini (DeckAsset).
+    // Deck Layouts -- each theme's decks.ini / decks-slanted.ini, and that one
+    // mirrored (DeckAsset).
     // ========================================================================
 
     const std::vector<DeckAsset>& getDecks() const { return m_decks; }
@@ -1053,14 +1062,14 @@ public:
         for (const DeckAsset& d : m_decks) n += d.imagePaths.size();
         return n;
     }
-    const DeckAsset* findDeck(const std::string& theme, bool slanted) const;   // that theme's own, else null
-    static const char* deckIniName(bool slanted);
+    const DeckAsset* findDeck(const std::string& theme, DeckLayout::Shape shape) const;   // that theme's own, else null
+    static const char* deckIniName(DeckLayout::Shape shape);   // Lean back's is Lean's: it has no file
     // The theme that ships both layouts: what a theme without one falls back to.
     static constexpr const char* DEFAULT_DECK_THEME = "cabinet-dark";
     static constexpr const char* DECK_BASE_REGULAR = "regular";   // decks-slanted.ini: base = this theme's Regular
     // The theme's layout, else its base theme's, else DEFAULT_DECK_THEME's, else
-    // any of that style. Never null while any layout exists.
-    const DeckAsset* getThemeDeck(const ThemeAsset& theme, bool slanted) const;
+    // any of that shape. Never null while any layout exists.
+    const DeckAsset* getThemeDeck(const ThemeAsset& theme, DeckLayout::Shape shape) const;
     // The pack migrateLegacyGaugeArt() writes, and the one getDefaultGauges()
     // prefers when it exists. Named here so the writer and the reader cannot
     // disagree about the folder.

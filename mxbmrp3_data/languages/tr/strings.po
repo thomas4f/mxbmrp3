@@ -194,7 +194,7 @@ msgstr "- Ön"
 msgid "- Rear"
 msgstr "- Arka"
 
-msgid "2ND CHANCE"
+msgid "2ND CH."
 msgstr "2. ŞANS"
 
 msgid "99 Problems"
@@ -236,16 +236,16 @@ msgid "INPUTS"
 msgstr "GİRDİLER"
 
 msgid "PRACTICE"
-msgstr "ANTRENMAN"
+msgstr "ANTREN."
 
-msgid "PRE-FINAL"
+msgid "PREFINAL"
 msgstr "ÖN FİNAL"
 
 msgid "PRE-QUAL"
-msgstr "ÖN KALİF."
+msgstr "ÖN KAL."
 
 msgid "Q-PRAC"
-msgstr "KALİF. ANT."
+msgstr "KAL. ANT"
 
 msgid "QUALIFY"
 msgstr "KALİF."
@@ -288,6 +288,10 @@ msgstr "BAŞARIM"
 msgid "ALERT"
 msgstr "UYARI"
 
+msgid "ALL-TIME PB"
+msgstr "TÜM ZAMANLAR PB"
+
+msgctxt "deck"
 msgid "ALL-TIME PB"
 msgstr "TÜM ZAMANLAR PB"
 
@@ -775,6 +779,10 @@ msgstr "Okunmuyor"
 msgid "Cancelled"
 msgstr "İptal edildi"
 
+msgctxt "deck"
+msgid "Cancelled"
+msgstr "İptal edildi"
+
 msgid "Carbon Footprint"
 msgstr "Karbon Ayak İzi"
 
@@ -1021,6 +1029,10 @@ msgstr "Pusula"
 msgid "Complete"
 msgstr "Tamamlandı"
 
+msgctxt "deck"
+msgid "Complete"
+msgstr "Tamamlandı"
+
 #, c-format
 msgid "Complete %s laps"
 msgstr "%s tur tamamla"
@@ -1038,7 +1050,7 @@ msgid "S%d"
 msgstr "S%d"
 
 msgid "SEMI"
-msgstr "YARI FİN."
+msgstr "YARI F."
 
 msgid "TESTING"
 msgstr "TEST"
@@ -1071,7 +1083,7 @@ msgid "VS SERVER"
 msgstr "VS SUNUCU"
 
 msgid "WAITING"
-msgstr "BEKLENİYOR"
+msgstr "BEKLEME"
 
 msgid "WARMUP"
 msgstr "ISINMA"
@@ -1625,6 +1637,14 @@ msgstr "Ekstralar"
 msgid "FASTEST LAP"
 msgstr "EN HIZLI TUR"
 
+msgctxt "deck"
+msgid "FASTEST LAP"
+msgstr "EN HIZLI TUR"
+
+msgid "FINAL LAP"
+msgstr "SON TUR"
+
+msgctxt "deck"
 msgid "FINAL LAP"
 msgstr "SON TUR"
 
@@ -1647,6 +1667,10 @@ msgstr "FPS"
 
 msgid "FUEL"
 msgstr "YAKIT"
+
+msgctxt "deck"
+msgid "FUEL"
+msgstr "DEPO"
 
 msgid "Factory Fresh"
 msgstr "Fabrikadan Yeni"
@@ -1714,6 +1738,10 @@ msgstr "Filtre"
 msgid "Filter outliers"
 msgstr "Aykırıyı ele"
 
+msgid "Final"
+msgstr "Final"
+
+msgctxt "deck"
 msgid "Final"
 msgstr "Final"
 
@@ -1940,6 +1968,10 @@ msgstr "Yanal ve boylamsal G-kuvvetini tepe işaretiyle çizen G-G diyagramı."
 msgid "GAME OVER - Click to exit"
 msgstr "OYUN BİTTİ - Çıkmak için tıkla"
 
+msgid "GAP"
+msgstr "FARK"
+
+msgctxt "deck"
 msgid "GAP"
 msgstr "FARK"
 
@@ -2325,6 +2357,10 @@ msgstr "Darbe vinyeti"
 msgid "In Progress"
 msgstr "Sürüyor"
 
+msgctxt "deck"
+msgid "In Progress"
+msgstr "Sürüyor"
+
 msgctxt "tooltip"
 msgid "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash."
 msgstr "Yarışlarda. Kapalı: aralarda; Farklar: canlı farklar; İkisi: canlı fark ve sıra, Sıra widget'ı ve Dash'te de."
@@ -2669,6 +2705,12 @@ msgstr "Lider değişimi"
 msgid "Lean"
 msgstr "Yatış"
 
+msgid "Lean /"
+msgstr "Eğik /"
+
+msgid "Lean \\"
+msgstr "Eğik \\"
+
 msgid "Leap Forward"
 msgstr "İleri Sıçrayış"
 
@@ -2755,6 +2797,24 @@ msgstr "Baş Düşman"
 
 msgid "Finish beside a rival thrice in a sitting"
 msgstr "Bir rakibin yanında üç bitiş, tek oturuş"
+
+msgid "Underdog"
+msgstr "Mazlum"
+
+msgid "Finish on MX2 against a mostly MX1 grid"
+msgstr "Çoğu MX1 olan gridde MX2 ile bitir"
+
+msgid "Above Your Weight"
+msgstr "Sıklet Üstü"
+
+msgid "Win on MX2 against a mostly MX1 grid"
+msgstr "Çoğu MX1 olan gridde MX2 ile kazan"
+
+msgid "Outclassed"
+msgstr "Sınıf Dışı"
+
+msgid "Finish behind an MX2 bike while on MX1"
+msgstr "MX1 ile bir MX2'nin gerisinde bitir"
 
 msgctxt "tooltip"
 msgid "Lifetime milestones as Bronze-to-Platinum progress bars, plus a toast when a tier is earned."
@@ -3294,6 +3354,10 @@ msgstr "Opaklık"
 msgid "Open Practice"
 msgstr "Serbest Antrenman"
 
+msgctxt "deck"
+msgid "Open Practice"
+msgstr "Serbest antr."
+
 msgid "Open every settings tab"
 msgstr "Her ayar sekmesini aç"
 
@@ -3593,12 +3657,28 @@ msgstr "Pozitif"
 msgid "Practice"
 msgstr "Antrenm."
 
+msgctxt "deck"
+msgid "Practice"
+msgstr "Antrenm."
+
+msgid "Pre-Qualify"
+msgstr "Ön Kalifikasyon"
+
+msgctxt "deck"
 msgid "Pre-Qualify"
 msgstr "Ön Kalifikasyon"
 
 msgid "Pre-Start"
 msgstr "Start Öncesi"
 
+msgctxt "deck"
+msgid "Pre-Start"
+msgstr "Start Öncesi"
+
+msgid "PreFinal"
+msgstr "Ön Final"
+
+msgctxt "deck"
 msgid "PreFinal"
 msgstr "Ön Final"
 
@@ -3701,12 +3781,28 @@ msgstr "Serbest kamerayı almak ve yönetmeni duraklatmak için bir çubuğu it.
 msgid "Qualify"
 msgstr "Kalifikasyon"
 
+msgctxt "deck"
+msgid "Qualify"
+msgstr "Kalifikasyon"
+
 msgid "Qualify Heat"
 msgstr "Kalifikasyon Serisi"
+
+msgctxt "deck"
+msgid "Qualify Heat"
+msgstr "Kalif. serisi"
 
 msgid "Qualify Practice"
 msgstr "Kalifikasyon Antrenmanı"
 
+msgctxt "deck"
+msgid "Qualify Practice"
+msgstr "Kalif. antr."
+
+msgid "Quarter-Finals"
+msgstr "Çeyrek Final"
+
+msgctxt "deck"
 msgid "Quarter-Finals"
 msgstr "Çeyrek Final"
 
@@ -3739,9 +3835,21 @@ msgstr "RPM"
 msgid "Race"
 msgstr "Yarış"
 
+msgctxt "deck"
+msgid "Race"
+msgstr "Yarış"
+
 msgid "Race 1"
 msgstr "Yarış 1"
 
+msgctxt "deck"
+msgid "Race 1"
+msgstr "Yarış 1"
+
+msgid "Race 2"
+msgstr "Yarış 2"
+
+msgctxt "deck"
 msgid "Race 2"
 msgstr "Yarış 2"
 
@@ -3749,6 +3857,10 @@ msgstr "Yarış 2"
 msgid "Race Events"
 msgstr "Yarış Olayları"
 
+msgid "Race Over"
+msgstr "Yarış Bitti"
+
+msgctxt "deck"
 msgid "Race Over"
 msgstr "Yarış Bitti"
 
@@ -4059,6 +4171,10 @@ msgstr "Dönüş yayları"
 msgid "Round"
 msgstr "Yuvarlak"
 
+msgctxt "deck"
+msgid "Round"
+msgstr "Yuvarlak"
+
 #. max 15 characters
 msgid "Rows to show"
 msgstr "Satır sayısı"
@@ -4122,6 +4238,10 @@ msgstr "BÖLÜM"
 msgid "SESSION"
 msgstr "SEANS"
 
+msgid "SESSION PB"
+msgstr "SEANS PB"
+
+msgctxt "deck"
 msgid "SESSION PB"
 msgstr "SEANS PB"
 
@@ -4200,6 +4320,10 @@ msgstr "Sele Mesaisi"
 msgid "Second Chance"
 msgstr "İkinci Şans"
 
+msgctxt "deck"
+msgid "Second Chance"
+msgstr "İkinci Şans"
+
 msgid "Second Screen"
 msgstr "İkinci Ekran"
 
@@ -4240,6 +4364,10 @@ msgctxt "tooltip"
 msgid "Select which controller to use for gamepad widget and rumble effects."
 msgstr "Gamepad widget'ı ve titreşim efektleri için kullanılacak kontrolcüyü seç."
 
+msgid "Semi-Finals"
+msgstr "Yarı Final"
+
+msgctxt "deck"
 msgid "Semi-Finals"
 msgstr "Yarı Final"
 
@@ -4343,6 +4471,9 @@ msgstr "Adı, sekmesi veya açıklaması yazdığın her sözcüğü içeren aya
 #. max 21 characters
 msgid "Setup, every setting"
 msgstr "Kurulum, her ayar"
+
+msgid "Shape"
+msgstr "Biçim"
 
 #, c-format
 msgid "Shift %s times"
@@ -4788,6 +4919,10 @@ msgstr "Geçerli yarış sıranı gösterir (P1, P2 vb.)."
 msgid "Sighting Lap"
 msgstr "Isınma Turu"
 
+msgctxt "deck"
+msgid "Sighting Lap"
+msgstr "Isınma Turu"
+
 msgid "Silver"
 msgstr "Gümüş"
 
@@ -5154,6 +5289,10 @@ msgstr "Güncelleme kurulumunu gerçek eklentinin üzerine yazmadan test et."
 msgid "Testing"
 msgstr "Test"
 
+msgctxt "deck"
+msgid "Testing"
+msgstr "Test"
+
 #. max 8 characters
 msgid "Texture"
 msgstr "Doku"
@@ -5238,10 +5377,6 @@ msgid "The less-used HUDs and tools. Click a name to open its settings."
 msgstr "Az kullanılan HUD'lar ve araçlar. Ayarlarını açmak için bir ada tıkla."
 
 msgctxt "tooltip"
-msgid "Leans every deck, in your theme's own slanted layout."
-msgstr "Tüm Decks'i eğer, temanın kendi eğik düzeninde."
-
-msgctxt "tooltip"
 msgid "The rider's color on standings, map, and radar."
 msgstr "Sürücünün sıralama, harita ve radardaki rengi."
 
@@ -5274,14 +5409,6 @@ msgid "Each deck's name, and the box that holds it."
 msgstr "Her destenin adı ve onu taşıyan kutu."
 
 msgctxt "tooltip"
-msgid "Every deck's background, from clear to solid."
-msgstr "Her destenin arka planı, saydamdan opağa."
-
-msgctxt "tooltip"
-msgid "Every deck's size, so a set still lines up."
-msgstr "Her destenin boyutu, böylece set hizalı kalır."
-
-msgctxt "tooltip"
 msgid "The toast card shown when a tier is earned. Off still tracks."
 msgstr "Seviye kazanılınca gösterilen bildirim kartı. Kapalıyken de izlenir."
 
@@ -5291,6 +5418,10 @@ msgstr "Çalan parça, kontrolleri ve sürüklenen ses düzeyi."
 
 msgid "Theme"
 msgstr "Tema"
+
+msgctxt "tooltip"
+msgid "Theme None draws every deck upright. Pick a theme to lean them."
+msgstr "Tema Hiçbiri iken her deck dik durur. Eğmek için bir tema seç."
 
 msgctxt "tooltip"
 msgid "Thickness of the track outline line."
@@ -5718,6 +5849,10 @@ msgstr "Sıcaklık gösterim birimi. Celsius veya Fahrenheit."
 msgid "Unknown"
 msgstr "Bilinmiyor"
 
+msgctxt "deck"
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
 msgid "Unknown error"
 msgstr "Bilinmeyen hata"
 
@@ -5756,6 +5891,17 @@ msgstr "Üst kaydırma"
 #. max 23 characters
 msgid "Upper texture"
 msgstr "Üst doku"
+
+msgid "Upright"
+msgstr "Dik"
+
+msgctxt "tooltip"
+msgid "Every deck's Shape: upright, or leaning either way. Auto leans each toward the middle from its corner."
+msgstr "Her deck'in biçimi: dik ya da bir yana eğik. Otomatik, her birini kendi köşesinden ortaya doğru eğer."
+
+msgctxt "tooltip"
+msgid "This deck's Shape. Default follows the Shape under Style; any other sets this deck apart."
+msgstr "Bu deck'in biçimi. Varsayılan, Stil altındaki biçimi izler; diğerleri bu deck'i ayırır."
 
 msgid "Usage survey"
 msgstr "Kullanım anketi"
@@ -5869,6 +6015,14 @@ msgstr "TERS YÖN"
 msgid "Waiting"
 msgstr "Bekleniyor"
 
+msgctxt "deck"
+msgid "Waiting"
+msgstr "Bekleniyor"
+
+msgid "Warmup"
+msgstr "Isınma"
+
+msgctxt "deck"
 msgid "Warmup"
 msgstr "Isınma"
 
@@ -6242,13 +6396,9 @@ msgstr "DÖN"
 msgid "SCORE"
 msgstr "TOPLAM"
 
-msgctxt "deck style"
-msgid "Slanted"
-msgstr "Eğik"
-
 msgctxt "tooltip"
-msgid "A new notice takes the carousel over for 4 s."
-msgstr "Yeni bir bildirim atlıkarıncayı 4 sn devralır."
+msgid "Notices take the carousel over for 4 s; achievements and messages while shown."
+msgstr "Bildirimler atlıkarıncayı 4 sn devralır; başarımlar ve mesajlar gösterildikleri sürece."
 
 msgctxt "tooltip"
 msgid "Your own step shows the deck's name, then its readouts."

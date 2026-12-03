@@ -1055,27 +1055,22 @@ void SettingsHud::rebuildRenderData() {
     // with no art -- one solid quad per section, behind every row. Sideways it
     // takes at most a quarter of the gutter from each side, so the sidebar and
     // the content keep a gap between them, as a theme's cards do.
-    if (!plan.g.hasCard) {
-        const unsigned long tint = PluginUtils::applyOpacity(
-            ColorConfig::getInstance().getPrimary(), 0.06f);
+    // A grouped list's group cards take the same tint (endScroll).
+    {
         const float gutter = plan.X(mainCol.cardLeft) - plan.X(sideCol.cardLeft + sideCol.cardW);
-        const float padX = std::max(0.0f, std::min(
+        m_tintPadX = std::max(0.0f, std::min(
             PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize) * 0.5f, gutter * 0.25f));
-        const float padY = dim.lineHeightNormal * 0.15f;
+        m_tintPadY = dim.lineHeightNormal * 0.15f;
+    }
+    if (!plan.g.hasCard) {
         for (const PanelBox::BandGeom& band : plan.g.bands) {
             for (const PanelBox::ColumnGeom& col : band.columns) {
                 for (const PanelBox::SectionGeom& sec : col.sections) {
                     if (&sec == backSection) continue;
-                    float x = plan.X(col.cardLeft) - padX;
-                    float y = plan.Y(sec.top) - padY;
-                    const float w = plan.W(col.cardW) + padX * 2.0f;
-                    const float h = plan.H(sec.bot - sec.top) + padY * 2.0f;
+                    const float w = plan.W(col.cardW), h = plan.H(sec.bot - sec.top);
                     if (w <= 0.0f || h <= 0.0f) continue;
                     SPluginQuad_t q;
-                    applyOffset(x, y);
-                    setQuadPositions(q, x, y, w, h);
-                    q.m_iSprite = PluginConstants::SpriteIndex::SOLID_COLOR;  // solid-quad-exempt: unthemed section tint, drawn only when no theme card exists
-                    q.m_ulColor = tint;
+                    SettingsLayoutContext::placeTint(*this, q, plan.X(col.cardLeft), plan.Y(sec.top), w, h);
                     m_quads.push_back(q);
                 }
             }

@@ -2,7 +2,7 @@
 
 Shoots the README's showcase sheet (stills, below) and the demo reel (a new install's Map, the Toggles strip's previews, the
 Decks switched on from it, Settings changes picked from their dropdowns: a panel
-theme, a language, fonts; on the Decks tab Slanted and two more decks, the Speed
+theme, a language, fonts; on the Decks tab two decks leaned and two more decks, the Speed
 deck dragged into place, then the Notice deck calling a lapper, a hazard and a
 PB) from a
 Recorder tape, with only the mouse scripted. The plugin does everything else, as

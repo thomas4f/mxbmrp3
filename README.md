@@ -163,7 +163,7 @@ Four separate profiles store complete HUD layout configurations:
 Three kinds of display, mix and match:
 - **HUDs** are the larger data displays - each gets its own settings tab with options like column/row toggles, gap modes, and textures.
 - **Widgets** are simpler, single-purpose readouts (one number, gauge, or dial); rather than a tab each, they're configured together under the shared **Widgets** tab, a row apiece for visibility, title, texture, opacity and scale (the one that belongs to a feature - the Spotter's subtitles - sits on that feature's own tab instead).
-- **Decks** are small arcade-style panels, each grouping a few readouts into one graphic drawn in your theme's style; they're configured together under the shared **Decks** tab, where **Slanted** tilts the whole set, and the Decks hotkey shows or hides them all.
+- **Decks** are small arcade-style panels, each grouping a few readouts into one graphic drawn in your theme's style; they're configured together under the shared **Decks** tab, where each deck's **Shape** stands it upright, leans it either way, or leans it toward the middle of the screen by itself (Auto), and the Decks hotkey shows or hides them all.
 
 ### Widgets
 
@@ -484,7 +484,7 @@ The plugin catches any crash in the game, so these are usually faults in the gam
 
 ### Automatic Uninstallation
 
-If you used the installer, remove the plugin like any other Windows app: open **Settings > Apps > Installed apps** (or **Control Panel > Programs and Features**), find **MXBMRP3**, and choose **Uninstall**. You can also run `mxbmrp3_uninstall.exe` directly from any game's `plugins\` folder. The uninstaller lets you pick which games to remove from, then deletes the plugin DLO, the `mxbmrp3_data\` folder, and the registry entry. If you've ever updated from inside the plugin, also delete `plugins\mxbmrp3_update_backup\`; the uninstaller leaves it.
+If you used the installer, remove the plugin like any other Windows app: open **Settings > Apps > Installed apps** (or **Control Panel > Programs and Features**), find **MXBMRP3**, and choose **Uninstall**. You can also run `mxbmrp3_uninstall.exe` directly from any game's `plugins\` folder. The uninstaller lets you pick which games to remove from, then deletes the plugin DLO, the `mxbmrp3_data\` and `mxbmrp3_update_backup\` folders, and the registry entry.
 
 Installed with the `.msi`? **Uninstall** removes it from every game and keeps your settings; **Modify** lets you pick games or delete your settings too.
 

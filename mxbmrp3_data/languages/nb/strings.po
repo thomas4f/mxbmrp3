@@ -196,8 +196,8 @@ msgstr "- Foran"
 msgid "- Rear"
 msgstr "- Bak"
 
-msgid "2ND CHANCE"
-msgstr "2. SJANSE"
+msgid "2ND CH."
+msgstr "2.SJANSE"
 
 msgid "99 Problems"
 msgstr "99 Problemer"
@@ -240,20 +240,20 @@ msgstr "INNDATA"
 msgid "PRACTICE"
 msgstr "TRENING"
 
-msgid "PRE-FINAL"
-msgstr "FORFINALE"
+msgid "PREFINAL"
+msgstr "FORFIN."
 
 msgid "PRE-QUAL"
 msgstr "FORKVAL."
 
 msgid "Q-PRAC"
-msgstr "KVAL-TREN."
+msgstr "KV-TREN."
 
 msgid "QUALIFY"
 msgstr "KVALIK"
 
 msgid "QUARTER"
-msgstr "KVARTFIN."
+msgstr "KVARTF."
 
 msgid "RACE 1"
 msgstr "LØP 1"
@@ -293,11 +293,15 @@ msgstr "VARSEL"
 msgid "ALL-TIME PB"
 msgstr "PR GJENNOM TIDENE"
 
+msgctxt "deck"
+msgid "ALL-TIME PB"
+msgstr "PR TOTALT"
+
 msgid "AM"
 msgstr "AM"
 
 msgid "AVG"
-msgstr "SNITT"
+msgstr "GJSN"
 
 #. max 6 characters
 msgid "About"
@@ -777,6 +781,10 @@ msgstr "Uleselig"
 msgid "Cancelled"
 msgstr "Avlyst"
 
+msgctxt "deck"
+msgid "Cancelled"
+msgstr "Avlyst"
+
 msgid "Carbon Footprint"
 msgstr "Karbonavtrykk"
 
@@ -1023,6 +1031,10 @@ msgstr "Kompass"
 msgid "Complete"
 msgstr "Fullført"
 
+msgctxt "deck"
+msgid "Complete"
+msgstr "Fullført"
+
 #, c-format
 msgid "Complete %s laps"
 msgstr "Fullfør %s runder"
@@ -1076,7 +1088,7 @@ msgid "WAITING"
 msgstr "VENTER"
 
 msgid "WARMUP"
-msgstr "OPPVARMING"
+msgstr "OPPVARM"
 
 msgctxt "tooltip"
 msgid "Your place, the lap and the session clock."
@@ -1627,8 +1639,16 @@ msgstr "Ekstra"
 msgid "FASTEST LAP"
 msgstr "RASKESTE RUNDE"
 
+msgctxt "deck"
+msgid "FASTEST LAP"
+msgstr "RASKESTE RUNDE"
+
 msgid "FINAL LAP"
 msgstr "SISTE RUNDE"
+
+msgctxt "deck"
+msgid "FINAL LAP"
+msgstr "SISTERUNDE"
 
 msgid "FINISHED"
 msgstr "I MÅL"
@@ -1649,6 +1669,10 @@ msgstr "FPS"
 
 msgid "FUEL"
 msgstr "DRIVSTOFF"
+
+msgctxt "deck"
+msgid "FUEL"
+msgstr "TANK"
 
 msgid "Factory Fresh"
 msgstr "Fabrikkny"
@@ -1716,6 +1740,10 @@ msgstr "Filter"
 msgid "Filter outliers"
 msgstr "Fjern avvikere"
 
+msgid "Final"
+msgstr "Finale"
+
+msgctxt "deck"
 msgid "Final"
 msgstr "Finale"
 
@@ -1944,6 +1972,10 @@ msgstr "GAME OVER - Klikk for å avslutte"
 
 msgid "GAP"
 msgstr "AVSTAND"
+
+msgctxt "deck"
+msgid "GAP"
+msgstr "AVST."
 
 #. max 15 characters
 msgid "Gained/lost"
@@ -2327,6 +2359,10 @@ msgstr "Støtvignett"
 msgid "In Progress"
 msgstr "Pågår"
 
+msgctxt "deck"
+msgid "In Progress"
+msgstr "Pågår"
+
 msgctxt "tooltip"
 msgid "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash."
 msgstr "I løp. Av: ved mellomtider; Avstander: live; Begge: live avstand og rekkefølge, også Posisjon og Dash."
@@ -2446,7 +2482,7 @@ msgid "LAPPER AHEAD"
 msgstr "RUNDET KJØRER FORAN"
 
 msgid "LAPS LEFT"
-msgstr "RUNDER IGJEN"
+msgstr "IGJEN"
 
 msgid "LAST"
 msgstr "SISTE"
@@ -2671,6 +2707,12 @@ msgstr "Lederskifte"
 msgid "Lean"
 msgstr "Lening"
 
+msgid "Lean /"
+msgstr "Skrå /"
+
+msgid "Lean \\"
+msgstr "Skrå \\"
+
 msgid "Leap Forward"
 msgstr "Stort Sprang"
 
@@ -2757,6 +2799,24 @@ msgstr "Erkefiende"
 
 msgid "Finish beside a rival thrice in a sitting"
 msgstr "Tre målganger ved en rival, én spilløkt"
+
+msgid "Underdog"
+msgstr "Underdog"
+
+msgid "Finish on MX2 against a mostly MX1 grid"
+msgstr "Fullfør på MX2 mot et felt med mest MX1"
+
+msgid "Above Your Weight"
+msgstr "Over vektklassen"
+
+msgid "Win on MX2 against a mostly MX1 grid"
+msgstr "Vinn på MX2 mot et felt med mest MX1"
+
+msgid "Outclassed"
+msgstr "Utklasset"
+
+msgid "Finish behind an MX2 bike while on MX1"
+msgstr "Fullfør bak en MX2 mens du kjører MX1"
 
 msgctxt "tooltip"
 msgid "Lifetime milestones as Bronze-to-Platinum progress bars, plus a toast when a tier is earned."
@@ -3296,6 +3356,10 @@ msgstr "Dekkevne"
 msgid "Open Practice"
 msgstr "Fri trening"
 
+msgctxt "deck"
+msgid "Open Practice"
+msgstr "Fri trening"
+
 msgid "Open every settings tab"
 msgstr "Åpne alle innstillingsfaner"
 
@@ -3595,12 +3659,28 @@ msgstr "Positiv"
 msgid "Practice"
 msgstr "Trening"
 
+msgctxt "deck"
+msgid "Practice"
+msgstr "Trening"
+
+msgid "Pre-Qualify"
+msgstr "Prekvalifisering"
+
+msgctxt "deck"
 msgid "Pre-Qualify"
 msgstr "Prekvalifisering"
 
 msgid "Pre-Start"
 msgstr "Førstart"
 
+msgctxt "deck"
+msgid "Pre-Start"
+msgstr "Førstart"
+
+msgid "PreFinal"
+msgstr "Prefinale"
+
+msgctxt "deck"
 msgid "PreFinal"
 msgstr "Prefinale"
 
@@ -3703,12 +3783,28 @@ msgstr "Skyv en spak for å ta Free-Roam og pause regien. Fortsetter når spaken
 msgid "Qualify"
 msgstr "Kvalifisering"
 
+msgctxt "deck"
+msgid "Qualify"
+msgstr "Kvalifisering"
+
 msgid "Qualify Heat"
 msgstr "Kvalifiseringsheat"
+
+msgctxt "deck"
+msgid "Qualify Heat"
+msgstr "Kval.-heat"
 
 msgid "Qualify Practice"
 msgstr "Kvalifiseringstrening"
 
+msgctxt "deck"
+msgid "Qualify Practice"
+msgstr "Kval.-trening"
+
+msgid "Quarter-Finals"
+msgstr "Kvartfinaler"
+
+msgctxt "deck"
 msgid "Quarter-Finals"
 msgstr "Kvartfinaler"
 
@@ -3741,9 +3837,21 @@ msgstr "RPM"
 msgid "Race"
 msgstr "Løp"
 
+msgctxt "deck"
+msgid "Race"
+msgstr "Løp"
+
 msgid "Race 1"
 msgstr "Løp 1"
 
+msgctxt "deck"
+msgid "Race 1"
+msgstr "Løp 1"
+
+msgid "Race 2"
+msgstr "Løp 2"
+
+msgctxt "deck"
 msgid "Race 2"
 msgstr "Løp 2"
 
@@ -3751,6 +3859,10 @@ msgstr "Løp 2"
 msgid "Race Events"
 msgstr "Løpshendelser"
 
+msgid "Race Over"
+msgstr "Løpet Er Over"
+
+msgctxt "deck"
 msgid "Race Over"
 msgstr "Løpet Er Over"
 
@@ -4061,6 +4173,10 @@ msgstr "Rotasjonsbuer"
 msgid "Round"
 msgstr "Omgang"
 
+msgctxt "deck"
+msgid "Round"
+msgstr "Omgang"
+
 #. max 15 characters
 msgid "Rows to show"
 msgstr "Rader som vises"
@@ -4124,6 +4240,10 @@ msgstr "SEGMENT"
 msgid "SESSION"
 msgstr "ØKT"
 
+msgid "SESSION PB"
+msgstr "PR I ØKTEN"
+
+msgctxt "deck"
 msgid "SESSION PB"
 msgstr "PR I ØKTEN"
 
@@ -4202,6 +4322,10 @@ msgstr "Setetid"
 msgid "Second Chance"
 msgstr "Andre Sjanse"
 
+msgctxt "deck"
+msgid "Second Chance"
+msgstr "Andre Sjanse"
+
 msgid "Second Screen"
 msgstr "Andre Skjerm"
 
@@ -4242,6 +4366,10 @@ msgctxt "tooltip"
 msgid "Select which controller to use for gamepad widget and rumble effects."
 msgstr "Velg hvilken kontroller gamepad-widgeten og vibrasjonseffektene bruker."
 
+msgid "Semi-Finals"
+msgstr "Semifinaler"
+
+msgctxt "deck"
 msgid "Semi-Finals"
 msgstr "Semifinaler"
 
@@ -4345,6 +4473,9 @@ msgstr "Innstillinger der navn, fane eller beskrivelse har hvert ord du skrev. K
 #. max 21 characters
 msgid "Setup, every setting"
 msgstr "Oppsett, alle valg"
+
+msgid "Shape"
+msgstr "Form"
 
 #, c-format
 msgid "Shift %s times"
@@ -4790,6 +4921,10 @@ msgstr "Viser din plassering i løpet (P1, P2 osv.)."
 msgid "Sighting Lap"
 msgstr "Visningsrunde"
 
+msgctxt "deck"
+msgid "Sighting Lap"
+msgstr "Visningsrunde"
+
 msgid "Silver"
 msgstr "Sølv"
 
@@ -5156,6 +5291,10 @@ msgstr "Test installasjon av oppdatering uten å overskrive den ekte pluginen."
 msgid "Testing"
 msgstr "Testing"
 
+msgctxt "deck"
+msgid "Testing"
+msgstr "Testing"
+
 #. max 8 characters
 msgid "Texture"
 msgstr "Tekstur"
@@ -5240,10 +5379,6 @@ msgid "The less-used HUDs and tools. Click a name to open its settings."
 msgstr "De mindre brukte HUD-ene og verktøyene. Klikk et navn for å åpne innstillingene."
 
 msgctxt "tooltip"
-msgid "Leans every deck, in your theme's own slanted layout."
-msgstr "Lener alle Decks, i temaets egen skrå layout."
-
-msgctxt "tooltip"
 msgid "The rider's color on standings, map, and radar."
 msgstr "Kjørerens farge i stilling, kart og radar."
 
@@ -5276,14 +5411,6 @@ msgid "Each deck's name, and the box that holds it."
 msgstr "Navnet på hvert deck, og boksen som holder det."
 
 msgctxt "tooltip"
-msgid "Every deck's background, from clear to solid."
-msgstr "Bakgrunnen til hvert deck, fra gjennomsiktig til dekkende."
-
-msgctxt "tooltip"
-msgid "Every deck's size, so a set still lines up."
-msgstr "Størrelsen på hvert deck, så et sett holder seg på linje."
-
-msgctxt "tooltip"
 msgid "The toast card shown when a tier is earned. Off still tracks."
 msgstr "Varselkortet når et nivå nås. Av sporer fortsatt."
 
@@ -5293,6 +5420,10 @@ msgstr "Låten som spilles, kontrollene og volumet du kan dra."
 
 msgid "Theme"
 msgstr "Tema"
+
+msgctxt "tooltip"
+msgid "Theme None draws every deck upright. Pick a theme to lean them."
+msgstr "Med tema Ingen står hvert deck rett. Velg et tema for å la dem helle."
 
 msgctxt "tooltip"
 msgid "Thickness of the track outline line."
@@ -5720,6 +5851,10 @@ msgstr "Enhet for temperatur. Celsius eller Fahrenheit."
 msgid "Unknown"
 msgstr "Ukjent"
 
+msgctxt "deck"
+msgid "Unknown"
+msgstr "Ukjent"
+
 msgid "Unknown error"
 msgstr "Ukjent feil"
 
@@ -5758,6 +5893,17 @@ msgstr "Øvre forskyvning"
 #. max 23 characters
 msgid "Upper texture"
 msgstr "Øvre tekstur"
+
+msgid "Upright"
+msgstr "Rett"
+
+msgctxt "tooltip"
+msgid "Every deck's Shape: upright, or leaning either way. Auto leans each toward the middle from its corner."
+msgstr "Formen til hvert deck: rett eller skrå til en side. Auto heller hvert mot midten fra sitt hjørne."
+
+msgctxt "tooltip"
+msgid "This deck's Shape. Default follows the Shape under Style; any other sets this deck apart."
+msgstr "Formen til dette decket. Standard følger formen under Stil; alle andre skiller dette decket ut."
 
 msgid "Usage survey"
 msgstr "Bruksundersøkelse"
@@ -5871,6 +6017,14 @@ msgstr "FEIL VEI"
 msgid "Waiting"
 msgstr "Venter"
 
+msgctxt "deck"
+msgid "Waiting"
+msgstr "Venter"
+
+msgid "Warmup"
+msgstr "Oppvarming"
+
+msgctxt "deck"
 msgid "Warmup"
 msgstr "Oppvarming"
 
@@ -6244,13 +6398,9 @@ msgstr "ROT"
 msgid "SCORE"
 msgstr "TOTALT"
 
-msgctxt "deck style"
-msgid "Slanted"
-msgstr "Skrå"
-
 msgctxt "tooltip"
-msgid "A new notice takes the carousel over for 4 s."
-msgstr "Et nytt varsel tar over karusellen i 4 s."
+msgid "Notices take the carousel over for 4 s; achievements and messages while shown."
+msgstr "Varsler tar over karusellen i 4 s, prestasjoner og meldinger så lenge de vises."
 
 msgctxt "tooltip"
 msgid "Your own step shows the deck's name, then its readouts."

@@ -27,6 +27,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <string>
@@ -156,6 +157,23 @@ public:
     // The settings menu opened: where every one of them points, so all are
     // answered.
     void onSettingsOpened();
+    // Whether `s` puts itself on screen: the Dash switched off is shown for it,
+    // and a deck that carries the toasts (HudManager::toastDeck) shows it too.
+    // "Updated to" only with the update check on.
+    static bool interrupts(Startup s);
+    // The caption and the line under it, for the update, "Updated to" and the
+    // welcome (the broken install is the Dash's own three rows). Per change,
+    // never per frame.
+    static void formatStartup(Startup s, char* name, size_t nameCap, char* line, size_t lineCap);
+    // THE SHOWN CLOCK, one for every panel that shows them (the Dash's card, a
+    // deck): the update and "Updated to" go after STARTUP_SHOWN_MS on screen,
+    // the welcome only when answered. HudManager ticks it once a frame with the
+    // one up (None: none), `counting` false while it is held back (the HUDs
+    // hidden). Neither starts it again: none up, or it held back, pauses it,
+    // and only another message starts a clock of its own. True on the frame
+    // it expires one, which the caller saves.
+    static constexpr float STARTUP_SHOWN_MS = 5000.0f;
+    bool tickStartupShown(Startup onScreen, bool counting);
 
     // ---- [Messages] persistence ---------------------------------------------
     // lastLine: the release line whose "Updated to" was last told. While one is
@@ -175,6 +193,8 @@ public:
 
 #if defined(MXBMRP3_TEST_BUILD)
     void testReset();
+    // Runs the shown clock on without waiting it out.
+    void testAdvanceStartupShown(float ms) { m_startupShownMs += ms; }
 #endif
 
 private:
@@ -197,6 +217,9 @@ private:
     std::string m_currentLine;       // the running line, from onStartup
 
     const char* m_installProblem = nullptr;
+    Startup m_timedStartup = Startup::None;   // the one m_startupShownMs belongs to
+    float m_startupShownMs = 0.0f;
+    std::chrono::steady_clock::time_point m_startupTick{};
     std::atomic<bool> m_owesUpdate{false};
     bool m_owesUpdated = false;
     bool m_owesWelcome = false;

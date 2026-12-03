@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cctype>
 #include <cstring>
@@ -80,11 +81,10 @@ void DeckHud::addCorners(const float* c, unsigned long color, int sprite) {
     m_quads.push_back(q);
 }
 
-namespace {
 // The slant-edge wedge for a lean `px` design px wide (tools/edge_gen.py): the
 // variant whose alpha ramp spans about one pixel of it at 1080p, 0 = none
 // installed. Resolved once: sprites register at startup and never move.
-int slantEdgeSprite(float px) {
+int DeckHud::slantEdgeSprite(float px) {
     static const int sprites[4] = {
         AssetManager::getInstance().getSpriteIndex("slant_edge", 1),
         AssetManager::getInstance().getSpriteIndex("slant_edge", 2),
@@ -93,7 +93,6 @@ int slantEdgeSprite(float px) {
     const int v = px < 1.5f ? 0 : px < 3.0f ? 1 : px < 6.0f ? 2 : 3;
     return sprites[v] > 0 ? sprites[v] : 0;
 }
-}  // namespace
 
 // shear = px the top edge is moved right of the bottom (a meter's skew):
 // neighbouring parts sheared alike still meet edge to edge. The game draws a
@@ -124,18 +123,9 @@ void DeckHud::addRectPx(float l, float t, float r, float b, unsigned long color,
         addCorners(c, color, sprite);
         return;
     }
-    // A wedge's box, its corners TL, BL, BR, TR listed from the picture's TL on:
-    // with shear > 0 the left side is the picture as painted and the right
-    // turned half round; shear < 0 turns them a quarter each way.
-    const auto wedge = [&](float x0, float x1, int turn) {
-        const float box[8] = { x0, t, x0, b, x1, b, x1, t };
-        float c[8];
-        for (int k = 0; k < 4; ++k) {
-            c[k * 2] = box[((k + turn) % 4) * 2];
-            c[k * 2 + 1] = box[((k + turn) % 4) * 2 + 1];
-        }
-        addCorners(c, color, edge);
-    };
+    // With shear > 0 the left wedge is the picture as painted and the right
+    // turned half round; shear < 0 turns them a quarter each way (addWedgePx)
+    const auto wedge = [&](float x0, float x1, int turn) { addWedgePx(x0, x1, t, b, turn, color, edge); };
     const bool left = (smooth & SMOOTH_LEFT) != 0, right = (smooth & SMOOTH_RIGHT) != 0;
     // The core: upright on a smooth side (its wedge fills the lean), sheared on a hard one
     const float inL = shear > 0.0f ? l + lean : l, inR = shear > 0.0f ? r : r - lean;
@@ -143,6 +133,18 @@ void DeckHud::addRectPx(float l, float t, float r, float b, unsigned long color,
     if (left) wedge(shear > 0.0f ? l : l - lean, shear > 0.0f ? l + lean : l, shear > 0.0f ? 0 : 1);
     addCorners(core, color, sprite);
     if (right) wedge(shear > 0.0f ? r : r - lean, shear > 0.0f ? r + lean : r, shear > 0.0f ? 2 : 3);
+}
+
+// A wedge's box, its corners TL, BL, BR, TR listed from the picture's TL on:
+// turn 0 covers the bottom right half as painted, each turn a quarter more
+void DeckHud::addWedgePx(float x0, float x1, float t, float b, int turn, unsigned long color, int edge) {
+    const float box[8] = { x0, t, x0, b, x1, b, x1, t };
+    float c[8];
+    for (int k = 0; k < 4; ++k) {
+        c[k * 2] = box[((k + turn) % 4) * 2];
+        c[k * 2 + 1] = box[((k + turn) % 4) * 2 + 1];
+    }
+    addCorners(c, color, edge);
 }
 
 namespace {
@@ -162,6 +164,36 @@ int headLength(const char* s, int at) {
     return at;
 }
 }  // namespace
+
+float DeckHud::textSize(const Text& t, int font, float size) const {
+    float fs = ly(size);
+    // A face whose figures stand taller than the band (VT323, Caveat Brush)
+    // shrinks until they fit it: the fonts share a digit width, not a height
+    const float ink = t.h > 0.0f ? AssetManager::getInstance().digitInk(font) : 0.0f;
+    if (ink > 0.0f && ink * fs > ly(t.h)) fs = ly(t.h) / ink;
+    return fs;
+}
+
+float DeckHud::runWidth(const Text& t, int font, const char* str, float fs) const {
+    const AssetManager& assets = AssetManager::getInstance();
+    if (t.tail <= 0.0f) return assets.textWidth(font, str, fs);
+    const int at = tailStart(str);
+    return assets.textWidth(font, str, fs, headLength(str, at)) + assets.textWidth(font, str + at, fs * t.tail);
+}
+
+int DeckHud::fitPermille(int field, const char* text) const {
+    if (!m_drawLayout || !text) return -1;
+    const Deck& deck = m_drawLayout->geometry.decks[static_cast<int>(m_kind)];
+    int widest = -1;
+    for (int i = 0; i < deck.textCount; ++i) {
+        const Text& t = deck.texts[i];
+        if (!t.present || t.field != field || t.fit <= 0.0f || t.pills) continue;
+        const int font = getFont(static_cast<FontCategory>(t.fontCategory));
+        const float share = runWidth(t, font, text, textSize(t, font, t.size)) / lx(t.fit);
+        widest = std::max(widest, static_cast<int>(std::lround(share * 1000.0f)));
+    }
+    return widest;
+}
 
 void DeckHud::drawDeck(const Deck& deck) {
     drawPass(deck, /*rows=*/false);
@@ -190,6 +222,8 @@ void DeckHud::drawDeck(const Deck& deck) {
         const float dy = shift != 0.0f ? offsetAt(static_cast<float>(r) + shift) : rowOffset(deck, r, m_rows.rowBreakAt);
         // On a leaning card the row moves along the lean too (row-lean)
         const float dx = -dy * deck.rowLean;
+        // The row under the pointer, spectating (followStandings): banded
+        m_rowHover = m_kind == Kind::Standings && m_hoverNum >= 0 && m_rows.rowNum[r] == m_hoverNum;
         for (int i = 0; i < deck.boxCount; ++i) {
             for (int k = 0; k < 8; k += 2) row.boxes[i].quad[k] = deck.boxes[i].quad[k] + dx;
             for (int k = 1; k < 8; k += 2) row.boxes[i].quad[k] = deck.boxes[i].quad[k] + dy;
@@ -200,6 +234,7 @@ void DeckHud::drawDeck(const Deck& deck) {
         }
         drawPass(row, /*rows=*/true);
     }
+    m_rowHover = false;
     // A row sliding in from past the list would hang over the title or below
     // the deck: while any slides, the rows go to the edge as one (clip_marks.h)
     // at the area the rows take at rest -- cut by our renderers, faded by the
@@ -267,28 +302,20 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
         if (!t.present || t.row != rows || t.field < 0 || t.field >= FIELD_COUNT || !m_rows.text[t.field][0]) continue;
         L.str = m_rows.text[t.field];
         L.font = getFont(static_cast<FontCategory>(t.fontCategory));
-        L.fs = ly(t.size);
-        // A face whose figures stand taller than the band (VT323, Caveat Brush)
-        // shrinks until they fit it: the fonts share a digit width, not a height
-        const float ink = t.h > 0.0f ? assets.digitInk(L.font) : 0.0f;
-        if (ink > 0.0f && ink * L.fs > ly(t.h)) L.fs = ly(t.h) / ink;
+        L.fs = textSize(t, L.font, t.size);
         if (t.pills) {
-            const float w = drawPills(t, L.font, L.fs, 0, /*draw=*/false);
+            const float w = drawPills(deck, t, L.font, L.fs, 0, /*draw=*/false);
             L.left = t.align == ALIGN_LEFT ? t.x : t.align == ALIGN_RIGHT ? t.x - w : t.x - w * 0.5f;
             L.right = L.left + w;
             if (hugText[t.field] < 0) hugText[t.field] = i;
             continue;
         }
-        // A string wider than its `fit` (a long translation) shrinks, then is cut
-        const auto width = [&](const char* str, float fs) {
-            if (t.tail <= 0.0f) return assets.textWidth(L.font, str, fs);
-            const int at = tailStart(str);
-            return assets.textWidth(L.font, str, fs, headLength(str, at)) + assets.textWidth(L.font, str + at, fs * t.tail);
-        };
+        // A string wider than its `fit` is cut to it, at its own size: every
+        // text of a role keeps that role's size on every deck, so a name too
+        // long for its room loses letters, never its tier
+        const auto width = [&](const char* str, float fs) { return runWidth(t, L.font, str, fs); };
         if (t.fit > 0.0f) {
             const float room = lx(t.fit);
-            const float smallest = L.fs * FIT_MIN_SHARE;
-            while (L.fs > smallest && width(L.str, L.fs) > room * 1.0001f) L.fs = std::max(smallest, L.fs * 0.9f);
             const int len = static_cast<int>(std::strlen(L.str));
             const int fits = assets.fitChars(L.font, L.str, room, L.fs);
             if (fits < len && width(L.str, L.fs) > room * 1.0001f) {
@@ -328,7 +355,10 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
     for (int i = 0; i < deck.boxCount; ++i) {
         const Box& b = deck.boxes[i];
         if (!b.present || b.row != rows) continue;
-        if (b.when != F_NONE && !m_rows.text[b.when][0]) continue;
+        // The row under the pointer takes your row's band, muted, as the
+        // Standings HUD bands it (your own row keeps its own)
+        const bool hoverBand = rows && m_rowHover && b.when == ROW_ME && !m_rows.text[ROW_ME][0];
+        if (b.when != F_NONE && !m_rows.text[b.when][0] && !hoverBand) continue;
         // The deck's glow, under the box (and under what the boxes after it draw)
         if (b.glow > 0.0f && m_rows.glow > 0.0f && glowActive()) {
             const ContentMark glow(*this, true);
@@ -355,7 +385,8 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
                       PluginUtils::applyOpacity(m_rows.controlInk[b.control], b.opacity), m_rows.controlSprite[b.control]);
             continue;
         }
-        unsigned long color = resolve(b.color, b.art == ART_BUTTON ? ColorSlot::ACCENT : ColorSlot::BACKGROUND);
+        unsigned long color = hoverBand ? getColor(ColorSlot::MUTED)
+                                        : resolve(b.color, b.art == ART_BUTTON ? ColorSlot::ACCENT : ColorSlot::BACKGROUND);
         if (b.tint && b.when != F_NONE)
             color = m_rows.ink[b.when] ? m_rows.ink[b.when] : toneColor(m_rows.tone[b.when], nullptr, color);
         float x = b.quad[0], y = b.quad[1];
@@ -374,9 +405,25 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
         // The theme's slanted frame, where it has one, replaces an upright,
         // unhugged `caps` box's own art and every `uncapped` box (the layout's
         // outline it would double); any other `caps` box keeps its own art
+        // An end standing at a screen edge (drawnStand): the face from the
+        // frame's pieces, its slanted end past the box on the inner side
+        if (i == 0 && m_drawStand != STAND_NONE && standsEnd(b)) {
+            addOneEnd(*activeTheme(), x, y, w, h, fill);
+            continue;
+        }
+        // ...or, the Standings deck, each row in its Lean strip's look, once
+        // at the row's first box (the row-me band among the strip's boxes)
+        if (m_drawStand != STAND_NONE && standsRows(deck.boxes[0]) && b.row && b.art == ART_SOLID && b.hug == F_NONE) {
+            if (i == 0 && !drawStandingRows(x, y, w, h, bgOpacity)) {
+                const unsigned long rim = PluginUtils::applyOpacity(resolve(b.borderColor, ColorSlot::MUTED),
+                                                                    std::clamp(bgOpacity * b.borderOpacity, 0.0f, 1.0f));
+                addStandingRow(x, y, w, h, fill, b.border, rim);
+            }
+            continue;
+        }
         if (b.uncapped || (b.caps && b.upright && b.hug == F_NONE)) {
             const ThemeAsset* theme = activeTheme();
-            if (theme->hasSlantCaps()) {
+            if (theme->hasSlantCaps(leansBack())) {
                 // The frame stands in for the deck's panel, so at the panel's
                 // opacity: the box's own is the fallback art's
                 if (b.caps) addSlantFrame(*theme, x, y, w, h, PluginUtils::applyOpacity(color, bgOpacity));
@@ -440,7 +487,7 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
         }
         const float y = inkCenteredY(ly(t.y), ly(t.h), L.fs);
         if (t.pills) {
-            drawPills(t, L.font, L.fs, color, /*draw=*/true);
+            drawPills(deck, t, L.font, L.fs, color, /*draw=*/true);
             continue;
         }
         if (m_kind == Kind::Speed && t.field == GEAR) {
@@ -492,13 +539,43 @@ unsigned long DeckHud::toneColor(uint8_t tone, const Text* t, unsigned long norm
 // The pills' width in design px (a row's whole run; a stack's newest pill);
 // with draw, also their quads and words, each word in its own tone
 // (Rows::pillTone) where the deck gave one.
-float DeckHud::drawPills(const Text& t, int font, float fs, unsigned long color, bool draw) {
+float DeckHud::drawPills(const Deck& deck, const Text& t, int font, float fs, unsigned long color, bool draw) {
     const AssetManager& assets = AssetManager::getInstance();
     const float unit = lx(1.0f);
+    // A stack the layout hangs off the deck's right end (the Combo deck's
+    // chips) hangs off the end facing the screen's middle instead, as far
+    // out as laid out, each pill along that end as the deck draws it: its
+    // lean, or a standing deck's slanted end. The right end where none is
+    // drawn, past the screen's middle (his pick, 2 Dec), would run off it.
+    const float laidY = t.y + t.h * 0.5f;
+    const float hang = t.stack > 0 && deck.boxCount > 0 ? t.x - outlineX(deck, false, laidY, /*end=*/false) : 0.0f;
+    const bool hangs = hang > 0.0f && t.align == ALIGN_LEFT;
+    bool hangLeft = false;
+    if (hangs) {
+        hangLeft = m_drawStand == STAND_RIGHT ||
+                   (m_drawStand == STAND_NONE && getOffsetX() + lx(deck.width) * 0.5f > 0.5f);
+    }
+    // Off a standing deck's slanted end, the pills are the lean's own (its
+    // picture, pad and rim) as they are off a deck leaning whole (his pick,
+    // 3 Dec): the same text in the layout of the way the end leans
+    const DeckAsset* look = m_drawLayout;
+    const Text* lt = &t;
+    if (hangs && m_drawStand != STAND_NONE) {
+        const DeckAsset* lean = m_layoutMemo.lean[m_drawStandBack ? 1 : 0];
+        const std::ptrdiff_t i = &t - deck.texts;
+        if (lean && i >= 0 && i < MAX_TEXTS) {
+            const Text& leanText = lean->geometry.decks[static_cast<int>(m_kind)].texts[i];
+            if (leanText.present && leanText.pills) {
+                look = lean;
+                lt = &leanText;
+            }
+        }
+    }
+    const Text& pl = *lt;
     const int n = std::clamp(m_rows.pillCount, 0, MAX_PILLS);
     float width[MAX_PILLS];
     for (int k = 0; k < n; ++k)
-        width[k] = assets.textWidth(font, m_rows.pillWord[k], fs) / unit + 2.0f * t.pillPad;
+        width[k] = assets.textWidth(font, m_rows.pillWord[k], fs) / unit + 2.0f * pl.pillPad;
     // A row keeps the newest that fit, oldest dropped first; a stack keeps
     // the newest `stack` whole and the one fading past them
     int first = n;
@@ -517,9 +594,9 @@ float DeckHud::drawPills(const Text& t, int font, float fs, unsigned long color,
     if (!draw) return total;
 
     const float bg = m_fBackgroundOpacity;
-    const unsigned long base = resolve(t.pillColor, ColorSlot::MUTED);
-    const unsigned long rimColor = resolve(t.pillBorderColor, ColorSlot::MUTED);
-    const int pill = t.pillSprite > 0 ? themed(t.pillSprite) : SpriteIndex::SOLID_COLOR;
+    const unsigned long base = resolve(pl.pillColor, ColorSlot::MUTED);
+    const unsigned long rimColor = resolve(pl.pillBorderColor, ColorSlot::MUTED);
+    const int pill = pl.pillSprite > 0 && look ? look->themedSprite(m_drawTheme, pl.pillSprite) : SpriteIndex::SOLID_COLOR;
     const int sprite = pill < 0 ? SpriteIndex::SOLID_COLOR : pill;
     const float pitch = t.pillH + t.pillGap;
     float x = t.align == ALIGN_LEFT ? t.x : t.align == ALIGN_RIGHT ? t.x - total : t.x - total * 0.5f;
@@ -532,8 +609,13 @@ float DeckHud::drawPills(const Text& t, int font, float fs, unsigned long color,
             alpha = std::min(std::clamp(lift + 1.0f, 0.0f, 1.0f), std::clamp(static_cast<float>(t.stack) - lift, 0.0f, 1.0f));
             if (alpha <= 0.0f) continue;
             rise = lift * pitch;
-            px = (t.align == ALIGN_LEFT ? t.x : t.align == ALIGN_RIGHT ? t.x - width[k] : t.x - width[k] * 0.5f) +
-                 t.stackLean * rise;
+            if (hangs) {
+                const float edge = outlineX(deck, hangLeft, laidY - rise);
+                px = hangLeft ? edge - hang - width[k] : edge + hang;
+            } else {
+                px = (t.align == ALIGN_LEFT ? t.x : t.align == ALIGN_RIGHT ? t.x - width[k] : t.x - width[k] * 0.5f) +
+                     t.stackLean * rise;
+            }
         }
         const float cy = t.y + t.h * 0.5f - rise;
         const float top = cy - t.pillH * 0.5f, bottom = cy + t.pillH * 0.5f, right = px + width[k];
@@ -545,12 +627,12 @@ float DeckHud::drawPills(const Text& t, int font, float fs, unsigned long color,
         const auto layer = [alpha](unsigned long c, float opacity) {
             return PluginUtils::applyOpacity(c, std::clamp(opacity, 0.0f, 1.0f) * alpha);
         };
-        addRectPx(px, top, right, bottom, layer(base, bg * t.pillOpacity), sprite);
-        if (toned && t.pillTint > 0.0f)
-            addRectPx(px, top, right, bottom, layer(ink, bg * t.pillTint), sprite);
-        if (t.pillBorder > 0.0f && t.pillSprite <= 0)
-            addRimPx(px, top, right, bottom, t.pillBorder, layer(rimColor, bg * t.pillBorderOpacity));
-        addString(m_rows.pillWord[k], lx(px + t.pillPad), inkCenteredY(ly(t.y - rise), ly(t.h), fs), PluginConstants::Justify::LEFT,
+        addRectPx(px, top, right, bottom, layer(base, bg * pl.pillOpacity), sprite);
+        if (toned && pl.pillTint > 0.0f)
+            addRectPx(px, top, right, bottom, layer(ink, bg * pl.pillTint), sprite);
+        if (pl.pillBorder > 0.0f && pl.pillSprite <= 0)
+            addRimPx(px, top, right, bottom, pl.pillBorder, layer(rimColor, bg * pl.pillBorderOpacity));
+        addString(m_rows.pillWord[k], lx(px + pl.pillPad), inkCenteredY(ly(t.y - rise), ly(t.h), fs), PluginConstants::Justify::LEFT,
                   font, PluginUtils::modulateAlpha(ink, PluginUtils::applyOpacity(0, alpha)), fs);
         x += width[k] + t.pillGap;
     }
@@ -592,20 +674,39 @@ bool DeckHud::addArt(DeckLayout::Art art, int sprite, float x, float y, float w,
 // fill's opacity. The bands meet each end edge to edge, as a 9-slice's pieces
 // do, never under it: below full opacity an overlap is drawn twice, and showed
 // as a dark stripe down each seam on every renderer.
+//
+// THE LEFT END IS DRAWN TURNED. The game's own renderer (Direct GL off) reads a
+// picture's right-hand edge as if it wrapped round into its left-hand one. The
+// left end's right-hand edge is its inner side, the seam, and its left-hand one
+// is clear, so the seam read part clear: a thin line down the left of every
+// leaning deck, wherever the seam fell on the screen's pixels (Thomas's
+// screenshots, 1 Dec: placing the seam at seven different pixel phases left it
+// at all of them; the right end, whose seam is its LEFT edge, never showed it).
+// Drawn from its picture turned half round (<end>_turned.tga), its corners
+// listed turned back, the end looks the same, but the seam is now that
+// picture's left edge and the misread edge is the clear outer side. A theme
+// without the turned picture draws the end as is. Our renderers read no edge
+// that way, so they draw both the same.
 void DeckHud::addSlantFrame(const ThemeAsset& theme, float x, float y, float w, float h, unsigned long fill) {
     const unsigned long color = theme.tintable
         ? fill : PluginUtils::applyOpacity(ColorPalette::WHITE, static_cast<float>((fill >> 24) & 0xFF) / 255.0f);
-    const float capL = std::min(h * theme.slantLeftAspect, w * 0.5f);
-    const float capR = std::min(h * theme.slantRightAspect, w * 0.5f);
+    const bool back = leansBack();   // its ends' mirrors
+    const float capL = std::min(h * theme.slantLeftAspect[back], w * 0.5f);
+    const float capR = std::min(h * theme.slantRightAspect[back], w * 0.5f);
     const float band = std::min(theme.frameBorder * DeckLayout::COLUMN_PX, h * 0.5f);
     const float l = x + capL, r = x + w - capR;
-    addRectPx(x, y, l, y + h, color, theme.slantLeftSprite);
+    if (theme.slantLeftTurnedSprite[back] > 0 && l > x) {
+        const float c[8] = { l, y + h, l, y, x, y, x, y + h };   // the picture's TL, BL, BR, TR: turned
+        addCorners(c, color, theme.slantLeftTurnedSprite[back]);
+    } else {
+        addRectPx(x, y, l, y + h, color, theme.slantLeftSprite[back]);
+    }
     if (r > l) {
         addRectPx(l, y, r, y + band, color, theme.edgeSprites[0]);
         addRectPx(l, y + band, r, y + h - band, color, theme.centerSprite);
         addRectPx(l, y + h - band, r, y + h, color, theme.edgeSprites[1]);
     }
-    addRectPx(r, y, x + w, y + h, color, theme.slantRightSprite);
+    addRectPx(r, y, x + w, y + h, color, theme.slantRightSprite[back]);
 }
 
 void DeckHud::drawMeter(const MeterEl& el, const DeckMeter::Data& d) {

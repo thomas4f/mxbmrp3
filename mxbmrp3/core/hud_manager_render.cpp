@@ -540,7 +540,7 @@ void HudManager::updateHuds() {
     // notices CONSUME their PluginData flag, so two panels stepping their own copy
     // would race for it. Steps fully while either panel is shown; otherwise only
     // drains the expired flags.
-    const bool deckCarries = noticeDeckCarriesToasts();
+    const bool deckCarries = toastDeck() != nullptr;
     if (m_pNotices) {
         const DeckHud* carousel = m_pDecks[DeckHud::CAROUSEL_SLOT];
         const bool watched = m_pNotices->isVisibleAnySurface() ||
@@ -552,11 +552,12 @@ void HudManager::updateHuds() {
 
     // THE TOAST UP RIGHT NOW (an achievement, a plugin message), stepped next,
     // for the same reason: a toast is TAKEN from its queue when shown. The card
-    // shows it, or, while the Notice deck is on, the deck, which stands the
-    // card down and holds the toast while a notice that outranks it is up.
+    // shows it while it is on, and a deck that carries them (toastDeck) as well
+    // (his call, 2 Dec: each panel only when on, the deck too); the deck alone
+    // holds the toast while a notice that outranks it is up there.
     {
-        const bool cardWatch = m_pAchievement && !deckCarries && m_pAchievement->isVisibleAnySurface();
-        const bool masked = deckCarries && areHudsEnabled() &&
+        const bool cardWatch = m_pAchievement && m_pAchievement->isVisibleAnySurface();
+        const bool masked = deckCarries && !cardWatch && areHudsEnabled() &&
                             NoticeTracker::aboveToasts(NoticeTracker::getInstance().current().kind);
         ToastFeed::getInstance().step(cardWatch || deckCarries, areHudsEnabled(), masked);
     }
@@ -630,6 +631,10 @@ void HudManager::updateHuds() {
             }
         }
     }
+
+    // The startup messages' one shown clock, after the updates, which turn the
+    // Dash's card to one this frame
+    tickStartupShown();
 
     // Deferred position validation, run HERE because here is the one place it is
     // safe: every HUD's update() has returned, so nothing below us is an input

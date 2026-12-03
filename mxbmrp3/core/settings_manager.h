@@ -423,6 +423,9 @@ private:
     // The settings button's switches carried onto the Toggles strip, in every
     // profile cache (the strip replaced the button). See the definition.
     void migrateSettingsButton();
+    // 1.36's one deck Opacity and Scale in [Decks] handed to every deck's own
+    // section, in every profile cache and the base. See settings_hud_registry_decks.cpp.
+    void migrateSharedDeckLook();
 
     // The last load read a pre-v10 file: settlePrestigeDefault() has work to do.
     bool m_prestigeDefaultPending = false;

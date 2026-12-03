@@ -609,7 +609,7 @@ Abstract base class that all HUDs inherit from. Provides:
 - `LeanWidget` - Bike lean/roll angle display with arc gauge and steering bar
 - `SlideWidget` - Slide (slip) angle on the Lean arc turned upside down: heading against velocity, rear-out side filled
 - `WheelieWidget` - Wheelie angle on a quarter-arc protractor that fills its box (`hud/wheelie_arc.h`), read through the shared rule in `core/wheelie_angle.h`
-- `DeckHud` - The decks (Speed, Race, Timing, Wheelie, Slide, Combo, Gap, Rival, Spin, Inputs, Standings, Session, Notice, Fuel, Now Playing, Lap Log): one class, one HUD per kind, plus a Carousel of the wide ones, each a small arcade-style group of readouts. What a deck shows is compiled (the `deck_hud_*.cpp` gathers, game rules in `hud/deck_coach.h` + `hud/deck_score.h`); how it looks is the **theme's layout** (`themes/<name>/decks.ini` or `decks-slanted.ini`, `hud/deck_layout.h`) drawn from the theme's slices and `deck_` pictures. A master switch (Toggles strip, Decks hotkey) hides them all; analytics report `deck_<name>`, `deck_count` and `feat_decks`
+- `DeckHud` - The decks (Speed, Race, Timing, Wheelie, Slide, Combo, Gap, Rival, Spin, Inputs, Standings, Session, Notice, Fuel, Now Playing, Lap Log): one class, one HUD per kind, plus a Carousel of the wide ones, each a small arcade-style group of readouts. What a deck shows is compiled (the `deck_hud_*.cpp` gathers, game rules in `hud/deck_coach.h` + `hud/deck_score.h`); how it looks is the **theme's layout** (`themes/<name>/decks.ini` or `decks-slanted.ini`, by Shape; `hud/deck_layout.h`) drawn from the theme's slices and `deck_` pictures. A master switch (Toggles strip, Decks hotkey) hides them all; analytics report `deck_<name>`, `deck_count` and `feat_decks`
 - `StanceWidget` - Standing or seated as a lit up/down triangle; draws only once the game has sent a stance (`core/rider_stance.h`, MX Bikes)
 - `GForceWidget` - Lateral/longitudinal G-force gauge with peak marker
 - `FuelWidget` - Fuel calculator with consumption tracking
@@ -618,7 +618,7 @@ Abstract base class that all HUDs inherit from. Provides:
 - `GamepadWidget` - Controller visualization with button/stick/trigger display. A pad ships as a **pack** (`gamepads/<name>/` = 17 `.tga` + `gamepad.ini`), selected by name; `hud/gamepad_geometry.h` covers its sizing
 - `CompassWidget` - Bike heading dial (classic north-up needle, or modern rotating card with numeric readout)
 - `SpotterWidget` - The latest spotter callout as on-screen text (subtitles)
-- `AchievementWidget` - The toast card: achievements earned and the plugin's own messages, whichever `ToastFeed` has up; it stands down while the Notice deck carries them
+- `AchievementWidget` - The toast card: achievements earned and the plugin's own messages, whichever `ToastFeed` has up; shown as well as on the deck that carries them, while it is on
 - `PrestigeWidget` - The prestige badge: artwork shown only once the player has a prestige level, otherwise drawing nothing
 - `ToggleStripWidget` - The Toggles strip: the settings menu button and every settings-tab on/off switch (Global, then Profile), shown with the cursor
 - `PointerWidget` - Customizable mouse pointer rendered with quads (internal; the on-screen cursor)

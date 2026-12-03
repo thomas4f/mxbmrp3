@@ -181,7 +181,7 @@ void StatsManager::recordLap(int lapTime, int sector1, int sector2, int sector3,
     AchievementManager::getInstance().onStatsChanged();
 }
 
-void StatsManager::onRaceStart(int starters) {
+void StatsManager::onRaceStart(int starters, bool underdog) {
     // Everything a single RACE owns, as opposed to the session around it. The
     // session counters (crashes, penalties, laps) are deliberately NOT reset:
     // "clean race" has always meant no crash since the session began, and a
@@ -196,7 +196,7 @@ void StatsManager::onRaceStart(int starters) {
     m_raceFinishRecorded = false;
     m_pendingMarginPosition = 0;
     m_playerHasFastestLapInRace = false;
-    m_exploration.onGateDrop(starters);
+    m_exploration.onGateDrop(starters, underdog);
 }
 
 void StatsManager::recordSessionStart(int sessionType) {

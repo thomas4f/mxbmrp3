@@ -1,9 +1,10 @@
 // ============================================================================
 // core/race_finish_extras.h
-// Four rows read off the final classification, beside the ones
+// Five rows read off the final classification, beside the ones
 // StatsManager::tryRecordRaceFinish already reads: Rush Hour (laps put on
 // the others), Fall From Grace (last at the flag), Photocopy (a best lap
-// equal to another rider's) and Nemesis (who finished either side of you).
+// equal to another rider's), Nemesis (who finished either side of you) and
+// Outclassed (an MX2 bike finished ahead of you).
 // Pure, over a flat array in classification order, so the unit suite pins
 // it without a game (tests/unit/test_achievement_feeds.cpp);
 // race_finish_extras.cpp builds the array from PluginData.
@@ -21,6 +22,7 @@ struct Rider {
     int state = STATE_RACING;
     int gapLaps = 0;      // laps behind the leader
     int bestLapMs = -1;
+    bool mx2 = false;     // on an MX2-family bike (class_underdog.h)
 };
 
 struct Facts {
@@ -29,6 +31,7 @@ struct Facts {
     bool bestLapTwin = false;     // another starter's best lap equals the player's, exactly
     int aheadRaceNum = -1;        // the classified finisher directly ahead, or -1
     int behindRaceNum = -1;       // ... and directly behind
+    bool behindAnMx2 = false;     // a classified finisher on an MX2 bike ahead (Outclassed)
 };
 
 // `riders` in classification order; `me` the player's index in it.
@@ -51,6 +54,7 @@ inline Facts of(const Rider* riders, int count, int me) {
             if (f.behindRaceNum < 0) f.behindRaceNum = r.raceNum;
         } else {
             f.aheadRaceNum = r.raceNum;   // the last one before `me` wins: directly ahead
+            if (r.mx2) f.behindAnMx2 = true;
         }
         const int down = r.gapLaps - self.gapLaps;
         if (down > 0) f.lapsPutOn += down;

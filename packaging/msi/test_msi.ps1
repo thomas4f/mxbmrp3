@@ -146,9 +146,12 @@ Check ((Get-ItemProperty 'HKLM:\Software\MXBMRP3').MXBPlugins -eq "$mxb\") 'MX B
 Write-Host '== 2. plain uninstall keeps player data, removes the whole payload'
 Plant-Data $mxbData
 Set-Content -Path "$mxb\mxbmrp3_data\added-by-updater.txt" -Value 'x'
+New-Item -ItemType Directory -Force -Path "$mxb\mxbmrp3_update_backup\mxbmrp3_data" | Out-Null
+Set-Content -Path "$mxb\mxbmrp3_update_backup\mxbmrp3.dlo" -Value 'old'
 Uninstall 'uninstall'
 Hasnt "$mxb\mxbmrp3.dlo"        'MX Bikes DLO removed'
 Hasnt "$mxb\mxbmrp3_data"       'mxbmrp3_data removed whole (incl. a file the MSI did not install)'
+Hasnt "$mxb\mxbmrp3_update_backup" 'in-plugin update backup removed'
 Hasnt "$gpb\mxbmrp3_gpb.dlo"    'GP Bikes DLO removed'
 Has   "$mxbGame\mxbikes.exe"    'game itself untouched'
 Has   "$mxbData\mxbmrp3.ini"    'player settings kept on a plain uninstall'

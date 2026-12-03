@@ -312,10 +312,13 @@ a rule about it.
 | `achievement_photocopy` | Photocopy. Same best lap as somebody else, to the thousandth. Spooky. | Photocopy. Same best lap as somebody else, to the thousandth. Spooky. |
 | `achievement_feather_touch` | Feather Touch, gold. Big air, soft landing. Like a cat. | Feather Touch. Big air, soft landing. Like a cat. |
 | `achievement_nemesis` | Nemesis. That rider again, right next to you at the flag. It's personal now. | Nemesis. That rider again, right next to you at the flag. It's personal now. |
+| `achievement_underdog` | Underdog. The small bike on a big-bike grid, and you saw it through. | Underdog. The small bike on a big-bike grid, and you saw it through. |
+| `achievement_above_your_weight` | Above Your Weight. MX2 against the big bikes, and you beat the lot. | Above Your Weight. MX2 against the big bikes, and you beat the lot. |
+| `achievement_outclassed` | Outclassed. Beaten by a smaller bike. That one stings. | Outclassed. Beaten by a smaller bike. That one stings. |
 | `achievement_sandbagger` | Sandbagger. A PB on the last lap. Where was that all race? | Sandbagger. A PB on the last lap. Where was that all race? |
 | `achievement_palindrome` | Palindrome. Same lap time backwards. Weird flex, but okay. | Palindrome. Same lap time backwards. Weird flex, but okay. |
 | `achievement_deja_vu` | Deja Vu. Two identical lap times. Have we met before? | Deja Vu. Two identical lap times. Have we met before? |
 | `achievement_photo_finish` | Photo Finish. Under a tenth! Too close. My heart. | Photo Finish. Under a tenth! Too close. My heart. |
 | `achievement_fumes` | Running on Fumes. One percent of a tank. Living dangerously. | Running on Fumes. One percent of a tank. Living dangerously. |
 
-299 rows.
+302 rows.

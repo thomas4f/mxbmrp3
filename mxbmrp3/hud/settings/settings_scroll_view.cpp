@@ -13,6 +13,7 @@
 #include "../clip_marks.h"
 #include "../hud_scroll.h"   // HudScroll::drawBar, every list's bar
 #include "../../core/color_config.h"
+#include "../../core/plugin_utils.h"
 #include "../../core/ui_config.h"
 #include "../../core/input_manager.h"
 #include "../../core/mouse_wheel.h"
@@ -69,6 +70,7 @@ void SettingsLayoutContext::beginScroll(ScrollView::Id id, float viewLines) {
     m_scrollCull = !parent->m_find.indexing;
     m_scrollJump = -1.0f;
     m_rowOpen = false;
+    m_rowAnchor = false;
     m_groupCount = 0;
     s.rowTops.clear();
     s.viewLines = viewLines;
@@ -134,6 +136,22 @@ void SettingsLayoutContext::closeScrollRow() {
         r.y -= dy;
         if (!whole) r.width = r.height = 0.0f;
     }
+    // The open dropdown's anchor moves with its row too: left at the layout's y,
+    // a scrolled list opened its dropdown as far below the box as the list had
+    // moved.
+    if (m_rowAnchor) {
+        m_rowAnchor = false;
+        parent->m_dropdown.y -= dy;
+    }
+}
+
+void SettingsLayoutContext::placeTint(const SettingsHud& hud, SPluginQuad_t& q, float x, float y, float w, float h) {
+    x -= hud.m_tintPadX;
+    y -= hud.m_tintPadY;
+    hud.applyOffset(x, y);
+    SettingsHud::setQuadPositions(q, x, y, w + hud.m_tintPadX * 2.0f, h + hud.m_tintPadY * 2.0f);
+    q.m_iSprite = PluginConstants::SpriteIndex::SOLID_COLOR;  // solid-quad-exempt: unthemed section tint, drawn only when no theme card exists
+    q.m_ulColor = PluginUtils::applyOpacity(ColorConfig::getInstance().getPrimary(), 0.06f);
 }
 
 void SettingsLayoutContext::scrollGroup() {
@@ -148,7 +166,14 @@ void SettingsLayoutContext::scrollGroup() {
     g.top = 1e9f;
     g.bot = -1e9f;
     parent->addThemedCard(0.0f, 0.0f, 0.0f, 0.0f, /*reserveOnly=*/true);
-    if (static_cast<int>(parent->m_quads.size()) == g.quad) g.quad = -1;   // no card art: air only
+    g.tint = static_cast<int>(parent->m_quads.size()) == g.quad;
+    if (g.tint) {
+        // No card art: the tint every unthemed section takes, placed with
+        // the card's box once its rows are known (endScroll)
+        SPluginQuad_t q;
+        placeTint(*parent, q, 0.0f, 0.0f, 0.0f, 0.0f);
+        parent->m_quads.push_back(q);
+    }
 }
 
 void SettingsLayoutContext::endScroll() {
@@ -199,8 +224,16 @@ void SettingsLayoutContext::endScroll() {
         if (g.quad < 0 || g.bot <= g.top) continue;
         const float top = g.top - parent->cardPadTopY(), bot = g.bot + parent->cardPadBotY();
         if (bot <= frame.t || top >= frame.b) continue;
-        const size_t q0 = static_cast<size_t>(g.quad), q1 = q0 + NineSlice::SLICE_COUNT;
+        const size_t q0 = static_cast<size_t>(g.quad), q1 = q0 + (g.tint ? 1 : NineSlice::SLICE_COUNT);
         if (q1 > parent->m_quads.size()) continue;
+        if (g.tint) {
+            // Unthemed: its tint, which the frame cuts and clamps as a card's
+            // slices; no art, so no fill cover to follow it
+            placeTint(*parent, parent->m_quads[q0], planCardLeftX, top, boxR - planCardLeftX, bot - top);
+            parent->m_clip.card(parent->m_quads, q0, q1, static_cast<size_t>(g.string), frame, parent->getOffsetX(),
+                                parent->getOffsetY());
+            continue;
+        }
         parent->rewriteThemedCard(g.quad, planCardLeftX, top, boxR - planCardLeftX, bot - top);
         const ClipMarks::Rect drawn = parent->m_clip.card(parent->m_quads, q0, q1, static_cast<size_t>(g.string),
                                                           frame, parent->getOffsetX(), parent->getOffsetY());
@@ -359,7 +392,14 @@ void SettingsHud::updateScrolls(float cursorX, float cursorY, bool cursorValid, 
     if (notches != 0) {
         ScrollView::State& s = m_scrolls[under];
         ListMoves moves{ s, now, motion };
-        moved |= moves.step(-notches);   // a notch away from the player goes up the list
+        if (moves.step(-notches)) {      // a notch away from the player goes up the list
+            moved = true;
+            // The wheel is the one move a press does not close an open dropdown
+            // before: shut it, as a desktop list shuts when its page scrolls.
+            // Left open, it named its control by its place among the rows drawn,
+            // so a row culled above it handed the list to the row below.
+            m_dropdown.open = -1;
+        }
         input.noteCursorActivity();      // scrolling is using the mouse
     }
 

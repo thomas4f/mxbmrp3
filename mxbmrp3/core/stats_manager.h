@@ -186,7 +186,10 @@ public:
     // recordSessionStart(), which must keep them across a pit visit. Without it
     // a restarted race recorded NOTHING: the finish latch from the abandoned
     // attempt was still set, so no race count, no win, no podium, no clean race.
-    void onRaceStart(int starters);   // riders that took the start, per the classification that dropped the gate
+    // starters: riders that took the start, per the classification that dropped
+    // the gate. underdog: the player on MX2 against a mostly MX1 grid of them
+    // (core/class_underdog.h), read there because a leaver takes their class.
+    void onRaceStart(int starters, bool underdog);
     void recordSessionEnd();
     void notifyPause();
     void notifyResume();
