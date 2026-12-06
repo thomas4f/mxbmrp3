@@ -413,8 +413,14 @@ public:
     void updateActiveTrackPosRiders(int numVehicles, const Unified::TrackPositionData* positions);
     bool hasActiveTrackPos(int raceNum) const { return m_activeTrackPosRiders.count(raceNum) > 0; }
     const RiderTrackState* getRiderTrackState(int raceNum) const;  // nullptr until the rider's first position
-    void updateRealTimeGaps();  // Calculate gaps using time deltas
+    void updateRealTimeGaps();  // every rider's trail, and the gaps to the leader
     void clearLiveGapTimingPoints();  // Clear timing points for new session
+    // How far `raceNum` is behind `refNum` as the classification counts it
+    // (penalties in), live; negative when ahead. See plugin_data_livegaps.cpp.
+    bool liveGap(int refNum, int raceNum, int* gapMs) const;
+    void testSetLiveGapWallClock(bool on) { m_liveGapClock.wall = on; }
+    void holdSplitGaps(int raceNum);   // a rider crossed a timing point (plugin_data_livegaps.cpp)
+    bool splitGap(int refNum, int raceNum, int* gapMs) const;
 
     // Per-rider session crash counter (rising-edge count from the crashed flag).
     // Returns 0 for unknown riders, riders we haven't observed yet, or games
@@ -945,28 +951,22 @@ private:
     bool m_awaitingGateDrop = false;
     bool m_gateDropSawHold = false;
 
-    // Live leader-relative gaps: the timing-point store and gap math live in
-    // the pure LiveGap::Engine (live_gap_engine.h, unit-tested without the
-    // game); this class owns the flattening, the staleness gating and the
+    // Live gaps between any two riders: the trails and the gap math are the pure
+    // LiveGap functions (live_gap_engine.h, unit-tested without the game); this
+    // class owns the clock, who has a live gap at all, the penalties and the
     // notification coalescing (plugin_data_livegaps.cpp).
-    static constexpr int GAP_UPDATE_THRESHOLD_MS = 100;  // Minimum gap change (in ms) to trigger cache update (prevents flicker from small oscillations)
-    // Time-coalescing for the Standings notification out of updateRealTimeGaps.
-    // The per-rider threshold alone doesn't throttle on full grids: leader
-    // timing is quantized to 1% of a lap, so gaps step by ~lapTime/100 when a
-    // rider crosses a quantization boundary, and with 30+ riders that happens
-    // on nearly every RaceTrackPosition callback. m_gapNotifyPending carries a
-    // skipped notify so the last change always flushes on a later call.
-    // Interval is INI-tunable via setGapNotifyIntervalMs (default 100ms).
+    static constexpr int GAP_UPDATE_THRESHOLD_MS = 20;  // a gap moved this far from the one last notified wants a rebuild
+    // Time-coalescing for the Standings notification out of updateRealTimeGaps:
+    // on a full grid some gap moves on nearly every RaceTrackPosition callback.
+    // m_gapNotifyPending carries a skipped notify so the last change always
+    // flushes on a later call. INI-tunable via setGapNotifyIntervalMs.
     static constexpr int DEFAULT_GAP_NOTIFY_INTERVAL_MS = 100;
     int m_gapNotifyIntervalMs = DEFAULT_GAP_NOTIFY_INTERVAL_MS;
     std::chrono::steady_clock::time_point m_lastGapNotify{};
     bool m_gapNotifyPending = false;
-    LiveGap::Engine m_liveGapEngine;
-    // Scratch buffers reused across updateRealTimeGaps calls (no steady-state allocation).
-    std::vector<LiveGap::Rider> m_liveGapRiders;
-    std::vector<StandingsData*> m_liveGapStandings;  // index-parallel with m_liveGapRiders
-    std::vector<int> m_liveGapPrev;
-    std::vector<LiveGap::GapResult> m_liveGapResults;
+    PerRider<std::unordered_map<int, LiveGap::Track>> m_liveGapTracks{*this};
+    LiveGapClock m_liveGapClock;   // the trails' clock (plugin_data_types.h)
+    PerRider<SplitGaps> m_splitGaps{*this};
     int m_currentSessionTime;  // Most recent session time in milliseconds
 
     // Thread safety: These mutable cache members are NOT thread-safe

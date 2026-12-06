@@ -180,7 +180,7 @@ void HudManager::publishGlWarmList() {
         next.fonts[next.fontCount++] = idx;
     };
     // Every font category: a category only one HUD uses (the pit board's MARKER)
-    // is otherwise first decoded - a 2048x2048 atlas and its mip chain - on the
+    // is otherwise first decoded - a 2048x640 atlas and its mip chain - on the
     // frame that HUD appears. Then each HUD's own override, shown or not. Not
     // every discovered font: each atlas is megabytes of texture, and a face no
     // setting names is never drawn. The sprites need no list (Warm::allSprites).

@@ -271,7 +271,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_analytics_remote_config.cpp` - the remote sampling cost lever (`parseFullSample`/`shouldSendFull`): fails open to full, deterministic 0.0/1.0 endpoints
 - `test_analytics_endpoint.cpp` - App-Key → Aptabase ingest-region routing (unknown/self-hosted → "" = no send)
 - `test_analytics_redact.cpp` - the install id is stripped from a logged request body.
-- `test_log_scrub.cpp`, `test_module_census.cpp`, `test_os_label.cpp` - no user folder, modules, OS
+- `test_log_scrub.cpp`, `test_module_census.cpp`, `test_os_label.cpp`, `test_memory_watch.cpp` - no user folder, modules, OS, memory
 - `test_analytics_identity.cpp` - recovering the install id and counters from a damaged analytics file (`core/analytics_identity.h`): whole values only, garbage refused, a whole file reads as through the parser.
 - `test_analytics_theme.cpp` - the `panel_theme` label (none/shipped/custom/missing) **and** the drift guard: a shipped theme missing from `kShippedThemes` fails here
 - `test_director_airtime.cpp` - the director's airtime helpers: the lull round-robin (`pickNextAirtimeNum`, keyed on race number) and the dead-air floor (`pickBaselineSubject`), so "Max shot = Off" never means dead air
@@ -308,7 +308,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_hud_defaults.cpp` - a reference key's stored value: a saved Default stays Default, every reference round-trips.
 - `test_lap_delta_rate.cpp` - the Map's lap delta colouring (`LapDeltaRate` in `core/lap_delta_profile.h`) plus `PluginUtils::mixColor`.
 - `test_pb_trace_store.cpp` - the persisted PB tables (`core/pb_trace_store.h`): round-trip with holes, malformed input refused alone, fastest lap per key, clear.
-- `test_live_gap_engine.cpp` - the live leader-relative gap core (`core/live_gap_engine.h`): direction per session format, freeze-vs-set, the sub-threshold return that keeps full grids from rebuilding every HUD, trackPos quantization, lap pruning.
+- `test_live_gap_engine.cpp` - the live gap core (`core/live_gap_engine.h`): steady gaps, one slot, a rider ahead, the line, staleness, what a trail forgets.
 - `test_marker_label.cpp` - the rider-marker label core (`hud/marker_label.h`) behind Map, Radar and Gap Bar: the text per mode, the no-position fallbacks, podium colours, and the enum values the Gap Bar saves.
 - `test_settings_serde.cpp` - the enum<->string converter pairs in `core/settings_serde.h` + `core/settings_serde_hud.h`, the entire on-disk representation of every enum setting.
 - `test_director_scoring.cpp` - the auto-director's story-score formulas (`core/director_scoring.h`).
@@ -449,7 +449,8 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `ideal_lap_test.cpp` | `idealLapMs` = the sum of a rider's **best sectors** across laps (faster than any real lap) |
 | `posdelta_split_test.cpp` | `posDeltaSplit` from `RaceSplit`: positions a rider gained/lost since the last split |
 | `trackpos_test.cpp` | **real-time leader gap** from `RaceTrackPosition`, read via the `MXBMRP3_Test_GetRealTimeGap` white-box hook (never in `/api/state`); tracks live; a lapped rider → gap 0 |
-| `trackpos_stale_test.cpp` | a rider missing from the **latest** track-position batch keeps a **frozen** gap |
+| `trackpos_stale_test.cpp` | a rider missing from the track-position batches keeps a **frozen** gap |
+| `gap_truth_test.cpp` | live gaps against the **real** gap in a scripted race |
 | `telemetry_companion_test.cpp` | telemetry history accumulates for a HUD shown only on the companion window, and stops once no surface shows it. |
 | `benchmark_companion_test.cpp` | the same visibility gate for the benchmark profiler's collection switch. |
 | `benchmark_report_test.cpp` | the profiler report: saved on leaving the track and at quit (one file per stint); a game freeze shows little plugin time. |
@@ -604,7 +605,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `replay_golden_multi_test.cpp` | **real-data golden master** (24-rider Farm14 race): the whole pipeline at once - winner, time gaps, fastest-lap chip on a non-winner, a real penalty, a lapped rider, DSQ/DNS/retired |
 | `teardown_test.cpp` | shutdown/unload **under load** (HTTP/SSE live + the 24-rider tape), plus unload **without** Shutdown |
 | `spotter_test.cpp` | the spotter cue pipeline through the real callbacks: race events -> enable/category gates -> composed text in the cue log (audio is not asserted: Wine has no SAPI voice) |
-| `log_scrub_test.cpp`, `environment_report_test.cpp` | no user folder in the log; its PC and module lines |
+| `log_scrub_test.cpp`, `environment_report_test.cpp`, `memory_watch_test.cpp`, `plugin_heap_test.cpp` | log: no user folder; PC, modules, memory |
 | `source_notice_test.cpp` | the .dlo carries the plain-ASCII source notice, and the log repeats it |
 | `twitch_chat_test.cpp` | **Stream chat**, Twitch side: rendering, wrap, moderation, filters, role icons, `[StreamChat]` |
 | `youtube_chat_test.cpp` | **YouTube chat**, offline: mixed order, icons, statuses, `[YouTube]` |
@@ -750,7 +751,8 @@ script:
 | `run_fuzz_callbacks.sh` | survival | every DLL-boundary callback survives adversarial sizes/counts/bytes (found + guards a real `TrackCenterline` OOB read) |
 | `run_perf.sh` | baseline | times a 50-rider grid (`perf_scenario.h`): `perf_driver` (per callback) + `map_perf_driver` (MAP loop), then the ledger |
 | `run_perf_ledger.sh` | exact | busy synthetic tape, virtual clock; counters vs `perf_ledger_baseline.txt` |
-| `run_tape_bench.sh` | real-data | replays a committed `.tape.gz` (default the multiplayer Farm14 24-rider capture) through `tape_bench_driver` (PluginHost), profiles the reconstructed real field with every HUD visible, and runs `tools/benchmark_report.py` - the per-HUD **render footprint** (`default` vs `max` settings). |
+| `run_tape_bench.sh` | real-data | replays a `.tape.gz` (Farm14 default) through `tape_bench_driver`, all HUDs on, then `tools/benchmark_report.py`: the per-HUD **render footprint** (`default` vs `max`) |
+| `run_soak.sh` | leak | Farm14 6x, all HUDs on: memory flat |
 | `run_installer_test.sh` | outcome | builds `packaging/mxbmrp3.nsi` with makensis, drives `Setup.exe` + the uninstaller headless under Wine, asserts the install/uninstall/registry/data-wipe mechanics (see below) |
 
 These use `loader.cpp` (a bare, assertion-free host that just loads + runs the

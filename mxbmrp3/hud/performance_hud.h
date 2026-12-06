@@ -30,6 +30,14 @@ public:
         // [Advanced] pluginThread it is the WORKER's build cost rather than
         // anything the game thread paid. See DebugMetrics in plugin_data_types.h.
         ELEM_CPU = 1 << 1,
+        // One Memory section: a row each for what MemoryWatch samples - the
+        // plugin's own heap and the whole game's, then the same pair for
+        // graphics memory (the plugin's count, and Windows' figure for the
+        // game, blank before Windows 10). A small trend line and Now / Max per
+        // row, not a graph each: four graphs ran the panel off the screen. Off
+        // by default: it is for checking a "something is eating my memory"
+        // suspicion, not for every session.
+        ELEM_MEMORY = 1 << 2,
 
         ELEM_DEFAULT = ELEM_CPU  // plugin time enabled by default
     };
@@ -54,6 +62,8 @@ public:
     friend void MXBMRP3_Test_SetPerformanceElementsImpl(unsigned int);
     // Fills the FPS history to count the graph's quads (core/test_hooks_perf.cpp).
     friend int MXBMRP3_Test_PerformanceFpsQuadsImpl(float fps, float swing);
+    // Reads one row of the Memory section back (core/test_hooks_perf.cpp).
+    friend int MXBMRP3_Test_PerformanceMemoryImpl(int row, char (*out)[16]);
 
 private:
     // Clears the graph history on the ANY-SURFACE show edge; see the definition.
@@ -71,7 +81,9 @@ private:
             case DISPLAY_GRAPHS:
                 return GRAPH_WIDTH_CHARS;  // Graph only: 33 chars
             case DISPLAY_VALUES:
-                return LEGEND_WIDTH_CHARS;  // Values only: 9 chars
+                // Values only: 9 chars, or the Memory table's label and two
+                // value columns when that section is on.
+                return (m_enabledElements & ELEM_MEMORY) != 0 ? MEMORY_TABLE_CHARS : LEGEND_WIDTH_CHARS;
             case DISPLAY_BOTH:
             default:
                 return GRAPH_WIDTH_CHARS + 1 + LEGEND_WIDTH_CHARS;  // Both: 33 + 1 gap + 9 = 43 chars
@@ -117,6 +129,43 @@ private:
     // worth watching to three quarters, over budget above.
     static constexpr float PLUGIN_TIME_WARN_FRAC = 0.5f;
     static constexpr float PLUGIN_TIME_BAD_FRAC  = 0.75f;
+
+    // Memory ceilings: what a row's figure is judged against, which picks its
+    // trend line's colour (the line's HEIGHT is the row's own range, see
+    // rebuildRenderData). GAME is judged against THE PC'S INSTALLED RAM (read
+    // once at construction); PLUGIN against a round figure several times what
+    // the plugin holds with a full grid and every HUD on. Bands as fractions of
+    // the ceiling, like plugin time's.
+    static constexpr float MEMORY_WARN_FRAC = 0.5f;
+    static constexpr float MEMORY_BAD_FRAC  = 0.75f;
+    static constexpr float PLUGIN_MEMORY_CEILING_MB = 64.0f;
+    // The Memory table: its rows, the label and value column widths in
+    // characters ("Plugin VRAM", "730.3 MB"), the table's width without a
+    // trend line, and how much of a row's height its trend line may use.
+    static constexpr int MEMORY_ROWS = 4;
+    static constexpr int MEMORY_LABEL_CHARS = 12;
+    static constexpr int MEMORY_VALUE_CHARS = 8;
+    static constexpr int MEMORY_TABLE_CHARS = MEMORY_LABEL_CHARS + 1 + MEMORY_VALUE_CHARS + 1 + MEMORY_VALUE_CHARS;
+    static constexpr float MEMORY_TREND_HEIGHT_FRAC = 0.7f;
+    static constexpr float MEMORY_TREND_MIN_SPAN_FRAC = 0.05f;
+    static constexpr float GAME_MEMORY_FALLBACK_CEILING_GB = 16.0f;   // RAM unknown
+    float m_gameMemCeilingGB = GAME_MEMORY_FALLBACK_CEILING_GB;
+    // One point per MemoryWatch sample (every kSampleSeconds, so the 120 points
+    // cover ten minutes), not per frame: appended only when sampleCount() moves.
+    std::array<float, GRAPH_HISTORY_SIZE> m_pluginMemHistory;   // MB; 0 = no sample
+    std::array<float, GRAPH_HISTORY_SIZE> m_gameMemHistory;     // GB; 0 = no sample
+    // Graphics memory, same shape. The game's graph tops out at the CARD'S
+    // dedicated memory, learned from the first sample that carries it (so "the
+    // card is full" is the top); the plugin's at a round figure a few times the
+    // art it ships.
+    static constexpr float PLUGIN_VRAM_CEILING_MB = 2048.0f;
+    static constexpr float GAME_VRAM_FALLBACK_CEILING_GB = 8.0f;      // card unknown
+    std::array<float, GRAPH_HISTORY_SIZE> m_pluginVramHistory;  // MB; 0 = no sample
+    std::array<float, GRAPH_HISTORY_SIZE> m_gameVramHistory;    // GB; 0 = no sample
+    int m_memIndex = 0;
+    unsigned m_memSeen = 0;
+    void pollMemory();
+    void clearMemoryHistory();
 
     // Value history for graphing
     std::array<float, GRAPH_HISTORY_SIZE> m_fpsHistory;

@@ -598,6 +598,11 @@ jobs:
       - name: CPU performance baseline (report + gross-regression gate)
         run: ./tests/integration/run_perf.sh
 
+      # Memory soak: a real 24-rider race replayed 6x must leave the commit charge
+      # flat after warm-up (header of run_soak.sh). After perf, never alongside it.
+      - name: Memory soak (no growth across repeated real-race replays)
+        run: ./tests/integration/run_soak.sh
+
       # What a red Wine step leaves behind, as a download on the run page: each
       # test's plugin log and saved settings (the save tree, one folder per test)
       # and its Wine stdout/stderr. Without these a runner-only failure can only be

@@ -62,7 +62,7 @@ void DashHud::findNeighbours(Neighbour (&rows)[STANDINGS_ROWS]) {
         if (at < 0 || at >= count) return;
         const StandingsData* other = pd.getStanding(order[at]);
         if (!other) return;
-        const StandingsGap::Row row = RunningOrder::gapRow(order[at], at, isPlayer, at == 0);
+        const StandingsGap::Row row = RunningOrder::gapRow(table, order[at], at, isPlayer, at == 0);
         StandingsGap::Plan plan;
         if (gapsOff) plan.kind = StandingsGap::Kind::Empty;
         else plan = StandingsGap::planGap(table, row);

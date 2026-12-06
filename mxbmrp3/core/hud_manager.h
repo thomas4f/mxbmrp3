@@ -369,12 +369,14 @@ public:
     // not on screen cannot take a click through the prompt (it did: the draw
     // pass skipped it while the input pass still fed it). The Toggles strip
     // and the pointer are not held back; they are how the menu comes back.
+    // The Notices HUD and the toast card stand down the same way while a deck
+    // carries the notices and toasts (toastDeck): the deck wins.
     bool standsDown(const BaseHud* hud) const;
     // The deck that shows the toasts, through one queue with the race notices,
     // while decks are not toggled off: the Notice deck when it is on, else the
-    // Carousel with Notice focus; nullptr: none. The toast card shows them as
-    // well while it is on, and the startup messages show there in place of
-    // the Dash popping up switched off.
+    // Carousel with Notice focus; nullptr: none, the Notices HUD and the toast
+    // card show them. The startup messages show there in place of the Dash
+    // popping up switched off.
     const class DeckHud* toastDeck() const;
     // Once a frame, after the HUDs update: SystemMessages::tickStartupShown off
     // the panel that shows the startup message up.
@@ -502,6 +504,7 @@ public:
 #endif
 
 private:
+    void countGameLoadedVideoMemory();
     HudManager() : m_bInitialized(false), m_bResourcesInitialized(false),
                    m_pDraggingHud(nullptr), m_pSettingsHud(nullptr),
                    m_pIdealLap(nullptr), m_pLapLog(nullptr), m_pFriends(nullptr), m_pStandings(nullptr),

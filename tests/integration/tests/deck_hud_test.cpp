@@ -3394,11 +3394,11 @@ TEST_CASE("decks: Bars switched on the Decks tab redraws every deck at once") {
 // The starter set has no Notice deck, but its Carousel with Notice focus
 // carries the toasts as it carries the race notices (his pick A, 29 Nov:
 // toasts in the deck look whenever decks are on): a hotkey's message takes
-// the carousel over, and the toast card, on, shows the same toast as well
-// (his call, 2 Dec: each panel only when on, the deck too). With the
-// Notice deck on, that deck has them and the carousel turns on; with Notice
-// focus off, the card alone has them. Fails if the card and the carousel each
-// take a toast of their own, or the card hides while it is on.
+// the carousel over, and the toast card stands down while it does (his call,
+// 5 Dec: the deck wins, one message in one place). With the Notice deck on,
+// that deck has them and the carousel turns on; with Notice focus off, the
+// card has them back. Fails if the card and the carousel each take a toast of
+// their own, or both show the same one.
 TEST_CASE("decks: the carousel carries the toasts while no Notice deck is on") {
     constexpr long long T0 = 1000000000ll;
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_carousel_toast\\";
@@ -3419,11 +3419,10 @@ TEST_CASE("decks: the carousel carries the toasts while no Notice deck is on") {
     host.session(1, 0, 0);
     REQUIRE(host.setHudVisibleBoth("standings_hud", true));
     // Staging the pack earned an achievement: the carousel shows it, under
-    // its tab, and the card the same one
+    // its tab, and the card stands down
     at(T0);
     CHECK_MESSAGE(has(rows(), "ACHIEVEMENT"), joined(rows()));
-    CHECK(host.hudHeldBack("achievement_widget") == 0);
-    CHECK_FALSE(host.hudStringRows("achievement_widget").empty());
+    CHECK(host.hudHeldBack("achievement_widget") == 1);
     // Past the race notices' 4 s it keeps the toast it carries (5 s)
     constexpr long long T1 = T0 + 4500000;
     at(T1);
@@ -3456,11 +3455,9 @@ TEST_CASE("decks: the carousel carries the toasts while no Notice deck is on") {
     CHECK_MESSAGE(has(host.hudStringRows("notice_deck"), "MESSAGE"), joined(host.hudStringRows("notice_deck")));
     at(T1 + 3000);
     CHECK_FALSE_MESSAGE(has(rows(), "MESSAGE"), joined(rows()));
-    CHECK(host.hudHeldBack("achievement_widget") == 0);
-    CHECK_MESSAGE(has(host.hudStringRows("achievement_widget"), "Standings hidden"),
-                  joined(host.hudStringRows("achievement_widget")));
+    CHECK(host.hudHeldBack("achievement_widget") == 1);
 
-    // No Notice deck and Notice focus off: the card alone has the toast
+    // No Notice deck and Notice focus off: the card has the toasts back
     REQUIRE(host.setHudVisibleBoth("notice_deck", false));
     host.writeSettingsFile(save.c_str(),
         "[Settings]\nversion=11\n" "[CarouselDeck]\ndeckTiming=1\nvisible=1\nmarker=count\nnoticeFocus=0\n" +
@@ -3473,12 +3470,13 @@ TEST_CASE("decks: the carousel carries the toasts while no Notice deck is on") {
     host.shutdown();
 }
 
-// The Notice deck: a hotkey's message on the deck, and the same one on the
-// toast card while the card is on (his call, 2 Dec: each panel only when on,
-// the deck too), which keeps it with the deck off. Fails if the card and the
-// deck each take their own toast (the queue split between them), or the card
-// hides while it is on.
-TEST_CASE("decks: the Notice deck carries the toasts, and the toast card shows them as well") {
+// The Notice deck: a hotkey's message on the deck, the toast card and the
+// Notices HUD standing down while it carries them (his call, 5 Dec: the deck
+// wins, one message in one place, reversing 2 Dec's "use both"), and both
+// back by themselves with the deck off or the Decks switch off, the card
+// with the same toast, nothing lost. Fails if the card and the deck each take
+// their own toast (the queue split between them), or a message shows twice.
+TEST_CASE("decks: the Notice deck carries the notices and toasts, the Notices HUD and toast card standing down") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_notice\\";
     stageCabinet(save);
     // The message's icon, so the deck has one to draw
@@ -3498,8 +3496,10 @@ TEST_CASE("decks: the Notice deck carries the toasts, and the toast card shows t
     host.eventInit("TestTrack", "Alice");
     host.session(1, 0, 0);
     REQUIRE(host.setHudVisibleBoth("standings_hud", true));
+    REQUIRE(host.setHudVisibleBoth("notices_hud", true));
     host.draw();
     host.draw();
+    CHECK(host.hudHeldBack("notices_hud") == 1);
     const auto earned = host.hudStringRows("notice_deck");
     CHECK_MESSAGE(has(earned, "ACHIEVEMENT"), joined(earned));
     // Each notice draws its own icon (fails if the icon cache keeps the
@@ -3512,7 +3512,7 @@ TEST_CASE("decks: the Notice deck carries the toasts, and the toast card shows t
         return out;
     };
     const std::vector<int> achievementIcon = sprites();
-    CHECK(host.hudHeldBack("achievement_widget") == 0);
+    CHECK(host.hudHeldBack("achievement_widget") == 1);
 
     // A message takes the deck from the achievement, which waits ("+n")
     REQUIRE(host.injectHotkey("standings"));
@@ -3542,15 +3542,15 @@ TEST_CASE("decks: the Notice deck carries the toasts, and the toast card shows t
     CHECK_MESSAGE(std::count(messageIcon.begin(), messageIcon.end(), eyeSlash) == 1, "the message's own icon drawn");
     // The detail runs over two lines where the first runs out of room
     CHECK_MESSAGE(joined(rows).find("[Press F1 to show it][again]") != std::string::npos, joined(rows));
-    CHECK(host.hudHeldBack("achievement_widget") == 0);
-    CHECK_MESSAGE(has(host.hudStringRows("achievement_widget"), "Standings hidden"),
-                  joined(host.hudStringRows("achievement_widget")));
+    CHECK(host.hudHeldBack("achievement_widget") == 1);
 
-    // The deck off: the card keeps the same toast, nothing lost
+    // The deck off: the card takes the same toast over, nothing lost, and the
+    // Notices HUD is back
     REQUIRE(host.setHudVisibleBoth("notice_deck", false));
     host.draw();
     host.draw();
     CHECK(host.hudHeldBack("achievement_widget") == 0);
+    CHECK(host.hudHeldBack("notices_hud") == 0);
     CHECK(host.messageShowing() == "Standings hidden");
     CHECK_MESSAGE(has(host.hudStringRows("achievement_widget"), "Standings hidden"),
                   joined(host.hudStringRows("achievement_widget")));
@@ -3558,11 +3558,13 @@ TEST_CASE("decks: the Notice deck carries the toasts, and the toast card shows t
     REQUIRE(host.setHudVisibleBoth("notice_deck", true));
     host.draw();
     host.draw();
-    CHECK(host.hudHeldBack("achievement_widget") == 0);
+    CHECK(host.hudHeldBack("achievement_widget") == 1);
+    CHECK(host.hudHeldBack("notices_hud") == 1);
     host.setMasterEnabled(PluginHost::Master::Decks, false);
     host.draw();
     host.draw();
     CHECK(host.hudHeldBack("achievement_widget") == 0);
+    CHECK(host.hudHeldBack("notices_hud") == 0);
     CHECK_MESSAGE(has(host.hudStringRows("achievement_widget"), "Standings hidden"),
                   joined(host.hudStringRows("achievement_widget")));
     host.shutdown();
@@ -3844,9 +3846,8 @@ TEST_CASE("decks: an urgent notice goes ahead of a toast, which waits; nothing u
     long long now = 1'000'000;
     host.setMotionNowUs(now);
     host.messagesStartup(/*fresh=*/false, "1.0", "1.0");
-    // The toast card off: on, it shows the toast as well, and its clock runs
-    // there (his call, 2 Dec), so only the deck alone holds it (the last
-    // subcase has it on)
+    // The toast card off (the first subcase has it on: it stands down for
+    // the deck, so the toast waits the same way)
     REQUIRE(host.setHudVisibleBoth("achievement_widget", false));
 
     // The player (#4) at mid-lap and #7 riding backward ahead of them
@@ -3885,9 +3886,11 @@ TEST_CASE("decks: an urgent notice goes ahead of a toast, which waits; nothing u
                                  { .num = 7,  .trackPos = 0.200f, .posZ = -400.0f } });
     };
 
-    SUBCASE("with the toast card on, the toast runs its time under the notice") {
-        // Fails if the deck holds a toast the card is showing (HudManager's
-        // `masked` without the card's watch): it would show again after
+    SUBCASE("with the toast card on, it stands down and the toast waits for the deck") {
+        // The deck wins (his call, 5 Dec): the card stays held back while the
+        // notice is up, and the toast it would have shown comes on the deck
+        // once the notice clears. Fails if the card takes the toast and runs
+        // its clock out under the notice (lost from the deck)
         REQUIRE(host.setHudVisibleBoth("achievement_widget", true));
         riderOncoming();
         REQUIRE_MESSAGE(has(host.hudStringRows("notice_deck"), "ALERT"), joined(host.hudStringRows("notice_deck")));
@@ -3907,7 +3910,8 @@ TEST_CASE("decks: an urgent notice goes ahead of a toast, which waits; nothing u
             host.drawWithState(0);
             shown = has(host.hudStringRows("notice_deck"), "STANDINGS HIDDEN");
         }
-        CHECK_MESSAGE(!shown, "a toast the card ran out came back on the deck");
+        CHECK(host.hudHeldBack("achievement_widget") == 1);
+        CHECK_MESSAGE(shown, "the toast held under the notice never came on the deck");
     }
     SUBCASE("a rider oncoming holds the toast") {
         riderOncoming();
@@ -4551,11 +4555,12 @@ TEST_CASE("decks: Live updates on Both moves the decks' places with the live ord
     host.addEntry(PLAYER, "Alice");
     host.addEntry(22, "Bob");
     host.addEntry(33, "Carl");
-    host.classify(RACE, 1000, {
+    const std::vector<ClassRow> official = {
         { .num = PLAYER, .laps = 1, .gap = 0 },
         { .num = 22, .laps = 1, .gap = 400 },
         { .num = 33, .laps = 1, .gap = 900 },
-    });
+    };
+    host.classify(RACE, 1000, official);
     host.raceTrackPosition({ { PLAYER, 0.30f }, { 22, 0.29f }, { 33, 0.20f } });
     host.draw();
     host.draw();
@@ -4564,6 +4569,9 @@ TEST_CASE("decks: Live updates on Both moves the decks' places with the live ord
     // Bob goes by and stays ahead, past the live order's half-second hold
     float pos = 0.40f;
     for (int i = 0; i < 25; ++i) {
+        // The session clock runs, as in the game: the live order reads the
+        // live gaps, and a gap is a time
+        host.classify(RACE, 1050 + i * 50, official);
         host.raceTrackPosition({ { PLAYER, pos }, { 22, pos + 0.01f }, { 33, pos - 0.1f } });
         host.draw();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));

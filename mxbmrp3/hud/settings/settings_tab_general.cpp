@@ -304,11 +304,12 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
         ctx.addSteppedControl(TR("Freeze"), freezeValue, freeze, nullptr, true, freezeMs == 0, "general.freeze");
     }
 
-    // Live updates in races (Off / Gaps / Both): one setting for every reader --
-    // the Standings HUD and deck, and with Both the Position widget and the
-    // Dash's Standings page.
+    // Live updates in races (Off / Gaps / Gaps+order): one setting for every
+    // reader -- the Standings HUD and deck, and with the order live too the
+    // Position widget and the Dash's Standings page. The third was "Both",
+    // which named a second thing the list never showed.
     {
-        static const char* const kLiveModes[] = { N_("Off"), N_("Gaps"), N_("Both") };
+        static const char* const kLiveModes[] = { N_("Off"), N_("Gaps"), N_("Gaps+order") };
         static_assert(sizeof(kLiveModes) / sizeof(kLiveModes[0]) ==
                       static_cast<size_t>(LiveUpdates::COUNT), "one name per live mode");
         const LiveUpdates live = UiConfig::getInstance().getLiveUpdates();

@@ -232,7 +232,7 @@ the index, not a second copy.
 | `core/proximity_tuning.h` | the seven INI-only blue-flag/hazard knobs, each clamp beside its field | - |
 | `core/battle_groups.h` | battle-group partitioning, shared by the director and the overlay panel | `test_battle_groups.cpp` |
 | `core/lap_timer.h` | the display rider's live lap-timer state machine | `test_lap_timer.cpp` |
-| `core/live_gap_engine.h` | the live leader-relative gap core | `test_live_gap_engine.cpp` |
+| `core/live_gap_engine.h` | the live rider-to-rider gap core | `test_live_gap_engine.cpp` |
 | `core/fuel_estimate.h` | per-lap fuel history, read by every fuel readout and the spotter | `test_fuel_estimate.cpp` |
 | `core/split_learner.h` | split positions learned at each crossing, for a centerline without markers | `test_split_crossing.cpp` |
 
@@ -474,7 +474,7 @@ The plugin normally hands its quads and strings to the game to draw. With `[Adva
 
 **Inherited fixed-function state is the failure mode, and it is silent.** A tester's HUD drew panels correctly while every glyph and icon came out a solid block: the game had left texture unit 7 active and fog on. Nothing raises a GL error for that, so nothing reaches the error-based fallback. The renderer now sets every state it depends on - texture units down to unit 0, texgen, fog, logic op, polygon mode/stipple, clip planes, sample coverage, and any bound program/VBO/VAO - inside one push/pop window that also brackets batch building. Anything that DOES raise a GL error latches the backend off for the session and the engine draws the HUD, which is also what a non-GL game gets.
 
-**Two consequences worth knowing.** Text and icons are sampled from mip chains (`hudassets::buildFntMips` / `buildTexMips`) because the shipped `.fnt` cell is 135 px and HUD text is ~20 px - ~7x minification, which is what made unmipped glyphs look thin and broken up. And the settings row is a STATUS, not a toggle (Off / On / Failed): the backend can stand down by itself, and a plain toggle would keep reading "on" while the engine was drawing. Turning it on arms `hud/gl_confirm_hud.h` - a countdown the user confirms or lets expire, which is the way back for someone whose HUD came out unreadable. Pinned by `gl_render_test.cpp` (real GL under Xvfb).
+**Two consequences worth knowing.** Text and icons are sampled from mip chains (`hudassets::buildFntMips` / `buildTexMips`) because the shipped `.fnt` cell is 90 px and HUD text is ~20 px - ~4x minification, which is what made unmipped glyphs look thin and broken up. And the settings row is a STATUS, not a toggle (Off / On / Failed): the backend can stand down by itself, and a plain toggle would keep reading "on" while the engine was drawing. Turning it on arms `hud/gl_confirm_hud.h` - a countdown the user confirms or lets expire, which is the way back for someone whose HUD came out unreadable. Pinned by `gl_render_test.cpp` (real GL under Xvfb).
 
 ### 14. DirectorManager (`core/director_manager.*`)
 
@@ -1073,7 +1073,7 @@ void HudManager::onDataChanged(DataChangeType changeType) {
 }
 ```
 
-**The `Standings` firehose.** `DataChangeType::Standings` is the highest-frequency notification: `updateRealTimeGaps()` runs on every `RaceTrackPosition` callback, and the per-rider `GAP_UPDATE_THRESHOLD_MS` (100ms) filter is structurally defeated on full grids - leader timing is quantized to 100 points per lap, so a gap steps by ~lapTime/100 (well above the threshold) whenever *any* rider crosses a quantization boundary, which on a 30+ grid is nearly every callback. Left unchecked, that rebuilt every table HUD (Standings/Timing/Pitboard/Friends) every frame during close racing. So the notification is **time-coalesced** to at most one per `gapNotifyIntervalMs` (default 100ms): a skipped notify is carried in `m_gapNotifyPending` and flushed by a later call, so the final change is never dropped. MapHud/RadarHud are unaffected - they rebuild from their own `updateRiderPositions` path.
+**The `Standings` firehose.** `DataChangeType::Standings` is the highest-frequency notification: `updateRealTimeGaps()` runs on every `RaceTrackPosition` callback, and on a full grid some rider's live gap has moved past the per-rider `GAP_UPDATE_THRESHOLD_MS` on nearly every one. Left unchecked, that rebuilt every table HUD (Standings/Timing/Pitboard/Friends) every frame during close racing. So the notification is **time-coalesced** to at most one per `gapNotifyIntervalMs` (default 100ms): a skipped notify is carried in `m_gapNotifyPending` and flushed by a later call, so the final change is never dropped. MapHud/RadarHud are unaffected - they rebuild from their own `updateRiderPositions` path.
 
 **New consumers must respect the firehose** - the `onDataChanged` invariant in AGENTS.md, enforced by `check_change_consumers.sh`. The models: `HttpServer::hasActiveClients()`, and `SteamFriendsManager::updateLocalPresence`'s POD `PresenceInputs` fingerprint (session time bucketed per second, the finest the self-row clock shows).
 

@@ -1039,11 +1039,12 @@ TEST_CASE("timing: the Position readout follows the live order with Live updates
     host.addEntry(PLAYER, "Alice");
     host.addEntry(22, "Bob");
     host.addEntry(33, "Carl");
-    host.classify(RACE, 1000, {
+    const std::vector<ClassRow> official = {
         { .num = PLAYER, .laps = 1, .gap = 0 },
         { .num = 22, .laps = 1, .gap = 400 },
         { .num = 33, .laps = 1, .gap = 900 },
-    });
+    };
+    host.classify(RACE, 1000, official);
     host.raceTrackPosition({ { PLAYER, 0.30f }, { 22, 0.29f }, { 33, 0.20f } });
     host.draw();
     host.draw();
@@ -1057,6 +1058,9 @@ TEST_CASE("timing: the Position readout follows the live order with Live updates
     // the classification still says P1
     float pos = 0.40f;
     for (int i = 0; i < 25; ++i) {
+        // The session clock runs, as in the game: the live order reads the
+        // live gaps, and a gap is a time
+        host.classify(RACE, 1050 + i * 50, official);
         host.raceTrackPosition({ { PLAYER, pos }, { 22, pos + 0.01f }, { 33, pos - 0.1f } });
         host.draw();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));

@@ -6,11 +6,11 @@
 //   - a pass shows only after it has held HOLD_MS, and is taken back only
 //     after the reverse has held HOLD_MS (side-by-side riders must not flicker)
 //   - the official order is the baseline: once it agrees, nothing is left over
-//   - a stale sample or a different lap count is no evidence either way: an
-//     applied pass survives a rider missing from a batch
+//   - a rider with no live gap is no evidence either way: an applied pass
+//     survives a rider missing from a batch
 //   - riders that may not move keep their official row
-//   - riders more than half a lap apart are no evidence (the uncounted first
-//     crossing after a gate start inverts the field otherwise)
+//   - the gap is the classification's, penalties in: ahead on track but behind
+//     on the clock is no pass
 // The thresholds were checked against a real online tape (see the header).
 // ============================================================================
 #include "doctest.h"
@@ -22,11 +22,11 @@ using namespace StandingsLiveOrder;
 
 namespace {
 
-Rider racer(int raceNum, float trackPos, int numLaps = 2) {
+// A rider by where they are on the lap: further round is a smaller gap
+Rider racer(int raceNum, float trackPos) {
     Rider r;
     r.raceNum = raceNum;
-    r.numLaps = numLaps;
-    r.trackPos = trackPos;
+    r.gapMs = static_cast<int>((1.0f - trackPos) * 100000.0f);
     r.racing = true;
     r.fresh = true;
     return r;
@@ -99,29 +99,17 @@ TEST_CASE("a rider missing from the batch keeps an applied pass") {
     CHECK(run(t, { racer(1, 0.45f), stale }, 10 * HOLD) == std::vector<int>{ 2, 1 });
 }
 
-TEST_CASE("a lap count bumped before the position wraps never shows as a pass") {
-    // At the line the game raises the lap count a few frames before the
-    // position wraps, so #2 reads for a moment as a lap further on.
+TEST_CASE("a time penalty counts: ahead on track but behind on the clock is no pass") {
+    // The gap is the classification's, penalties in. #2 is ahead of #1 on
+    // track but carries more penalty than the distance between them, so the
+    // game keeps #1 ahead and so must the rows. On the 12 Nov race tape the
+    // penalised rider leading on track was shown first for 93 s.
     Tracker t;
-    // #1 not yet bumped: different laps, no evidence, no pair at all
-    CHECK(run(t, { racer(1, 0.998f, 2), racer(2, 0.999f, 3) }, 0) == std::vector<int>{ 1, 2 });
-    CHECK(t.pairCount() == 0);
-    // Both on lap 3 but #2 not yet wrapped: it reads as ahead until it wraps,
-    // well inside the hold, and is forgotten then
-    CHECK(run(t, { racer(1, 0.01f, 3), racer(2, 0.999f, 3) }, 100) == std::vector<int>{ 1, 2 });
-    CHECK(run(t, { racer(1, 0.02f, 3), racer(2, 0.001f, 3) }, 200) == std::vector<int>{ 1, 2 });
-    CHECK(t.pairCount() == 0);
-    CHECK(run(t, { racer(1, 0.03f, 3), racer(2, 0.002f, 3) }, 200 + HOLD) == std::vector<int>{ 1, 2 });
-}
-
-TEST_CASE("the uncounted first crossing after a gate start never shows as a pass") {
-    // After a gate start the game does not count the first crossing as a lap:
-    // the leader is over the line at 0.02 on lap 0, the riders still short of
-    // it read 0.97 and 0.95 on lap 0. Seen on the forest_short golden tape.
-    Tracker t;
-    const std::vector<Rider> field = { racer(1, 0.02f, 0), racer(2, 0.97f, 0), racer(3, 0.95f, 0) };
-    run(t, field, 0);
-    CHECK(run(t, field, 2 * HOLD) == std::vector<int>{ 1, 2, 3 });
+    Rider leader = racer(1, 0.40f);
+    Rider penalised = racer(2, 0.41f);
+    penalised.gapMs = leader.gapMs + 4000;   // 1 s ahead on track, 5 s penalty
+    run(t, { leader, penalised }, 0);
+    CHECK(run(t, { leader, penalised }, 2 * HOLD) == std::vector<int>{ 1, 2 });
     CHECK(t.pairCount() == 0);
 }
 

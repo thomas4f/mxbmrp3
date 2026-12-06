@@ -158,6 +158,9 @@ TEST_CASE("live updates: Both moves a held pass up before the game does") {
     for (int i = 0; i < 24; ++i) {   // 1.2 s: past the half-second hold
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         pos += 0.002f;
+        // The session clock runs, as in the game: the live order reads the
+        // live gaps, and a gap is a time
+        host.classify(RACE1, 1050 + i * 50, official);
         host.raceTrackPosition({ { 10, pos }, { 22, pos + 0.01f }, { 33, pos - 0.1f } });
         host.draw();
     }
@@ -220,11 +223,12 @@ TEST_CASE("live updates: Both moves the Position widget and the Dash, with Stand
     host.addEntry(22, "Bob");
     host.addEntry(33, "Carl");
     const std::vector<int> nums = { 10, 22, 33 };
-    host.classify(RACE1, 1000, {
+    const std::vector<ClassRow> official = {
         { .num = 10, .laps = 1, .gap = 0 },
         { .num = 22, .laps = 1, .gap = 400 },
         { .num = 33, .laps = 1, .gap = 900 },
-    });
+    };
+    host.classify(RACE1, 1000, official);
     host.raceTrackPosition({ { 10, 0.30f }, { 22, 0.29f }, { 33, 0.20f } });
     host.draw();
     host.draw();
@@ -246,6 +250,9 @@ TEST_CASE("live updates: Both moves the Position widget and the Dash, with Stand
     // Bob goes by Alice, the player, and stays ahead
     float pos = 0.40f;
     for (int i = 0; i < 25; ++i) {   // 1.2 s: past the half-second hold
+        // The session clock runs, as in the game: the live order reads the
+        // live gaps, and a gap is a time
+        host.classify(RACE1, 1050 + i * 50, official);
         host.raceTrackPosition({ { 10, pos }, { 22, pos + 0.01f }, { 33, pos - 0.1f } });
         host.draw();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));

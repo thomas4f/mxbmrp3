@@ -134,9 +134,9 @@ TEST_CASE("font metrics: every shipped atlas centres its digit band in the cell"
         REQUIRE(f.ok);
         const Band d = inkBand(f, "0123456789");
         REQUIRE(d.any);
-        // A 135-row cell cannot place a band's centre more finely than half a
+        // A 90-row cell cannot place a band's centre more finely than half a
         // row, and a stem's antialiased tip costs another; 0.01 of the cell is
-        // ~1.4 rows, tight enough that the old 0.39 misses it by eleven times
+        // ~0.9 rows, tight enough that the old 0.39 misses it by eleven times
         // over and loose enough not to chase rasteriser noise.
         CHECK(std::abs(d.centre() - expected) < 0.01);
     }

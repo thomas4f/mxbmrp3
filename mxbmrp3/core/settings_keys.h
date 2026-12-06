@@ -377,6 +377,7 @@ namespace Settings {
         namespace PerformanceElems {
             constexpr const char* FPS = "elem_fps";
             constexpr const char* CPU = "elem_cpu";
+            constexpr const char* MEMORY = "elem_memory";
         }
 
         // TimingHud gap types

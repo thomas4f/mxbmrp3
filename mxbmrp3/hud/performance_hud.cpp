@@ -11,6 +11,8 @@
 #include "../core/plugin_data.h"
 #include "../core/plugin_thread.h"
 #include "../core/color_config.h"
+#include "../diagnostics/memory_watch.h"
+#include "../diagnostics/system_info.h"
 #include <cstring>
 #include <cstdio>
 #include <cmath>
@@ -34,6 +36,12 @@ PerformanceHud::PerformanceHud() : m_historyIndex(0), m_fpsMin(0.0f), m_fpsMax(0
     m_fpsHistory.fill(0.0f);
     m_pluginTimeHistory.fill(0.0f);
     m_pluginTimePercentHistory.fill(0.0f);
+    m_pluginMemHistory.fill(0.0f);
+    m_gameMemHistory.fill(0.0f);
+    m_pluginVramHistory.fill(0.0f);
+    m_gameVramHistory.fill(0.0f);
+    const SystemInfo::Memory ram = SystemInfo::physicalMemory();
+    if (ram.ok && ram.totalGB > 0.0) m_gameMemCeilingGB = static_cast<float>(ram.totalGB);
 
     // Pre-allocate vectors (background + 2 line graphs with grid lines). Sized from
     // the footprint the benchmark report actually measures for this panel with both
@@ -93,7 +101,31 @@ void PerformanceHud::syncVisibilityEdge() {
         m_fpsMaxIndex = -1;
         m_pluginMinIndex = -1;
         m_pluginMaxIndex = -1;
+        clearMemoryHistory();
     }
+}
+
+void PerformanceHud::clearMemoryHistory() {
+    m_pluginMemHistory.fill(0.0f);
+    m_gameMemHistory.fill(0.0f);
+    m_pluginVramHistory.fill(0.0f);
+    m_gameVramHistory.fill(0.0f);
+    m_memIndex = 0;
+    m_memSeen = MemoryWatch::sampleCount();
+}
+
+// A new point only when MemoryWatch took a new sample; between samples the graph
+// simply redraws. A count that jumped by more than one (the HUD was not rebuilt
+// for a while) still adds one point: the latest is all there is to add.
+void PerformanceHud::pollMemory() {
+    const unsigned count = MemoryWatch::sampleCount();
+    if (count == m_memSeen) return;
+    m_memSeen = count;
+    m_pluginMemHistory[m_memIndex] = static_cast<float>(MemoryWatch::plugin().now);
+    m_gameMemHistory[m_memIndex] = static_cast<float>(MemoryWatch::game().now / 1024.0);
+    m_pluginVramHistory[m_memIndex] = static_cast<float>(MemoryWatch::pluginVideo().now);
+    m_gameVramHistory[m_memIndex] = static_cast<float>(MemoryWatch::gameVideo().now / 1024.0);
+    m_memIndex = (m_memIndex + 1) % GRAPH_HISTORY_SIZE;
 }
 
 void PerformanceHud::update() {
@@ -213,6 +245,8 @@ void PerformanceHud::rebuildRenderData() {
     // When both FPS and plugin time are enabled, sections stack vertically with a gap
     bool hasFps = (m_enabledElements & ELEM_FPS) != 0;
     bool hasCpu = (m_enabledElements & ELEM_CPU) != 0;
+    bool hasMemory = (m_enabledElements & ELEM_MEMORY) != 0;
+    if (hasMemory) pollMemory();
 
     float fpsSectionH = 0.0f;
     if (hasFps) {
@@ -226,6 +260,10 @@ void PerformanceHud::rebuildRenderData() {
         cpuSectionH = showGraphs ? (std::max)(graphHeight, cpuLegendH) : cpuLegendH;
     }
 
+    // The Memory section is a table whatever the display mode: a header row
+    // when numbers show, then one row per figure.
+    float memSectionH = static_cast<float>(MEMORY_ROWS + (showValues ? 1 : 0)) * dims.lineHeightNormal;
+
     // BOX-MODEL: one sibling section card per enabled block (heading + chart),
     // the seam between them the sum of the facing [content] margins — the
     // engine's rule, replacing the beginContentSection/sectionGapY dance.
@@ -236,6 +274,7 @@ void PerformanceHud::rebuildRenderData() {
     want.contentW = PluginUtils::calculateMonospaceTextWidth(widthChars, dims.fontSize);
     if (hasFps) want.sectionH.push_back(subHeadH + fpsSectionH);
     if (hasCpu) want.sectionH.push_back(subHeadH + cpuSectionH);
+    if (hasMemory) want.sectionH.push_back(subHeadH + memSectionH);
     want.captionW = planTitleWidth(dims, title, TitleTier::Large);
     want.tier = TitleTier::Large;
     PanelPlan& plan = planPanel(dims, want);
@@ -473,6 +512,114 @@ void PerformanceHud::rebuildRenderData() {
         }
     }
 
+    // The Memory section, its own sibling card after the others: one row per
+    // figure MemoryWatch samples. Each row is a label, a trend line over the
+    // last ten minutes scaled to that row's OWN range (a 30 MB heap and a 3 GB
+    // game cannot share an axis, and what the line is for is its shape: flat,
+    // a step, or a climb), then Now and Max since launch - Max beside Now is
+    // what says whether it grew over the session, which ten minutes cannot.
+    // The plugin's rows are in the primary colour and the game's in the
+    // secondary, so ours and the game's are told apart at a glance. A row
+    // with no figure (the game's graphics memory before Windows 10) keeps its
+    // label and stays blank.
+    if (hasMemory) {
+        currentY = plan.contentY((hasFps ? 1 : 0) + (hasCpu ? 1 : 0));
+        addSectionHeading(TR("Memory"), contentStartX, currentY, dims);
+        currentY += subHeadH;
+
+        const double cardMB = MemoryWatch::cardVideoMB();
+        const float vramCeilingGB = cardMB > 0.0 ? static_cast<float>(cardMB / 1024.0)
+                                                 : GAME_VRAM_FALLBACK_CEILING_GB;
+        struct Row {
+            const char* label;
+            const std::array<float, GRAPH_HISTORY_SIZE>* history;
+            float ceiling;              // in the row's unit; picks the line's colour
+            MemoryWatch::Reading reading;
+            double mbPerUnit;
+            const char* unit;
+            bool ours;
+        };
+        const Row rows[MEMORY_ROWS] = {
+            { TR("Plugin RAM"), &m_pluginMemHistory, PLUGIN_MEMORY_CEILING_MB, MemoryWatch::plugin(), 1.0, "MB", true },
+            { TR("Game RAM"), &m_gameMemHistory, m_gameMemCeilingGB, MemoryWatch::game(), 1024.0, "GB", false },
+            { TR("Plugin VRAM"), &m_pluginVramHistory, PLUGIN_VRAM_CEILING_MB, MemoryWatch::pluginVideo(), 1.0, "MB", true },
+            { TR("Game VRAM"), &m_gameVramHistory, vramCeilingGB, MemoryWatch::gameVideo(), 1024.0, "GB", false },
+        };
+
+        // Columns, right to left: Max, Now (a value and its unit, "730.3 MB"),
+        // then the trend line in what is left after the label.
+        const float contentRightX = contentStartX + want.contentW;
+        const float valueW = PluginUtils::calculateMonospaceTextWidth(MEMORY_VALUE_CHARS, dims.fontSize);
+        const float labelW = PluginUtils::calculateMonospaceTextWidth(MEMORY_LABEL_CHARS, dims.fontSize);
+        const float maxRightX = contentRightX;
+        const float nowRightX = contentRightX - valueW - gapWidth;
+        const float trendX = contentStartX + labelW + gapWidth;
+        const float trendRightX = showValues ? (nowRightX - valueW - gapWidth) : contentRightX;
+        const float trendW = trendRightX - trendX;
+        const float trendH = dims.lineHeightNormal * MEMORY_TREND_HEIGHT_FRAC;
+        const float trendStep = trendW / (GRAPH_HISTORY_SIZE - 1);
+        const unsigned long colOurs = this->getColor(ColorSlot::PRIMARY);
+
+        if (showValues) {
+            addLabel(TR("Now"), nowRightX, currentY, Justify::RIGHT, colLabel, dims);
+            addLabel(TR("Max"), maxRightX, currentY, Justify::RIGHT, colLabel, dims);
+            currentY += dims.lineHeightNormal;
+        }
+
+        for (const Row& row : rows) {
+            addLabel(row.label, contentStartX, currentY, Justify::LEFT, row.ours ? colOurs : colLabel, dims);
+
+            if (showGraphs && trendW > 0.0f) {
+                // The row's own range over the window; a flat history sits mid-row.
+                float lo = 0.0f, hi = 0.0f;
+                for (float v : *row.history) {
+                    if (v <= 0.0f) continue;
+                    if (hi == 0.0f || v > hi) hi = v;
+                    if (lo == 0.0f || v < lo) lo = v;
+                }
+                // Never zoom in past a twentieth of the figure itself, or a
+                // heap idling within a few KB would draw as a mountain range.
+                const float minSpan = hi * MEMORY_TREND_MIN_SPAN_FRAC;
+                if (hi - lo < minSpan) {
+                    const float mid = (hi + lo) * 0.5f;
+                    lo = mid - minSpan * 0.5f;
+                    hi = mid + minSpan * 0.5f;
+                }
+                const float span = hi - lo;
+                const float top = currentY + (dims.lineHeightNormal - trendH) * 0.5f;
+                const float nowUnits = static_cast<float>(row.reading.now / row.mbPerUnit);
+                const unsigned long color =
+                    nowUnits < row.ceiling * MEMORY_WARN_FRAC ? colGood
+                    : nowUnits < row.ceiling * MEMORY_BAD_FRAC ? colWarn : colBad;
+                ChartRun run;   // a straight stretch draws as one quad (addChartSegment)
+                for (int i = 0; i < GRAPH_HISTORY_SIZE - 1; ++i) {
+                    const float v1 = (*row.history)[(m_memIndex + i) % GRAPH_HISTORY_SIZE];
+                    const float v2 = (*row.history)[(m_memIndex + i + 1) % GRAPH_HISTORY_SIZE];
+                    if (v1 <= 0.0f || v2 <= 0.0f) continue;
+                    const float n1 = span > 0.0f ? (v1 - lo) / span : 0.5f;
+                    const float n2 = span > 0.0f ? (v2 - lo) / span : 0.5f;
+                    addChartSegment(run, trendX + i * trendStep, top + trendH - n1 * trendH,
+                                    trendX + (i + 1) * trendStep, top + trendH - n2 * trendH,
+                                    color, lineThickness);
+                }
+            }
+
+            if (showValues && row.reading.now > 0.0) {
+                // "999.9 MB" fills the column; from 1000 up the decimal goes.
+                char buffer[24];
+                const double nowUnits = row.reading.now / row.mbPerUnit;
+                const double maxUnits = row.reading.max / row.mbPerUnit;
+                snprintf(buffer, sizeof(buffer), "%.*f %s", nowUnits < 999.95 ? 1 : 0, nowUnits, row.unit);
+                addString(buffer, nowRightX, currentY, Justify::RIGHT, fontValue,
+                          row.ours ? colOurs : colValue, dims.fontSize);
+                snprintf(buffer, sizeof(buffer), "%.*f %s", maxUnits < 999.95 ? 1 : 0, maxUnits, row.unit);
+                addString(buffer, maxRightX, currentY, Justify::RIGHT, fontValue,
+                          row.ours ? colOurs : colValue, dims.fontSize);
+            }
+            currentY += dims.lineHeightNormal;
+        }
+    }
+
     // Nothing to close: the plan sized and drew every section card up front.
 }
 
@@ -560,6 +707,7 @@ void PerformanceHud::resetToDefaults() {
     m_fpsMaxIndex = -1;
     m_pluginMinIndex = -1;
     m_pluginMaxIndex = -1;
+    clearMemoryHistory();
 
     setDataDirty();
 }

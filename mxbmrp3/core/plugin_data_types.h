@@ -32,6 +32,7 @@
 #include <deque>
 #include <cstring>
 #include <chrono>
+#include <algorithm>
 
 #include "../game/game_config.h"      // For SPluginQuad_t, SPluginString_t (via correct game API)
 #include "../game/unified_types.h"    // For Unified::RaceClassificationEntry
@@ -268,7 +269,8 @@ struct StandingsData {
     int numLaps;        // number of laps completed
     int gap;            // gap to leader in milliseconds (official from splits)
     int gapLaps;        // gap to leader in laps
-    int realTimeGap;    // real-time estimated gap in milliseconds
+    int realTimeGap;    // live gap to the leader in milliseconds, penalties in (0: none, or the leader)
+    int liveGapNotified = 0;  // realTimeGap at the last Standings notification it asked for
     int penalty;        // penalty time in milliseconds
     int pit;            // 0 = on track, 1 = in pits
     int finishTime;     // total race time in milliseconds (-1 if not finished)
@@ -339,7 +341,52 @@ struct RiderTrackState {
     }
 };
 
-// (LeaderTimingPoint lives in the pure LiveGap::Engine — see live_gap_engine.h.)
+// (The live gap trails are LiveGap::Track - see live_gap_engine.h.)
+
+// The gap from the display rider to each other rider as it stood at the last
+// timing point (a split or the line) crossed by whichever of the two was
+// behind: what the gap column shows between the game's updates when it is not
+// live. See PluginData::holdSplitGaps.
+struct SplitGaps {
+    FlatIntMap<int> gaps;   // raceNum -> ms behind the display rider (negative: ahead)
+    int from = -1;          // the display rider they are measured from
+    size_t erase(int raceNum) { return gaps.erase(raceNum); }
+    void clear() { gaps.clear(); from = -1; }
+};
+
+// The clock the live gap trails are stamped with. Track positions carry no
+// time of their own: the session time is the last classification's, which the
+// server sends every 28 to 240 ms, while positions arrive about once a frame.
+// Stamped with that alone every pass time is early by up to a classification
+// interval, so the gaps jitter by as much. Between two classifications the
+// clock runs on with the wall clock, capped, and never runs back.
+struct LiveGapClock {
+    static constexpr int MAX_RUN_ON_MS = 250;
+    bool wall = true;        // run on between classifications (tests switch it off: their session clock is scripted)
+    bool started = false;
+    int tick = 0;            // the session time last seen, counting up
+    int now = 0;             // the clock
+    int lapMs = 0;           // the session's best lap, read once a batch (liveGap's half-lap test)
+    long long tickAt = 0;    // the wall clock (ms) when that session time first showed
+
+    // wallMs: any steady millisecond count (the caller's, so the rules below can be tested)
+    int read(int sessionUp, long long wallMs) {
+        if (!started || sessionUp != tick) {
+            tick = sessionUp;
+            tickAt = wallMs;
+        }
+        int next = sessionUp;
+        if (wall) {
+            next += static_cast<int>(std::clamp<long long>(wallMs - tickAt, 0, MAX_RUN_ON_MS));
+        }
+        // A classification that arrives a little behind the run-on holds the
+        // clock rather than turning it back; further back is a new clock
+        if (started && next < now && now - next <= 2 * MAX_RUN_ON_MS) next = now;
+        started = true;
+        now = next;
+        return now;
+    }
+};
 
 // Debug metrics for performance monitoring.
 //

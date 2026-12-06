@@ -95,9 +95,9 @@ static int fuzzRaceEntryData() {
 
 // ----------------------------------------------------------------------------
 // 2. Leader-timing position-index invariant.
-//    LiveGap::Engine (core/live_gap_engine.h) computes, for a game-supplied
-//    float trackPos, Engine::positionIndex(trackPos) and writes
-//    m_laps[lap][idx]. The whole safety of that write rests on the clamp
+//    LiveGap::positionIndex (core/live_gap_engine.h) computes, for a game-supplied
+//    float trackPos, the slot of a rider's trail it writes
+//    (Track::points[idx]). The whole safety of that write rests on the clamp
 //    holding for EVERY float the game can hand us — including
 //    NaN/Inf/huge/negative/subnormal, where float->int conversion yields the
 //    "integer indefinite" 0x80000000. Since the extraction the formula is a
@@ -125,9 +125,9 @@ static int fuzzLeaderTimingIndex() {
 
     long writes = 0;
     for (int i = 0; i < nF; ++i) {
-        int idx = LiveGap::Engine::positionIndex(kFloats[i]);
-        arr[idx]   = LiveGap::TimingPoint{12345, 3};   // ASan-checked indexed write
-        (*boxed)[idx] = LiveGap::TimingPoint{idx, i};
+        int idx = LiveGap::positionIndex(kFloats[i]);
+        arr[idx]   = LiveGap::TimingPoint{12345, 3.0f};   // ASan-checked indexed write
+        (*boxed)[idx] = LiveGap::TimingPoint{idx, static_cast<float>(i)};
         ++writes;
     }
     // Random float bit patterns — reinterpret raw uint32 as float to hit the
@@ -135,9 +135,9 @@ static int fuzzLeaderTimingIndex() {
     for (long i = 0; i < 500000; ++i) {
         uint32_t bits = rnd();
         float f; std::memcpy(&f, &bits, sizeof(f));
-        int idx = LiveGap::Engine::positionIndex(f);
-        arr[idx] = LiveGap::TimingPoint{(int)bits, idx};
-        (*boxed)[idx].sessionTime = idx;
+        int idx = LiveGap::positionIndex(f);
+        arr[idx] = LiveGap::TimingPoint{(int)bits, static_cast<float>(idx)};
+        (*boxed)[idx].time = idx;
         ++writes;
     }
     delete boxed;
@@ -163,8 +163,8 @@ static int churnCrashSiteContainers() {
         for (int e = 0; e < entries; ++e) {
             int lap = (int)(rnd() % 25) - 2;   // include negative/edge laps
             auto& a = timing[lap];
-            int idx = LiveGap::Engine::positionIndex((float)(rnd() % 1000) / 999.0f);
-            a[idx] = LiveGap::TimingPoint{(int)rnd(), lap};
+            int idx = LiveGap::positionIndex((float)(rnd() % 1000) / 999.0f);
+            a[idx] = LiveGap::TimingPoint{(int)rnd(), static_cast<float>(lap)};
 
             char key[32];
             snprintf(key, sizeof(key), "bike_%u", rnd() % 7);

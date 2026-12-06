@@ -2031,6 +2031,9 @@ msgstr "Écart au leader"
 msgid "Gaps"
 msgstr "Écarts"
 
+msgid "Gaps+order"
+msgstr "Écart+ordre"
+
 msgid "Gea"
 msgstr "Rap"
 
@@ -2358,8 +2361,8 @@ msgid "In Progress"
 msgstr "En cours"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash."
-msgstr "En course. Non : aux interm. ; Écarts : en direct ; Les deux : écarts et ordre en direct."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
+msgstr "En course. Non : aux interm. ; Écarts : en direct ; Écart+ordre : et l'ordre en direct."
 
 msgid "In-game"
 msgstr "En jeu"
@@ -6437,3 +6440,22 @@ msgstr "Passe seul au deck suivant à cet intervalle."
 msgctxt "tooltip"
 msgid "Which deck of the turn shows, in its title tab."
 msgstr "Quel deck du tour s'affiche, dans son onglet de titre."
+
+msgid "Memory"
+msgstr "Mémoire"
+
+msgid "Plugin RAM"
+msgstr "RAM plugin"
+
+msgid "Game RAM"
+msgstr "RAM jeu"
+
+msgid "Plugin VRAM"
+msgstr "VRAM plugin"
+
+msgid "Game VRAM"
+msgstr "VRAM jeu"
+
+msgctxt "tooltip"
+msgid "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch."
+msgstr "RAM et mémoire graphique, du plugin et de tout le jeu, actuelles et au plus haut depuis le lancement."

@@ -2033,6 +2033,9 @@ msgstr "Abstand zum Führenden"
 msgid "Gaps"
 msgstr "Abstände"
 
+msgid "Gaps+order"
+msgstr "Abst.+Folge"
+
 msgid "Gea"
 msgstr "Gng"
 
@@ -2360,8 +2363,8 @@ msgid "In Progress"
 msgstr "Läuft"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash."
-msgstr "Im Rennen. Aus: an Splits; Abstände: live; Beide: dazu live Reihenfolge, auch im Positions-Widget und Dash."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
+msgstr "Im Rennen. Aus: an Splits; Abstände: live; Abst.+Folge: dazu live Reihenfolge, auch in Position und Dash."
 
 msgid "In-game"
 msgstr "Im Spiel"
@@ -6439,3 +6442,22 @@ msgstr "Wechselt so oft von selbst zum nächsten Deck."
 msgctxt "tooltip"
 msgid "Which deck of the turn shows, in its title tab."
 msgstr "Welches Deck der Runde zu sehen ist, im Titelreiter."
+
+msgid "Memory"
+msgstr "Speicher"
+
+msgid "Plugin RAM"
+msgstr "Plugin-RAM"
+
+msgid "Game RAM"
+msgstr "Spiel-RAM"
+
+msgid "Plugin VRAM"
+msgstr "Plugin-VRAM"
+
+msgid "Game VRAM"
+msgstr "Spiel-VRAM"
+
+msgctxt "tooltip"
+msgid "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch."
+msgstr "RAM und Grafikspeicher, vom Plugin und vom ganzen Spiel, jetzt und der Höchstwert seit dem Start."

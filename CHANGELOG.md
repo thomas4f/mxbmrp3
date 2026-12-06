@@ -18,6 +18,55 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.36.2] - 2026-12-06
+
+Live gaps follow the real gap rider to rider, the Performance HUD shows
+memory use, and the plugin takes about 200 MB less graphics memory.
+
+### Added
+- **Memory** in the Performance HUD (Settings > Performance): RAM and
+  graphics memory, the plugin's own and the whole game's with the plugin
+  in it, each with a trend line over the last ten minutes, its value now
+  and the most since launch (the game's graphics figure needs Windows 10
+  or later). The log notes all four as they move and at least every ten
+  minutes, and the Benchmark report adds them.
+
+### Changed
+- Settings > General > Live updates names its third choice Gaps+order
+  (was Both): live gaps and a live running order.
+- While a deck shows notices and messages, the Notices HUD and the
+  achievement card step aside, so each message shows in one place; they
+  come back when no deck carries them. In 1.36.1 both showed.
+- The plugin takes about 200 MB less graphics memory: its fonts are
+  stored smaller, with no visible difference up to 4K at standard HUD
+  sizes. Text on a HUD scaled far up on a 4K screen can look slightly
+  softer than before.
+
+### Fixed
+- With Direct GL or the second-screen window on, each theme or font
+  change no longer leaves a few more MB of memory in use.
+- Live gaps in races are measured rider to rider and follow the real gap
+  to a few hundredths; they read up to half a second short and jumped
+  back about once a second.
+- With gaps measured from you, the leader's row is live like every other
+  row (it only moved at the splits), and the rows are live from the gate
+  instead of from your first split.
+- A whole lap no longer flashes as the gap when riders cross the line,
+  two riders close together always have a gap, and a rider missing from
+  the game's data for a moment keeps a live gap.
+- A rider who passes the leader on track shows a gap ahead of them
+  instead of a frozen one, and the Rival deck no longer flips between
+  the riders ahead and behind several times a minute.
+- Live gaps include time penalties, as the game's own gaps and order do.
+- Gaps are no longer marked live once the race is over.
+- With Live updates off and gaps measured from you, a gap is the real
+  gap at the last split crossed by whichever of you is behind. It was
+  the difference of two gaps taken at different moments, seconds out
+  at times and now and then on the wrong side.
+- The live running order (Gaps+order) counts time penalties and riders
+  who stop: a penalised rider ahead on track is no longer shown ahead
+  of the rider the game has in front.
+
 ## [1.36.1] - 2026-12-03
 
 Each deck gets its own Opacity, Scale and Shape, with an Auto shape that

@@ -41,7 +41,8 @@ namespace {
 // again for a player who opened it earlier in the line (tabKey). 1.36.1 marks
 // the Carousel, which now shows achievements and messages too; that also tags
 // the Decks tab again, where every deck now has its own Shape, Opacity and Scale.
-// Those are columns of every row, not a row a marker could band.
+// Those are columns of every row, not a row a marker could band. 1.36.2 marks
+// the Performance HUD's new Memory row.
 const Marker kMarkers[] = {
     { SettingsHud::TAB_GENERAL,      "general.live_updates",     "1.36" },
     { SettingsHud::TAB_WIDGETS,      "widgets.slide",            "1.36" },
@@ -50,6 +51,7 @@ const Marker kMarkers[] = {
 #endif
     { SettingsHud::TAB_DECKS,        "decks.speed",              "1.36" },
     { SettingsHud::TAB_DECKS,        "decks.carousel",           "1.36.1" },
+    { SettingsHud::TAB_PERFORMANCE,  "performance.memory",       "1.36.2" },
     { SettingsHud::TAB_WIDGETS,      "widgets.prestige",         nullptr, Gate::Unlocked },
 };
 

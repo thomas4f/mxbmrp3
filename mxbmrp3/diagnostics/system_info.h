@@ -6,7 +6,8 @@
 // never disagree about the same PC.
 //
 // Every call reads Windows (registry, kernel32) and allocates at most one
-// string: call it from one-time code, never per frame.
+// string: call it from one-time code, never per frame (processMemoryMB() is the
+// exception: no allocation, polled every few seconds by MemoryWatch).
 // ============================================================================
 #pragma once
 
@@ -39,5 +40,12 @@ struct Memory {
     double freeGB = 0.0;
 };
 Memory physicalMemory();
+
+// The game process's commit charge in MB (PagefileUsage, which Windows documents
+// as the same figure as PROCESS_MEMORY_COUNTERS_EX::PrivateUsage and which,
+// unlike that one, Wine fills in). The plugin's own heap is the game's process
+// heap, so this is the game and the plugin together. 0 when unknown. One
+// kernel32 call, no allocation: cheap enough for MemoryWatch's few-second poll.
+double processMemoryMB();
 
 }  // namespace SystemInfo

@@ -53,6 +53,7 @@ void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
     // boundary). Races only; self-heals on mid-race joins. See PluginData::recordSfReference.
     if (data.isRaceSession()) {
         data.recordSfReference(psRaceLap->raceNum);
+        data.holdSplitGaps(psRaceLap->raceNum);   // the line is a timing point (see the split handler)
     }
 
     // Pure-timed non-race session (no lap target): a rider finishes their current lap

@@ -523,6 +523,7 @@ int HudManager::initializeResources(int* piNumSprites, char** pszSpriteName, int
     // Counts only: AssetManager's discovery already logged every font, texture
     // and pack these came from, and the per-file list was ~700 lines.
     DEBUG_INFO_F("Resources initialized: %d sprites, %d fonts", numSprites, numFonts);
+    countGameLoadedVideoMemory();
 
     return 0;
 }

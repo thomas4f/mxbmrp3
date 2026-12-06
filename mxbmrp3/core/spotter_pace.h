@@ -36,8 +36,8 @@
 //
 // WHY NOT THE LIVE GAP, which the standings already compute (realTimeGap, via
 // LiveGap). Not because that one is "plugin-derived" and this is not — both
-// are; the difference is the BASIS. LiveGap interpolates against a leader
-// baseline sampled every 1% of a lap, so it answers continuously and is what
+// are; the difference is the BASIS. LiveGap interpolates along the trail of
+// the rider ahead (a point every half percent of a lap), so it answers continuously and is what
 // a moving on-screen gap wants. This stopwatch fires only at real split lines
 // and answers nothing in between, which is what a VOICE wants: a spotter
 // speaks at the line, a trend needs two discrete points to compare, and the

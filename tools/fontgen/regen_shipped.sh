@@ -3,8 +3,8 @@
 # tools/fontgen/regen_shipped.sh — regenerate the shipped bitmap fonts.
 # Rebuilds the NORMALISED shipped fonts (mxbmrp3_data/fonts/*.fnt) from the
 # source .ttf under mxbmrp3_data/web/fonts — consistent size/width/vertical position,
-# at the normalised 135px cell (high atlas resolution so text stays crisp when a
-# HUD draws it larger than the cell — high-DPI, scaled-up widgets like the speedo).
+# at the normalised 90px cell (enough atlas resolution for every standard text
+# tier at 4K; kRefCellHeight in mxbmrp3_fontgen.cpp has the why and the memory cost).
 # EVERY shipped font is normalised, RobotoMono-Regular included. It was the one
 # exception — kept as raw fontgen output to be test.sh's baseline — but it is
 # also the default for Normal and Digits, so the single un-normalised face was
@@ -13,13 +13,19 @@
 # column. The raw artefact test.sh needs now lives in tools/fontgen/
 # testdata/, where nothing renders it.
 #
-# NORMALISATION is `normalize = 1`: cell 135, digit-advance 0.489, centred, fixed-
+# NORMALISATION is `normalize = 1`: cell 90, digit-advance 0.489, centred, fixed-
 # width (tabular) digits -- so every shipped font renders numbers at the same size,
 # width and vertical position, a font swap does not reflow a HUD, and a changing
 # number does not jiggle. The cell height is the atlas RESOLUTION,
-# not the on-screen size: the renderer scales by `size * screenH / cellH`, so a
-# 135px cell keeps text crisp when a HUD draws it larger than the cell. The atlas
-# auto-grows to 2048^2 to hold it.
+# not the on-screen size: the renderer scales by `size * screenH / cellH`.
+#
+# THE ATLAS IS 2048x640 FOR EVERY FONT, set below, not left to auto-grow: growth
+# doubles both sides, which would land on 2048x2048 and triple the graphics
+# memory the game spends on each font for rows nothing is packed into. 640 is
+# not a power of two and does not need to be: the widest font uses 618 rows,
+# the game takes the size as it is, and on a real card these atlases measured
+# 46 MB cheaper than 2048x1024 ones (hud_manager_video.cpp has the readings).
+# test.sh fails on a shipped atlas of another size.
 #
 # TO ADD OR REPLACE ONE font without regenerating the rest: drop the .ttf in
 # mxbmrp3_data/web/fonts/, run
@@ -107,8 +113,8 @@ name = ${name}
 code_page = 1252
 char_start = 32
 char_end = 255
-bitmap_x = 512
-bitmap_y = 512
+bitmap_x = 2048
+bitmap_y = 640
 normalize = 1
 filename = ${WEB}/${file}.ttf
 EOF

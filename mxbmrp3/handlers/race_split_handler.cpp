@@ -56,6 +56,9 @@ void Handlers::handleRaceSplit(Unified::RaceSplitData* psRaceSplit) {
     // Update current lap split data (used by IdealLapHud for real-time tracking)
     // splitIndex is 0-indexed (0 = split 1, 1 = split 2, 2 = split 3/finish line)
     data.updateCurrentLapSplit(raceNum, lapNum, splitIndex, splitTime);
+    // A timing point: the gap between this rider and the display rider is held
+    // as it stands (the gap column's value when it is not live)
+    if (data.isRaceSession()) data.holdSplitGaps(raceNum);
 
     // The first split after the gate is the opening line (handlers/opening_line.h).
     // Every split reports here, not only index 0: the splits are numbered from

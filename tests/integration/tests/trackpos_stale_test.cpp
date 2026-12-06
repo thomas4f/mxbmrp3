@@ -10,9 +10,10 @@
 // The sharp case is the LEADER dropping out of the batch (e.g. spectating a
 // midfield battle) while RaceClassification advances its lap: the stale leader
 // position would get stamped as this lap's timing baseline, corrupting the gap of
-// an active follower that reaches that point. The fix gates the whole computation
-// on the active-batch set (m_activeTrackPosRiders), freezing every gap at its last
-// live value when the leader isn't reporting.
+// an active follower that reaches that point. Only riders in the batch leave a
+// point on their trail, and a rider not sampled lately has no live gap
+// (LiveGap::FRESH_MS), so every gap to a leader who isn't reporting freezes at
+// its last live value.
 //
 // Read directly via MXBMRP3_Test_GetRealTimeGap (the live gap is in-game-only, not
 // in /api/state). Lap-based race (clock counts up) so gap = follower.time -

@@ -139,6 +139,17 @@ struct FntFont {
     // cost a third of the atlas once and remove that whole failure mode.
     std::vector<MipLevel> mips;   // [0] == atlas, [n] == atlas >> n
     FntGlyph glyphs[256];
+
+    // Give the decoded coverage back once a GPU owns it. A backend that has
+    // uploaded the atlas only ever reads the glyph table and aw/ah again, and
+    // the chain is ~5.6 MB a font: kept, it was most of the plugin's heap with
+    // Direct GL on (31 MB at rest, 142 MB after a few theme changes with the
+    // companion open). The software renderer samples these every frame and
+    // must NOT call this. Swap, not clear(): clear() keeps the capacity.
+    void releasePixels() {
+        std::vector<uint8_t>().swap(atlas);
+        std::vector<MipLevel>().swap(mips);
+    }
 };
 
 // Box-filter the atlas down to 1x1, each level max(1, floor(prev/2)) - the
@@ -146,6 +157,16 @@ struct FntFont {
 // Odd axes sample the clamped last row/column so the edge behaves.
 void buildFntMips(FntFont& f);
 FntFont decodeFnt(const std::vector<uint8_t>& bytes);
+
+// Width x height a file DECLARES, from its leading bytes alone - no decode, so
+// it is cheap enough to run over every registered sprite once (the plugin's
+// graphics-memory count, diagnostics/video_memory.h). 0 for anything
+// decodeTga / decodeFnt would refuse. A .tga needs its first kTgaHeaderBytes,
+// a .fnt its first kFntHeaderBytes.
+constexpr size_t kTgaHeaderBytes = 18;
+constexpr size_t kFntHeaderBytes = 10532;
+long long tgaPixels(const uint8_t* head, size_t size);
+long long fntPixels(const uint8_t* head, size_t size);
 // A glyph offset (allowNegative) or advance held to kMaxGlyphCells cell heights;
 // taken as int64 so the file's three-int advance sum cannot overflow first.
 int clampGlyphMetric(int64_t v, int cellH, bool allowNegative);

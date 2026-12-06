@@ -245,6 +245,7 @@ private:
             {"performance.display", NC_("tooltip", "Display mode. Graphs shows visual meters, Numbers shows text values, Both shows both.")},
             {"performance.fps", NC_("tooltip", "Show frames per second (FPS).")},
             {"performance.cpu", NC_("tooltip", "Time the plugin itself spends per frame, in ms. Not system CPU.")},
+            {"performance.memory", NC_("tooltip", "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch.")},
             {"performance.probe_sweep", NC_("tooltip", "Start or stop the draw-cost sweep. Writes a report when it ends.")},
             {"performance.benchmark", NC_("tooltip", "Plugin timing per callback and HUD. Saves a report on leaving the track, on quitting and when switched off.")},
 
@@ -363,7 +364,7 @@ private:
             {"general.pb_scope", NC_("tooltip", "Bike = PB per bike. Class = PB across all bikes in the same class (MX1, MX2, ...).")},
             {"general.reference", NC_("tooltip", "The lap Gap Bar, Lap Log, Delta Trace, Timing and the map's Lap delta compare against when set to Default.")},
             {"general.freeze", NC_("tooltip", "How long Gap Bar, Lap Log and Timing hold an official gap when set to Default.")},
-            {"general.live_updates", NC_("tooltip", "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash.")},
+            {"general.live_updates", NC_("tooltip", "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too.")},
 
             {"updates.check_enabled", NC_("tooltip", "Check for updates when the game starts.")},
             {"updates.debug_mode", NC_("tooltip", "Test update installation without overwriting the real plugin.")},

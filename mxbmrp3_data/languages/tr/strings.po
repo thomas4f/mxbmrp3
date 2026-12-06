@@ -2035,6 +2035,9 @@ msgstr "Lidere Fark"
 msgid "Gaps"
 msgstr "Farklar"
 
+msgid "Gaps+order"
+msgstr "Fark+sıra"
+
 msgid "Gea"
 msgstr "Vts"
 
@@ -2362,8 +2365,8 @@ msgid "In Progress"
 msgstr "Sürüyor"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash."
-msgstr "Yarışlarda. Kapalı: aralarda; Farklar: canlı farklar; İkisi: canlı fark ve sıra, Sıra widget'ı ve Dash'te de."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
+msgstr "Yarışlarda. Kapalı: aralarda; Farklar: canlı farklar; Fark+sıra: canlı sıra da, Sıra widget'ı ve Dash'te de."
 
 msgid "In-game"
 msgstr "Oyun içi"
@@ -6441,3 +6444,22 @@ msgstr "Bu sıklıkla kendiliğinden sonraki desteye geçer."
 msgctxt "tooltip"
 msgid "Which deck of the turn shows, in its title tab."
 msgstr "Sıradaki hangi destenin göründüğü, başlık sekmesinde."
+
+msgid "Memory"
+msgstr "Bellek"
+
+msgid "Plugin RAM"
+msgstr "Eklenti RAM"
+
+msgid "Game RAM"
+msgstr "Oyun RAM"
+
+msgid "Plugin VRAM"
+msgstr "Eklenti VRAM"
+
+msgid "Game VRAM"
+msgstr "Oyun VRAM"
+
+msgctxt "tooltip"
+msgid "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch."
+msgstr "RAM ve grafik belleği, eklentinin ve tüm oyunun, şimdi ve açılıştan beri en yüksek."

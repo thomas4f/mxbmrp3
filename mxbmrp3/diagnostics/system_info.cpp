@@ -11,6 +11,7 @@
 #include "../core/plugin_utils.h"   // trimInPlace
 
 #include <windows.h>
+#include <psapi.h>   // K32GetProcessMemoryInfo
 
 #include <algorithm>
 #include <cstdio>
@@ -174,6 +175,13 @@ Memory physicalMemory() {
         m.freeGB = static_cast<double>(mem.ullAvailPhys) / GB;
     }
     return m;
+}
+
+double processMemoryMB() {
+    PROCESS_MEMORY_COUNTERS pmc{};
+    pmc.cb = sizeof(pmc);
+    if (!K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) return 0.0;
+    return static_cast<double>(pmc.PagefileUsage) / (1024.0 * 1024.0);
 }
 
 }  // namespace SystemInfo

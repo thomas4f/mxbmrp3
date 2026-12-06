@@ -2,10 +2,16 @@
  "repo": "thomas4f/mxbmrp3",
  "releases": [
   {
+   "tag": "v1.36.1",
+   "published": "2026-12-03",
+   "prerelease": false,
+   "downloads": 1076
+  },
+  {
    "tag": "v1.36.0",
    "published": "2026-11-27",
    "prerelease": false,
-   "downloads": 1891
+   "downloads": 2199
   },
   {
    "tag": "v1.35.1",
@@ -17,7 +23,7 @@
    "tag": "v1.35.0",
    "published": "2026-11-08",
    "prerelease": false,
-   "downloads": 5895
+   "downloads": 5896
   },
   {
    "tag": "v1.34.3",
@@ -59,241 +65,241 @@
    "tag": "v1.31.0",
    "published": "2026-10-03",
    "prerelease": false,
-   "downloads": 3258
+   "downloads": 3259
   },
   {
    "tag": "v1.30.3",
    "published": "2026-09-13",
    "prerelease": false,
-   "downloads": 6285
+   "downloads": 6287
   },
   {
    "tag": "v1.30.1",
    "published": "2026-09-06",
    "prerelease": false,
-   "downloads": 3292
+   "downloads": 3293
   },
   {
    "tag": "v1.30.0",
    "published": "2026-09-06",
    "prerelease": false,
-   "downloads": 127
+   "downloads": 129
   },
   {
    "tag": "v1.29.5",
    "published": "2026-09-02",
    "prerelease": false,
-   "downloads": 2085
+   "downloads": 2086
   },
   {
    "tag": "v1.29.3",
    "published": "2026-08-29",
    "prerelease": false,
-   "downloads": 2127
+   "downloads": 2128
   },
   {
    "tag": "v1.29.1",
    "published": "2026-08-26",
    "prerelease": false,
-   "downloads": 1851
+   "downloads": 1852
   },
   {
    "tag": "v1.28.0",
    "published": "2026-07-30",
    "prerelease": false,
-   "downloads": 5464
+   "downloads": 5465
   },
   {
    "tag": "v1.27.7",
    "published": "2026-07-18",
    "prerelease": false,
-   "downloads": 4598
+   "downloads": 4599
   },
   {
    "tag": "v1.27.5",
    "published": "2026-07-14",
    "prerelease": false,
-   "downloads": 1547
+   "downloads": 1548
   },
   {
    "tag": "v1.27.4",
    "published": "2026-07-12",
    "prerelease": false,
-   "downloads": 1330
+   "downloads": 1331
   },
   {
    "tag": "v1.27.3",
    "published": "2026-07-12",
    "prerelease": false,
-   "downloads": 174
+   "downloads": 175
   },
   {
    "tag": "v1.26.0.0",
    "published": "2026-06-28",
    "prerelease": false,
-   "downloads": 3858
+   "downloads": 3859
   },
   {
    "tag": "v1.25.3.0",
    "published": "2026-06-27",
    "prerelease": true,
-   "downloads": 6
+   "downloads": 7
   },
   {
    "tag": "v1.25.0.0",
    "published": "2026-06-21",
    "prerelease": false,
-   "downloads": 2145
+   "downloads": 2146
   },
   {
    "tag": "v1.24.0.0",
    "published": "2026-06-14",
    "prerelease": false,
-   "downloads": 2437
+   "downloads": 2438
   },
   {
    "tag": "v1.23.10.0",
    "published": "2026-05-30",
    "prerelease": false,
-   "downloads": 3820
+   "downloads": 3823
   },
   {
    "tag": "v1.22.0.0",
    "published": "2026-04-26",
    "prerelease": false,
-   "downloads": 6580
+   "downloads": 6581
   },
   {
    "tag": "v1.21.4.0",
    "published": "2026-04-07",
    "prerelease": false,
-   "downloads": 3917
+   "downloads": 3918
   },
   {
    "tag": "v1.21.2.0",
    "published": "2026-04-05",
    "prerelease": false,
-   "downloads": 829
+   "downloads": 830
   },
   {
    "tag": "v1.20.0.0",
    "published": "2026-03-30",
    "prerelease": false,
-   "downloads": 1576
+   "downloads": 1577
   },
   {
    "tag": "v1.19.0.0",
    "published": "2026-03-28",
    "prerelease": false,
-   "downloads": 650
+   "downloads": 651
   },
   {
    "tag": "v1.18.0.0",
    "published": "2026-03-22",
    "prerelease": false,
-   "downloads": 370
+   "downloads": 371
   },
   {
    "tag": "v1.17.0.0",
    "published": "2026-03-15",
    "prerelease": false,
-   "downloads": 728
+   "downloads": 729
   },
   {
    "tag": "v1.16.6.0",
    "published": "2026-03-14",
    "prerelease": false,
-   "downloads": 224
+   "downloads": 225
   },
   {
    "tag": "v1.16.1.0",
    "published": "2026-03-08",
    "prerelease": false,
-   "downloads": 997
+   "downloads": 998
   },
   {
    "tag": "v1.15.0.0",
    "published": "2026-02-11",
    "prerelease": false,
-   "downloads": 4400
+   "downloads": 4401
   },
   {
    "tag": "v1.14.0.0",
    "published": "2026-01-24",
    "prerelease": false,
-   "downloads": 5610
+   "downloads": 5611
   },
   {
    "tag": "v1.13.3.0",
    "published": "2026-01-18",
    "prerelease": false,
-   "downloads": 2115
+   "downloads": 2116
   },
   {
    "tag": "v1.12.0.0",
    "published": "2026-01-11",
    "prerelease": false,
-   "downloads": 3204
+   "downloads": 3205
   },
   {
    "tag": "v1.11.0.0",
    "published": "2026-01-05",
    "prerelease": false,
-   "downloads": 1842
+   "downloads": 1843
   },
   {
    "tag": "v1.10.0.0",
    "published": "2025-12-29",
    "prerelease": false,
-   "downloads": 1952
+   "downloads": 1953
   },
   {
    "tag": "v1.9.2.0",
    "published": "2025-12-23",
    "prerelease": false,
-   "downloads": 1306
+   "downloads": 1307
   },
   {
    "tag": "v1.8.0.0",
    "published": "2025-12-16",
    "prerelease": false,
-   "downloads": 1185
+   "downloads": 1186
   },
   {
    "tag": "v1.7.0.0",
    "published": "2025-12-13",
    "prerelease": false,
-   "downloads": 526
+   "downloads": 527
   },
   {
    "tag": "v1.6.0.0",
    "published": "2025-12-09",
    "prerelease": false,
-   "downloads": 1212
+   "downloads": 1213
   },
   {
    "tag": "v1.5.5.3",
    "published": "2025-12-07",
    "prerelease": false,
-   "downloads": 374
+   "downloads": 375
   },
   {
    "tag": "v1.5.4.2",
    "published": "2025-12-04",
    "prerelease": false,
-   "downloads": 772
+   "downloads": 773
   },
   {
    "tag": "v1.5.4.1",
    "published": "2025-12-03",
    "prerelease": false,
-   "downloads": 50
+   "downloads": 51
   },
   {
    "tag": "v1.5.3.0",
    "published": "2025-11-29",
    "prerelease": false,
-   "downloads": 1198
+   "downloads": 1199
   }
  ]
 }

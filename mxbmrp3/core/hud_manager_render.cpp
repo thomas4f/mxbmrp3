@@ -552,12 +552,12 @@ void HudManager::updateHuds() {
 
     // THE TOAST UP RIGHT NOW (an achievement, a plugin message), stepped next,
     // for the same reason: a toast is TAKEN from its queue when shown. The card
-    // shows it while it is on, and a deck that carries them (toastDeck) as well
-    // (his call, 2 Dec: each panel only when on, the deck too); the deck alone
-    // holds the toast while a notice that outranks it is up there.
+    // shows it, or, while a deck carries them (toastDeck), the deck, which
+    // stands the card down (standsDown) and holds the toast while a notice
+    // that outranks it is up there.
     {
-        const bool cardWatch = m_pAchievement && m_pAchievement->isVisibleAnySurface();
-        const bool masked = deckCarries && !cardWatch && areHudsEnabled() &&
+        const bool cardWatch = m_pAchievement && !deckCarries && m_pAchievement->isVisibleAnySurface();
+        const bool masked = deckCarries && areHudsEnabled() &&
                             NoticeTracker::aboveToasts(NoticeTracker::getInstance().current().kind);
         ToastFeed::getInstance().step(cardWatch || deckCarries, areHudsEnabled(), masked);
     }

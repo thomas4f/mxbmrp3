@@ -50,6 +50,7 @@ set(MXB_UNIT_SOURCES
     test_analytics_endpoint.cpp
     test_analytics_redact.cpp
     test_log_scrub.cpp
+    test_memory_watch.cpp
     test_module_census.cpp
     test_os_label.cpp
     test_analytics_identity.cpp
@@ -164,6 +165,7 @@ set(MXB_UNIT_SOURCES
     shim/logger_stub.cpp
     ${MXB_ROOT}/mxbmrp3/core/hud_sw_renderer.cpp
     ${MXB_ROOT}/mxbmrp3/core/render_asset_decode.cpp
+    ${MXB_ROOT}/mxbmrp3/diagnostics/video_memory.cpp
     ${MXB_ROOT}/mxbmrp3/core/gl_state_fingerprint.cpp
     ${MXB_ROOT}/mxbmrp3/core/render_batch.cpp
     # test_asset_packs.cpp reads the shipped pack inis through the REAL walk rather

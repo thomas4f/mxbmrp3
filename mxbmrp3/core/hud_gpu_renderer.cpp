@@ -20,6 +20,7 @@
 
 #include "render_asset_decode.h"
 #include "../diagnostics/logger.h"
+#include "../diagnostics/video_memory.h"
 
 namespace hudgpu {
 namespace {
@@ -103,6 +104,13 @@ struct Renderer::Impl {
     // CPU-side batch scratch, capacity reused across frames.
     std::vector<Vertex> verts;
     std::vector<Run> runs;
+
+    // What this device holds on the card, for the plugin's graphics-memory count
+    // (diagnostics/video_memory.h). Declared after the COM pointers they
+    // describe; withdrawn with this Impl.
+    VideoMemory::Share vramTex{ VideoMemory::Owner::Companion };
+    VideoMemory::Share vramFont{ VideoMemory::Owner::Companion };
+    VideoMemory::Share vramTargets{ VideoMemory::Owner::Companion };
 
     bool createTargets(int w, int h);
     CachedTex* texture(const std::string& base, bool icon, const std::string& root);
@@ -286,9 +294,14 @@ bool Renderer::Impl::createTargets(int w, int h) {
     td.Usage = D3D11_USAGE_DEFAULT;
     td.BindFlags = D3D11_BIND_RENDER_TARGET;
     if (FAILED(dev->CreateTexture2D(&td, nullptr, msaaTex.out())) ||
-        FAILED(dev->CreateRenderTargetView(msaaTex.p, nullptr, msaaRtv.out())))
+        FAILED(dev->CreateRenderTargetView(msaaTex.p, nullptr, msaaRtv.out()))) {
+        vramTargets.set(0);
         return false;
+    }
     rtW = w; rtH = h;
+    // The multisampled target, plus the swapchain's one back buffer when this
+    // device presents to a window.
+    vramTargets.set(VideoMemory::textureBytes(w, h, 4, false) * (static_cast<long long>(samples) + (swap ? 1 : 0)));
     return true;
 }
 
@@ -322,6 +335,9 @@ Renderer::Impl::CachedTex* Renderer::Impl::texture(const std::string& base, bool
         if (SUCCEEDED(dev->CreateTexture2D(&td, init.data(), gt.out())) &&
             SUCCEEDED(dev->CreateShaderResourceView(gt.p, nullptr, ct.srv.out()))) {
             ct.w = t.w; ct.h = t.h; ct.ok = true;
+            long long bytes = t.mips.empty() ? VideoMemory::textureBytes(t.w, t.h, 4, false) : 0;
+            for (const hudassets::MipLevel& m : t.mips) bytes += VideoMemory::textureBytes(m.w, m.h, 4, false);
+            vramTex.add(bytes);
         }
     }
     auto& ref = texs[base];
@@ -362,9 +378,15 @@ Renderer::Impl::CachedFont* Renderer::Impl::font(const std::string& base,
         td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
         Com<ID3D11Texture2D> gt;
         if (FAILED(dev->CreateTexture2D(&td, init.data(), gt.out())) ||
-            FAILED(dev->CreateShaderResourceView(gt.p, nullptr, cf.srv.out())))
+            FAILED(dev->CreateShaderResourceView(gt.p, nullptr, cf.srv.out()))) {
             cf.font.ok = false;
+        } else {
+            long long bytes = mips.empty() ? VideoMemory::textureBytes(cf.font.aw, cf.font.ah, 1, false) : 0;
+            for (const hudassets::MipLevel& m : mips) bytes += VideoMemory::textureBytes(m.w, m.h, 1, false);
+            vramFont.add(bytes);
+        }
     }
+    cf.font.releasePixels();   // the card has them now; see FntFont::releasePixels
     auto& ref = fonts[base];
     ref.srv.p = cf.srv.p; cf.srv.p = nullptr;
     ref.font = std::move(cf.font);
@@ -474,7 +496,7 @@ bool Renderer::renderSwapchain(const hudsw::Frame& frame, int w, int h,
 }
 
 void Renderer::dropTextureCache() {
-    if (m_impl) { m_impl->texs.clear(); m_impl->texCache.invalidate(); }
+    if (m_impl) { m_impl->texs.clear(); m_impl->vramTex.set(0); m_impl->texCache.invalidate(); }
 }
 
 }  // namespace hudgpu

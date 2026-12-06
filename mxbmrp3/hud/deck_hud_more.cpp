@@ -549,7 +549,7 @@ int DeckHud::gapToPlayer(int p, int* laps) const {
     // would show live (Live updates, a fresh sample, the same lap), else the
     // splits'; a lap apart, the laps
     if (!m_rank.hasTable) return INT_MAX;
-    const StandingsGap::Plan plan = StandingsGap::planGap(m_rank.table, RunningOrder::gapRow(num, p - 1, false, p == 1));
+    const StandingsGap::Plan plan = StandingsGap::planGap(m_rank.table, RunningOrder::gapRow(m_rank.table, num, p - 1, false, p == 1));
     if (plan.kind == StandingsGap::Kind::LapDiff) {
         *laps = plan.value;
         return INT_MAX;

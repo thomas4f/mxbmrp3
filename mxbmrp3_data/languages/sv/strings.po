@@ -2030,6 +2030,9 @@ msgstr "Gap till ledaren"
 msgid "Gaps"
 msgstr "Gap"
 
+msgid "Gaps+order"
+msgstr "Gap+ordning"
+
 msgid "Gea"
 msgstr "Väx"
 
@@ -2357,8 +2360,8 @@ msgid "In Progress"
 msgstr "Pågår"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash."
-msgstr "I lopp. Av: vid mellantider; Gap: live-gap; Båda: live-gap och ordning, även på Position-widgeten och Dash."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
+msgstr "I lopp. Av: vid mellantider; Gap: live-gap; Gap+ordning: även live-ordning, också på Position och Dash."
 
 msgid "In-game"
 msgstr "I spelet"
@@ -6436,3 +6439,22 @@ msgstr "Stegar till nästa deck av sig själv så här ofta."
 msgctxt "tooltip"
 msgid "Which deck of the turn shows, in its title tab."
 msgstr "Vilket deck i turen som visas, i dess titelflik."
+
+msgid "Memory"
+msgstr "Minne"
+
+msgid "Plugin RAM"
+msgstr "Plugin-RAM"
+
+msgid "Game RAM"
+msgstr "Spel-RAM"
+
+msgid "Plugin VRAM"
+msgstr "Plugin-VRAM"
+
+msgid "Game VRAM"
+msgstr "Spel-VRAM"
+
+msgctxt "tooltip"
+msgid "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch."
+msgstr "RAM och grafikminne, pluginets eget och hela spelets, nu och det högsta sedan start."

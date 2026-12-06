@@ -44,11 +44,11 @@ defaults cb.RaceSessionState.calls 4
 defaults cb.RaceSessionState.allocs 3
 defaults cb.RaceSessionState.alloc_bytes 1152
 defaults cb.RaceSplit.calls 238
-defaults cb.RaceSplit.allocs 134
-defaults cb.RaceSplit.alloc_bytes 4640
+defaults cb.RaceSplit.allocs 141
+defaults cb.RaceSplit.alloc_bytes 5656
 defaults cb.RaceTrackPosition.calls 35520
-defaults cb.RaceTrackPosition.allocs 125
-defaults cb.RaceTrackPosition.alloc_bytes 415784
+defaults cb.RaceTrackPosition.allocs 153
+defaults cb.RaceTrackPosition.alloc_bytes 490808
 defaults cb.RaceVehicleData.calls 35520
 defaults cb.RaceVehicleData.allocs 0
 defaults cb.RaceVehicleData.alloc_bytes 0
@@ -61,34 +61,34 @@ defaults cb.RunStop.alloc_bytes 74886
 defaults cb.RunTelemetry.calls 29600
 defaults cb.RunTelemetry.allocs 0
 defaults cb.RunTelemetry.alloc_bytes 0
-defaults heap.net_live_bytes 807312
+defaults heap.net_live_bytes 885768
 defaults http.snapshot_builds 0
 defaults frame_hash 08374aa4e39b728c
 all tape_hash c8d45a81a9be1bf0
 all replay.frames 35519
-all replay.quads 71087513
-all replay.quads_max 3187
-all replay.strings 65348518
-all replay.strings_max 1939
-all replay.glyphs 281517832
-all replay.sprite_switches 4685669
-all replay.engine_us_per_frame 3486.1
-all replay.draw_allocs 190825
-all replay.draw_alloc_bytes 89662669
-all replay.draw_alloc_frames 2776
+all replay.quads 71081207
+all replay.quads_max 3209
+all replay.strings 65736194
+all replay.strings_max 1954
+all replay.glyphs 282406670
+all replay.sprite_switches 4686867
+all replay.engine_us_per_frame 3490.3
+all replay.draw_allocs 196876
+all replay.draw_alloc_bytes 92473717
+all replay.draw_alloc_frames 2825
 all replay.draw_allocs_max 618
 all idle.frames 1201
-all idle.quads 1916115
-all idle.quads_max 1604
+all idle.quads 1916835
+all idle.quads_max 1616
 all idle.strings 2280486
 all idle.strings_max 1905
-all idle.glyphs 11475254
+all idle.glyphs 11513686
 all idle.sprite_switches 154627
-all idle.engine_us_per_frame 3366.4
-all idle.draw_allocs 662
-all idle.draw_alloc_bytes 81486
+all idle.engine_us_per_frame 3372.7
+all idle.draw_allocs 674
+all idle.draw_alloc_bytes 81870
 all idle.draw_alloc_frames 11
-all idle.draw_allocs_max 622
+all idle.draw_allocs_max 634
 all cb.RaceClassification.calls 8880
 all cb.RaceClassification.allocs 24236
 all cb.RaceClassification.alloc_bytes 15256489
@@ -105,11 +105,11 @@ all cb.RaceSessionState.calls 4
 all cb.RaceSessionState.allocs 477
 all cb.RaceSessionState.alloc_bytes 313451
 all cb.RaceSplit.calls 238
-all cb.RaceSplit.allocs 313
-all cb.RaceSplit.alloc_bytes 159061
+all cb.RaceSplit.allocs 320
+all cb.RaceSplit.alloc_bytes 160129
 all cb.RaceTrackPosition.calls 35520
-all cb.RaceTrackPosition.allocs 2955
-all cb.RaceTrackPosition.alloc_bytes 1688316
+all cb.RaceTrackPosition.allocs 153
+all cb.RaceTrackPosition.alloc_bytes 490808
 all cb.RaceVehicleData.calls 35520
 all cb.RaceVehicleData.allocs 0
 all cb.RaceVehicleData.alloc_bytes 0
@@ -120,31 +120,31 @@ all cb.RunStop.calls 1
 all cb.RunStop.allocs 333
 all cb.RunStop.alloc_bytes 74886
 all cb.RunTelemetry.calls 29600
-all cb.RunTelemetry.allocs 25212
-all cb.RunTelemetry.alloc_bytes 14002974
-all heap.net_live_bytes 3161546
+all cb.RunTelemetry.allocs 22384
+all cb.RunTelemetry.alloc_bytes 12730498
+all heap.net_live_bytes 3231446
 all http.snapshot_builds 2160
-all frame_hash 139a775cfb3eb8ce
+all frame_hash 5dd7d75e8ecc1b08
 all HUD helmet_overlay rebuilds=37322 quads=0 strings=0
 all HUD impact_vignette rebuilds=0 quads=0 strings=0
-all HUD standings_hud rebuilds=9701 quads=150 strings=452
+all HUD standings_hud rebuilds=10051 quads=150 strings=452
 all HUD map_hud rebuilds=34501 quads=219 strings=5
 all HUD radar_hud rebuilds=34499 quads=6 strings=4
 all HUD lap_log_hud rebuilds=32131 quads=41 strings=157
-all HUD friends_hud rebuilds=9672 quads=0 strings=0
+all HUD friends_hud rebuilds=10021 quads=0 strings=0
 all HUD ideal_lap_hud rebuilds=359 quads=41 strings=19
 all HUD telemetry_hud rebuilds=29206 quads=44 strings=12
 all HUD performance_hud rebuilds=37322 quads=44 strings=13
 all HUD delta_trace_hud rebuilds=945 quads=44 strings=5
-all HUD pitboard_hud rebuilds=9929 quads=0 strings=0
+all HUD pitboard_hud rebuilds=10281 quads=0 strings=0
 all HUD records_hud rebuilds=289 quads=82 strings=26
 all HUD session_charts_hud rebuilds=121 quads=93 strings=16
 all HUD fmx_hud rebuilds=29206 quads=85 strings=12
 all HUD stats_hud rebuilds=440 quads=41 strings=44
 all HUD event_log_hud rebuilds=295 quads=41 strings=91
 all HUD stream_chat_hud rebuilds=1 quads=41 strings=3
-all HUD lap_widget rebuilds=9672 quads=18 strings=2
-all HUD position_widget rebuilds=9632 quads=18 strings=2
+all HUD lap_widget rebuilds=10021 quads=18 strings=2
+all HUD position_widget rebuilds=9981 quads=18 strings=2
 all HUD time_widget rebuilds=287 quads=18 strings=2
 all HUD session_widget rebuilds=287 quads=41 strings=4
 all HUD speed_widget rebuilds=37321 quads=9 strings=3
@@ -154,16 +154,16 @@ all HUD rpm_widget rebuilds=29208 quads=24 strings=1
 all HUD gl_confirm rebuilds=0 quads=0 strings=0
 all HUD speedo_widget rebuilds=37321 quads=21 strings=2
 all HUD tacho_widget rebuilds=37321 quads=19 strings=0
-all HUD timing_hud rebuilds=29146 quads=41 strings=6
-all HUD gap_bar_hud rebuilds=27175 quads=32 strings=2
+all HUD timing_hud rebuilds=29130 quads=41 strings=6
+all HUD gap_bar_hud rebuilds=26364 quads=32 strings=2
 all HUD bars_widget rebuilds=37321 quads=35 strings=7
 all HUD breakout_hud rebuilds=0 quads=0 strings=0
-all HUD notices_hud rebuilds=5 quads=0 strings=0
+all HUD notices_hud rebuilds=1 quads=0 strings=0
 all HUD spotter_widget rebuilds=0 quads=0 strings=0
 all HUD fuel_widget rebuilds=29225 quads=27 strings=7
 all HUD dash_hud rebuilds=92 quads=41 strings=9
 all HUD rumble_hud rebuilds=29206 quads=41 strings=3
-all HUD achievement_widget rebuilds=5 quads=0 strings=0
+all HUD achievement_widget rebuilds=0 quads=0 strings=0
 all HUD gamepad_widget rebuilds=29206 quads=17 strings=0
 all HUD lean_widget rebuilds=37322 quads=59 strings=2
 all HUD slide_widget rebuilds=37322 quads=57 strings=2
@@ -175,16 +175,16 @@ all HUD clock_widget rebuilds=6 quads=18 strings=2
 all HUD now_playing_widget rebuilds=1 quads=27 strings=2
 all HUD prestige_widget rebuilds=1 quads=0 strings=0
 all HUD speed_deck rebuilds=7763 quads=5 strings=4
-all HUD race_deck rebuilds=9863 quads=7 strings=8
+all HUD race_deck rebuilds=10211 quads=7 strings=8
 all HUD timing_deck rebuilds=3152 quads=9 strings=7
 all HUD wheelie_deck rebuilds=288 quads=36 strings=6
 all HUD slide_deck rebuilds=288 quads=27 strings=6
 all HUD combo_deck rebuilds=287 quads=17 strings=15
 all HUD gap_deck rebuilds=830 quads=8 strings=8
-all HUD rival_deck rebuilds=11315 quads=9 strings=8
+all HUD rival_deck rebuilds=21548 quads=9 strings=8
 all HUD spin_deck rebuilds=289 quads=19 strings=6
 all HUD inputs_deck rebuilds=29208 quads=8 strings=1
-all HUD standings_deck rebuilds=19255 quads=21 strings=36
+all HUD standings_deck rebuilds=29540 quads=21 strings=36
 all HUD session_deck rebuilds=292 quads=4 strings=6
 all HUD notice_deck rebuilds=293 quads=0 strings=0
 all HUD fuel_deck rebuilds=333 quads=5 strings=7

@@ -15,6 +15,7 @@
 #include <windows.h>  // CreateDirectoryA
 
 #include "../diagnostics/logger.h"
+#include "../diagnostics/system_info.h"
 #include "../core/plugin_utils.h"
 #include "../core/plugin_data.h"
 #include "../core/plugin_thread.h"
@@ -153,7 +154,7 @@ void BenchmarkWidget::beginStint() {
     strftime(m_reportStamp, sizeof(m_reportStamp), "%Y%m%d_%H%M%S", &timeInfo);
     // The game's memory now, so the report can say whether it grew over the run
     // (a steady climb fits "stutters after ten minutes" better than any CPU cost).
-    m_startMemMB = processMemoryMB();
+    m_startMemMB = SystemInfo::processMemoryMB();
 }
 
 // Leaving the track and Shutdown(): write the stint so far. The report used to

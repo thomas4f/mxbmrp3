@@ -91,10 +91,10 @@ filename    = RobotoMono-Regular.ttf     # source .ttf/.otf (path relative to cw
 code_page   = 1252                        # 1252 (the plugin's CP1252 + Turkish slots) or anything else = Latin-1
 char_start  = 32                          # first byte (0..255)
 char_end    = 255                         # last byte
-spacing     = 20                          # px gap between glyphs in the atlas (mip-safe; normalised default)
+spacing     = 13                          # px gap between glyphs in the atlas (mip-safe; normalised default)
 bitmap_x    = 512                         # atlas width
 bitmap_y    = 512                         # atlas height
-cell_height = 135                         # NEW: cell height in px (omit = auto-fit)
+cell_height = 90                          # NEW: cell height in px (omit = auto-fit)
 center      = 0                           # NEW: 1 = centre the digit band
 voffset     = 0                           # NEW: manual vertical nudge in px (+ = down)
 mono_advance = 0                          # NEW: >0 = width-normalise digit advance to this ratio
@@ -110,7 +110,7 @@ width, and vertical position** in-game:
 
 | field | normalised default | why |
 |---|---|---|
-| `cell_height` | 135 | high-resolution cell - same on-screen size across fonts, but crisp when a HUD scales text up (high-DPI, large widgets); atlas auto-grows to 2048² |
+| `cell_height` | 90 | same on-screen size across fonts, and enough resolution for the largest standard text at 4K. Must be a multiple of 45 so the digit advance stays a whole pixel (`kRefCellHeight`). The shipped fonts pin a 2048x640 atlas (`regen_shipped.sh`) |
 | `mono_advance` | 0.489 | RobotoMono's digit-advance/cell = the plugin's monospace column, so numbers fit the plate the same in every font |
 | `center` | on | centre the digit band (fixes off-centre bakes like Tiny5) |
 | `tabular_digits` | on | fixed-width digits, like a font's `tnum` feature (which display faces such as Tomorrow, Chakra Petch and Quantico lack): 0-9 all advance the widest digit's width with their ink centred, so a running clock does not jiggle and right-aligned numbers line up. `mono_advance` then sizes the font by that widest digit, so a proportional font's text comes out 4-23% smaller than it would sized by the average digit; a font whose digits are already fixed-width is unchanged |

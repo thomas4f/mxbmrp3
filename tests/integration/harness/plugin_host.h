@@ -73,6 +73,9 @@ public:
         m_telemetry = sym<PFN_Telemetry>("RunTelemetry");
         m_getRTG    = sym<int(*)(int)>("MXBMRP3_Test_GetRealTimeGap");
         m_hasATP    = sym<int(*)(int)>("MXBMRP3_Test_HasActiveTrackPos");
+        m_liveBetween = sym<int(*)(int,int,int*)>("MXBMRP3_Test_LiveGapBetween");
+        m_splitBetween = sym<int(*)(int,int,int*)>("MXBMRP3_Test_SplitGapBetween");
+        m_liveWall  = sym<void(*)(int)>("MXBMRP3_Test_SetLiveGapWallClock");
         m_hazCount  = sym<int(*)()>("MXBMRP3_Test_HazardRaceNumCount");
         m_takeATPB  = sym<int(*)()>("MXBMRP3_Test_TakeNewAllTimePB");
         m_spectatable = sym<int(*)(int)>("MXBMRP3_Test_IsRiderSpectatable");
@@ -584,6 +587,10 @@ public:
         m_shutdownDone = false;
         m_started = true;
         const int rc = m_startup ? m_startup(const_cast<char*>(savePath)) : -1;
+        // The live gap clock runs on with the wall clock between
+        // classifications; a test's session clock is scripted, so off unless a
+        // test asks (liveGapWallClock).
+        if (m_liveWall) m_liveWall(0);
         if (!m_keepStartupMessages && m_msgSettle) m_msgSettle();
         return rc;
     }
@@ -836,6 +843,15 @@ public:
     // Internal real-time gap (ms) for a rider — 0 for the leader, -1 unknown
     // (via the MXBMRP3_Test_GetRealTimeGap hook; not in the JSON snapshot).
     int realTimeGap(int raceNum) { return m_getRTG ? m_getRTG(raceNum) : -2; }
+    // The live gap from one rider to another, ms (negative: ahead); false when
+    // there is none right now (MXBMRP3_Test_LiveGapBetween).
+    bool liveGapBetween(int refNum, int raceNum, int* gapMs) {
+        return m_liveBetween && m_liveBetween(refNum, raceNum, gapMs) != 0;
+    }
+    bool splitGapBetween(int refNum, int raceNum, int* gapMs) {   // the held gap (MXBMRP3_Test_SplitGapBetween)
+        return m_splitBetween && m_splitBetween(refNum, raceNum, gapMs) != 0;
+    }
+    void liveGapWallClock(bool on) { if (m_liveWall) m_liveWall(on ? 1 : 0); }
     // Internal "recently seen in a RaceTrackPosition batch" bit (feeds liveGapValid).
     int hasActiveTrackPos(int raceNum) { return m_hasATP ? m_hasATP(raceNum) : -1; }
     int hazardRaceNumCount() { return m_hazCount ? m_hazCount() : -1; }
@@ -3909,6 +3925,9 @@ private:
     PFN_Telemetry m_telemetry = nullptr;
     int         (*m_getRTG)(int) = nullptr;
     int         (*m_hasATP)(int) = nullptr;
+    int         (*m_liveBetween)(int,int,int*) = nullptr;
+    int         (*m_splitBetween)(int,int,int*) = nullptr;
+    void        (*m_liveWall)(int) = nullptr;
     int         (*m_hazCount)() = nullptr;
     int         (*m_takeATPB)() = nullptr;
     int         (*m_spectatable)(int) = nullptr;

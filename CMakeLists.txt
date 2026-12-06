@@ -292,6 +292,7 @@ mxb_gate(persistence slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration
 mxb_gate(fuzz-config slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_fuzz.sh")
 mxb_gate(fuzz-callbacks slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_fuzz_callbacks.sh")
 mxb_gate(perf slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_perf.sh")
+mxb_gate(soak slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_soak.sh")
 mxb_gate(shim-constants slow 300 "x86_64-w64-mingw32-g++" "./tests/unit/shim/regen_constants.sh --check")
 # clang-tidy with only the checks in mxbmrp3/.clang-tidy (today: bugprone-use-after-move,
 # the MSVC argument-order bug), plus clang's -Wthread-safety on the same parse
@@ -339,6 +340,20 @@ mxb_gate(codeql slow 3600 "codeql x86_64-w64-mingw32-g++ python3"
 mxb_gate(dll-coverage slow 7200 "x86_64-w64-mingw32-g++ x86_64-w64-mingw32-gcov wine gcovr"
          "test \"\${MXBMRP3_DLL_COVERAGE}\" = 1 || { echo 'SKIP: opt-in gate — set MXBMRP3_DLL_COVERAGE=1 (instrumented build + full suite)'; exit 3; }; ./tests/integration/run_dll_coverage.sh")
 
+# The plugin inside the REAL game: the free MX Bikes demo under Wine, driven by
+# clicks onto a track, then the plugin log and crash folder are checked and a
+# screenshot of the game's own renderer is kept. Opt-in like the two above, and
+# for a harder reason: it needs a copy of the game, which the repo and CI must
+# not carry, so it skips unless MXBMRP3_GAME_DEMO points at one (see the
+# script's header). ~3 min, most of it the game loading.
+# ci-covers-differently: CI has no copy of the game and must not be given one
+# (the demo's licence allows no redistribution); every other Wine gate drives
+# the same DLL through our own harness instead.
+#
+#   MXBMRP3_GAME_DEMO=<game folder> ctest --test-dir build/tests -R game-demo
+mxb_gate(game-demo slow 900 "x86_64-w64-mingw32-g++ wine Xvfb xdotool import"
+         "test -n \"\${MXBMRP3_GAME_DEMO}\" || { echo 'SKIP: opt-in gate — set MXBMRP3_GAME_DEMO to an installed MX Bikes demo folder'; exit 3; }; ./tests/integration/run_game_demo.sh")
+
 # CTest runs these in order within a label; the integration suite dominates, so
 # `-j` is worth using locally. CI runs them per-job instead (see tests.yml).
 
@@ -366,7 +381,7 @@ mxb_gate(dll-coverage slow 7200 "x86_64-w64-mingw32-g++ x86_64-w64-mingw32-gcov 
 # own database clobbered in return -- 224 of ~307 files, caught only because
 # run_codeql.sh checks its own file count before believing "no findings".
 set_tests_properties(cross-build integration persistence fuzz-config
-                     fuzz-callbacks perf codeql lazy-imports
+                     fuzz-callbacks perf soak codeql lazy-imports game-demo
                      PROPERTIES RESOURCE_LOCK mxbmrp3_test_dll)
 
 # The two WEB gates share a different resource, and it bit the same way: both

@@ -1,10 +1,11 @@
 // ============================================================================
 // core/hud_manager_standdown.cpp
 // WHICH HUD STANDS DOWN for another one showing the same thing: the settings
-// menu behind the Direct GL prompt. Nothing stands down for a deck: a panel
-// switched on shows what a deck carries as well (his call, 2 Dec). What each
-// means is at its declaration in hud_manager.h; the frame and the input pass
-// both ask here.
+// menu behind the Direct GL prompt, and the Notices HUD and the toast card
+// while a deck carries the notices and toasts (toastDeck): the deck wins, one
+// message in one place, and they come back by themselves with the deck off
+// (his call, 5 Dec, reversing 2 Dec's "use both"). What each means is at its
+// declaration in hud_manager.h; the frame and the input pass both ask here.
 //
 // And the startup messages' one shown clock, off whichever of the two shows
 // one (the Dash's card, the deck that carries the toasts).
@@ -17,13 +18,16 @@
 
 #include "settings_manager.h"
 #include "system_messages.h"
+#include "../hud/achievement_widget.h"
 #include "../hud/dash_hud.h"
 #include "../hud/deck_hud.h"
 #include "../hud/gl_confirm_hud.h"
+#include "../hud/notices_hud.h"
 #include "../hud/settings_hud.h"
 
 bool HudManager::standsDown(const BaseHud* hud) const {
     if (!hud) return false;
+    if (hud == m_pAchievement || hud == m_pNotices) return toastDeck() != nullptr;
     return m_pGlConfirm && m_pGlConfirm->isActive() && hud == m_pSettingsHud;
 }
 

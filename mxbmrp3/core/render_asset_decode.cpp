@@ -50,8 +50,8 @@ constexpr int FNT_BITMAP_HDR = FNT_TABLE_OFF + 256 * FNT_REC_STRIDE;  // 10508
 void buildFntMips(FntFont& f) {
     f.mips.clear();
     if (!f.ok || f.aw <= 0 || f.ah <= 0) return;
-    // MOVED, not copied. Level 0 IS the atlas, and a 2048^2 shipped font is 4 MB
-    // of it - copied, that is 4 MB per font per BACKEND for a second copy nobody
+    // MOVED, not copied. Level 0 IS the atlas, and a 2048x640 shipped font is 1.3 MB
+    // of it - copied, that is 1.3 MB per font per BACKEND for a second copy nobody
     // reads. The invariant this creates is worth stating because it is not
     // obvious: `atlas` is non-empty exactly when `mips` is EMPTY. Every consumer
     // already branches that way, because each has an if-no-chain fallback that
@@ -181,6 +181,26 @@ FntFont decodeFnt(const std::vector<uint8_t>& d) {
         }
     }
     return fo;
+}
+
+static_assert(kFntHeaderBytes == size_t(FNT_BITMAP_HDR) + 24, "a .fnt's header ends where its atlas stream starts");
+
+long long tgaPixels(const uint8_t* d, size_t size) {
+    if (!d || size < kTgaHeaderBytes) return 0;
+    const int imgType = d[2], bpp = d[16];
+    const int w = d[12] | (d[13] << 8), h = d[14] | (d[15] << 8);
+    if ((imgType != 2 && imgType != 10) || (bpp != 24 && bpp != 32)) return 0;
+    if (w <= 0 || h <= 0 || w > kMaxTexDim || h > kMaxTexDim) return 0;
+    return static_cast<long long>(w) * h;
+}
+
+long long fntPixels(const uint8_t* d, size_t size) {
+    if (!d || size < kFntHeaderBytes || std::memcmp(d, "FNT\0", 4) != 0) return 0;
+    int32_t aw = 0, ah = 0;
+    std::memcpy(&aw, d + FNT_BITMAP_HDR + 4, 4);
+    std::memcpy(&ah, d + FNT_BITMAP_HDR + 8, 4);
+    if (aw <= 0 || ah <= 0 || aw > kMaxTexDim || ah > kMaxTexDim) return 0;
+    return static_cast<long long>(aw) * ah;
 }
 
 static_assert(FNT_TABLE_BYTES == size_t(FNT_BITMAP_HDR), "the measured part of a .fnt is its glyph table");

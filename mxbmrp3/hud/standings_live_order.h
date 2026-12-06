@@ -1,7 +1,7 @@
 // ============================================================================
 // hud/standings_live_order.h
 // Standings' optional live running order: the official classification, with
-// passes the track positions have shown for at least HOLD_MS applied ahead of
+// passes the live gaps have shown for at least HOLD_MS applied ahead of
 // the game's own update. Every reader of the running order gets it through
 // PluginData's RunningOrder (core/running_order.h). Pure integer logic; no
 // PluginData, no BaseHud.
@@ -21,18 +21,16 @@
 //     reverse has held HOLD_MS. Without the first hold, two riders side by side
 //     swap rows every few frames; without the second, an applied pass flickers
 //     back the moment the passed rider draws level.
-//   - Evidence only between riders on the SAME lap with a FRESH sample. The
-//     game bumps the lap count a few frames before the position wraps at the
-//     line, so a cross-lap comparison reads as a rider a lap ahead (the
-//     same-lap moment before the wrap is shorter than the hold). And after a
-//     gate start the game does not count the first crossing of the line as a
-//     lap at all: riders already over it read 0.0x on lap 0 while those still
-//     short of it read 0.9x on lap 0, so for seconds the field looks
-//     inverted. Hence also less than half a lap apart (MAX_EVIDENCE_SPAN):
-//     two riders genuinely that far apart are not passing each other. A rider
-//     missing from the latest batch (a quarter of batches miss one to four
-//     riders) has a stale position, and one going the wrong way (a crash, a
-//     reset) is not racing the others. None of that is evidence either way:
+//   - Evidence is the LIVE GAP, each rider's to the official leader with
+//     time penalties in (PluginData::liveGap): of two riders the one with the
+//     smaller gap is ahead. It used to be the lap count and the place on the
+//     lap, which do not move together at the line (and the first crossing
+//     after a gate start is not counted at all), so it needed a same-lap and a
+//     half-lap guard and still put the field in the wrong order at an
+//     uncounted crossing; and it knew nothing of penalties, so a penalised
+//     rider leading on track was shown first while the game had them behind.
+//     A rider with no live gap right now (missing from the batches, going the
+//     wrong way) is no evidence either way:
 //     the pair keeps whatever state it had, so a pass already shown does not
 //     snap back for a moment and then show again.
 //   - Only `racing` riders move. Everyone else (pits, finished, retired,
@@ -54,7 +52,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -62,18 +59,14 @@ namespace StandingsLiveOrder {
 
 struct Rider {
     int raceNum = -1;
-    int numLaps = 0;         // official lap count
-    float trackPos = 0.0f;   // 0..1 along the centreline
+    int gapMs = 0;           // live gap to the official leader, penalties in (negative: ahead of them)
     bool racing = false;     // may move: on track, on the leader's lap, not finished
-    bool fresh = false;      // in the latest track-position batch, going the right way
+    bool fresh = false;      // has a live gap right now, going the right way
 };
 
 class Tracker {
 public:
     static constexpr int64_t HOLD_MS = 500;
-    // Riders further apart than this on the same lap count are read as one
-    // of them having crossed the line uncounted (see the header), not a pass.
-    static constexpr float MAX_EVIDENCE_SPAN = 0.5f;
 
     // `riders` is the whole official order, leader first. `out` receives the
     // live order: the same race numbers, the same length. Returns true while a
@@ -94,13 +87,12 @@ public:
             for (size_t b = a + 1; b < m_slots.size(); ++b) {
                 const Rider& behind = riders[m_slots[b]];
                 const Pair* old = find(ahead.raceNum, behind.raceNum);
-                const bool evidence = ahead.fresh && behind.fresh && ahead.numLaps == behind.numLaps &&
-                    std::fabs(behind.trackPos - ahead.trackPos) < MAX_EVIDENCE_SPAN;
+                const bool evidence = ahead.fresh && behind.fresh;
                 if (!evidence) {
                     if (old) m_next.push_back(*old);  // no evidence either way: as it was
                     continue;
                 }
-                const bool passed = behind.trackPos > ahead.trackPos;
+                const bool passed = behind.gapMs < ahead.gapMs;
                 if (!old) {
                     if (passed) {
                         m_next.push_back({ key(ahead.raceNum, behind.raceNum), nowMs, -1, false });

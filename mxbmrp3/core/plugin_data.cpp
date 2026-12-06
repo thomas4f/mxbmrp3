@@ -711,8 +711,9 @@ void PluginData::clear() {
     // resetAllLapTimers() clears all three in one place, matching the reset-in-clear() discipline.
     resetAllLapTimers();
 
-    // Clear leader timing points
-    m_liveGapEngine.clear();
+    // Clear the live gap trails
+    m_liveGapTracks.clear();
+    m_liveGapClock = LiveGapClock{ m_liveGapClock.wall };
 
     // Clear telemetry data
     m_bikeTelemetry = BikeTelemetryData();

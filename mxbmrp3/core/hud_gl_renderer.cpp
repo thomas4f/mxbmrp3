@@ -10,6 +10,7 @@
 
 #include "render_batch.h"
 #include "render_asset_decode.h"
+#include "../diagnostics/video_memory.h"
 #include "gl_state_fingerprint.h"   // glstate::parseVersion
 #include "../diagnostics/logger.h"
 
@@ -230,6 +231,12 @@ struct Renderer::Impl {
     uint64_t warmSig = 0;
     int warmDone = 0;
 
+    // What this backend has put on the card, for the plugin's graphics-memory
+    // count (diagnostics/video_memory.h). Restated to zero at the same sites
+    // that drop the caches the bytes belong to.
+    VideoMemory::Share vramTex{ VideoMemory::Owner::DirectGL };
+    VideoMemory::Share vramFont{ VideoMemory::Owner::DirectGL };
+
     GLuint upload(const uint8_t* px, int w, int h, bool alphaOnly);
     GLuint uploadMipped(const std::vector<hudassets::MipLevel>& mips, bool alphaOnly);
     Tex* texture(const std::string& base, bool icon, const std::string& root);
@@ -313,12 +320,12 @@ GLuint Renderer::Impl::upload(const uint8_t* px, int w, int h, bool alphaOnly) {
 // that difference is 20 duplicated lines kept in step by hand.
 //
 // WHY EITHER OF THEM IS MIPPED. These are the textures this backend always
-// MINIFIES. The shipped .fnt cell is 135px so scaled-up widgets stay crisp, and
+// MINIFIES. The shipped .fnt cell is 90px so large text stays crisp at 4K, and
 // icon source art is likewise far larger than the ~20px it draws at - so one
-// bilinear tap reads 4 texels of a ~49-texel footprint and drops exactly the
+// bilinear tap reads 4 texels of a ~20-texel footprint and drops exactly the
 // partial-coverage texels at every edge. That is not a blur, it is strokes
 // thinning and breaking up: text that is not smooth beside the game's own
-// renderer drawing the same .fnt. The game mips that atlas, and fontgen's 20px
+// renderer drawing the same .fnt. The game mips that atlas, and fontgen's
 // inter-glyph padding exists precisely so mipping it cannot bleed neighbours in.
 //
 // The chain is uploaded COMPLETE, to 1x1. GL_TEXTURE_MAX_LEVEL is GL 1.2, so on
@@ -375,13 +382,17 @@ Renderer::Impl::Tex* Renderer::Impl::texture(const std::string& base, bool icon,
     // panel art is stretched hard in one axis instead, where a chain picks its
     // level from the stretched derivative and blurs the sharp one - see
     // buildTexMips.
+    long long bytes = 0;
     if (icon) {
         hudassets::buildTexMips(img);
         t.id = uploadMipped(img.mips, false);
+        for (const hudassets::MipLevel& m : img.mips) bytes += VideoMemory::textureBytes(m.w, m.h, 4, false);
     } else {
         t.id = upload(img.rgba.data(), img.w, img.h, false);
+        bytes = VideoMemory::textureBytes(img.w, img.h, 4, false);
     }
     t.ok = (t.id != 0);
+    if (t.ok) vramTex.add(bytes);
     return t.ok ? &t : nullptr;
 }
 
@@ -401,6 +412,12 @@ Renderer::Impl::Font* Renderer::Impl::font(const std::string& base,
     // exactly one of the two is populated.
     f.id = f.font.mips.empty() ? upload(f.font.atlas.data(), f.font.aw, f.font.ah, true)
                                : uploadMipped(f.font.mips, true);
+    if (f.id) {
+        long long bytes = f.font.mips.empty() ? VideoMemory::textureBytes(f.font.aw, f.font.ah, 1, false) : 0;
+        for (const hudassets::MipLevel& m : f.font.mips) bytes += VideoMemory::textureBytes(m.w, m.h, 1, false);
+        vramFont.add(bytes);
+    }
+    f.font.releasePixels();   // the card has them now; see FntFont::releasePixels
     return f.id ? &f : nullptr;
 }
 
@@ -649,6 +666,8 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
         im.texs.clear();
         im.texCache.invalidate();
         im.fonts.clear();
+        im.vramTex.set(0);    // gone with the old context
+        im.vramFont.set(0);
         im.white = 0;
         im.warmDone = 0;
         im.ctx = nowCtx;
@@ -658,6 +677,7 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
         for (auto& kv : im.texs)
             if (kv.second.id) g.DeleteTextures(1, &kv.second.id);
         im.texs.clear();
+        im.vramTex.set(0);
         im.texCache.invalidate();
         im.warmDone = 0;
         // Fonts are deliberately kept: a .fnt is not something anyone iterates

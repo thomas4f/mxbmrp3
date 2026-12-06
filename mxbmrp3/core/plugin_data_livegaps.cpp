@@ -1,9 +1,10 @@
 // ============================================================================
 // core/plugin_data_livegaps.cpp
-// The real-time gap engine: leader timing points (1%-of-lap resolution) and
-// per-rider leader-relative live gaps, recomputed on every RaceTrackPosition
-// batch and time-coalesced into Standings notifications (see the
-// gapNotifyIntervalMs notes in plugin_data.h).
+// Live gaps: every rider's trail (core/live_gap_engine.h) fed on each
+// RaceTrackPosition batch, the gap between any two riders read from them
+// (liveGap), and the gaps to the leader kept on the standings and
+// time-coalesced into Standings notifications (see the gapNotifyIntervalMs
+// notes in plugin_data.h).
 // (Split from plugin_data_standings.cpp.)
 // ============================================================================
 
@@ -30,97 +31,167 @@
 
 
 void PluginData::updateRealTimeGaps() {
-    // Only calculate gaps if we have classification order
     if (m_classificationOrder.empty()) {
         return;
     }
 
-    // Find the leader (first in classification order)
-    int leaderRaceNum = m_classificationOrder[0];
-    auto leaderPosIt = m_trackPositions.find(leaderRaceNum);
-    auto leaderStandingIt = m_standings.find(leaderRaceNum);
-
-    if (leaderPosIt == m_trackPositions.end() || leaderStandingIt == m_standings.end()) {
-        return;  // Leader position not available
-    }
-
-    // Flatten the field in classification order (leader first) for the pure
-    // engine. A RaceTrackPosition batch (about one a frame) carries the whole
-    // field on track but often misses one to four riders, and m_trackPositions
-    // RETAINS the last-seen entry for every rider (it's only erased on
-    // removeRaceEntry) — so a rider outside the current batch still has a
-    // stale trackPos/sessionTime here while m_currentLap etc. keep advancing
-    // from RaceClassification. The
-    // `active` flag (from m_activeTrackPosRiders, exactly like the
-    // blue-flag/hazard code) is what lets the engine freeze those riders
-    // instead of drifting their gap off a frozen position; if the LEADER isn't
-    // in the batch the engine freezes everyone, rather than baselining off a
-    // stale leader.
-    m_liveGapRiders.clear();
-    m_liveGapStandings.clear();
-    m_liveGapPrev.clear();
+    // Every rider in this batch leaves a point on their trail. m_trackPositions
+    // RETAINS the last-seen entry of a rider the batch missed (a batch often
+    // misses one to four), so only the riders in it are sampled: the others go
+    // stale by the clock (LiveGap::FRESH_MS), not by one missed batch.
+    const int sessionUp = m_sessionData.sessionLength > 0 ? -m_currentSessionTime : m_currentSessionTime;
+    const long long wallMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const int now = m_liveGapClock.read(sessionUp, wallMs);
+    m_liveGapClock.lapMs = getOverallBestLapTime();
     for (int raceNum : m_classificationOrder) {
+        if (m_activeTrackPosRiders.count(raceNum) == 0) continue;
         auto posIt = m_trackPositions.find(raceNum);
+        if (posIt == m_trackPositions.end()) continue;
+        LiveGap::sample(m_liveGapTracks[raceNum], posIt->second.trackPos, now);
+    }
+
+    // The gap to the leader, kept on the standing for the overlay and as the
+    // cue that the gaps moved. A rider with no live gap right now keeps the
+    // last one (the readers ask liveGap() for validity, not this number); the
+    // leader and a lapped rider read 0.
+    const int leaderRaceNum = m_classificationOrder[0];
+    bool anyUpdated = false;
+    for (int raceNum : m_classificationOrder) {
         auto standingIt = m_standings.find(raceNum);
-        if (posIt == m_trackPositions.end() || standingIt == m_standings.end()) {
-            continue;  // Position data not available
-        }
-        const RiderTrackState& pos = posIt->second;
+        if (standingIt == m_standings.end()) continue;
         StandingsData& standing = standingIt->second;
-
-        LiveGap::Rider rider;
-        rider.raceNum = raceNum;
-        rider.trackPos = pos.trackPos;
-        rider.sessionTime = pos.sessionTime;
-        rider.numLaps = standing.numLaps;
-        rider.active = m_activeTrackPosRiders.count(raceNum) > 0;
-        // Lapped riders get no live gap — it's meaningless across different
-        // laps; they use the API's official gap (gapLaps / gap fields) instead.
-        rider.lapped = standing.gapLaps > 0;
-        rider.finished = m_sessionData.isRiderFinished(standing.numLaps,
-                                                       standing.numLapsAtLeaderFinish);
-        m_liveGapRiders.push_back(rider);
-        m_liveGapStandings.push_back(&standing);
-        m_liveGapPrev.push_back(standing.realTimeGap);
-    }
-    if (m_liveGapRiders.empty() || m_liveGapRiders[0].raceNum != leaderRaceNum) {
-        return;  // Leader was skipped above — nothing to baseline against
-    }
-
-    bool anyUpdated = m_liveGapEngine.update(
-        m_liveGapRiders, /*timeBasedSession=*/m_sessionData.sessionLength > 0,
-        m_liveGapPrev, GAP_UPDATE_THRESHOLD_MS, m_liveGapResults);
-
-    for (size_t i = 0; i < m_liveGapResults.size(); i++) {
-        if (m_liveGapResults[i].action == LiveGap::GapAction::SET) {
-            m_liveGapStandings[i]->realTimeGap = m_liveGapResults[i].gap;
+        int gap = 0;
+        if (raceNum != leaderRaceNum && standing.gapLaps == 0) {
+            if (!liveGap(leaderRaceNum, raceNum, &gap)) continue;
+            // Ahead of the leader as the classification counts it (a pass the
+            // game has not made official): no gap TO the leader to show
+            if (gap < 0) gap = 0;
+        }
+        standing.realTimeGap = gap;
+        if (std::abs(gap - standing.liveGapNotified) >= GAP_UPDATE_THRESHOLD_MS) {
+            standing.liveGapNotified = gap;
+            anyUpdated = true;
         }
     }
 
     // Only notify if something actually changed - and coalesce to at most one
     // Standings notification per GAP_NOTIFY_INTERVAL_MS (see the member
-    // comment: the per-rider threshold is defeated by leader-timing
-    // quantization on full grids, which otherwise dirties every table HUD on
-    // every callback during close racing). A skipped notify is carried in
-    // m_gapNotifyPending and flushed by a later call, so the final change is
-    // never lost while callbacks keep arriving; once they stop, the session
-    // transition events notify Standings consumers anyway.
+    // comment). A skipped notify is carried in m_gapNotifyPending and flushed
+    // by a later call, so the final change is never lost while callbacks keep
+    // arriving; once they stop, the session transition events notify Standings
+    // consumers anyway.
     if (anyUpdated) {
         m_gapNotifyPending = true;
     }
     if (m_gapNotifyPending) {
-        auto now = std::chrono::steady_clock::now();
-        if (now - m_lastGapNotify >= std::chrono::milliseconds(m_gapNotifyIntervalMs)) {
-            m_lastGapNotify = now;
+        auto wall = std::chrono::steady_clock::now();
+        if (wall - m_lastGapNotify >= std::chrono::milliseconds(m_gapNotifyIntervalMs)) {
+            m_lastGapNotify = wall;
             m_gapNotifyPending = false;
             notifyHudManager(DataChangeType::Standings);
         }
     }
 }
 
+// How far `raceNum` is behind `refNum` right now, the way the classification
+// will count it: the time between them on the track, plus the difference of
+// their time penalties (the game folds a penalty into the official gap and the
+// order as soon as it is given, so a live gap without it disagrees with both).
+// Negative when ahead.
+//
+// Only in a race in progress, and only between two riders racing on the
+// leader's lap who have not finished: across laps the official fields say it
+// (gapLaps), and a finished rider's gap is final. Once the race is over
+// nothing is live. False when there is no live gap to give.
+bool PluginData::liveGap(int refNum, int raceNum, int* gapMs) const {
+    if (refNum == raceNum || !isRaceSession() ||
+        (m_sessionData.sessionState & PluginConstants::SessionState::IN_PROGRESS) == 0 ||
+        (m_sessionData.sessionState & PluginConstants::SessionState::RACE_OVER) != 0) {
+        return false;
+    }
+    const auto refStanding = m_standings.find(refNum);
+    const auto standing = m_standings.find(raceNum);
+    const auto refTrack = m_liveGapTracks.find(refNum);
+    const auto track = m_liveGapTracks.find(raceNum);
+    if (refStanding == m_standings.end() || standing == m_standings.end() ||
+        refTrack == m_liveGapTracks.end() || track == m_liveGapTracks.end()) {
+        return false;
+    }
+    const StandingsData& a = refStanding->second;
+    const StandingsData& b = standing->second;
+    const auto racing = [this](const StandingsData& s) {
+        return s.state == PluginConstants::RiderState::NORMAL && s.gapLaps == 0 &&
+            !m_sessionData.isRiderFinished(s.numLaps, s.numLapsAtLeaderFinish);
+    };
+    if (!racing(a) || !racing(b)) return false;
+
+    // The official gaps say which way round the two are (they are within a lap
+    // of each other, so the track alone cannot); penalties out, as the trails
+    // know nothing of them
+    const int penalty = b.penalty - a.penalty;
+    const int hint = (b.gap - a.gap) - penalty;
+    int onTrack = 0;
+    if (!LiveGap::gapBehind(refTrack->second, track->second, m_liveGapClock.now, hint,
+                            m_liveGapClock.lapMs, &onTrack)) {
+        return false;
+    }
+    *gapMs = onTrack + penalty;
+    return true;
+}
+
+// A rider crossed a timing point (a split or the line): hold the gap between
+// them and the display rider as it stands now.
+//
+// WHY. Without live gaps the column under the Player reference was the
+// difference of two official gaps to the leader, each refreshed at its OWN
+// rider's crossing: a figure taken at two moments, so it jumped at every
+// crossing of either rider and between them was wrong by however much the
+// leader's gap to each had moved (11.5 s at worst, and the wrong sign for 45 s,
+// on the recorded races). The game's own gap is taken where the rider BEHIND
+// crosses a point the rider ahead has passed; so is this one, read off the
+// trails at that moment: a pair's gap moves when whichever of the two is behind
+// crosses, once, to the true gap.
+//
+// A pair with no live gap at that moment (a lap apart, not sampled, finished)
+// drops its held one, and the column falls back to the official gaps.
+void PluginData::holdSplitGaps(int raceNum) {
+    const int from = getDisplayRaceNum();
+    if (from <= 0) return;
+    if (m_splitGaps.from != from) {   // measured from someone else: start over
+        m_splitGaps.gaps.clear();
+        m_splitGaps.from = from;
+    }
+    const auto hold = [this, from](int other, bool wantBehind) {
+        int gap = 0;
+        if (!liveGap(from, other, &gap)) {
+            m_splitGaps.gaps.erase(other);
+        } else if ((gap >= 0) == wantBehind) {
+            m_splitGaps.gaps[other] = gap;
+        }
+    };
+    if (raceNum != from) {
+        hold(raceNum, /*wantBehind=*/true);     // they crossed: theirs to move if they are behind
+    } else {
+        for (int other : m_classificationOrder) {
+            if (other != from) hold(other, /*wantBehind=*/false);   // the riders ahead of the display rider
+        }
+    }
+}
+
+bool PluginData::splitGap(int refNum, int raceNum, int* gapMs) const {
+    if (refNum != m_splitGaps.from) return false;
+    const auto it = m_splitGaps.gaps.find(raceNum);
+    if (it == m_splitGaps.gaps.end()) return false;
+    *gapMs = it->second;
+    return true;
+}
+
 void PluginData::clearLiveGapTimingPoints() {
-    // Clear all timing points when a new session starts
-    m_liveGapEngine.clear();
+    // Clear all trails when a new session starts
+    m_liveGapTracks.clear();
+    m_splitGaps.clear();
+    m_liveGapClock = LiveGapClock{ m_liveGapClock.wall };
 
     // Reset session time
     m_currentSessionTime = 0;
@@ -136,6 +207,7 @@ void PluginData::clearLiveGapTimingPoints() {
     // Clear realTimeGap values from standings (prevent old session data from persisting)
     for (auto& pair : m_standings) {
         pair.second.realTimeGap = 0;
+        pair.second.liveGapNotified = 0;
     }
 
     DEBUG_INFO("Live gap timing points cleared for new session");

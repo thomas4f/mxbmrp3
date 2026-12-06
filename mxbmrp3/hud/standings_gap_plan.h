@@ -19,21 +19,23 @@
 // formatTimeDiff, tests/unit/test_plugin_utils.cpp); the decision half was the
 // part with no cheap test, and it is the part that carries the subtle rules:
 //
-//   - a LAPPED or FINISHED rider always reads from the OFFICIAL gap, because a
-//     live gap is only meaningful between riders on the same lap
-//   - a rider missing from the latest track-position batch has a STALE
-//     realTimeGap, so the live path additionally needs a fresh sample
-//     (Row::hasActiveTrackPos). The leader row is exempt from the FRESHNESS
-//     requirement only — it must still carry a strictly positive realTimeGap,
-//     exactly like anyone else, so a rider showing 0 reads as "no live sample
-//     yet" rather than "live sample of zero". This is the in-game row
-//     half of the distinction AGENTS.md draws against the overlay's
-//     `liveGapValid` — the two answer different questions and must not be
-//     unified. Both halves are pinned in the test.
-//   - PLAYER reference subtracts the player's own live gap from every row, so
-//     the player's OWN sample must be fresh too, or one stale reference skews
-//     the whole column (Table::playerLiveGap is gated by the caller for exactly
-//     this reason)
+//   - a row's LIVE gap is measured rider to rider, from the table's reference
+//     rider to the row's (Row::liveGap, signed), and the caller says whether
+//     there is one at all (Row::liveValid: both riders sampled just now, both
+//     racing on the leader's lap, neither finished - PluginData::liveGap). So
+//     the leader's row is live from the player's side like any other, a rider
+//     who has passed the leader on track reads ahead of them, and a LAPPED or
+//     FINISHED rider reads from the OFFICIAL gap. This is the in-game row half
+//     of the distinction AGENTS.md draws against the overlay's `liveGapValid` -
+//     the two answer different questions and must not be unified.
+//   - under PLAYER reference, not live, the gap is the one HELD at the pair's
+//     last timing point (Row::heldGap), not the difference of two official
+//     gaps to the leader, which are taken at two different moments
+//   - under PLAYER reference a live gap is data enough: the rows are live from
+//     the gate, before the player's first split gives them an official gap
+//   - the official leader's zero official gap is a real value, whichever row
+//     the running order puts them on (Row::isOfficialLeader); the row in first
+//     place (Row::isLeaderRow) is only who the LEADER reference's label is on
 //
 // Pinned by tests/unit/test_standings_gap_plan.cpp (~1s, no game). The
 // end-to-end formatting is still pinned by tests/integration/tests/race_test.cpp
@@ -133,12 +135,14 @@ struct Table {
 
     int playerOfficialGap = 0;
     int playerGapLaps = 0;
-    // The player's live gap, ALREADY gated on a fresh track-position sample by
-    // the caller — 0 when stale. See the header note.
-    int playerLiveGap = 0;
     int playerFinishTime = 0;  // 0 when the player has not finished / is absent
 
     int leaderFinishTime = -1;  // <0 = the leader has not finished
+
+    // For the caller's Row filling (RunningOrder::gapRow), not read by planGap:
+    // who the rows' live gaps are measured from, and the official leader
+    int referenceRaceNum = -1;
+    int officialLeaderRaceNum = -1;
 };
 
 // Per-row inputs.
@@ -147,16 +151,24 @@ struct Row {
 
     bool stateNormal = true;    // entry.state == RiderState::NORMAL
     bool hasStateAbbr = false;  // getRiderStateAbbreviation(state) is non-empty
-    bool isLeaderRow = false;   // entry.position == Position::FIRST
+    bool isLeaderRow = false;   // entry.position == Position::FIRST (the row in first place)
     bool isPlayerRow = false;
+    bool isOfficialLeader = false;  // first in the official classification: their zero gap is data
 
     int officialGap = 0;
     int gapLaps = 0;
-    int realTimeGap = 0;
     int bestLap = 0;
 
-    bool isFinished = false;         // sessionData.isRiderFinished(...)
-    bool hasActiveTrackPos = false;  // in the current track-position batch
+    bool isFinished = false;  // sessionData.isRiderFinished(...)
+    // The live gap from the table's reference rider to this one (negative:
+    // ahead of them), and whether there is one right now
+    int liveGap = 0;
+    bool liveValid = false;
+    // PLAYER reference only: the gap from the player to this rider as it stood
+    // when whichever of the two is behind last crossed a timing point
+    // (PluginData::holdSplitGaps), and whether there is one
+    int heldGap = 0;
+    bool heldValid = false;
 };
 
 inline Plan planGap(const Table& t, const Row& r) {
@@ -230,27 +242,24 @@ inline Plan planGap(const Table& t, const Row& r) {
     }
 
     // A live gap is only meaningful between riders on the same lap, and only
-    // while the rider's track-position sample is fresh. The leader is always
-    // "fresh": its gap is 0 by definition.
+    // while both riders' samples are fresh: the caller's liveValid says so. The
+    // lap and finish tests stay here too, as the rule's own.
     const bool isLapped = (r.gapLaps > 0);
-    const bool liveUsable = t.liveGapsEnabled && !isLapped && !r.isFinished && r.realTimeGap > 0;
-    const bool sampleFresh = r.hasActiveTrackPos || r.isLeaderRow;
-    const bool canUseLive = liveUsable && sampleFresh;
+    const bool canUseLive = t.liveGapsEnabled && r.liveValid && !isLapped && !r.isFinished;
 
-    if (t.reference == Reference::PLAYER && !t.playerHasGapData) {
-        // No usable player reference yet (out-lap, just joined): show absolute
-        // best laps so the column still carries information.
-        if (r.bestLap > 0) {
-            p.kind = Kind::LapTime;
-            p.value = r.bestLap;
-        }
-    } else if (t.reference == Reference::PLAYER) {
-        if (canUseLive && (t.playerLiveGap > 0 || t.playerIsLeader) &&
-            (r.realTimeGap > 0 || r.isLeaderRow)) {
+    if (t.reference == Reference::PLAYER) {
+        if (canUseLive) {
             p.kind = Kind::TimeDiff;
-            p.value = r.realTimeGap - t.playerLiveGap;
+            p.value = r.liveGap;
             p.style = Style::LIVE;
-        } else if (r.officialGap > 0 || r.gapLaps > 0 || r.isLeaderRow) {
+        } else if (!t.playerHasGapData) {
+            // No usable player reference yet (out-lap, just joined): show
+            // absolute best laps so the column still carries information.
+            if (r.bestLap > 0) {
+                p.kind = Kind::LapTime;
+                p.value = r.bestLap;
+            }
+        } else if (r.officialGap > 0 || r.gapLaps > 0 || r.isOfficialLeader) {
             // A whole-lap difference outranks a time difference: "+1L" is the
             // truthful answer even when the raw times also differ.
             const int lapDelta = r.gapLaps - t.playerGapLaps;
@@ -258,6 +267,12 @@ inline Plan planGap(const Table& t, const Row& r) {
             if (lapDelta != 0) {
                 p.kind = Kind::LapDiff;
                 p.value = lapDelta;
+            } else if (r.heldValid && !r.isFinished) {
+                // The gap at the pair's last timing point. The difference of
+                // the two official gaps below is taken at two moments (each
+                // rider's own crossing), so it is only the fallback.
+                p.kind = Kind::TimeDiff;
+                p.value = r.heldGap;
             } else if (timeDelta != 0) {
                 p.kind = Kind::TimeDiff;
                 p.value = timeDelta;
@@ -267,7 +282,7 @@ inline Plan planGap(const Table& t, const Row& r) {
     } else {
         if (canUseLive) {
             p.kind = Kind::TimeDiff;
-            p.value = r.realTimeGap;
+            p.value = r.liveGap;
             p.style = Style::LIVE;
         } else if (isLapped) {
             // Positive by construction (isLapped), so the signed "%+dL" the
@@ -284,7 +299,7 @@ inline Plan planGap(const Table& t, const Row& r) {
     // they sit on. Only meaningful against a real player reference, and only on
     // a cell that ended up showing something.
     if (t.scope == Scope::ADJACENT && t.reference == Reference::PLAYER &&
-        t.playerHasGapData && t.playerRowIndex >= 0 && r.index != t.playerRowIndex &&
+        (t.playerHasGapData || p.style == Style::LIVE) && t.playerRowIndex >= 0 && r.index != t.playerRowIndex &&
         p.kind != Kind::Placeholder && p.kind != Kind::Empty) {
         p.tint = (r.index < t.playerRowIndex) ? Tint::Ahead : Tint::Behind;
     }

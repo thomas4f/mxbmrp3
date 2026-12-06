@@ -58,8 +58,10 @@ public:
                                         StandingsGap::Reference reference, StandingsGap::Scope scope);
     // A rider's row for planGap, the one way every reader fills it: `index` is
     // the row as the caller's table counts it (the running order, or the
-    // Standings HUD's shown rows), `isLeader` the rider in first place.
-    static StandingsGap::Row gapRow(int raceNum, int index, bool isPlayer, bool isLeader);
+    // Standings HUD's shown rows), `isLeader` the rider in first place of it.
+    // The live gap is measured from the table's reference rider.
+    static StandingsGap::Row gapRow(const StandingsGap::Table& table, int raceNum, int index, bool isPlayer,
+                                    bool isLeader);
 
 private:
     static constexpr int POLL_MS = 100;

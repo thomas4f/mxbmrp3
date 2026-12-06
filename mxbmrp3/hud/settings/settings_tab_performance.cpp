@@ -50,6 +50,9 @@ BaseHud* SettingsHud::renderTabPerformance(SettingsLayoutContext& ctx) {
     ctx.addToggleControl(TR("Plugin time"), (hud->m_enabledElements & PerformanceHud::ELEM_CPU) != 0,
         SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, PerformanceHud::ELEM_CPU, true,
         "performance.cpu");
+    ctx.addToggleControl(TR("Memory"), (hud->m_enabledElements & PerformanceHud::ELEM_MEMORY) != 0,
+        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, PerformanceHud::ELEM_MEMORY, true,
+        "performance.memory");
 
     // === DIAGNOSTICS SECTION ===
     // The profiler is for everyone: it is what a player runs to send a stutter

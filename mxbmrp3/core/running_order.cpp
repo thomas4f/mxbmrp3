@@ -58,12 +58,12 @@ const std::vector<int>& RunningOrder::get() {
         const StandingsData* standing = pluginData.getStanding(raceNum);
         const RiderTrackState* track = pluginData.getRiderTrackState(raceNum);
         if (standing && track) {
-            rider.numLaps = standing->numLaps;
-            rider.trackPos = track->trackPos;
-            // Going the wrong way (a crash, a reset) is no evidence either way,
-            // like a missing sample: the rider keeps any pass already shown
-            // rather than jumping back to their official row and out again.
-            rider.fresh = pluginData.hasActiveTrackPos(raceNum) && !track->wrongWay;
+            // The live gap to the official leader, penalties in. None right now,
+            // or going the wrong way (a crash, a reset), is no evidence either
+            // way: the rider keeps any pass already shown rather than jumping
+            // back to their official row and out again.
+            rider.fresh = (raceNum == official[0] || pluginData.liveGap(official[0], raceNum, &rider.gapMs)) &&
+                !track->wrongWay;
             rider.racing = standing->state == RiderState::NORMAL && standing->pit == 0 &&
                 standing->gapLaps == 0 &&
                 !sessionData.isRiderFinished(standing->numLaps, standing->numLapsAtLeaderFinish);
@@ -109,25 +109,27 @@ StandingsGap::Table RunningOrder::gapTable(const std::vector<int>& order, int di
     gapTable.playerHasGapData = playerStanding &&
         (playerStanding->bestLap > 0 || playerStanding->gap > 0 ||
          playerStanding->gapLaps > 0 || playerIsLeader);
-    // The player-relative live gap subtracts the player's realTimeGap as the
-    // reference for every other rider, so it must be a FRESH value. If the player
-    // (spectated/target rider) has dropped out of the current track-position batch
-    // its realTimeGap is stale (a batch often misses one to four riders) —
-    // gate on hasActiveTrackPos exactly as the per-rider live path does, so a
-    // stale reference doesn't skew every rider's gap. The leader is always valid.
-    const bool playerLiveGapUsable = playerStanding &&
-        (pluginData.hasActiveTrackPos(displayRaceNum) || playerIsLeader);
-    gapTable.playerLiveGap = (playerLiveGapUsable && playerStanding->realTimeGap > 0)
-        ? playerStanding->realTimeGap : 0;
+    // Who the rows' live gaps are measured from (gapRow): the player, or the
+    // rider in first place of the order shown, which with Live updates on
+    // "Gaps + order" is whoever leads on track.
+    if (reference == StandingsGap::Reference::PLAYER) {
+        gapTable.referenceRaceNum = displayRaceNum;
+    } else {
+        const std::vector<int>& shown = PluginData::getInstance().getRunningOrder().get();
+        gapTable.referenceRaceNum = shown.empty() ? -1 : shown[0];
+    }
+    gapTable.officialLeaderRaceNum = order.empty() ? -1 : order[0];
 
     return gapTable;
 }
 
-StandingsGap::Row RunningOrder::gapRow(int raceNum, int index, bool isPlayer, bool isLeader) {
+StandingsGap::Row RunningOrder::gapRow(const StandingsGap::Table& table, int raceNum, int index, bool isPlayer,
+                                       bool isLeader) {
     StandingsGap::Row row;
     row.index = index;
     row.isLeaderRow = isLeader;
     row.isPlayerRow = isPlayer;
+    row.isOfficialLeader = (raceNum == table.officialLeaderRaceNum);
     const PluginData& pd = PluginData::getInstance();
     const StandingsData* s = pd.getStanding(raceNum);
     if (!s) return row;
@@ -135,9 +137,13 @@ StandingsGap::Row RunningOrder::gapRow(int raceNum, int index, bool isPlayer, bo
     row.hasStateAbbr = (PluginUtils::getRiderStateAbbreviation(s->state)[0] != '\0');
     row.officialGap = s->gap;
     row.gapLaps = s->gapLaps;
-    row.realTimeGap = s->realTimeGap;
     row.bestLap = s->bestLap;
     row.isFinished = pd.getSessionData().isRiderFinished(s->numLaps, s->numLapsAtLeaderFinish);
-    row.hasActiveTrackPos = pd.hasActiveTrackPos(raceNum);
+    // Rider to rider, from the table's reference: PluginData says whether
+    // there is one at all (both fresh, racing, on the leader's lap)
+    row.liveValid = table.liveGapsEnabled && pd.liveGap(table.referenceRaceNum, raceNum, &row.liveGap);
+    // And as it stood at the pair's last timing point, measured from the player
+    row.heldValid = table.reference == StandingsGap::Reference::PLAYER &&
+        pd.splitGap(table.referenceRaceNum, raceNum, &row.heldGap);
     return row;
 }

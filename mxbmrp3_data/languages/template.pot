@@ -1934,6 +1934,12 @@ msgstr ""
 msgid "Gained/lost"
 msgstr ""
 
+msgid "Game RAM"
+msgstr ""
+
+msgid "Game VRAM"
+msgstr ""
+
 #. max 7 characters
 msgid "Gamepad"
 msgstr ""
@@ -1988,6 +1994,9 @@ msgid "Gap to Leader"
 msgstr ""
 
 msgid "Gaps"
+msgstr ""
+
+msgid "Gaps+order"
 msgstr ""
 
 msgid "Gea"
@@ -2335,7 +2344,7 @@ msgid "In Progress"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Both: live gaps and order, also on the Position widget and Dash."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
 msgstr ""
 
 msgid "In-game"
@@ -2990,6 +2999,10 @@ msgstr ""
 msgid "Media"
 msgstr ""
 
+#. max 23 characters
+msgid "Memory"
+msgstr ""
+
 msgid "Message"
 msgstr ""
 
@@ -3554,7 +3567,13 @@ msgctxt "tooltip"
 msgid "Plot a point per sector instead of per lap on the lap, trace and gap charts. Races only."
 msgstr ""
 
+msgid "Plugin RAM"
+msgstr ""
+
 msgid "Plugin Time"
+msgstr ""
+
+msgid "Plugin VRAM"
 msgstr ""
 
 #. max 23 characters
@@ -3765,6 +3784,10 @@ msgid "RACE 1"
 msgstr ""
 
 msgid "RACE 2"
+msgstr ""
+
+msgctxt "tooltip"
+msgid "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch."
 msgstr ""
 
 msgid "RD"

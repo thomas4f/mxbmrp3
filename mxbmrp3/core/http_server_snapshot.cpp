@@ -555,20 +555,21 @@ void appendStandings(std::string& out, const SnapshotCtx& ctx) {
 
                 // Live (real-time) gap: leader-relative ms (0 for the leader), plus
                 // whether that value is trustworthy right NOW. Validity = it's the
-                // leader (its 0 is valid data), OR the rider is in the current
-                // latest track-position batch with a computed same-lap gap and
-                // isn't lapped/finished. A rider that dropped out of the batch has a
-                // stale realTimeGap, so liveGapValid is false and the client falls
-                // back to the official split. Race sessions only. (This is a pure
-                // DATA-validity flag — deliberately includes the leader, unlike the
-                // in-game per-row display predicate which shows the leader as
-                // "Leader"; the two answer different questions.)
+                // leader (its 0 is valid data), OR PluginData has a live gap from
+                // the leader to this rider this moment (both sampled just now, the
+                // rider racing on the leader's lap, the race in progress) and it
+                // puts the rider behind. A rider that dropped out of the batches
+                // keeps a stale realTimeGap, so liveGapValid is false and the
+                // client falls back to the official split. Race sessions only.
+                // (This is a pure DATA-validity flag — deliberately includes the
+                // leader, unlike the in-game per-row display predicate which shows
+                // the leader as "Leader"; the two answer different questions.)
                 out += ",\"liveGapMs\":";
                 appendJsonInt(out, s.realTimeGap);
+                int liveNow = 0;
                 bool liveGapValid = ctx.isRaceSession &&
                     (position == 1 ||
-                     (ctx.pd.hasActiveTrackPos(s.raceNum) && s.realTimeGap > 0 && s.gapLaps == 0 &&
-                      !ctx.pd.getSessionData().isRiderFinished(s.numLaps, s.numLapsAtLeaderFinish)));
+                     (s.realTimeGap > 0 && ctx.pd.liveGap(ctx.classificationOrder[0], s.raceNum, &liveNow)));
                 out += ",\"liveGapValid\":";
                 out += liveGapValid ? "true" : "false";
 

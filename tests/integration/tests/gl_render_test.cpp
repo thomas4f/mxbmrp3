@@ -125,6 +125,18 @@ TEST_CASE("gl render: the fixed-function text path puts ink on the screen") {
     host.startup("Z:\\\\tmp\\\\mxbmrp3-tests\\\\gl_render\\\\");
     if (!host.glMakeContext(true)) { MESSAGE("no GL context here"); return; }
 
+    // The decoded atlas must not stay on the heap once the card has it: kept,
+    // it was ~5.6 MB a font per GPU backend and most of the plugin's memory
+    // (FntFont::releasePixels). The upload's own byte count is the yardstick,
+    // so the check holds for whatever font the probe draws.
+    auto heap = host.sym<int (*)(long long*, long long*)>("MXBMRP3_Test_PluginHeap");
+    auto videoBytes = host.sym<long long (*)(int)>("MXBMRP3_Test_VideoBytes");
+    REQUIRE(heap);
+    REQUIRE(videoBytes);
+    long long heapBefore = 0, heapAfter = 0;
+    const bool counted = heap(&heapBefore, nullptr) == 1;
+    const long long uploadedBefore = videoBytes(1);   // Owner::DirectGL
+
     bool foundInk = false;
     int sample = 0;
     for (int x = 1; x < 30 && !foundInk; ++x) {
@@ -136,6 +148,16 @@ TEST_CASE("gl render: the fixed-function text path puts ink on the screen") {
     }
     CHECK_MESSAGE(foundInk, "no green text pixel found - the GL_ALPHA/MODULATE "
                             "text path drew nothing (last sample " << hex(sample) << ")");
+
+    const long long uploaded = videoBytes(1) - uploadedBefore;
+    heap(&heapAfter, nullptr);
+    CHECK_MESSAGE(uploaded > 0, "the probe uploaded no font atlas");
+    if (counted) {
+        MESSAGE("font upload " << uploaded << " bytes, heap grew " << (heapAfter - heapBefore));
+        CHECK_MESSAGE(heapAfter - heapBefore < uploaded / 2,
+                      "the decoded font atlas is still on the heap after upload: heap grew "
+                      << (heapAfter - heapBefore) << " bytes for a " << uploaded << " byte upload");
+    }
 }
 
 TEST_CASE("gl render: the game's context comes back exactly as it was found") {
@@ -496,6 +518,13 @@ TEST_CASE("gl render: a context change abandons stale caches and keeps drawing")
     REQUIRE(host.glRenderProbe(0, 0, 50, 50, 3) != -1);
     REQUIRE(host.glRenderProbe(0, 0, 1, 1, 2) != -1);
 
+    // The Plugin VRAM count must not keep the dead context's uploads: the same
+    // art drawn again in the new context has to count once, not twice.
+    auto videoBytes = host.sym<long long (*)(int)>("MXBMRP3_Test_VideoBytes");
+    REQUIRE(videoBytes);
+    const long long countedBefore = videoBytes(1);   // Owner::DirectGL
+    CHECK_MESSAGE(countedBefore > 0, "Direct GL uploads were not counted");
+
     // The resolution change: tear the context down and make a fresh one. The
     // renderer instance survives, exactly as it does in the game.
     host.glMakeContext(false);
@@ -526,6 +555,9 @@ TEST_CASE("gl render: a context change abandons stale caches and keeps drawing")
     // a driver that invalidates names more aggressively will exercise it.
     CHECK_MESSAGE(ink, "no glyph ink after a context change - the font atlas cache "
                        "is still holding names from the dead context");
+    CHECK_MESSAGE(videoBytes(1) == countedBefore,
+                  "Plugin VRAM kept the dead context's uploads: " << videoBytes(1)
+                  << " bytes after the change, " << countedBefore << " before");
 }
 
 TEST_CASE("gl in-game: works on the pluginThread path too, which is its own call site") {

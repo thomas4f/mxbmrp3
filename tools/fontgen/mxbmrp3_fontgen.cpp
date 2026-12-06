@@ -263,27 +263,33 @@ struct Config {
 //
 // The cell height is the atlas resolution, NOT the on-screen size: the renderer
 // scales by `size * screenH / cellH`, so a taller cell renders IDENTICALLY on
-// screen but from more atlas pixels — i.e. crisper when the HUD draws text
-// larger than the cell (high-DPI, scaled-up widgets like the speedo). 135px (3x
-// the historical 45) keeps even the largest widgets sharp at 4K; the atlas
-// auto-grows to hold it (≤2048²). Width-normalisation is a ratio, so on-screen
-// layout is unchanged by this — only sharpness improves.
-constexpr int   kRefCellHeight = 135;
+// screen but from more atlas pixels - i.e. crisper when the HUD draws text
+// larger than the cell. 90px covers every standard text tier at 4K (the largest
+// is 4% of screen height, 86px) at 100% HUD scale. It was 135px until Dec 2026,
+// which only added headroom for HUDs scaled past that and cost three times the
+// memory: the game keeps every registered font's atlas loaded, and 42 of them
+// at 2048x2048 were most of the plugin's graphics memory.
+//
+// ONLY A MULTIPLE OF 45 WORKS HERE. Advances are whole atlas pixels, and the
+// digit advance the layout is built on is 22/45 of the cell (66 at 135, 44 at
+// 90). Any other height rounds it - 108 gave 52 instead of 52.8 and drew all
+// text 1.5% narrower.
+constexpr int   kRefCellHeight = 90;
 constexpr double kRefMonoAdvance = 0.489;
 
 // Inter-glyph padding (px) between packed cells in the atlas. The games render
 // the .fnt through a MIPMAPPED texture stage, so the driver box-averages the
 // whole atlas down its mip chain. Most in-game text is drawn far smaller than the
-// 135px reference cell (~20-40px), i.e. minified onto mip levels 2-3 where one
+// reference cell (~20-40px), i.e. minified onto lower mip levels where one
 // mip texel already spans several atlas pixels — so if the gap between a glyph's
 // ink and its neighbour's is too small, the neighbour bleeds across it and shows
 // as a faint bar hugging the glyph edge (the "green bar to the right of the K"
 // artifact, most visible on isolated bright text like the updater's green "OK").
-// fontgen's stock 4px gap (~3% of the cell) bled badly; 20px pushes the neighbour
-// out of the mip footprint across the practical text-size range. Padding changes
-// only the atlas packing — glyph widths/advances (and thus on-screen layout) are
-// untouched — and the atlas still fits well within its 2048² cap.
-constexpr int kRefSpacing = 20;
+// fontgen's stock 4px gap (~3% of the cell) bled badly; 15% of the cell (20px at
+// the old 135px cell, 13px now) pushes the neighbour out of the mip footprint
+// across the practical text-size range. Padding changes only the atlas packing —
+// glyph widths/advances (and thus on-screen layout) are untouched.
+constexpr int kRefSpacing = 13;
 
 // Apply normalisation defaults to any field the user didn't set explicitly.
 void applyNormalizeDefaults(Config& c) {

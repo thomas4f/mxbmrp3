@@ -16,10 +16,12 @@
 #include <vector>
 #include <ctime>
 #include <windows.h>
-#include <psapi.h>   // K32GetProcessMemoryInfo
 
 #include "../diagnostics/logger.h"
+#include "../diagnostics/memory_watch.h"
+#include "../diagnostics/plugin_heap.h"
 #include "../diagnostics/system_info.h"
+#include "../diagnostics/video_memory.h"
 #include "../core/atomic_file_writer.h"
 #include "../core/plugin_data.h"
 #include "../core/plugin_thread.h"
@@ -70,16 +72,6 @@ void BenchmarkWidget::appendSummary(std::string& out, const FrameTimeStats& fs) 
 // fits "stutters after ten minutes" better than any CPU cost. Heat throttling is
 // the other usual suspect and is deliberately absent: Windows exposes no reliable
 // temperature or clock without drivers, and a guessed figure would mislead.
-// The game's commit charge: PagefileUsage, which Windows documents as the same
-// figure as PROCESS_MEMORY_COUNTERS_EX::PrivateUsage -- and which, unlike that
-// one, Wine fills in, so the integration suite sees the line too.
-double BenchmarkWidget::processMemoryMB() {
-    PROCESS_MEMORY_COUNTERS pmc{};
-    pmc.cb = sizeof(pmc);
-    if (!K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) return 0.0;
-    return static_cast<double>(pmc.PagefileUsage) / (1024.0 * 1024.0);
-}
-
 static void appendMachine(std::string& out, double startMemMB, double nowMemMB) {
     char line[256];
     char cpu[128];
@@ -100,6 +92,38 @@ static void appendMachine(std::string& out, double startMemMB, double nowMemMB) 
         }
         out += line;
     }
+    // The highest MemoryWatch has seen since the game started: a climb that came
+    // and went before the stint, or between saves, still shows here.
+    const double peakMB = MemoryWatch::game().max;
+    if (peakMB > 0.0) {
+        snprintf(line, sizeof(line), "Game memory peak since launch: %.0f MB\n", peakMB);
+        out += line;
+    }
+    // What the plugin itself holds (PluginHeap), read live, beside its own peak:
+    // the line that says whether a big game figure above is ours.
+    if (PluginHeap::counted()) {
+        const double pluginMB = static_cast<double>(PluginHeap::liveBytes()) / (1024.0 * 1024.0);
+        const double pluginPeakMB = (std::max)(pluginMB, MemoryWatch::plugin().max);
+        snprintf(line, sizeof(line), "Plugin memory: %.1f MB now, %.1f MB peak since launch\n",
+                 pluginMB, pluginPeakMB);
+        out += line;
+    }
+    // Graphics memory, the same two apart: the game's from Windows (no line
+    // where Windows keeps no such figure), the plugin's by its own count.
+    const MemoryWatch::Reading gameVideo = MemoryWatch::gameVideo();
+    if (gameVideo.now > 0.0) {
+        snprintf(line, sizeof(line), "Game VRAM: %.0f MB now, %.0f MB peak since launch, card %.0f MB\n",
+                 gameVideo.now, gameVideo.max, MemoryWatch::cardVideoMB());
+        out += line;
+    }
+    const double mb = 1024.0 * 1024.0;
+    snprintf(line, sizeof(line),
+             "Plugin VRAM (counted): about %.0f MB = %.0f MB loaded by the game + %.0f MB Direct GL + %.0f MB companion\n",
+             static_cast<double>(VideoMemory::pluginBytes()) / mb,
+             static_cast<double>(VideoMemory::bytes(VideoMemory::Owner::GameLoaded)) / mb,
+             static_cast<double>(VideoMemory::bytes(VideoMemory::Owner::DirectGL)) / mb,
+             static_cast<double>(VideoMemory::bytes(VideoMemory::Owner::Companion)) / mb);
+    out += line;
 }
 
 bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPath) const {
@@ -166,7 +190,7 @@ bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPat
     snprintf(line, sizeof(line), "HUDs profiled: %d\n", m_hudSnapshotCount); out += line;
     snprintf(line, sizeof(line), "Render mode: %s\n", threaded ? "threaded" : "synchronous"); out += line;
     snprintf(line, sizeof(line), "Target: %d fps (%.0f us/frame budget)\n", PluginConstants::TARGET_FPS, PluginConstants::FRAME_BUDGET_US); out += line;
-    appendMachine(out, m_startMemMB, processMemoryMB());
+    appendMachine(out, m_startMemMB, SystemInfo::processMemoryMB());
 
     // --- RENDER PROBE, only when it is on. A probe run's numbers are meaningless
     // without its configuration, and the configuration lives in the INI, not in the

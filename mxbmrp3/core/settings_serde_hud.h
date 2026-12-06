@@ -887,6 +887,7 @@ namespace Settings {
         using namespace Keys::PerformanceElems;
         saveBitAsKey(settings, FPS, elems, PerformanceHud::ELEM_FPS);
         saveBitAsKey(settings, CPU, elems, PerformanceHud::ELEM_CPU);
+        saveBitAsKey(settings, MEMORY, elems, PerformanceHud::ELEM_MEMORY);
     }
 
     // PerformanceHud: load elements from named keys
@@ -894,6 +895,7 @@ namespace Settings {
         using namespace Keys::PerformanceElems;
         loadBitFromKey(settings, FPS, elems, PerformanceHud::ELEM_FPS);
         loadBitFromKey(settings, CPU, elems, PerformanceHud::ELEM_CPU);
+        loadBitFromKey(settings, MEMORY, elems, PerformanceHud::ELEM_MEMORY);
     }
 
     // TimingHud: save secondary gap types as named keys

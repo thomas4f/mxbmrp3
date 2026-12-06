@@ -168,7 +168,6 @@ private:
     // The game process's private memory (MB) when the stint began; the report
     // prints it beside the figure at save time. 0 = unknown.
     double m_startMemMB = 0.0;
-    static double processMemoryMB();
 
     // Session high-water mark of the primitive counts handed to the engine (the
     // render-handoff cost the CPU times don't capture — see the perf drivers).

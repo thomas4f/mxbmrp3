@@ -96,7 +96,7 @@ TEST_CASE("buildFntMips: a level is the BOX AVERAGE of the one above it") {
 
 TEST_CASE("buildFntMips: a shipped font gets a full chain off its real atlas") {
     // The synthetic cases above prove the filter; this proves it actually runs on
-    // what ships, through the real decode path, at the real 2048^2 atlas size.
+    // what ships, through the real decode path, at the real 2048x640 atlas size.
     const std::string path = dataRoot() + "/fonts/RobotoMono-Regular.fnt";
     std::ifstream in(path, std::ios::binary);
     REQUIRE_MESSAGE(in.good(), "shipped font missing: ", path);
@@ -104,7 +104,9 @@ TEST_CASE("buildFntMips: a shipped font gets a full chain off its real atlas") {
                                std::istreambuf_iterator<char>());
     hudassets::FntFont f = hudassets::decodeFnt(bytes);
     REQUIRE(f.ok);
-    CHECK(f.cellH == 135);                    // the normalised shipped cell
+    CHECK(f.cellH == 90);                     // the normalised shipped cell
+    CHECK(f.aw == 2048);
+    CHECK(f.ah == 640);
     REQUIRE(f.mips.size() > 3);               // ~20px text lands on level 2-3
     CHECK(f.mips[0].w == f.aw);
     CHECK(f.mips[0].h == f.ah);

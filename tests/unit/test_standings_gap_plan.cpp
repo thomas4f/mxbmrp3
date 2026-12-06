@@ -10,11 +10,13 @@
 //   - LAPPED and FINISHED riders must fall back to the OFFICIAL gap. A live gap
 //     between riders on different laps is meaningless — it reads as a small
 //     time difference when the truth is "+1 lap".
-//   - A rider missing from the latest track-position batch has a STALE
-//     realTimeGap. The leader is the exception: its live gap is 0 by definition,
-//     so it is always fresh.
-//   - PLAYER reference subtracts the player's own live gap from every row, so a
-//     stale player sample would skew the entire column, not one cell.
+//   - A row is live only when the caller has a live gap from the reference
+//     rider to it right now (Row::liveValid); it is measured rider to rider, so
+//     the leader's row is live from the player's side like any other, and a
+//     rider ahead of the reference reads negative.
+//   - The official leader's zero official gap is a real value on whichever row
+//     the running order puts them (the "-" a live lead pass used to leave).
+//   - Under PLAYER reference a live gap is data enough: live from the gate.
 //
 // The formatting half (formatLapTime / formatTimeDiff) is covered by
 // test_plugin_utils.cpp, and the end-to-end strings by the Wine integration
@@ -48,9 +50,9 @@ Row runningRow() {
     r.index = 2;
     r.stateNormal = true;
     r.officialGap = 4200;
-    r.realTimeGap = 3900;
+    r.liveGap = 3900;   // from the table's reference rider
+    r.liveValid = true;
     r.bestLap = 95000;
-    r.hasActiveTrackPos = true;
     return r;
 }
 
@@ -173,23 +175,54 @@ TEST_CASE("reference row outside a race with no lap yet is a placeholder") {
     CHECK(planGap(t, r).kind == Kind::Placeholder);
 }
 
-TEST_CASE("the leader row is only the reference under LEADER reference") {
-    // Under PLAYER reference the leader is an ordinary row and gets a gap. Its
-    // realTimeGap is 0 (it IS the live-gap origin), and a zero live gap does not
-    // qualify for the live path, so the row reads from the official gap.
+TEST_CASE("the leader row is live from the player's side like any other row") {
+    // Under PLAYER reference the leader is an ordinary row. It used to read
+    // from the official gap in every mode (its gap to the leader is 0, and a
+    // zero never went live), so the one row the chasing player watches stood
+    // still between splits: 43 s without a change on the 5 Nov race tape.
     Table t = raceTable();
     t.reference = Reference::PLAYER;
-    t.playerLiveGap = 5000;
     t.playerOfficialGap = 5200;
     Row r = runningRow();
     r.isLeaderRow = true;
-    r.realTimeGap = 0;
-    r.officialGap = 0;  // the leader has no official gap either
+    r.isOfficialLeader = true;
+    r.officialGap = 0;
+    r.liveGap = -5100;   // the leader is 5.1 s ahead of the player right now
 
     Plan p = planGap(t, r);
     CHECK(p.kind == Kind::TimeDiff);
+    CHECK(p.value == -5100);
+    CHECK(p.style == Style::LIVE);
+
+    // No live gap right now: the official one, the leader's zero being data
+    r.liveValid = false;
+    p = planGap(t, r);
+    CHECK(p.kind == Kind::TimeDiff);
     CHECK(p.value == -5200);  // 0 - the player's own official gap
     CHECK(p.style == Style::OFFICIAL);
+}
+
+TEST_CASE("the official leader's zero gap is data on whichever row they are") {
+    // Live updates on "Gaps + order": a rider passes the leader on track, so
+    // the official leader is on row 2. With no live gap for a moment the row
+    // must still read from the official gaps, not show a placeholder.
+    Table t = raceTable();
+    t.reference = Reference::PLAYER;
+    t.playerOfficialGap = 700;
+    Row r = runningRow();
+    r.index = 1;
+    r.isLeaderRow = false;
+    r.isOfficialLeader = true;
+    r.officialGap = 0;
+    r.liveValid = false;
+
+    Plan p = planGap(t, r);
+    CHECK(p.kind == Kind::TimeDiff);
+    CHECK(p.value == -700);
+
+    // And an ordinary rider with no official gap yet has nothing to show
+    r.isOfficialLeader = false;
+    CHECK(planGap(t, r).kind == Kind::Placeholder);
 }
 
 // --- live vs official (leader reference) ------------------------------------
@@ -222,10 +255,10 @@ TEST_CASE("a FINISHED rider uses the official gap, never the live gap") {
     CHECK(p.style == Style::OFFICIAL);
 }
 
-TEST_CASE("a rider outside the track-position batch keeps the official gap") {
-    // Missing from the latest batch: realTimeGap is present but STALE.
+TEST_CASE("a rider with no live gap right now keeps the official gap") {
+    // Not sampled lately, or the reference rider is not: the caller says so.
     Row r = runningRow();
-    r.hasActiveTrackPos = false;
+    r.liveValid = false;
 
     Plan p = planGap(raceTable(), r);
     CHECK(p.kind == Kind::TimeDiff);
@@ -233,38 +266,17 @@ TEST_CASE("a rider outside the track-position batch keeps the official gap") {
     CHECK(p.style == Style::OFFICIAL);
 }
 
-TEST_CASE("a zero live gap never qualifies for the live path") {
-    // The rule that makes the leader exemption below narrower than it looks:
-    // realTimeGap must be strictly positive, leader or not. A rider showing 0
-    // has no live sample yet, rather than a live sample of zero.
+TEST_CASE("a rider ahead of the reference reads a negative live gap") {
+    // A pass on track the game has not made official: the passer is ahead of
+    // the rider the gaps are measured from. The gap used to freeze instead.
     Table t = raceTable();
     Row r = runningRow();
-    r.realTimeGap = 0;
+    r.liveGap = -300;
 
     Plan p = planGap(t, r);
-    CHECK(p.style == Style::OFFICIAL);
-    CHECK(p.value == 4200);
-}
-
-TEST_CASE("the leader is exempt from the FRESHNESS requirement only") {
-    // isLeaderRow waives hasActiveTrackPos, not realTimeGap > 0. Two rows
-    // identical but for the flag: the leader still goes live without a fresh
-    // sample, the ordinary rider falls back to the official gap.
-    Table t = raceTable();
-    t.reference = Reference::PLAYER;
-    t.playerLiveGap = 2000;
-
-    Row leader = runningRow();
-    leader.isLeaderRow = true;
-    leader.hasActiveTrackPos = false;
-    leader.realTimeGap = 900;
-    Plan lp = planGap(t, leader);
-    CHECK(lp.style == Style::LIVE);
-    CHECK(lp.value == 900 - 2000);
-
-    Row other = leader;
-    other.isLeaderRow = false;
-    CHECK(planGap(t, other).style == Style::OFFICIAL);
+    CHECK(p.kind == Kind::TimeDiff);
+    CHECK(p.style == Style::LIVE);
+    CHECK(p.value == -300);
 }
 
 TEST_CASE("live gaps switched off forces the official gap") {
@@ -279,7 +291,7 @@ TEST_CASE("live gaps switched off forces the official gap") {
 TEST_CASE("no gap data at all is a placeholder") {
     Row r = runningRow();
     r.officialGap = 0;
-    r.realTimeGap = 0;
+    r.liveValid = false;
     r.gapLaps = 0;
 
     CHECK(planGap(raceTable(), r).kind == Kind::Placeholder);
@@ -287,12 +299,11 @@ TEST_CASE("no gap data at all is a placeholder") {
 
 // --- player reference -------------------------------------------------------
 
-TEST_CASE("player-relative live gap is the difference of the two live gaps") {
+TEST_CASE("player-relative live gap is the gap from the player to the row") {
     Table t = raceTable();
     t.reference = Reference::PLAYER;
-    t.playerLiveGap = 5000;
     Row r = runningRow();
-    r.realTimeGap = 3900;  // ahead of the player
+    r.liveGap = -1100;  // ahead of the player
 
     Plan p = planGap(t, r);
     CHECK(p.kind == Kind::TimeDiff);
@@ -300,31 +311,35 @@ TEST_CASE("player-relative live gap is the difference of the two live gaps") {
     CHECK(p.style == Style::LIVE);
 }
 
-TEST_CASE("a stale PLAYER sample falls the whole column back to official gaps") {
-    // The caller zeroes playerLiveGap when the player's own track-position
-    // sample is stale. Without the guard every row would be offset by 0 and read
-    // as a leader-relative gap while claiming to be player-relative.
+TEST_CASE("a row with no live gap from the player falls back to the official gaps") {
     Table t = raceTable();
     t.reference = Reference::PLAYER;
-    t.playerLiveGap = 0;       // stale -> gated to 0 by the caller
-    t.playerIsLeader = false;  // and not the leader, so 0 is not legitimate
     t.playerOfficialGap = 5000;
+    Row r = runningRow();
+    r.liveValid = false;
 
-    Plan p = planGap(t, runningRow());
+    Plan p = planGap(t, r);
     CHECK(p.style == Style::OFFICIAL);
     CHECK(p.kind == Kind::TimeDiff);
     CHECK(p.value == 4200 - 5000);
 }
 
-TEST_CASE("a player who IS the leader has a legitimate zero live gap") {
+TEST_CASE("player reference is live from the gate, before any official gap") {
+    // From the gate to the player's first split there is no official gap, so
+    // the column showed best laps (none yet: placeholders) for 24 s on the
+    // 5 Nov race tape while the live gaps were there after 2.5 s.
     Table t = raceTable();
     t.reference = Reference::PLAYER;
-    t.playerLiveGap = 0;
-    t.playerIsLeader = true;
+    t.playerHasGapData = false;
+    Row r = runningRow();
+    r.officialGap = 0;
+    r.bestLap = 0;
+    r.liveGap = 800;
 
-    Plan p = planGap(t, runningRow());
+    Plan p = planGap(t, r);
+    CHECK(p.kind == Kind::TimeDiff);
     CHECK(p.style == Style::LIVE);
-    CHECK(p.value == 3900);
+    CHECK(p.value == 800);
 }
 
 TEST_CASE("a whole-lap difference outranks a time difference") {
@@ -370,6 +385,7 @@ TEST_CASE("with no player reference yet, the column shows absolute best laps") {
     t.reference = Reference::PLAYER;
     t.playerHasGapData = false;
     Row r = runningRow();
+    r.liveValid = false;
     r.bestLap = 94500;
 
     Plan p = planGap(t, r);
@@ -383,6 +399,7 @@ TEST_CASE("with no player reference and no lap time, the cell is a placeholder")
     t.reference = Reference::PLAYER;
     t.playerHasGapData = false;
     Row r = runningRow();
+    r.liveValid = false;
     r.bestLap = 0;
 
     CHECK(planGap(t, r).kind == Kind::Placeholder);
@@ -452,7 +469,6 @@ TEST_CASE("adjacent tint marks the row above as Ahead and below as Behind") {
     t.scope = Scope::ADJACENT;
     t.reference = Reference::PLAYER;
     t.playerRowIndex = 5;
-    t.playerLiveGap = 4000;
 
     Row above = runningRow();
     above.index = 4;
@@ -514,6 +530,7 @@ TEST_CASE("no tint while the player has no gap data") {
     t.playerHasGapData = false;
     Row r = runningRow();
     r.index = 4;
+    r.liveValid = false;
 
     Plan p = planGap(t, r);
     REQUIRE(p.kind == Kind::LapTime);
@@ -525,7 +542,6 @@ TEST_CASE("no tint outside adjacent scope") {
     t.scope = Scope::ALL;
     t.reference = Reference::PLAYER;
     t.playerRowIndex = 5;
-    t.playerLiveGap = 4000;
     Row r = runningRow();
     r.index = 4;
 
@@ -574,4 +590,29 @@ TEST_CASE("every input combination yields a usable plan") {
             }
         }
     }
+}
+
+TEST_CASE("player reference, not live: the gap held at the last timing point outranks the official difference") {
+    // The two official gaps are each refreshed at their own rider's crossing,
+    // so their difference mixes two moments: on the 5 Nov race tape it showed
+    // a rider on the wrong side of the player for 45 s, 11.5 s out at worst.
+    Table t = raceTable();
+    t.reference = Reference::PLAYER;
+    t.liveGapsEnabled = false;
+    t.playerOfficialGap = 5000;
+    Row r = runningRow();   // official 4200: "0.8 s ahead" by the difference
+    r.heldValid = true;
+    r.heldGap = 350;        // in truth 0.35 s behind at the last timing point
+
+    Plan p = planGap(t, r);
+    CHECK(p.kind == Kind::TimeDiff);
+    CHECK(p.value == 350);
+    CHECK(p.style == Style::OFFICIAL);
+
+    // A lap apart, the laps still win; and a finished rider's gap is final
+    r.gapLaps = 1;
+    CHECK(planGap(t, r).kind == Kind::LapDiff);
+    r.gapLaps = 0;
+    r.isFinished = true;
+    CHECK(planGap(t, r).value == 4200 - 5000);
 }

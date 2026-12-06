@@ -238,7 +238,7 @@ The **Carousel** deck turns through Gap, Rival, Session, Inputs, Lap Log, Combo 
 | <img src="assets/icons/hud-radar.svg" width="20" height="20" alt=""> | **Radar** | Proximity radar with approach alerts and distance arrows |
 | <img src="assets/icons/hud-ideallap.svg" width="20" height="20" alt=""> | **Ideal Lap** | Best sector times and theoretical ideal lap |
 | <img src="assets/icons/hud-session.svg" width="20" height="20" alt=""> | **Session** | Session info (type, track, format, server, weather) |
-| <img src="assets/icons/hud-performance.svg" width="20" height="20" alt=""> | **Performance** | FPS and the plugin's own per-frame time |
+| <img src="assets/icons/hud-performance.svg" width="20" height="20" alt=""> | **Performance** | FPS, the plugin's own per-frame time, and the plugin's and the game's memory and graphics memory |
 | <img src="assets/icons/hud-stats.svg" width="20" height="20" alt=""> | **Stats** | Riding stats with columns for last lap, session, and all-time totals |
 | <img src="assets/icons/hud-telemetry.svg" width="20" height="20" alt=""> | **Telemetry** | Throttle, brake, suspension graphs |
 | <img src="assets/icons/hud-deltatrace.svg" width="20" height="20" alt=""> | **Delta Trace** | Your gap to your all-time or session PB or last lap across the whole lap |
@@ -428,6 +428,9 @@ Installing manually from the [ZIP archive](#manual-installation) avoids most of 
 ### Stutters or FPS Drops
 - The plugin's cost is steady: about the same work every frame, growing with the HUDs you have on and the riders on track. While you ride it writes no files and makes no network calls on the game's thread (it saves when you pause, pit or leave the track). A stutter that comes and goes very likely has a cause that comes and goes too, such as background apps, Windows updates or antivirus scans, recording software, or the PC running hot; see the [MX Bikes Troubleshooting Guide](https://gist.github.com/thomas4f/1fd379fafb4ab402b48424ae1c9cf2bd)
 - To check, turn on **Benchmark profiler** (Settings > Performance, under More), ride until it happens, and send the report from `Documents\PiBoSo\[Game]\mxbmrp3\benchmarks\` together with `mxbmrp3_log.txt`
+
+### Game Uses a Lot of Memory
+- Turn on **Memory** (Settings > Performance) to watch four figures in the Performance HUD, each with a trend line over the last ten minutes, its value now and the most since launch. **Plugin RAM** is what MXBMRP3 itself allocates (a few MB; the game also keeps the plugin's pictures and fonts in memory, a steady few hundred MB that counts as the game's) and **Game RAM** is the whole game with everything loaded into it. **Plugin VRAM** and **Game VRAM** are the same pair for graphics memory; the plugin's is its own count of the pictures and fonts it brings, and the game's needs Windows 10 or later. The log notes all of them whenever one moves, and at least every ten minutes. If the game's figure keeps climbing, send `mxbmrp3_log.txt` before you restart the game, as each launch starts a new log
 
 ### Game Fails to Launch, Crashes, or Shows Black Screen
 - See the [MX Bikes Troubleshooting Guide](https://gist.github.com/thomas4f/1fd379fafb4ab402b48424ae1c9cf2bd) for general game issues (crashes, mods, plugins, RAM, controllers)

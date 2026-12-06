@@ -162,6 +162,15 @@ report-only `dll-coverage` (`./tools/install_deps.sh codeql` once, then
 `MXBMRP3_CODEQL=1 ctest --test-dir build/tests -R codeql`). TESTING.md ->
 *CodeQL* has when to run it, its cost, the baseline file and its false-green guards.
 
+`./tests/integration/run_game_demo.sh` (CTest gate `game-demo`, opt-in) loads
+the plugin into the **real game**: the free MX Bikes demo under Wine, clicked
+onto a track, then the plugin log and crash folder are checked and a screenshot
+of the game's own renderer is kept in `build/game-demo/`. The repo and CI carry
+no copy of the game, so point it at one you installed:
+`MXBMRP3_GAME_DEMO=<game folder> ctest --test-dir build/tests -R game-demo`
+(`./tools/install_deps.sh gamedemo` adds xdotool). The script's header has why
+the game cannot be trimmed and how the clicks stay robust.
+
 `check_session_hook.sh` is the odd one out: it tests a *script*, not the plugin.
 `.claude/hooks/session-start.sh` is what makes an unprovisioned box
 distinguishable from a healthy one - and a box missing a gate's tool produces

@@ -326,8 +326,8 @@ void StandingsHud::formatDisplayEntries(const std::vector<int>& classificationOr
         // palette slots.
         bool isPlayerRow = (entry.raceNum == displayRaceNum);
 
-        const StandingsGap::Row gapRow = RunningOrder::gapRow(entry.raceNum, static_cast<int>(entryIdx), isPlayerRow,
-                                                              entry.position == Position::FIRST);
+        const StandingsGap::Row gapRow = RunningOrder::gapRow(gapTable, entry.raceNum, static_cast<int>(entryIdx),
+                                                              isPlayerRow, entry.position == Position::FIRST);
 
         const StandingsGap::Plan gapPlan = StandingsGap::planGap(gapTable, gapRow);
 

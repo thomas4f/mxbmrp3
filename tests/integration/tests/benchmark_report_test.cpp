@@ -125,6 +125,13 @@ TEST_CASE("benchmark report shows a game freeze as a long frame with little plug
         REQUIRE(host.hasBenchmarkSurfaces());
         host.startup(saveWin);
         REQUIRE(host.bmExists());
+        // A MemoryWatch sample (the worker that takes the real ones is off here), so
+        // the report has a peak since launch to print.
+        // The plugin's own peak is a figure no real run reaches, so the report's
+        // line can only have come from the sample.
+        auto memSample = host.sym<void (*)(double, long long, double, double, double, double)>("MXBMRP3_Test_MemorySample");
+        REQUIRE(memSample);
+        memSample(4000.0, 1000, 2048.0, 300.0, 1800.0, 8192.0);
         host.session(/*session=*/1, /*numLaps=*/0);
         host.bmSetVisible(true);
         host.draw();
@@ -149,6 +156,21 @@ TEST_CASE("benchmark report shows a game freeze as a long frame with little plug
         CHECK(text.find("CPU: ", context) != std::string::npos);
         CHECK(text.find("RAM: ", context) != std::string::npos);
         CHECK(text.find("Game memory: ", context) != std::string::npos);
+        CHECK(text.find("Game memory peak since launch: 2048 MB", context) != std::string::npos);
+        // What the plugin itself holds, live, beside its own peak.
+        const auto pluginMem = text.find("Plugin memory: ", context);
+        REQUIRE(pluginMem != std::string::npos);
+        double pluginNow = 0.0, pluginPeak = 0.0;
+        REQUIRE(sscanf(text.c_str() + pluginMem, "Plugin memory: %lf MB now, %lf MB peak since launch",
+                       &pluginNow, &pluginPeak) == 2);
+        CHECK(pluginNow > 0.0);
+        CHECK(pluginNow < 512.0);
+        CHECK(pluginPeak == 4000.0);
+        // Graphics memory: the game's figure as sampled, and the plugin's own
+        // count broken down by who put it there.
+        CHECK(text.find("Game VRAM: 1800 MB now, 1800 MB peak since launch, card 8192 MB", context) != std::string::npos);
+        CHECK(text.find("Plugin VRAM (counted): about ", context) != std::string::npos);
+        CHECK(text.find(" MB loaded by the game + ", context) != std::string::npos);
 
         // The longest frame is the freeze, and the plugin's share of it is small.
         const auto table = text.find("=== WORST FRAMES");

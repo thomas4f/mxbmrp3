@@ -3,6 +3,7 @@
 #include "thread_detach_grace.h"
 #include "thread_safety.h"
 #include "../diagnostics/logger.h"
+#include "../diagnostics/memory_watch.h"
 
 #include <windows.h>
 
@@ -147,6 +148,11 @@ public:
     bool stopRequested MXB_GUARDED_BY(mutex) = false;
     bool logWake MXB_GUARDED_BY(mutex) = false;
     std::atomic<bool> finished{false};
+    // Set by the destructor (the unload-without-Shutdown path, loader lock held): the
+    // worker then skips MemoryWatch::stop(), whose COM releases can unload driver DLLs
+    // and so need that lock. The references are left to the dying process, as
+    // SpotterManager's m_abandonComCleanup does.
+    std::atomic<bool> abandonComCleanup{false};
     // joined-by: AtomicFileWriter::stop() (PluginManager::shutdown, after the last save, and
     // the initialize() rollback); the destructor below spins then detaches. Touched only by
     // start()/stop() on the game thread and by the destructor.
@@ -167,6 +173,7 @@ private:
 Worker::~Worker() {
     s_running.store(false);
     if (!thread.joinable()) return;
+    abandonComCleanup.store(true, std::memory_order_release);
     for (int i = 0; i < 100; ++i) {
         if (mutex.try_lock()) {
             stopRequested = true;
@@ -223,6 +230,20 @@ void runWorker(Worker& w) {
                 Logger::getInstance().flushPending();
             } catch (...) {}
             if (exiting) break;
+            // The game's memory for the log, the Performance HUD and the Benchmark report
+            // (memory_watch.h). Here because this loop is the plugin's one tick that also
+            // runs in menus. NOT on the exiting pass: the first sample loads DXGI, which
+            // takes the loader lock the unload-without-Shutdown path is holding.
+            try {
+                MemoryWatch::tick();
+            } catch (...) {}
+        }
+        // On this thread, not in a destructor: what the sampling holds are COM objects.
+        // Only on the orchestrated Shutdown() path - see abandonComCleanup.
+        if (!w.abandonComCleanup.load(std::memory_order_acquire)) {
+            try {
+                MemoryWatch::stop();
+            } catch (...) {}
         }
     } catch (...) {
         s_running.store(false);

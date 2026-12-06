@@ -287,19 +287,21 @@ TEST_CASE("hud_sw_renderer: setViewport maps [0,1] into the sub-rect; outside-[0
 }
 
 TEST_CASE("hud_sw_renderer: minified text keeps its antialiased edges") {
-    // THE FIELD BUG. The shipped .fnt cell is 135px, deliberately, so a scaled-up
-    // widget stays crisp; ordinary HUD text is ~20px. So every normal string
-    // MINIFIES the atlas about 7x, and a single bilinear tap reads 4 texels of a
-    // ~49-texel footprint. What it drops is precisely the partial-coverage texels
+    // THE FIELD BUG. The shipped .fnt cell is far taller than ordinary HUD text
+    // (135px when this was reported, 90px since Dec 2026, against ~20px). So
+    // every normal string MINIFIES the atlas several times over, and a single
+    // bilinear tap reads 4 texels of a footprint of twenty or more. What it drops is precisely the partial-coverage texels
     // along a stroke's edge, so strokes thin out and go ragged - reported from the
     // field as text that "is not smooth any more" beside the game's own renderer,
     // which mips the same atlas.
     //
     // The instrument is the SHAPE of the coverage histogram, not a pixel count:
     // undersampling does not merely change pixels, it collapses them toward
-    // all-or-nothing. Measured on the shipped RobotoMono at 20px -
+    // all-or-nothing. Measured on the shipped RobotoMono at 20px, 135px cell -
     //   without mips: 394 lit pixels, mean coverage 201  (a hard stencil)
     //   with mips:    805 lit pixels, mean coverage  93  (real antialiasing)
+    // and with mips on the 90px cell 935 lit pixels, 454 of them partial: less
+    // minification, so a little more of each stroke is full ink
     // - so the thresholds below sit in the wide gap between those, and removing
     // the mip path from drawStringFnt fails this case rather than nudging it.
     hudsw::Image im; im.resize(1920, 1080);
@@ -309,7 +311,7 @@ TEST_CASE("hud_sw_renderer: minified text keeps its antialiased edges") {
     std::strcpy(s.m_szString, "Standings");
     s.m_afPos[0] = 0.05f; s.m_afPos[1] = 0.30f;
     s.m_iFont = 1;
-    s.m_fSize = 0.0185f;                 // ~20px of a 135px cell: ~7x minification
+    s.m_fSize = 0.0185f;                 // ~20px of a 90px cell: ~4.5x minification
     s.m_iJustify = 0;
     s.m_ulColor = abgr(255, 255, 255);
     tf.strings.push_back(s);
@@ -330,7 +332,7 @@ TEST_CASE("hud_sw_renderer: minified text keeps its antialiased edges") {
                              "sampled as a hard stencil, not resolved");
     CHECK_MESSAGE(mean < 140.0, "mean coverage " << mean << " is stencil-shaped; "
                                 "antialiased text is dominated by partial pixels");
-    CHECK_MESSAGE(partial * 2 > lit, "only " << partial << " of " << lit
+    CHECK_MESSAGE(partial * 5 > lit * 2, "only " << partial << " of " << lit
                   << " lit pixels carry partial coverage");
 }
 

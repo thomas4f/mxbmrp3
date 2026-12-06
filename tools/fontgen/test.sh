@@ -187,6 +187,14 @@ for f in names:
     digits = {advance(cp) for cp in range(ord("0"), ord("9") + 1)}
     if len(digits) != 1:
         fails.append(f"{f}: digit advances differ {sorted(digits)}")
+    # One atlas size for every font, and the digit advance the layout is built
+    # on (22/45 of the cell): regen_shipped.sh and kRefCellHeight say why.
+    cell = struct.unpack_from("<i", data, 264)[0]
+    size = struct.unpack_from("<ii", data, HDR + 4)
+    if size != (2048, 640):
+        fails.append(f"{f}: atlas is {size[0]}x{size[1]}, not 2048x640")
+    if digits != {cell * 22 // 45} or cell % 45:
+        fails.append(f"{f}: cell {cell}, digit advance {sorted(digits)}: not 22/45 of the cell")
 if fails:
     print("FAIL:")
     for f in fails: print("  -", f)
