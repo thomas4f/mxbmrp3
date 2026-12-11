@@ -683,6 +683,9 @@ void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* saveP
                            baseAnchorKeysInFile.count(std::string("SpotterWidget|") + Keys::Base::OFFSET_X) > 0,
                            baseAnchorKeysInFile.count(std::string("SpotterWidget|") + Keys::Base::COMPANION_X) > 0);
 
+    // UNITS -> SYSTEM (files written at version <= 12): see the function.
+    migrateUnitsToSystem(loadedVersion, hudManager);
+
     // SETTINGS BUTTON -> TOGGLES STRIP (files with no strip section): see the function.
     migrateSettingsButton();
 

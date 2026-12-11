@@ -26,6 +26,7 @@
 #pragma once
 
 #include <cstdint>   // uint32_t textColor -- the unit build compiles this header standalone
+#include "pack_paint.h"
 
 namespace PitboardLayout {
 
@@ -55,6 +56,11 @@ struct BoardGeometry {
     // NOT in kBoardGeometryIni below because that table parses floats, and a
     // 32-bit colour word does not survive a float round-trip.
     uint32_t textColor = 0xFF000000;
+
+    // [paint] color-1 / color-2: the colours the paint layers are drawn in
+    // (pack_paint.h). Rides the base copy like every number here, so a
+    // colourway is these two lines and a `base`.
+    PackPaint::Colors paint;
 
     // Width from height, at this board's proportions. uiAspect is the global
     // pixel-aspect correction; the caller passes it so this stays free of the

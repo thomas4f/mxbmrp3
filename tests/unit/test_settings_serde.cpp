@@ -408,3 +408,34 @@ TEST_CASE("every Notices switch round-trips through its own key") {
     }
     CHECK(all.size() == static_cast<size_t>(flags));   // no two switches share a key
 }
+
+// The units' INI value (core/unit_region.h): SYSTEM follows the Windows region,
+// a unit name is the player's pick, and junk falls back to System (the
+// default) rather than to a unit the player never chose.
+TEST_CASE("Settings serde: unit settings write SYSTEM or the picked unit") {
+    UnitSetting<SpeedWidget::SpeedUnit> speed;
+    CHECK(std::string(unitSettingToString(speed, speedUnitToString)) == "SYSTEM");
+
+    applyUnitSetting(speed, "KMH", stringToSpeedUnit, speedUnitToString);
+    CHECK_FALSE(speed.followSystem);
+    CHECK(speed.chosen == SpeedWidget::SpeedUnit::KMH);
+    CHECK(std::string(unitSettingToString(speed, speedUnitToString)) == "KMH");
+
+    applyUnitSetting(speed, "SYSTEM", stringToSpeedUnit, speedUnitToString);
+    CHECK(speed.followSystem);
+
+    // A 1.37 file's explicit default stays a pick until the migration decides.
+    applyUnitSetting(speed, "MPH", stringToSpeedUnit, speedUnitToString);
+    CHECK_FALSE(speed.followSystem);
+    CHECK(speed.chosen == SpeedWidget::SpeedUnit::MPH);
+
+    applyUnitSetting(speed, "furlongs", stringToSpeedUnit, speedUnitToString);
+    CHECK(speed.followSystem);
+
+    UnitSetting<FuelWidget::FuelUnit> fuel;
+    applyUnitSetting(fuel, "GALLONS", stringToFuelUnit, fuelUnitToString);
+    CHECK(std::string(unitSettingToString(fuel, fuelUnitToString)) == "GALLONS");
+    UnitSetting<TemperatureUnit> temp;
+    applyUnitSetting(temp, "FAHRENHEIT", stringToTempUnit, tempUnitToString);
+    CHECK(std::string(unitSettingToString(temp, tempUnitToString)) == "FAHRENHEIT");
+}

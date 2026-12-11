@@ -23,6 +23,9 @@
 //   - a base that is missing, or is itself a skin, rejects the pack whole --
 //     no half-registered pack, and the by-name degradation covers rendering;
 //   - a standalone pack still requires the full set (the old rule, untouched);
+//   - an inherited part is the BASE'S sprite, not a second registration, and the
+//     paint layers follow the background (an ini-only colourway draws them in its
+//     own colours, a skin with its own background draws none);
 //   - art over hudassets::kMaxTexDim counts as absent: a standalone pack is
 //     skipped and a skin's own oversized file is never registered, so the game
 //     never loads it (a tiny RLE .tga can declare 4096+ px; see
@@ -174,6 +177,72 @@ TEST_CASE("gamepad skin: its own ini keys override the inherited geometry") {
     CHECK(host.gamepadGeomWidth("wideskin") == doctest::Approx(1234.0f));
     // An ini-only skin is legal: every stem resolves from the base.
     CHECK(host.gamepadStemSource("wideskin", kBackground) == 1);
+
+    host.shutdown();
+}
+
+// The part index of a stem, read from the DLL's own table (the paint layers sit
+// past the required set, so the fixture's stem count does not reach them).
+int padPart(PluginHost& host, const char* stem) {
+    for (int i = 0; i < 64; ++i) {
+        const std::string name = host.gamepadStemName(i);
+        if (name.empty()) break;
+        if (name == stem) return i;
+    }
+    return -1;
+}
+
+TEST_CASE("colourway: a skin draws the base's own sprites and paint layers, in its colours") {
+    // SHARED SPRITES: an inherited part must carry the BASE'S index -- the same
+    // picture registered once -- where every skin used to register the base's
+    // files again under indices of its own, one more copy in video memory per
+    // skin (20 shipped pads registered 340 pictures for 52 files).
+    //
+    // PAINT FOLLOWS THE BACKGROUND (pack_paint.h): an ini-only colourway draws the
+    // base's paint layers in its own [paint] colours, while a skin with its own
+    // background.tga (every user skin made before paint existed) draws none of
+    // them, so its picture shows exactly as drawn.
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    StagedTree tree("colourway");
+    stageBasePad(host, tree.pads(), "basepad", 900.0f);
+    writeTga(tree.pads() + "\\basepad\\paint_1.tga", 8, 8);
+    writeText(tree.pads() + "\\basepad\\basepad.ini", "[paint]\ncolor-1 = #f8f8f8\n");
+
+    const std::string red = tree.pads() + "\\red";
+    makeDirs(red);
+    writeText(red + "\\red.ini", "[pack]\nbase = basepad\n\n[paint]\ncolor-1 = #ff8800\n");
+
+    const std::string drawn = tree.pads() + "\\drawn";
+    makeDirs(drawn);
+    writeTga(drawn + "\\background.tga", 8, 8);
+    writeText(drawn + "\\drawn.ini", "[pack]\nbase = basepad\n");
+
+    host.startup((tree.cwd + "\\save\\").c_str());
+
+    const int paint = padPart(host, "paint_1");
+    REQUIRE(paint > 0);
+    const int basePaint = host.packSprite(false, "basepad", paint);
+    REQUIRE(basePaint > 0);
+
+    // The colourway: every part, paint included, is the base's own sprite.
+    CHECK(host.packSprite(false, "red", kBackground) == host.packSprite(false, "basepad", kBackground));
+    CHECK(host.packSprite(false, "red", kStick) == host.packSprite(false, "basepad", kStick));
+    CHECK(host.packSprite(false, "red", paint) == basePaint);
+    // ...in its own colour (#ff8800 as ABGR), the base keeping its own.
+    CHECK(host.packPaintColor(false, "red", 0) == 0xFF0088FFu);
+    CHECK(host.packPaintColor(false, "basepad", 0) == 0xFFF8F8F8u);
+
+    // The drawn skin: its own background, a fresh sprite, and no paint at all.
+    const int ownBg = host.packSprite(false, "drawn", kBackground);
+    CHECK(ownBg > 0);
+    CHECK(ownBg != host.packSprite(false, "basepad", kBackground));
+    CHECK(host.packSprite(false, "drawn", paint) == 0);
+    CHECK(host.packSprite(false, "drawn", kStick) == host.packSprite(false, "basepad", kStick));
+
+    // And the shared indices are what was registered: the order check walks
+    // every pack's parts against the files behind them.
+    CHECK(host.spriteOrderMismatches() == 0);
 
     host.shutdown();
 }

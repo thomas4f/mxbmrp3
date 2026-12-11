@@ -6,6 +6,7 @@
 #include "lap_widget.h"
 #include "../core/i18n.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "../diagnostics/logger.h"
@@ -156,7 +157,9 @@ void LapWidget::rebuildRenderData() {
         valueColor = this->getColor(ColorSlot::MUTED);
         snprintf(lapValueBuffer, sizeof(lapValueBuffer), "%s", Placeholders::GENERIC);
     } else if (showTotalLaps) {
-        snprintf(lapValueBuffer, sizeof(lapValueBuffer), "%d/%d", currentLap, totalLaps);
+        // Past the flag the count stops at the race's laps: the cool-down lap
+        // is no lap of the race (5/5, never 6/5), as the Race deck shows it
+        snprintf(lapValueBuffer, sizeof(lapValueBuffer), "%d/%d", std::min(currentLap, totalLaps), totalLaps);
     } else {
         snprintf(lapValueBuffer, sizeof(lapValueBuffer), "%d", currentLap);
     }

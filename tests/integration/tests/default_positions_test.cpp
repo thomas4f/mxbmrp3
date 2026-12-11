@@ -114,18 +114,20 @@ void onTrack(PluginHost& host) {
 
 // THE ACCEPTED OVERLAPS. The right column has 24 cells under the Map above Gear
 // and Speed, and four of its members are taller, so they end inside both: Charts
-// with its one default chart, Performance and Stats (27 cells, one into Gear)
-// and Records (32, six into Gear). FMX (26) ends on Gear's top edge.
+// with its one default chart and Stats (27 cells, one into Gear), Records (32,
+// six into Gear) and Performance (fourteen into Gear, so over RPM too: its
+// Memory section is on by default since 1.37, Thomas 2026-12-10). FMX (26) ends
+// on Gear's top edge.
 // Thomas chose one column over a second one under Standings (2026-10-23: HUDs
 // previewed from the Toggles strip opening left, then right, then left were hard
 // to follow), as he chose it for Charts before (2026-10-22): an overlap is the
 // player's to move. Named here, with how many cells each reaches into Gear (FMX's
 // none is pinned, not accepted), so it is a decision, not a hole: any other overlap fails, and the groups case
 // pins the reach.
-struct TallMember { const char* name; int intoGear; };
+struct TallMember { const char* name; int intoGear; bool overRpm; };
 const TallMember kTallRightColumn[] = {
-    { "session_charts_hud", 1 }, { "performance_hud", 1 }, { "stats_hud", 1 },
-    { "fmx_hud", 0 }, { "records_hud", 6 },
+    { "session_charts_hud", 1, false }, { "performance_hud", 14, true }, { "stats_hud", 1, false },
+    { "fmx_hud", 0, false }, { "records_hud", 6, false },
 };
 
 bool inList(const char* name, const char* const* list, size_t n) {
@@ -135,9 +137,11 @@ bool inList(const char* name, const char* const* list, size_t n) {
 }
 
 bool acceptedOverlap(const char* off, const char* on) {
-    if (std::string(on) != "gear_widget" && std::string(on) != "speed_widget") return false;
+    const std::string o(on);
+    const bool gearOrSpeed = o == "gear_widget" || o == "speed_widget";
+    if (!gearOrSpeed && o != "rpm_widget") return false;
     for (const TallMember& m : kTallRightColumn)
-        if (m.intoGear > 0 && std::string(off) == m.name) return true;
+        if (m.intoGear > 0 && std::string(off) == m.name) return gearOrSpeed || m.overRpm;
     return false;
 }
 

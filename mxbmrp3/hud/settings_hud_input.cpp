@@ -15,6 +15,7 @@
 #include "gamepad_widget.h"
 #include "settings/whats_new.h"
 #include "settings/settings_layout.h"
+#include "settings/brapped_button.h"
 #include "telemetry_hud.h"
 #include "rumble_hud.h"
 #include "helmet_overlay_hud.h"
@@ -122,9 +123,16 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
         case ClickRegion::CYCLE_DOWN:
             applyCycleControl(region, region.type == ClickRegion::CYCLE_UP);
             break;
-        case ClickRegion::SLIDER: case ClickRegion::DROPDOWN: case ClickRegion::DROPDOWN_OPTION:
+        case ClickRegion::SLIDER: case ClickRegion::DROPDOWN_OPTION:
             handleControlRegion(region);   // settings_controls.cpp
             break;
+        // A dropdown's box only opens or shuts its list; the pick is a
+        // DROPDOWN_OPTION and saves through the tail below. Returning here keeps
+        // an open-and-shut from marking settings pending (an auto-save rewrote an
+        // unchanged file, and with auto-save off the footer lit "Save").
+        case ClickRegion::DROPDOWN:
+            handleControlRegion(region);   // settings_controls.cpp
+            return;
 
         case ClickRegion::HUD_TOGGLE:
             handleHudToggleClick(region);
@@ -275,7 +283,6 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
             return;  // No save here - switchProfile marks settings dirty; the deferred save flushes it
         // Note: Tab-specific handlers moved to settings_tab_*.cpp files:
         // RECORDS_COUNT, PITBOARD_SHOW_MODE, TIMING_*, GAPBAR_*,
-        // SPEED_UNIT, FUEL_UNIT,
         // GRID_SNAP, UPDATE_CHECK, COPY_*, RESET_*
         // Clock widget toggles (used from Widgets tab and General tab)
         case ClickRegion::CLOCK_FORMAT_TOGGLE:
@@ -319,6 +326,9 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
             return;  // Don't save settings, just UI state change
         case ClickRegion::FIND_FIELD:
             openFind();   // settings_hud_find.cpp
+            return;
+        case ClickRegion::OPEN_BRAPPED:
+            BrappedButton::open();   // brapped_button.cpp
             return;
         case ClickRegion::CLOSE_BUTTON:
             handleCloseButtonClick();
@@ -624,6 +634,7 @@ static bool isPerturbSafe(SettingsHud::ClickRegion::Type t) {
         case CR::OPEN_LINK_KOFI:
         case CR::OPEN_LINK_GITHUB:
         case CR::OPEN_LINK_OVERLAY:
+        case CR::OPEN_BRAPPED:
         case CR::UPDATE_CHECK_NOW:
         case CR::UPDATE_INSTALL:
         case CR::PROBE_SWEEP:
@@ -723,7 +734,7 @@ bool SettingsHud::testPerturbRegion(size_t i, bool alternate) {
 // `only` < 0 changes every control; otherwise only that one (0-based), and returns
 // 1 when it was changed, 2 when it had nothing to change to, 0 when there is no
 // such control.
-int SettingsHud::testPerturbWalk(int only, bool alternate, std::string* idOut) {
+int SettingsHud::testPerturbWalk(int only, bool alternate, std::string* idOut, bool landed) {
     int controls = 0;
     bool skipNext = false;
     std::string rowId;
@@ -742,6 +753,22 @@ int SettingsHud::testPerturbWalk(int only, bool alternate, std::string* idOut) {
         }
         if (controls++ != only) continue;
         if (idOut) *idOut = rowId + "|" + r.tooltipId;
+        // A list row the view cannot show keeps its regions, but at no size, so
+        // a click misses it. A player scrolls to it first: land the list on the
+        // row (as a Find result or a "New" row does) and find the control again.
+        // Until 1.37 the Widgets and Decks lists happened to land on a "New" row
+        // that brought their last rows into view; without one, G-Force and the
+        // Combo deck sat below the view and "changed nothing in the saved file".
+        if ((r.width <= 0.0f || r.height <= 0.0f) && !landed) {
+            if (const HudGroupList::List* list = HudGroupList::of(m_activeTab)) {
+                for (int k = 0; k < list->rowCount; ++k) {
+                    if (rowId != list->rows[k].tooltipId) continue;
+                    m_listJumpTo = list->rows[k].tooltipId;
+                    rebuildRenderData();
+                    return testPerturbWalk(only, alternate, idOut, true);
+                }
+            }
+        }
         return testPerturbRegion(i, alternate) ? 1 : 2;
     }
     return only < 0 ? controls : 0;

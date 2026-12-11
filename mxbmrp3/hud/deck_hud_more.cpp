@@ -682,9 +682,10 @@ void DeckHud::gatherSession() {
 
 void DeckHud::gatherFuel() {
     // PluginData's fuel history (every fuel readout's), in the Fuel widget's
-    // unit: the laps left as the hero, warm under two; the fuel in the
-    // tank and the average a lap beside it; the tank as blocks. The fuel is
-    // the player's own telemetry, so spectating the deck shows nothing.
+    // unit: the laps left as the hero, in the widget's tones (warning under
+    // four, hot under two); the fuel in the tank and the average a lap
+    // beside it; the tank as blocks. The fuel is the player's own
+    // telemetry, so spectating the deck shows nothing.
     const PluginData& pd = PluginData::getInstance();
     const BikeTelemetryData& bike = pd.getBikeTelemetry();
     const FuelWidget& widget = HudManager::getInstance().getFuelWidget();
@@ -699,9 +700,10 @@ void DeckHud::gatherFuel() {
 
     const float laps = own ? pd.getFuelLapsRemaining() : -1.0f;
     const bool low = laps >= 0.0f && laps < FuelEstimate::kCriticalLaps;
+    const bool warn = laps >= 0.0f && laps < FuelEstimate::kWarnLaps;
     if (laps >= 0.0f) {
         snprintf(buf, sizeof(buf), "%.1f", std::min(laps, 99.9f));
-        setText(HERO, buf, low ? TONE_HOT : TONE_NORMAL);
+        setText(HERO, buf, low ? TONE_HOT : warn ? TONE_WARN : TONE_NORMAL);
     } else {
         setText(HERO, Placeholders::GENERIC, TONE_EMPTY);
     }
@@ -724,6 +726,9 @@ void DeckHud::gatherFuel() {
         DeckMeter::Data& m = m_rows.meter[TANK];
         m.show = true;
         m.value = std::clamp(bike.fuel / bike.maxFuel, 0.0f, 1.0f);
-        if (low) m.litAs = DeckMeter::HOT_LIT;
+        // As the Dash's tank: the meter's hot colour (warning) under four
+        // laps, its danger colour (negative) under two
+        if (low) m.litAs = DeckMeter::DANGER_LIT;
+        else if (warn) m.litAs = DeckMeter::HOT_LIT;
     }
 }

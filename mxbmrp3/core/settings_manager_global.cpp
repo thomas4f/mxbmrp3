@@ -11,6 +11,7 @@
 // capture/apply/serialize and load.
 // ============================================================================
 #include "settings_manager.h"
+#include "settings_manager_internal.h"
 #include "layout_config.h"
 #include "settings_keys.h"
 #include "i18n.h"
@@ -359,11 +360,11 @@ void SettingsManager::applyGeneralLine(const std::string& key, const std::string
         // upgrade. Saving writes them only under [Display], so they migrate on the
         // next save and these branches stop matching.
         else if (key == "speedUnit") {
-            hudManager.getSpeedWidget().m_speedUnit = stringToSpeedUnit(value);
+            applyUnitSetting(hudManager.getSpeedWidget().m_speedUnit, value, stringToSpeedUnit, speedUnitToString);
         } else if (key == "fuelUnit") {
-            hudManager.getFuelWidget().m_fuelUnit = stringToFuelUnit(value);
+            applyUnitSetting(hudManager.getFuelWidget().m_fuelUnit, value, stringToFuelUnit, fuelUnitToString);
         } else if (key == "tempUnit") {
-            UiConfig::getInstance().setTemperatureUnit(stringToTempUnit(value));
+            applyUnitSetting(UiConfig::getInstance().temperatureUnit(), value, stringToTempUnit, tempUnitToString);
         } else if (key == "format24h") {
             hudManager.getClockWidget().setFormat24h(std::stoi(value) != 0);
         } else if (key == "shortTimeFormat") {
@@ -678,9 +679,11 @@ void SettingsManager::applyAdvancedLine(const std::string& key, const std::strin
 // on the Appearance tab)
 void SettingsManager::writeDisplaySettings(std::ostream& out, const HudManager& hudManager) const {
     out << "[Display]\n";
-    out << "speedUnit=" << speedUnitToString(hudManager.getSpeedWidget().m_speedUnit) << "\n";
-    out << "fuelUnit=" << fuelUnitToString(hudManager.getFuelWidget().m_fuelUnit) << "\n";
-    out << "tempUnit=" << tempUnitToString(UiConfig::getInstance().getTemperatureUnit()) << "\n";
+    // Units by setting, not by the unit in effect: SYSTEM keeps following the
+    // Windows region (core/unit_region.h).
+    out << "speedUnit=" << unitSettingToString(hudManager.getSpeedWidget().m_speedUnit, speedUnitToString) << "\n";
+    out << "fuelUnit=" << unitSettingToString(hudManager.getFuelWidget().m_fuelUnit, fuelUnitToString) << "\n";
+    out << "tempUnit=" << unitSettingToString(UiConfig::getInstance().temperatureUnit(), tempUnitToString) << "\n";
     out << "format24h=" << (hudManager.getClockWidget().getFormat24h() ? 1 : 0) << "\n";
     out << "shortTimeFormat=" << (PluginData::getInstance().isShortTimeFormat() ? 1 : 0) << "\n";
     out << "dropShadow=" << (UiConfig::getInstance().getDropShadow() ? 1 : 0) << "\n";
@@ -722,16 +725,38 @@ void SettingsManager::writeDisplaySettings(std::ostream& out, const HudManager& 
     out << "displayTarget=" << displayTargetToString(UiConfig::getInstance().getDisplayTarget()) << "\n\n";
 }
 
+// The v13 migration (SETTINGS_VERSION). Before v13 the [Display] writer saved
+// every unit, so a file cannot say whether "mph" was picked or never touched. A
+// file on all three old defaults is read as untouched and follows the Windows
+// region; any other mix is the player's and stays, the units they left alone
+// included. Pinned by units_region_test.
+void SettingsManager::migrateUnitsToSystem(int loadedVersion, HudManager& hudManager) {
+    if (!(loadedVersion > 0 && loadedVersion < 13)) return;
+    auto& speed = hudManager.getSpeedWidget().m_speedUnit;
+    auto& fuel = hudManager.getFuelWidget().m_fuelUnit;
+    auto& temp = UiConfig::getInstance().temperatureUnit();
+    if (speed.followSystem || speed.chosen != SpeedWidget::SpeedUnit::MPH ||
+        fuel.followSystem || fuel.chosen != FuelWidget::FuelUnit::LITERS ||
+        temp.followSystem || temp.chosen != TemperatureUnit::CELSIUS) {
+        return;
+    }
+    speed = UnitSetting<SpeedWidget::SpeedUnit>();
+    fuel = UnitSetting<FuelWidget::FuelUnit>();
+    temp = UnitSetting<TemperatureUnit>();
+    DEBUG_INFO_F("Settings migration v%d->v%d: units on the old defaults now follow the Windows region",
+                 loadedVersion, SettingsInternal::SETTINGS_VERSION);
+}
+
 // Handle Display section (speed/fuel/temp units + clock format; shown first on
 // the Appearance tab)
 void SettingsManager::applyDisplayLine(const std::string& key, const std::string& value, HudManager& hudManager) {
     try {
         if (key == "speedUnit") {
-            hudManager.getSpeedWidget().m_speedUnit = stringToSpeedUnit(value);
+            applyUnitSetting(hudManager.getSpeedWidget().m_speedUnit, value, stringToSpeedUnit, speedUnitToString);
         } else if (key == "fuelUnit") {
-            hudManager.getFuelWidget().m_fuelUnit = stringToFuelUnit(value);
+            applyUnitSetting(hudManager.getFuelWidget().m_fuelUnit, value, stringToFuelUnit, fuelUnitToString);
         } else if (key == "tempUnit") {
-            UiConfig::getInstance().setTemperatureUnit(stringToTempUnit(value));
+            applyUnitSetting(UiConfig::getInstance().temperatureUnit(), value, stringToTempUnit, tempUnitToString);
         } else if (key == "format24h") {
             hudManager.getClockWidget().setFormat24h(std::stoi(value) != 0);
         } else if (key == "shortTimeFormat") {

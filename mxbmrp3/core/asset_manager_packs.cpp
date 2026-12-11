@@ -18,6 +18,24 @@
 #include <sstream>
 #include <fstream>
 
+// [paint] color-1 / color-2, shared by the two pack types that carry paint
+// layers (pack_paint.h). #rrggbb like every authored colour, never the float
+// path. True when `key` was a paint key, read or warned about.
+static bool readPaintColor(const char* kind, const std::string& pack, const char* key,
+                           const char* rawValue, PackPaint::Colors& paint) {
+    const int layer = PackPaint::iniLayer(key);
+    if (layer < 0) return false;
+    unsigned long abgr = 0;
+    if (rawValue && PluginUtils::parseRgbHex(rawValue, abgr)) {
+        paint.layer[layer] = static_cast<uint32_t>(abgr);
+    } else {
+        DEBUG_WARN_F("%s '%s': '%s=%s' is not an RGB hex colour - ignored "
+                     "(write #rrggbb, e.g. #ffffff)",
+                     kind, pack.c_str(), key, rawValue ? rawValue : "");
+    }
+    return true;
+}
+
 // The pad ini's whole surface. Sections scope the short property names exactly as
 // the theme ini does ([size] w means one thing, [offset] left-stick-x another), and
 // it shares layoutForEachIniPairRaw for the same reason readThemeIni does: two
@@ -45,6 +63,7 @@ static void readGamepadIniPairs(const std::string& iniPath, GamepadAsset& pad) {
             if (rawValue && *rawValue) p.baseName = rawValue;
             return true;
         }
+        if (readPaintColor("Gamepad", p.name, key, rawValue, p.geometry.paint)) return true;
 
         if (!numeric) {
             DEBUG_WARN_F("Gamepad '%s': key '%s' is not a number - ignored",
@@ -57,7 +76,8 @@ static void readGamepadIniPairs(const std::string& iniPath, GamepadAsset& pad) {
         if (GamepadLayout::applyPadGeometryIni(p.geometry, key, parsed)) return true;
 
         DEBUG_WARN_F("Gamepad '%s': unknown key '%s' - ignored (the sections are "
-                     "[pack] name/base, [art] width/height, [size], [offset] and [spacing])",
+                     "[pack] name/base, [art] width/height, [size], [offset], [spacing] "
+                     "and [paint] color-1/color-2)",
                      p.name.c_str(), key);
         return true;
     }, &ctx);
@@ -96,6 +116,7 @@ static void readPitboardIniPairs(const std::string& iniPath, PitboardAsset& boar
             }
             return true;
         }
+        if (readPaintColor("Pitboard", b.name, key, rawValue, b.geometry.paint)) return true;
 
         if (!numeric) {
             DEBUG_WARN_F("Pitboard '%s': key '%s' is not a number - ignored",
@@ -106,7 +127,8 @@ static void readPitboardIniPairs(const std::string& iniPath, PitboardAsset& boar
         if (PitboardLayout::applyBoardGeometryIni(b.geometry, key, parsed)) return true;
 
         DEBUG_WARN_F("Pitboard '%s': unknown key '%s' - ignored (the sections are "
-                     "[pack] name/base, [art] width/height, [text] color and [offset])",
+                     "[pack] name/base, [art] width/height, [text] color, [paint] "
+                     "color-1/color-2 and [offset])",
                      b.name.c_str(), key);
         return true;
     }, &ctx);
@@ -387,13 +409,13 @@ const ThemeAsset* AssetManager::getThemeByName(const std::string& name) const {
 // Gamepad packs
 // ============================================================================
 
-// Scan gamepads/<name>/ for the full sprite set named by GamepadSprite::kStems.
+// Scan gamepads/<name>/ for the sprite set named by GamepadSprite::kStems.
 //
-// ALL of them, or the pack is skipped with a warning rather than half-registered --
-// the same line discoverThemes() takes on the frame set, and for the same reason: a
-// pad missing its d-pad art would draw a visible hole while the user's setting still
-// named it. It also keeps every accepted pack exactly COUNT sprites wide, which is
-// what lets HudManager walk kStems and stay in step without a per-pack file list.
+// ALL the required ones, or the pack is skipped with a warning rather than
+// half-registered -- the same line discoverThemes() takes on the frame set, and for
+// the same reason: a pad missing its d-pad art would draw a visible hole while the
+// user's setting still named it. HudManager walks the same kStems with ownsSprite,
+// so the two stay in step without a per-pack file list.
 // List the immediate subdirectories of a pack root, sorted, so discovery order is
 // stable across runs and filesystems. Shared by the two nested pack types; the
 // per-type work (which stems are required, which ini reader, what the asset holds)
@@ -414,6 +436,31 @@ bool listPackDirs(const std::string& root, std::vector<std::string>& dirs) {
     FindClose(hFind);
     std::sort(dirs.begin(), dirs.end());
     return true;
+}
+
+// Hands out one pack's sprite indices, to its OWN files only (ownsSprite), in Part
+// order -- the order HudManager registers them in. A standalone pack (base null)
+// has every part below `required` (the caller checked) and an optional part is its
+// own file or 0. A skin's part is its own file, else the BASE'S INDEX: the base's
+// picture is registered once however many skins draw it, where each skin used to
+// register it again, one more copy in video memory per skin. Except the paint
+// layers (the optional parts): they belong to the background they colour, so a
+// skin with its own background inherits none (pack_paint.h).
+template <typename Pack>
+void AssetManager::assignPackSprites(Pack& pack, const Pack* base, const std::string& dir,
+                                     const char* const* stems, int count, int required, int& next) {
+    int w = 0, h = 0;
+    const bool ownBackground = readTgaDimensions(dir + stems[0] + ".tga", w, h);
+    for (int i = 0; i < count; ++i) {
+        if (readTgaDimensions(dir + stems[i] + ".tga", w, h)) {
+            pack.sprites[i] = next++;
+            pack.spriteFromBase[i] = false;
+            continue;
+        }
+        const bool inherit = base && base->sprites[i] != 0 && (i < required || !ownBackground);
+        pack.sprites[i] = inherit ? base->sprites[i] : 0;
+        pack.spriteFromBase[i] = inherit;
+    }
 }
 
 void AssetManager::discoverGamepads() {
@@ -447,11 +494,12 @@ void AssetManager::discoverGamepads() {
 
         bool complete = true;
         int w = 0, h = 0;
-        for (const char* stem : GamepadSprite::kStems) {
+        for (int i = 0; i < GamepadSprite::REQUIRED; ++i) {
+            const char* stem = GamepadSprite::kStems[i];
             if (readTgaDimensions(base + stem + ".tga", w, h)) continue;
             DEBUG_WARN_F("AssetManager: gamepad '%s' skipped - missing %s.tga (a pack "
                          "with no `base` needs the whole set of %d sprites)",
-                         dir.c_str(), stem, static_cast<int>(GamepadSprite::COUNT));
+                         dir.c_str(), stem, static_cast<int>(GamepadSprite::REQUIRED));
             complete = false;
             break;
         }
@@ -462,11 +510,12 @@ void AssetManager::discoverGamepads() {
         pad.displayName = generateDisplayName(dir);
         readGamepadIni(ini, pad);
 
-        for (int i = 0; i < GamepadSprite::COUNT; ++i) pad.sprites[i] = spriteIndex++;
+        assignPackSprites(pad, static_cast<const GamepadAsset*>(nullptr), base,
+                          GamepadSprite::kStems, GamepadSprite::COUNT,
+                          GamepadSprite::REQUIRED, spriteIndex);
 
-        DEBUG_INFO_F("AssetManager: Found gamepad '%s' (%s), sprites %d-%d",
-                     pad.name.c_str(), pad.displayName.c_str(),
-                     pad.sprites[0], pad.sprites[GamepadSprite::COUNT - 1]);
+        DEBUG_INFO_F("AssetManager: Found gamepad '%s' (%s), sprites from %d",
+                     pad.name.c_str(), pad.displayName.c_str(), pad.sprites[0]);
         m_gamepads.push_back(std::move(pad));
     }
     const size_t standaloneGamepads = m_gamepads.size();
@@ -504,16 +553,12 @@ void AssetManager::discoverGamepads() {
         pad.geometry = baseLayout->geometry;
         readGamepadIni(ini, pad);
 
-        int w = 0, h = 0;
-        for (int i = 0; i < GamepadSprite::COUNT; ++i) {
-            pad.spriteFromBase[i] =
-                !readTgaDimensions(skinDir + GamepadSprite::kStems[i] + ".tga", w, h);
-            pad.sprites[i] = spriteIndex++;
-        }
+        assignPackSprites(pad, baseLayout, skinDir, GamepadSprite::kStems,
+                          GamepadSprite::COUNT, GamepadSprite::REQUIRED, spriteIndex);
 
-        DEBUG_INFO_F("AssetManager: Found gamepad skin '%s' (%s) over '%s', sprites %d-%d",
+        DEBUG_INFO_F("AssetManager: Found gamepad skin '%s' (%s) over '%s', background sprite %d",
                      pad.name.c_str(), pad.displayName.c_str(), baseKey.c_str(),
-                     pad.sprites[0], pad.sprites[GamepadSprite::COUNT - 1]);
+                     pad.sprites[GamepadSprite::BACKGROUND]);
         m_gamepads.push_back(std::move(pad));
     }
 
@@ -556,7 +601,7 @@ void AssetManager::discoverPitboards() {
     // setupDefaultResources registers them.
     int spriteIndex = m_firstIconSpriteIndex + static_cast<int>(m_icons.size());
     for (const ThemeAsset& t : m_themes) spriteIndex += static_cast<int>(t.spriteFiles.size());
-    spriteIndex += static_cast<int>(m_gamepads.size()) * GamepadSprite::COUNT;
+    spriteIndex += ownSpriteCount(m_gamepads);
 
     // Two phases, same shape and same reasons as discoverGamepads(): standalone
     // boards first, then skins resolved against them.
@@ -569,7 +614,8 @@ void AssetManager::discoverPitboards() {
         // cannot shift the indices of the packs after it.
         bool complete = true;
         int w = 0, h = 0;
-        for (const char* stem : PitboardSprite::kStems) {
+        for (int i = 0; i < PitboardSprite::REQUIRED; ++i) {
+            const char* stem = PitboardSprite::kStems[i];
             if (readTgaDimensions(base + stem + ".tga", w, h)) continue;
             DEBUG_WARN_F("AssetManager: pitboard '%s' skipped - missing %s.tga",
                          dir.c_str(), stem);
@@ -591,7 +637,9 @@ void AssetManager::discoverPitboards() {
         seedPitboardArt(base, board);
         readPitboardIni(ini, board);
 
-        for (int i = 0; i < PitboardSprite::COUNT; ++i) board.sprites[i] = spriteIndex++;
+        assignPackSprites(board, static_cast<const PitboardAsset*>(nullptr), base,
+                          PitboardSprite::kStems, PitboardSprite::COUNT,
+                          PitboardSprite::REQUIRED, spriteIndex);
 
         DEBUG_INFO_F("AssetManager: Found pitboard '%s' (%s), art %.0fx%.0f, sprite %d",
                      board.name.c_str(), board.displayName.c_str(),
@@ -630,12 +678,8 @@ void AssetManager::discoverPitboards() {
         seedPitboardArt(skinDir, board);
         readPitboardIni(ini, board);
 
-        int w = 0, h = 0;
-        for (int i = 0; i < PitboardSprite::COUNT; ++i) {
-            board.spriteFromBase[i] =
-                !readTgaDimensions(skinDir + PitboardSprite::kStems[i] + ".tga", w, h);
-            board.sprites[i] = spriteIndex++;
-        }
+        assignPackSprites(board, baseLayout, skinDir, PitboardSprite::kStems,
+                          PitboardSprite::COUNT, PitboardSprite::REQUIRED, spriteIndex);
 
         DEBUG_INFO_F("AssetManager: Found pitboard skin '%s' (%s) over '%s', art %.0fx%.0f, sprite %d",
                      board.name.c_str(), board.displayName.c_str(), baseKey.c_str(),
@@ -681,8 +725,8 @@ void AssetManager::discoverGauges() {
     // setupDefaultResources registers them.
     int spriteIndex = m_firstIconSpriteIndex + static_cast<int>(m_icons.size());
     for (const ThemeAsset& t : m_themes) spriteIndex += static_cast<int>(t.spriteFiles.size());
-    spriteIndex += static_cast<int>(m_gamepads.size()) * GamepadSprite::COUNT;
-    spriteIndex += static_cast<int>(m_pitboards.size()) * PitboardSprite::COUNT;
+    spriteIndex += ownSpriteCount(m_gamepads);
+    spriteIndex += ownSpriteCount(m_pitboards);
 
     // Two phases, same shape and same reasons as the two discoveries above:
     // standalone sets first, then skins resolved against them.
@@ -712,7 +756,9 @@ void AssetManager::discoverGauges() {
         // and there is nothing to recover from the .tga.
         readGaugeIni(ini, set);
 
-        for (int i = 0; i < GaugeSprite::COUNT; ++i) set.sprites[i] = spriteIndex++;
+        assignPackSprites(set, static_cast<const GaugesAsset*>(nullptr), base,
+                          GaugeSprite::kStems, GaugeSprite::COUNT,
+                          GaugeSprite::REQUIRED, spriteIndex);
 
         DEBUG_INFO_F("AssetManager: Found gauges '%s' (%s), tacho 0-%.0f, speedo 0-%.0f, sprite %d",
                      set.name.c_str(), set.displayName.c_str(),
@@ -747,12 +793,8 @@ void AssetManager::discoverGauges() {
         set.geometry = baseLayout->geometry;
         readGaugeIni(ini, set);
 
-        int w = 0, h = 0;
-        for (int i = 0; i < GaugeSprite::COUNT; ++i) {
-            set.spriteFromBase[i] =
-                !readTgaDimensions(skinDir + GaugeSprite::kStems[i] + ".tga", w, h);
-            set.sprites[i] = spriteIndex++;
-        }
+        assignPackSprites(set, baseLayout, skinDir, GaugeSprite::kStems,
+                          GaugeSprite::COUNT, GaugeSprite::REQUIRED, spriteIndex);
 
         DEBUG_INFO_F("AssetManager: Found gauges skin '%s' (%s) over '%s', sprite %d",
                      set.name.c_str(), set.displayName.c_str(), baseKey.c_str(),

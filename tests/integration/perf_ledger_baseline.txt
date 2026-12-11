@@ -53,38 +53,38 @@ defaults cb.RaceVehicleData.calls 35520
 defaults cb.RaceVehicleData.allocs 0
 defaults cb.RaceVehicleData.alloc_bytes 0
 defaults cb.RunDeinit.calls 1
-defaults cb.RunDeinit.allocs 295
-defaults cb.RunDeinit.alloc_bytes 37018
+defaults cb.RunDeinit.allocs 484
+defaults cb.RunDeinit.alloc_bytes 52879
 defaults cb.RunStop.calls 1
-defaults cb.RunStop.allocs 333
-defaults cb.RunStop.alloc_bytes 74886
+defaults cb.RunStop.allocs 522
+defaults cb.RunStop.alloc_bytes 90747
 defaults cb.RunTelemetry.calls 29600
 defaults cb.RunTelemetry.allocs 0
 defaults cb.RunTelemetry.alloc_bytes 0
-defaults heap.net_live_bytes 885768
+defaults heap.net_live_bytes 889480
 defaults http.snapshot_builds 0
 defaults frame_hash 08374aa4e39b728c
 all tape_hash c8d45a81a9be1bf0
 all replay.frames 35519
-all replay.quads 71081207
-all replay.quads_max 3209
-all replay.strings 65736194
-all replay.strings_max 1954
-all replay.glyphs 282406670
+all replay.quads 71436397
+all replay.quads_max 3219
+all replay.strings 66233460
+all replay.strings_max 1968
+all replay.glyphs 286003150
 all replay.sprite_switches 4686867
-all replay.engine_us_per_frame 3490.3
+all replay.engine_us_per_frame 3518.3
 all replay.draw_allocs 196876
-all replay.draw_alloc_bytes 92473717
+all replay.draw_alloc_bytes 92537949
 all replay.draw_alloc_frames 2825
 all replay.draw_allocs_max 618
 all idle.frames 1201
-all idle.quads 1916835
-all idle.quads_max 1616
-all idle.strings 2280486
-all idle.strings_max 1905
-all idle.glyphs 11513686
+all idle.quads 1928845
+all idle.quads_max 1626
+all idle.strings 2297300
+all idle.strings_max 1919
+all idle.glyphs 11633786
 all idle.sprite_switches 154627
-all idle.engine_us_per_frame 3372.7
+all idle.engine_us_per_frame 3400.4
 all idle.draw_allocs 674
 all idle.draw_alloc_bytes 81870
 all idle.draw_alloc_frames 11
@@ -114,17 +114,17 @@ all cb.RaceVehicleData.calls 35520
 all cb.RaceVehicleData.allocs 0
 all cb.RaceVehicleData.alloc_bytes 0
 all cb.RunDeinit.calls 1
-all cb.RunDeinit.allocs 295
-all cb.RunDeinit.alloc_bytes 37018
+all cb.RunDeinit.allocs 484
+all cb.RunDeinit.alloc_bytes 52879
 all cb.RunStop.calls 1
-all cb.RunStop.allocs 333
-all cb.RunStop.alloc_bytes 74886
+all cb.RunStop.allocs 522
+all cb.RunStop.alloc_bytes 90747
 all cb.RunTelemetry.calls 29600
 all cb.RunTelemetry.allocs 22384
 all cb.RunTelemetry.alloc_bytes 12730498
-all heap.net_live_bytes 3231446
+all heap.net_live_bytes 3238614
 all http.snapshot_builds 2160
-all frame_hash 5dd7d75e8ecc1b08
+all frame_hash 7f206fbcfdffa388
 all HUD helmet_overlay rebuilds=37322 quads=0 strings=0
 all HUD impact_vignette rebuilds=0 quads=0 strings=0
 all HUD standings_hud rebuilds=10051 quads=150 strings=452
@@ -134,7 +134,7 @@ all HUD lap_log_hud rebuilds=32131 quads=41 strings=157
 all HUD friends_hud rebuilds=10021 quads=0 strings=0
 all HUD ideal_lap_hud rebuilds=359 quads=41 strings=19
 all HUD telemetry_hud rebuilds=29206 quads=44 strings=12
-all HUD performance_hud rebuilds=37322 quads=44 strings=13
+all HUD performance_hud rebuilds=37322 quads=58 strings=20
 all HUD delta_trace_hud rebuilds=945 quads=44 strings=5
 all HUD pitboard_hud rebuilds=10281 quads=0 strings=0
 all HUD records_hud rebuilds=289 quads=82 strings=26

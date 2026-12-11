@@ -2289,7 +2289,7 @@ __declspec(dllexport) unsigned int MXBMRP3_Test_PitboardTextColor(const char* pa
 // feature instead of the fixture. Integration tests are black-box (they link
 // no plugin source, only harness + vendor), so a hook is how they read it.
 __declspec(dllexport) int MXBMRP3_Test_GamepadStemCount(void) {
-    return static_cast<int>(GamepadSprite::COUNT);
+    return static_cast<int>(GamepadSprite::REQUIRED);   // what a standalone pack needs
 }
 
 // The sprite-order self-check's verdict (HudManager::verifySpriteRegistrationOrder,
@@ -2335,7 +2335,7 @@ __declspec(dllexport) int MXBMRP3_Test_SpriteOrderWithSwap(int a, int b) {
 __declspec(dllexport) void MXBMRP3_Test_GamepadStemName(int index, char* out, int cap) {
     if (!out || cap <= 0) return;
     out[0] = '\0';
-    if (index < 0 || index >= static_cast<int>(GamepadSprite::COUNT)) return;
+    if (index < 0 || index >= static_cast<int>(GamepadSprite::COUNT)) return;   // paint stems too
     strncpy_s(out, static_cast<size_t>(cap), GamepadSprite::kStems[index], _TRUNCATE);
 }
 

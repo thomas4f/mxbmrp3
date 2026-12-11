@@ -16,7 +16,16 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
 
+// <windows.h> (through rpcndr.h) #defines these as type names, and MSVC sees
+// them in every TU that includes this header after it. The mingw cross-build
+// does not, so a local named `small` (formatDistance, #925) passed every Linux
+// gate and failed only the MSVC release build of 1.37.0 ("'double' followed by
+// 'char' is illegal"). Defining them here makes that name fail on Linux too.
+#define small char
+#define hyper long long
 #include "core/plugin_utils.h"
+#undef small
+#undef hyper
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -279,4 +288,32 @@ TEST_CASE("trimInPlace: strips the padding around the registry's CPU name") {
     CHECK(trim("Apple M1") == "Apple M1");             // nothing to trim: untouched
     CHECK(trim("   ").empty());
     CHECK(trim("").empty());
+}
+
+// Distances follow the Speed unit (Stats HUD, Stats tab): km and metres, or
+// miles and feet, the way the Speedo's odometer and Brapped already read.
+TEST_CASE("formatDistance: metric tiers, and the same in miles with feet under 0.1 mi") {
+    char buf[32];
+    const auto fmt = [&](double m, bool miles) {
+        PluginUtils::formatDistance(m, buf, sizeof(buf), miles);
+        return std::string(buf);
+    };
+    CHECK(fmt(0.0, false) == "0 m");
+    CHECK(fmt(-5.0, false) == "0 m");
+    CHECK(fmt(950.0, false) == "950 m");
+    CHECK(fmt(1500.0, false) == "1.50 km");
+    CHECK(fmt(123400.0, false) == "123.4 km");
+    CHECK(fmt(1234567.0, false) == "1,235 km");
+
+    CHECK(fmt(0.0, true) == "0 ft");
+    CHECK(fmt(100.0, true) == "328 ft");             // under 0.1 mi: feet
+    CHECK(fmt(160.0, true) == "524 ft");
+    CHECK(fmt(170.0, true) == "0.11 mi");            // a tenth of a mile on
+    CHECK(fmt(1609.344, true) == "1.00 mi");
+    CHECK(fmt(200000.0, true) == "124.3 mi");
+    CHECK(fmt(1609344.0 * 1.5, true) == "1,500 mi");
+
+    char tiny[8];
+    PluginUtils::formatDistance(1500.0, tiny, sizeof(tiny), false);
+    CHECK(tiny[0] == '\0');                          // too small a buffer: empty, no overrun
 }

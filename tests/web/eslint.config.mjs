@@ -79,6 +79,23 @@ export default [
     },
 
     {
+        // The Brapped page (mxbmrp3_data/brapped): one ES5 classic script that
+        // the plugin inlines into the page it writes, so it has no sibling file
+        // and no-undef stays on. Its only globals are the browser's own.
+        files: ["mxbmrp3_data/brapped/**/*.js"],
+        languageOptions: {
+            // ES5 syntax, held here (old browsers the page may open in); the
+            // newer APIs it feature-tests are named as globals.
+            ecmaVersion: 5, sourceType: "script",
+            globals: { window: "readonly", document: "readonly",
+                       navigator: "readonly", setTimeout: "readonly",
+                       URL: "readonly", Intl: "readonly", Promise: "readonly",
+                       CanvasRenderingContext2D: "readonly" },
+        },
+        rules: { "no-unused-vars": ["error", { args: "none", caughtErrors: "none" }] },
+    },
+
+    {
         // The box-model dev tool (tools/boxmodel): boxmodel.js is UMD —
         // one file read by the page (browser), the fixture generator (node) and
         // the Playwright parity spec — so both environments' globals are real.

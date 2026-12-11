@@ -22,36 +22,23 @@ namespace {
 // check_whats_new.sh fails the build if a version here falls behind resource.h,
 // so the review is not optional.
 //
-// 1.36.0 is the first stable release since 1.35.0 (1.35.1 was a
-// pre-release), so the line is "1.36" and it marks what a 1.35.0 player has
-// no reason to go looking for: the Decks tab (one marker on its first row
-// tags the sidebar; a tab of bands means nothing), the Slide and Wheelie
-// widgets from 1.35.1, and Live updates, which moved from Standings to General
-// and starts Off after the update. The 1.35 rows are pruned. Nothing on
-// Appearance (the Cabinet theme, the pixel fonts): German "Darstellung" leaves
-// no room for the tag. No Stance row: it is drawn only once the game has sent
-// a stance, so on an older game build its marker would tag a tab with nothing
-// to find.
+// 1.37.0 is the first stable release since 1.36.1 (1.36.2 was a
+// pre-release), so it marks what a 1.36.1 player has not seen: Live updates,
+// whose third choice is now Gaps+order and whose gaps are measured rider to
+// rider since 1.36.2. Brapped needs no row: it has its own animated button at
+// the top left of Settings. Deck colours and the smaller pictures change every
+// row of a tab rather than one. 1.36.2's Memory row is on the Performance tab,
+// inside a closed More, where a tag would show nowhere (whats_new_test). The
+// other 1.36 rows are pruned.
 //
 // Prestige is the table's one Gate::Unlocked row: it is not new in a release,
 // it is new the moment a player trades their ladder for it, and the row it
 // bands does not exist on the Widgets tab until then.
 //
-// A row a PATCH release adds names that patch ("1.36.1"), so its tab tags
-// again for a player who opened it earlier in the line (tabKey). 1.36.1 marks
-// the Carousel, which now shows achievements and messages too; that also tags
-// the Decks tab again, where every deck now has its own Shape, Opacity and Scale.
-// Those are columns of every row, not a row a marker could band. 1.36.2 adds
-// no marker: its news is the Performance tab's Memory row, and that tab sits
-// inside a closed More, where a tag would show nowhere (whats_new_test).
+// A row a PATCH release adds names that patch ("1.37.1"), so its tab tags
+// again for a player who opened it earlier in the line (tabKey).
 const Marker kMarkers[] = {
-    { SettingsHud::TAB_GENERAL,      "general.live_updates",     "1.36" },
-    { SettingsHud::TAB_WIDGETS,      "widgets.slide",            "1.36" },
-#if GAME_HAS_WHEELIE
-    { SettingsHud::TAB_WIDGETS,      "widgets.wheelie",          "1.36" },
-#endif
-    { SettingsHud::TAB_DECKS,        "decks.speed",              "1.36" },
-    { SettingsHud::TAB_DECKS,        "decks.carousel",           "1.36.1" },
+    { SettingsHud::TAB_GENERAL,      "general.live_updates",     "1.37" },
     { SettingsHud::TAB_WIDGETS,      "widgets.prestige",         nullptr, Gate::Unlocked },
 };
 

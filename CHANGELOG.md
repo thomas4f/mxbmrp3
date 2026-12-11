@@ -18,6 +18,65 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-11
+
+Brapped share cards of your year on the bike, about 400 MB less RAM
+and graphics memory, and live gaps true to a few hundredths. It is the
+first stable release since 1.36.1, so the 1.36.2 changes below come
+with it.
+
+### Added
+- **Brapped** (top left in Settings, in December and January): your year
+  on the bike, opened in your browser as a story you click through, with a
+  few guesses before the answers, then as share cards: your bike and home
+  track, PBs, personal records, airtime, racing, rough days, how often you
+  showed up, achievements and your rider type. Each card is a picture to
+  copy into Discord, and flips to say how its figures are counted. The
+  page is made on your PC and nothing on it goes online. A message says
+  once that the year is ready; in January the page shows the year just
+  ended. A year that began before this version names the day it counts
+  from.
+
+### Changed
+- Speed, fuel and temperature units start on System, which follows your
+  Windows region: mph, gallons and Fahrenheit in the US, mph with litres
+  and Celsius in the UK, metric everywhere else (Settings > Appearance).
+  If you never changed a unit, yours follow your region now too: km/h
+  outside the US and UK, gallons and Fahrenheit in the US. Stats
+  distances follow the Speed unit, in miles and feet with mph.
+- Every deck takes its colours the same way in every theme and shape:
+  titles, the Speed deck's gear and names such as the session or your
+  rival in Primary, units and labels in Tertiary, and Accent for you and
+  for what you click. Carbon, Modern and Retro draw the name tab, stamp
+  and meter wells in your Background and Muted colours, as Cabinet does.
+- The plugin takes about 200 MB less RAM, with no visible change:
+  theme pictures are stored smaller, and each gamepad and pit board
+  colourway is drawn from one shared picture. A colourway you made with
+  its own picture draws as before.
+- The Performance HUD shows Memory by default (Settings > Performance).
+  Settings saved by 1.36.2 keep it as they were.
+- The Fuel deck colours the laps left as the Fuel widget and the Dash
+  do: amber under four laps, red under two, and the tank blocks follow.
+- Spectating, the row you point at on the Standings deck is easier to
+  see.
+- The log no longer names other riders, you or the server; riders
+  appear by race number.
+
+### Fixed
+- Windows' speech voices are read only while the spotter is on, so
+  Windows no longer records a default voice for players who never use
+  it, and reading them no longer stalls a frame.
+- Opening and closing a dropdown in Settings no longer counts as a
+  change: the settings file isn't rewritten, and with Auto-save off,
+  Save no longer lights up when nothing changed.
+- The Wheelie and Slide decks hold the angle the crash found while you
+  are down, as the widgets do, instead of following the tumbling bike.
+- The Lap widget and the Timing HUD stop the lap count at the flag
+  (5/5), as the Race deck does, instead of counting the cool-down lap.
+- Updating from inside the plugin keeps the licence files (LICENSE,
+  THIRD_PARTY_LICENSES.md) current in mxbmrp3_data instead of leaving
+  the old ones.
+
 ## [1.36.2] - 2026-12-06
 
 Live gaps follow the real gap rider to rider, the Performance HUD shows

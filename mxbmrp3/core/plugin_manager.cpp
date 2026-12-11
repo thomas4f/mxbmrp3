@@ -178,11 +178,6 @@ void PluginManager::initialize(const char* savePath) {
     InputManager::getInstance().initialize();
     HotkeyManager::getInstance().initialize();
     HudManager::getInstance().initialize();   // loads settings (sets the [Recorder] enabled flag)
-    // The installed Windows voices, read here at load rather than by the settings
-    // menu on a game frame (see SpotterManager::getTtsVoices). Already read when
-    // the settings named a voice; this covers the system-default case.
-    SpotterManager::getInstance().getTtsVoices();
-
 #if GAME_HAS_RECORDER
     // Hidden dev tool: if [Recorder] enabled=1, open a fresh session tape now —
     // before any EventInit/telemetry/race callbacks arrive — and record Startup.

@@ -15,6 +15,9 @@
 //      red→green for the retry: a single-shot MoveFile would have failed at B's
 //      first attempt and lost the user their install.
 //
+// Another case pins that an update installs the licence notices beside the
+// data, current, and leaves the manual-install README.txt out.
+//
 // A third case pins that clearing the old backup removes a folder link (junction
 // or directory symlink) itself and leaves what it points to alone. A fourth pins
 // the checksum gate the download worker runs before extractAndInstall(): no
@@ -130,6 +133,41 @@ TEST_CASE("updater: install survives a locked/in-use target with rollback + retr
         CHECK(ini::readFile(join(dir, DLO)) == "NEWDLO-v2");                 // installed after retry
     }
 
+    host.shutdown();
+}
+
+// The release ZIP carries LICENSE and THIRD_PARTY_LICENSES.md at its root;
+// the installers put them in mxbmrp3_data. The OFL fonts' and the gamepad
+// art's licences ask for those notices to travel with every copy, so an
+// update installs them there too, current; the manual-install README.txt it
+// leaves out. Fails if the updater skips the notices (it did before 1.37,
+// leaving an updated install with the old ones, or none).
+TEST_CASE("updater: an update brings the licence notices along") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\updater_notices\\");
+
+    const std::string dir = "Z:\\tmp\\mxbmrp3-tests\\updater_notices\\install\\";
+    mkdirW("Z:\\tmp\\mxbmrp3-tests\\updater_notices\\");
+    mkdirW(dir);
+    ini::writeFile(join(dir, DLO), "ORIG-DLO");
+    mkdirW(dir + "mxbmrp3_data");
+    ini::writeFile(dir + "mxbmrp3_data\\LICENSE", "OLD-LICENSE");
+    const std::string zip = zipw::build({
+        { DLO,                       "NEWDLO-v2" },
+        { "LICENSE",                 "NEW-LICENSE" },
+        { "THIRD_PARTY_LICENSES.md", "NEW-NOTICES" },
+        { "README.txt",              "INSTALL-GUIDE" },
+    });
+    std::string err;
+    const int r = host.extractAndInstall(dir.c_str(), zip, err);
+    REQUIRE_MESSAGE(r != -1, "MXBMRP3_Test_ExtractAndInstall not exported");
+    INFO("err: " << err);
+    CHECK(r == 1);
+    CHECK(ini::readFile(dir + "mxbmrp3_data\\LICENSE") == "NEW-LICENSE");
+    CHECK(ini::readFile(dir + "mxbmrp3_data\\THIRD_PARTY_LICENSES.md") == "NEW-NOTICES");
+    CHECK_FALSE(exists(dir + "mxbmrp3_data\\README.txt"));
+    CHECK_FALSE(exists(dir + "README.txt"));
     host.shutdown();
 }
 

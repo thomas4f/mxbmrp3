@@ -370,7 +370,7 @@ bool applyTextKey(DeckAsset& layout, int deckId, Text& t, const char* key, const
     return colorKey(layout, key, prop, text, {
         { "color", &t.color }, { "empty-color", &t.emptyColor }, { "hot-color", &t.hotColor },
         { "good-color", &t.goodColor }, { "bad-color", &t.badColor }, { "best-color", &t.bestColor },
-        { "pill-color", &t.pillColor }, { "pill-border-color", &t.pillBorderColor } });
+        { "warn-color", &t.warnColor }, { "pill-color", &t.pillColor }, { "pill-border-color", &t.pillBorderColor } });
 }
 
 bool applyMeterKey(DeckAsset& layout, int deckId, MeterEl& m, const char* key, const char* prop, float value,
@@ -590,9 +590,8 @@ void AssetManager::discoverDecks() {
     // appended in the order setupDefaultResources registers them.
     int spriteIndex = m_firstIconSpriteIndex + static_cast<int>(m_icons.size());
     for (const ThemeAsset& t : m_themes) spriteIndex += static_cast<int>(t.spriteFiles.size());
-    spriteIndex += static_cast<int>(m_gamepads.size()) * GamepadSprite::COUNT;
-    spriteIndex += static_cast<int>(m_pitboards.size()) * PitboardSprite::COUNT;
-    spriteIndex += static_cast<int>(m_gauges.size()) * GaugeSprite::COUNT;
+    spriteIndex += ownSpriteCount(m_gamepads) + ownSpriteCount(m_pitboards)
+                 + ownSpriteCount(m_gauges);
     // Each picture file's size, read once: every layout asks every theme for
     // the same stems (addThemedImages), so without it discovery opens each file
     // once per layout -- and twice as many since Lean back.

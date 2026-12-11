@@ -73,6 +73,7 @@
 #include "../core/tooltip_manager.h"
 #include "../handlers/draw_handler.h"
 #include "settings/whats_new.h"
+#include "settings/brapped_button.h"
 #include <cstring>
 #include <iterator>
 #include <algorithm>
@@ -834,6 +835,7 @@ SettingsHud::TabMeasure SettingsHud::measureTab(int tabId, const ScaledDimension
 
     clearStrings();
     m_quads.clear();
+    BrappedButton::forget();
     m_clickRegions.clear();
     m_steppedControls.clear();
     m_cycleControls.clear();
@@ -992,6 +994,7 @@ void SettingsHud::rebuildRenderData() {
 
     clearStrings();
     m_quads.clear();
+    BrappedButton::forget();    // placed again when the title band draws the button
     m_clickRegions.clear();
     m_steppedControls.clear();  // rebuilt in lockstep with the click regions
     m_cycleControls.clear();    // rebuilt in lockstep with the click regions
@@ -1135,6 +1138,7 @@ void SettingsHud::rebuildRenderData() {
     // (settings_hud_footer.cpp).
     buildFooterButtons(dim, plan, sideCol, mainCol, startX, panelWidth);
     buildFindField(dim, plan, mainCol);
+    buildBrappedButton(dim, plan, sideCol);
 
     // This panel rebuilds DIRECTLY from its ~30 interaction sites rather than
     // through processDirtyFlags, which is where every other HUD's fill gets cut

@@ -16,6 +16,7 @@
 #include "../core/stats_manager.h"
 #include "../core/hud_manager.h"
 #include "records_hud.h"
+#include "pack_paint.h"
 
 using namespace PluginConstants;
 
@@ -284,7 +285,10 @@ void PitboardHud::rebuildRenderData() {
     // to set it); the HEIGHT calculation keeps the reservation -- see
     // calculateBackgroundHeight.
     setBounds(START_X, START_Y, START_X + backgroundWidth, START_Y + backgroundHeight);
+    const size_t backgroundQuad = m_quads.size();
     addBackgroundQuad(START_X, START_Y, backgroundWidth, backgroundHeight);
+    if (pack) PackPaint::addLayers(m_quads, backgroundQuad, packBackground,
+                                   &pack->sprites[PitboardSprite::PAINT_1], layout.paint);
 
     float centerX = START_X + (backgroundWidth / 2.0f);
     float leftX = START_X + (backgroundWidth * LEFT_ALIGN_OFFSET);

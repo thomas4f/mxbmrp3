@@ -16,7 +16,7 @@
 #include <cmath>
 #include <string>
 #include <chrono>
-#include <algorithm>  // std::max
+#include <algorithm>  // std::max, std::min
 
 #include "../diagnostics/logger.h"
 #include "../diagnostics/timer.h"
@@ -678,9 +678,10 @@ int TimingHud::buildReadouts(Readout* readouts) const {
         if (lap <= 0)                 add(READOUT_LAP, "%s", Placeholders::GENERIC);
         // A total only for a pure lap race, the rule LapWidget and Standings use: in
         // a time+laps race sessionNumLaps is the overtime laps, so "5/2" would read
-        // as lap five of two.
+        // as lap five of two. Past the flag it stops at the race's laps (5/5,
+        // never 6/5 on the cool-down lap), as the Lap widget and Race deck.
         else if (sd.sessionNumLaps > 0 && sd.sessionLength <= 0)
-                                        add(READOUT_LAP, "%d/%d", lap, sd.sessionNumLaps);
+                                        add(READOUT_LAP, "%d/%d", std::min(lap, sd.sessionNumLaps), sd.sessionNumLaps);
         else                            add(READOUT_LAP, "%d", lap);
 
         if (m_enabledReadouts & READOUT_TIME) {

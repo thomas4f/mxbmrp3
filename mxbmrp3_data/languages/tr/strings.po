@@ -270,6 +270,12 @@ msgctxt "tooltip"
 msgid "A crash tally for streaming - counts across sessions and restarts until you reset it."
 msgstr "Yayın için kaza sayacı: sıfırlayana dek seanslar ve yeniden başlatmalar boyunca sayar."
 
+msgid "A day counts when you played with MXBMRP3 on. Your longest streak is the most of those days in a row."
+msgstr "MXBMRP3 açıkken oynadığın her gün sayılır. En uzun serin, bu günlerin üst üste en fazlasıdır."
+
+msgid "A fastest lap is the quickest lap of anyone in the race. Penalty-free streak is the most races in a row without a penalty."
+msgstr "En hızlı tur, yarıştaki herkesin en hızlı turudur. Cezasız seri, cezasız üst üste en fazla yarıştır."
+
 msgctxt "tooltip"
 msgid "A line for every achievement you earn, good or bad."
 msgstr "Kazandığın her başarım için bir söz, iyi ya da kötü."
@@ -277,6 +283,9 @@ msgstr "Kazandığın her başarım için bir söz, iyi ya da kötü."
 msgctxt "tooltip"
 msgid "A new notice takes the card over, drawn as on Notices, then your page comes back."
 msgstr "Yeni bir bildirim kartı devralır (Bildirimler'deki gibi), sonra sayfan geri gelir."
+
+msgid "A personal best is your fastest valid lap on one track with one bike."
+msgstr "Kişisel rekor, bir pistte bir motorla en hızlı geçerli turundur."
 
 msgctxt "tooltip"
 msgid "A soft halo behind the lights that call for action: RPM, gear at shift, warnings, Dash RPM and fuel."
@@ -325,6 +334,9 @@ msgstr "Başarımlar"
 #. max 48 characters
 msgid "Achievements earned, at any tier"
 msgstr "Kazanılan başarımlar, her seviyede"
+
+msgid "Achievements you have earned, out of those listed in Settings > Achievements. Each bar is one group there."
+msgstr "Ayarlar > Başarımlar listesindekilerden kazandığın başarımlar. Her çubuk oradaki bir gruptur."
 
 msgctxt "tooltip"
 msgid "Adapt density to the on-screen map, so every track looks and costs about the same."
@@ -380,6 +392,9 @@ msgstr "Elle kontrolden sonra kontrolcü bu süre boşta kalınca devam eder. Ka
 msgid "Air Miles"
 msgstr "Hava Milleri"
 
+msgid "Airborne is all your time with both wheels off the ground, tricks or not."
+msgstr "Havada, hareket olsun olmasın iki tekerleğin de yerden kesik olduğu tüm süredir."
+
 #. max 23 characters
 msgid "Alert distance"
 msgstr "Uyarı mesafesi"
@@ -409,6 +424,12 @@ msgstr "Yanda arkada"
 #. max 15 characters
 msgid "Alongside front"
 msgstr "Yanda önde"
+
+msgid "Also rarer than most"
+msgstr "Çoğundan nadir olanlar"
+
+msgid "Also rarer than most lists the next two."
+msgstr "Çoğundan nadir olanlar sonraki ikisini gösterir."
 
 msgctxt "tooltip"
 msgid "Also show message text in the chatter's name color."
@@ -573,6 +594,9 @@ msgctxt "tooltip"
 msgid "Back to the More page."
 msgstr "Diğer sayfasına dön."
 
+msgid "Backflips"
+msgstr "Backflip"
+
 #. max 11 characters
 msgid "Background"
 msgstr "Arka plan"
@@ -640,6 +664,9 @@ msgstr "Benchmark profilleyici"
 msgid "Best"
 msgstr "En iyi"
 
+msgid "Best chain"
+msgstr "En iyi zincir"
+
 msgid "Best lap"
 msgstr "En iyi tur"
 
@@ -701,10 +728,6 @@ msgstr "Alt"
 
 msgid "Brand"
 msgstr "Marka"
-
-#. max 15 characters
-msgid "Breakout score"
-msgstr "Breakout puanı"
 
 #, c-format
 msgid "Breakout score %s"
@@ -1620,6 +1643,9 @@ msgstr "Fark Barı işaretleri olarak tur boyunca her sürücü; yarış lideri 
 msgid "Everything"
 msgstr "Her şey"
 
+msgid "Everything the stats file has kept since you started using MXBMRP3, not only this year."
+msgstr "MXBMRP3 kullanmaya başladığından beri istatistik dosyasının sakladığı her şey, yalnızca bu yıl değil."
+
 msgid "Expand"
 msgstr "Genişlet"
 
@@ -1836,6 +1862,9 @@ msgstr "Art arda beş tur, hepsi saniyenin onda biri içinde"
 msgid "Flat Map"
 msgstr "Düz Harita"
 
+msgid "Flip"
+msgstr "Çevir"
+
 msgid "Flipper"
 msgstr "Takla Ustası"
 
@@ -1936,6 +1965,9 @@ msgstr "Ön fren"
 msgid "Front suspension"
 msgstr "Ön süspansiyon"
 
+msgid "Frontflips"
+msgstr "Frontflip"
+
 msgid "Fsu"
 msgstr "ÖSü"
 
@@ -1945,6 +1977,9 @@ msgstr "Ykt"
 #. max 11 characters
 msgid "Fuel"
 msgstr "Yakıt"
+
+msgid "Fuel burnt adds up every bike and session. Spectating is time spent watching others and replays."
+msgstr "Yakılan yakıt tüm motorları ve seansları toplar. İzleme, başkalarını ve tekrarları izlediğin süredir."
 
 #. max 15 characters
 msgid "Fuel laps left"
@@ -2138,6 +2173,9 @@ msgstr "HUD'lar, bildirimler ve bu menü kayarak açılıp kapanır; vites ve sa
 
 msgid "Hang Time"
 msgstr "Havada Kalış"
+
+msgid "Hardest hit is the biggest jolt you have taken, in g. Most in one session is your most crashes in a single session."
+msgstr "En sert darbe, aldığın en büyük sarsıntıdır, g cinsinden. Bir seansta en çok, tek bir seanstaki en fazla düşüşündür."
 
 #. max 15 characters
 msgid "Hazards"
@@ -2367,6 +2405,9 @@ msgstr "Sürüyor"
 msgctxt "tooltip"
 msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
 msgstr "Yarışlarda. Kapalı: aralarda; Farklar: canlı farklar; Fark+sıra: canlı sıra da, Sıra widget'ı ve Dash'te de."
+
+msgid "In someone's roost is time spent racing close behind another rider."
+msgstr "Birinin roost'unda, başka bir sürücünün hemen arkasında yarıştığın süredir."
 
 msgid "In-game"
 msgstr "Oyun içi"
@@ -2806,6 +2847,9 @@ msgstr "Mazlum"
 
 msgid "Finish on MX2 against a mostly MX1 grid"
 msgstr "Çoğu MX1 olan gridde MX2 ile bitir"
+
+msgid "About this card"
+msgstr "Bu kart hakkında"
 
 msgid "Above Your Weight"
 msgstr "Sıklet Üstü"
@@ -3371,6 +3415,9 @@ msgstr "Oppo"
 msgid "Opponents"
 msgstr "Rakipler"
 
+msgid "Oppos"
+msgstr "Oppo"
+
 msgid "Or turn on Auto-fetch in MXBMRP3 Settings > Records"
 msgstr "Ya da MXBMRP3 Ayarlar > Rekorlar'da Oto-getir'i aç"
 
@@ -3516,6 +3563,9 @@ msgstr "Cezalar"
 #. max 15 characters
 msgid "Penalty"
 msgstr "Ceza"
+
+msgid "Penalty-free streak"
+msgstr "Cezasız seri"
 
 msgid "Per lap"
 msgstr "Tur başına"
@@ -4056,6 +4106,9 @@ msgid "Rev limiter"
 msgstr "Kesici"
 
 
+msgid "Ridden is the distance you rode on track, from MXBMRP3's own odometer."
+msgstr "Sürülen, pistte sürdüğün mesafedir; MXBMRP3'ün kendi kilometre sayacından."
+
 #, c-format
 msgid "Ride %s different bikes"
 msgstr "%s farklı motor sür"
@@ -4315,6 +4368,9 @@ msgstr "Kayan yarış olayları akışı: seans değişimleri, en hızlı turlar
 
 msgid "Scrubber"
 msgstr "Scrub Ustası"
+
+msgid "Scrubs"
+msgstr "Scrub"
 
 #. max 48 characters
 msgid "Seat Time"
@@ -5348,6 +5404,9 @@ msgctxt "tooltip"
 msgid "The bar along each deck's foot. Speed keeps its revs."
 msgstr "Her destenin altındaki çubuk. Speed devri korur."
 
+msgid "The best you have ever done, as the stats file keeps it. In a full year, only the records you beat that year."
+msgstr "İstatistik dosyasının sakladığı şekliyle şimdiye kadarki en iyin. Tam bir yılda yalnızca o yıl kırdığın rekorlar."
+
 msgctxt "tooltip"
 msgid "The field's race news: others' laps, penalties, pit stops, retirements."
 msgstr "Alanın yarış haberleri: diğerlerinin turları, cezalar, pit stoplar, bırakanlar."
@@ -5418,6 +5477,9 @@ msgstr "Seviye kazanılınca gösterilen bildirim kartı. Kapalıyken de izlenir
 msgctxt "tooltip"
 msgid "The track playing, its controls and the volume to drag."
 msgstr "Çalan parça, kontrolleri ve sürüklenen ses düzeyi."
+
+msgid "The trick mix is every trick you landed, by kind. Your best chain is your highest score from tricks linked together."
+msgstr "Hareket karışımı, türüne göre indirdiğin her harekettir. En iyi zincirin, art arda bağlanan hareketlerden aldığın en yüksek puandır."
 
 msgid "Theme"
 msgstr "Tema"
@@ -5671,6 +5733,9 @@ msgstr "Üst sıralar"
 msgid "Top speed"
 msgstr "Maks. hız"
 
+msgid "Top speed is the fastest you have gone on any track and bike."
+msgstr "Maks. hız, herhangi bir pist ve motorla ulaştığın en yüksek hızdır."
+
 msgid "Total"
 msgstr "Toplam"
 
@@ -5722,6 +5787,12 @@ msgstr "Pist, sunucu ve oyuncular"
 msgid "Tracked Riders"
 msgstr "İzlenen Sürücüler"
 
+msgid "Tracks you rode this year that you had never ridden before."
+msgstr "Bu yıl sürdüğün ve daha önce hiç sürmediğin pistler."
+
+msgid "Tracks, bikes and classes count the different ones you rode. Main class is the class you rode farthest."
+msgstr "Pistler, motorlar ve sınıflar sürdüğün farklı olanları sayar. Ana sınıf, en uzun mesafe sürdüğün sınıftır."
+
 msgctxt "tooltip"
 msgid "Trades every achievement and its counters for a badge. Lap records kept. Click twice; no way back."
 msgstr "Her başarımı ve sayaçlarını bir rozetle takas eder. Tur rekorları kalır. İki kez tıkla; geri dönüş yok."
@@ -5731,6 +5802,9 @@ msgstr "Hareket Koleksiyoncusu"
 
 msgid "Trick Stack"
 msgstr "Hareket Yığını"
+
+msgid "Trick mix"
+msgstr "Hareket karışımı"
 
 #. max 43 characters
 msgid "Trick scoring and combos"
@@ -5764,6 +5838,9 @@ msgstr "Turn Down"
 
 msgid "Turn achievement toasts off"
 msgstr "Başarım bildirimlerini kapat"
+
+msgid "Turn downs"
+msgstr "Turn down"
 
 msgid "Turn off"
 msgstr "Kapat"
@@ -5838,16 +5915,16 @@ msgid "Uniform"
 msgstr "Tek tip"
 
 msgctxt "tooltip"
-msgid "Unit for fuel display. Liters or Gallons."
-msgstr "Yakıt gösterim birimi. Litre veya Galon."
+msgid "Unit for fuel display. System follows your Windows region."
+msgstr "Yakıt gösterim birimi. Sistem, Windows bölgenizi izler."
 
 msgctxt "tooltip"
-msgid "Unit for speed display. mph or km/h."
-msgstr "Hız gösterim birimi. mph veya km/s."
+msgid "Unit for speed display. System follows your Windows region."
+msgstr "Hız gösterim birimi. Sistem, Windows bölgenizi izler."
 
 msgctxt "tooltip"
-msgid "Unit for temperature display. Celsius or Fahrenheit."
-msgstr "Sıcaklık gösterim birimi. Celsius veya Fahrenheit."
+msgid "Unit for temperature display. System follows your Windows region."
+msgstr "Sıcaklık gösterim birimi. Sistem, Windows bölgenizi izler."
 
 msgid "Unknown"
 msgstr "Bilinmiyor"
@@ -6166,6 +6243,9 @@ msgstr "Hangi paketin metin ve kliplerinin kullanılacağı. 'default' birlikte 
 msgid "Whip It"
 msgstr "Kırbaç Gibi"
 
+msgid "Whips"
+msgstr "Whip"
+
 msgid "White"
 msgstr "Beyaz"
 
@@ -6237,8 +6317,23 @@ msgstr "Sarı"
 msgid "You"
 msgstr "Sen"
 
+msgid "You crashed %1 times, and got back up every time."
+msgstr "%1 kez düştün ve her seferinde kalktın."
+
+msgid "You finished %1 races, won %2 and stood on the podium %3 times."
+msgstr "%1 yarış bitirdin, %2 kazandın ve %3 kez podyuma çıktın."
+
 msgid "You have the latest version."
 msgstr "En son sürümü kullanıyorsun."
+
+msgid "You set %1 personal bests."
+msgstr "%1 kişisel rekor kırdın."
+
+msgid "You spent %1 in the air."
+msgstr "Havada %1 geçirdin."
+
+msgid "You spent %1 on the bike and rode %2."
+msgstr "Motorda %1 geçirdin, sürdüğün mesafe: %2."
 
 #. max 25 characters
 msgid "YouTube"
@@ -6277,6 +6372,9 @@ msgctxt "tooltip"
 msgid "Your gap to a reference lap across the whole lap: green where you gained, red where you lost."
 msgstr "Tüm tur boyunca referans tura farkın: kazandığın yerde yeşil, kaybettiğin yerde kırmızı."
 
+msgid "Your home track is where you spent the most time on track."
+msgstr "Favori pistin en çok zaman sürdüğün pisttir."
+
 msgctxt "tooltip"
 msgid "Your last and best lap with their gap to your ideal lap, and the ideal itself."
 msgstr "Son ve en iyi turun, ideal tura farklarıyla, ve idealin kendisi."
@@ -6292,6 +6390,9 @@ msgstr "Son üç turun, en iyine farklarıyla, Tur Kaydı sırasında."
 msgctxt "tooltip"
 msgid "Your numbers: lap and sector times, position, gaps, time left."
 msgstr "Senin sayıların: tur ve sektör süreleri, sıra, farklar, kalan süre."
+
+msgid "Your rider type is the achievement tier you hold that the fewest MXBMRP3 riders reach, from the usage survey. A tier that seven in ten riders reach never counts."
+msgstr "Sürücü tipin, kullanım anketine göre en az MXBMRP3 sürücüsünün ulaştığı, sahip olduğun başarım seviyesidir. On sürücüden yedisinin ulaştığı bir seviye asla sayılmaz."
 
 msgctxt "tooltip"
 msgid "Your row and the riders around it, drawn as on Standings."
@@ -6463,3 +6564,349 @@ msgstr "Oyun VRAM"
 msgctxt "tooltip"
 msgid "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch."
 msgstr "RAM ve grafik belleği, eklentinin ve tüm oyunun, şimdi ve açılıştan beri en yüksek."
+
+msgid "%1 hours, %2 laps"
+msgstr "%1 saat, %2 tur"
+
+msgid "%1 moved up a tier"
+msgstr "%1 bir seviye atladı"
+
+msgid "%1 new this year"
+msgstr "Bu yıl %1 yeni"
+
+msgid "%1 races"
+msgstr "%1 yarış"
+
+msgid "%1 ridden"
+msgstr "%1 sürüldü"
+
+msgid "Biggest drop: %1"
+msgstr "En büyük gelişme: %1"
+
+msgid "Open Brapped %d"
+msgstr "Brapped %d aç"
+
+msgid "Open Brapped"
+msgstr "Brapped aç"
+
+msgid "Brapped not written"
+msgstr "Brapped yazılamadı"
+
+msgid "Copied"
+msgstr "Kopyalandı"
+
+msgid "Copy failed"
+msgstr "Kopyalanamadı"
+
+msgid "Every card is a picture. Save it, or copy it and paste it into Discord."
+msgstr "Her kart bir resimdir. Kaydet ya da kopyalayıp Discord'a yapıştır."
+
+msgid "Getting faster"
+msgstr "Hızlanıyorsun"
+
+msgid "Home track"
+msgstr "Favori pist"
+
+msgid "In someone's roost"
+msgstr "Birinin roost'unda"
+
+msgid "Made by MXBMRP3 on this PC. Nothing on this page goes online."
+msgstr "Bu bilgisayarda MXBMRP3 tarafından yapıldı. Bu sayfadaki hiçbir şey internete gitmez."
+
+msgid "On the bike"
+msgstr "Motorda"
+
+msgid "On track"
+msgstr "Pistte"
+
+msgid "PBs"
+msgstr "Rekorlar"
+
+msgid "Podiums"
+msgstr "Podyumlar"
+
+msgid "Ridden"
+msgstr "Sürülen"
+
+msgid "Since %1"
+msgstr "Başlangıç: %1"
+
+msgid "So far"
+msgstr "Şimdiye kadar"
+
+msgid "The list ranks tracks by time ridden, not by laps."
+msgstr "Liste pistleri tura göre değil, sürüş süresine göre sıralar."
+
+msgid "The page template is missing. Reinstall the plugin."
+msgstr "Sayfa şablonu eksik. Eklentiyi yeniden kur."
+
+msgid "Tricks landed"
+msgstr "İndirilen hareketler"
+
+msgid "Up in the air"
+msgstr "Havada"
+
+msgid "Wins"
+msgstr "Galibiyetler"
+
+msgid "Your %1"
+msgstr "Senin %1"
+
+msgctxt "tooltip"
+msgid "Your year as share cards, opened in your browser. Nothing goes online."
+msgstr "Yılın paylaşılabilir kartlar olarak, tarayıcında açılır. Hiçbir şey internete gitmez."
+
+msgid "airborne"
+msgstr "havada"
+
+msgid "personal bests"
+msgstr "kişisel rekorlar"
+
+msgid "Your %d Brapped is ready"
+msgstr "%d Brapped hazır"
+
+msgid "Share cards of your year, top left in Settings"
+msgstr "Yılının kartları, Ayarlar'da sol üstte"
+
+msgid "Your year on the bike"
+msgstr "Motordaki yılın"
+
+msgid "Click or tap to go on"
+msgstr "Devam etmek için tıkla veya dokun"
+
+msgid "Skip to the cards"
+msgstr "Kartlara geç"
+
+msgid "Play again"
+msgstr "Tekrar oynat"
+
+msgid "Share your %1"
+msgstr "Yılını paylaş: %1"
+
+msgid "Tracks ridden"
+msgstr "Sürülen pistler"
+
+msgid "Most of it was at %1."
+msgstr "Çoğunu şu pistte sürdün: %1."
+
+msgid "Most ridden bike"
+msgstr "En çok sürülen motor"
+
+msgid "Main class"
+msgstr "Ana sınıf"
+
+msgid "Classes ridden"
+msgstr "Sürülen sınıflar"
+
+msgid "New ground"
+msgstr "Yeni topraklar"
+
+msgid "tracks ridden for the first time"
+msgstr "ilk kez sürülen pist"
+
+msgid "Closest to perfect compares a PB with your best sectors there put together. The gap is time you have already shown you can find."
+msgstr "Mükemmele en yakın, bir rekoru oradaki en iyi sektörlerinin toplamıyla karşılaştırır. Fark, bulabileceğini zaten gösterdiğin süredir."
+
+msgid "Closest to perfect: %1"
+msgstr "Mükemmele en yakın: %1"
+
+msgid "off your best sectors put together"
+msgstr "en iyi sektörlerinin toplamından"
+
+msgid "Personal records"
+msgstr "Kişisel rekorlar"
+
+msgid "Longest jump"
+msgstr "En uzun atlayış"
+
+msgid "Highest jump"
+msgstr "En yüksek atlayış"
+
+msgid "Longest flight"
+msgstr "En uzun uçuş"
+
+msgid "Longest wheelie"
+msgstr "En uzun wheelie"
+
+msgid "Longest stoppie"
+msgstr "En uzun stoppie"
+
+msgid "Longest day"
+msgstr "En uzun gün"
+
+msgid "Longest session"
+msgstr "En uzun seans"
+
+msgid "Distance flown"
+msgstr "Uçulan mesafe"
+
+msgid "Bikes ridden"
+msgstr "Sürülen motorlar"
+
+msgid "Rough days"
+msgstr "Zor günler"
+
+msgid "crashes, and back up every time"
+msgstr "düşüş, ve her seferinde kalktın"
+
+msgid "Hardest hit"
+msgstr "En sert darbe"
+
+msgid "Most in one session"
+msgstr "Bir seansta en çok"
+
+msgid "Races are the races you finished. A clean race is one finished without a crash."
+msgstr "Yarışlar bitirdiğin yarışlardır. Temiz yarış, düşmeden bitirilen yarıştır."
+
+msgid "Races left early"
+msgstr "Yarım kalan yarışlar"
+
+msgid "Longest crash-free"
+msgstr "En uzun düşmeden"
+
+msgid "Races left early are races you quit before the finish. Longest crash-free is your longest time riding without a crash."
+msgstr "Yarım kalan yarışlar, bitişten önce bıraktığın yarışlardır. En uzun düşmeden, düşmeden sürdüğün en uzun süredir."
+
+msgid "Races on 20+ grids"
+msgstr "20+ sürücülü yarışlar"
+
+msgid "Racing"
+msgstr "Yarış"
+
+msgid "Clean races"
+msgstr "Temiz yarışlar"
+
+msgid "Rain races"
+msgstr "Yağmurlu yarışlar"
+
+msgid "Your rarest feat, which only %1 of riders reach: %2."
+msgstr "Sürücülerin yalnızca %1 kadarının ulaştığı en nadir başarın: %2."
+
+msgid "Your rarest feat, which %1 of riders reach: %2."
+msgstr "Sürücülerin %1 kadarının ulaştığı en nadir başarın: %2."
+
+msgid "Your rider type"
+msgstr "Sürücü tipin"
+
+msgid "Weekend Warrior"
+msgstr "Hafta Sonu Savaşçısı"
+
+msgid "Out for the fun of it."
+msgstr "Sadece eğlencesine."
+
+msgid "Only %1 of riders get there."
+msgstr "Sürücülerin yalnızca %1 kadarı ulaşır."
+
+msgid "%1 of riders get there."
+msgstr "Sürücülerin %1 kadarı ulaşır."
+
+msgid "Your bike of choice was the %1."
+msgstr "Favori motorun: %1."
+
+msgid "Your cards"
+msgstr "Kartların"
+
+msgid "Showing up"
+msgstr "Hep oradaydın"
+
+msgid "days you showed up"
+msgstr "geldiğin gün"
+
+msgid "Longest streak"
+msgstr "En uzun seri"
+
+msgid "%1 days"
+msgstr "%1 gün"
+
+msgid "%1 h"
+msgstr "%1 sa"
+
+msgid "%1 min"
+msgstr "%1 dk"
+
+msgid "%1 s"
+msgstr "%1 sn"
+
+msgid "km/h"
+msgstr "km/sa"
+
+msgid "mph"
+msgstr "mil/sa"
+
+msgid "Servers ridden"
+msgstr "Sürülen sunucular"
+
+msgid "Fuel burnt"
+msgstr "Yakılan yakıt"
+
+msgid "Spectating"
+msgstr "İzleme"
+
+msgid "The Racer"
+msgstr "Yarışçı"
+
+msgid "The Winner"
+msgstr "Kazanan"
+
+msgid "The Grinder"
+msgstr "Çalışkan"
+
+msgid "Stopwatch Chaser"
+msgstr "Kronometre Avcısı"
+
+msgid "The Shadow"
+msgstr "Gölge"
+
+msgid "Holeshot Hunter"
+msgstr "Holeshot Avcısı"
+
+msgid "The Charger"
+msgstr "Atak Yapan"
+
+msgid "The Closer"
+msgstr "Bitirici"
+
+msgid "Front Runner"
+msgstr "Önde Giden"
+
+msgid "The Survivor"
+msgstr "Hayatta Kalan"
+
+msgid "Server Hopper"
+msgstr "Sunucu Gezgini"
+
+msgid "The Collector"
+msgstr "Koleksiyoncu"
+
+msgid "Smooth Operator"
+msgstr "Pürüzsüz"
+
+msgid "The Flipper"
+msgstr "Takla Ustası"
+
+msgid "Sky Pilot"
+msgstr "Gökyüzü Pilotu"
+
+msgid "Everyone's stats"
+msgstr "Herkesin istatistikleri"
+
+msgid "Quick guess"
+msgstr "Hızlı tahmin"
+
+msgid "How far did you ride?"
+msgstr "Ne kadar yol sürdün?"
+
+msgid "Which track did you ride most?"
+msgstr "En çok hangi pistte sürdün?"
+
+msgid "How many times did you crash?"
+msgstr "Kaç kez düştün?"
+
+msgid "Right!"
+msgstr "Doğru!"
+
+msgid "Not quite: %1"
+msgstr "Tam değil: %1"
+
+msgid "Your guesses: %1 of %2 right."
+msgstr "Tahminlerin: %1 / %2 doğru."

@@ -45,7 +45,11 @@ inline constexpr const char* SETTINGS_FILENAME = "mxbmrp3_settings.ini";
 //    (it meant the left edge), so a card as wide as its cue stays centred.
 //    migrateSpotterPosition() moves one still on the old spot and re-anchors one
 //    the player placed, so the preview draws where they put it.
-inline constexpr int SETTINGS_VERSION = 12;
+// 13: speed, fuel and temperature units can follow the Windows region (System,
+//    now the default; core/unit_region.h). A file still on all three old
+//    defaults (mph, litres, Celsius) moves to System; one where the player
+//    changed any unit keeps all three as they are.
+inline constexpr int SETTINGS_VERSION = 13;
 
 // The on-disk shape has been stable since v4 (base [HudName] sections + sparse
 // [HudName:Profile] overrides). The load dispatch keys off THIS floor, not off

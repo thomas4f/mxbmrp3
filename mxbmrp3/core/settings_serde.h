@@ -64,6 +64,28 @@ namespace Settings {
         return defaultVal;
     }
 
+    // UnitSetting (speed, fuel, temperature): "SYSTEM" follows the Windows
+    // region; anything else is the picked unit's own name, as the converters
+    // write it. An unknown name falls back to System, the default.
+    template <typename E>
+    inline const char* unitSettingToString(const UnitSetting<E>& setting, const char* (*toString)(E)) {
+        return setting.followSystem ? "SYSTEM" : toString(setting.chosen);
+    }
+
+    template <typename E>
+    inline void applyUnitSetting(UnitSetting<E>& setting, const std::string& str,
+                                 E (*fromString)(const std::string&, E),
+                                 const char* (*toString)(E)) {
+        if (str != "SYSTEM") {
+            const E unit = fromString(str, setting.chosen);
+            if (str == toString(unit)) {
+                setting.pick(unit);
+                return;
+            }
+        }
+        setting = UnitSetting<E>();
+    }
+
     // PBScope
     inline const char* pbScopeToString(PBScope scope) {
         switch (scope) {

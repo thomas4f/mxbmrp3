@@ -103,16 +103,19 @@ void SettingsManager::captureToProfile(const HudManager& hudManager, ProfileType
 }
 
 void SettingsManager::captureFactoryDefaults(const HudManager& hudManager) {
-    // Runtime check for release builds, assert for debug builds
-    if (m_settingsLoaded) {
-        DEBUG_WARN("captureFactoryDefaults() called after loadSettings() - using current values instead of defaults");
-        return;
-    }
-    assert(!m_settingsLoaded && "captureFactoryDefaults() must be called before loadSettings()");
-
+    // Every loadSettings() calls this, a config reload included, and only the first
+    // call captures. So "already captured" is checked FIRST: a reload is the normal
+    // case, not a misuse, and used to log the warning below every time.
     if (m_factoryDefaultsCaptured) {
         return;  // Already captured
     }
+
+    // Runtime check for release builds, assert for debug builds
+    if (m_settingsLoaded) {
+        DEBUG_WARN("captureFactoryDefaults() called after loadSettings() without a capture - factory defaults not captured");
+        return;
+    }
+    assert(!m_settingsLoaded && "captureFactoryDefaults() must be called before loadSettings()");
 
     captureToCache(hudManager, m_hudDefaults);
 

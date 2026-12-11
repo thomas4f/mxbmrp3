@@ -531,6 +531,10 @@ private:
     // and, while drawing, whether the row being drawn is that one
     int m_hoverNum = -1;
     bool m_rowHover = false;
+    // The hover band takes your row's band in Muted, at least this strong:
+    // at the Regular layouts' 0.22, grey on a dark deck all but vanished,
+    // and Muted at half still reads quieter than your own Accent row
+    static constexpr float HOVER_BAND_OPACITY = 0.5f;
     int m_rollRaceNum = -1;
 
     // EACH DECK'S STATE in a struct of its own, every member at its reset
@@ -575,6 +579,10 @@ private:
     DeckCoach::Wheelie m_wheelie;
     DeckCoach::Spell m_spell;   // Slide and Spin: the timer and MAX
     uint32_t m_seenWheelieBest = 0;
+    // Wheelie / Slide: the angle the gauge shows, the live one until a crash,
+    // then held where the crash found it until the rider is back up, as the
+    // Wheelie and Slide widgets freeze their needles (stepCoaches)
+    float m_gaugeAngle = 0.0f;
     // Combo: the chain end seen, the best combo a NEW BEST is measured
     // against, the score as it rolls up to the real one; the trick's
     // measurements (held as the FMX HUD holds them), and the chips: how many

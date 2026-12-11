@@ -84,6 +84,9 @@ void StatsManager::load(const char* savePath) {
     m_globalStats = GlobalStats();
     m_fmx = FmxLifetimeStats();
     m_exploration.clear();
+    m_yearStarts.clear();
+    m_brappedAnnounced = 0;
+    m_brappedQuizAsked = 0;
     m_globalTotalsDirty = true;
     m_distinctDirty = true;
     m_dirty = false;
@@ -102,6 +105,7 @@ void StatsManager::load(const char* savePath) {
         m_exploration.onStartup(m_savePath);
         // Imported legacy odometers count toward Long Hauler like any other km.
         achievements.onStatsLoaded();
+        noteYearStart();
         return;
     }
 
@@ -199,6 +203,9 @@ void StatsManager::load(const char* savePath) {
                 stats.totalTimeOnTrackMs = (std::max)(tbJson.value("totalTimeOnTrackMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
                 stats.totalDistanceM = (std::max)(finiteOrZero(tbJson.value("totalDistanceM", 0.0)), 0.0);
                 stats.crashCount = (std::max)(tbJson.value("crashCount", 0), 0);
+                stats.races = (std::max)(tbJson.value("races", 0), 0);
+                stats.wins = (std::max)(tbJson.value("wins", 0), 0);
+                stats.podiums = (std::max)(tbJson.value("podiums", 0), 0);
                 stats.gearShiftCount = (std::max)(tbJson.value("gearShiftCount", 0), 0);
                 stats.penaltyCount = (std::max)(tbJson.value("penaltyCount", 0), 0);
                 stats.penaltyTimeMs = (std::max)(tbJson.value("penaltyTimeMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
@@ -297,6 +304,49 @@ void StatsManager::load(const char* savePath) {
                                          finiteOrZero(ex.value("crashFreeSec", 0.0)));
         }
 
+        // The ride calendar (ride_calendar.h), by year. A year that does not
+        // read is skipped; a bad entry inside one reads as zero.
+        if (j.contains("calendar") && j["calendar"].is_object()) {
+            for (auto& [yearKey, cj] : j["calendar"].items()) {
+                int year = 0;
+                try { year = std::stoi(yearKey); } catch (const std::exception&) { continue; }
+                if (year < 1 || !cj.is_object()) continue;
+                RideCalendarYear y;
+                auto readSecs = [&](const char* key, auto& out) {
+                    if (!cj.contains(key) || !cj[key].is_array() || cj[key].size() != out.size()) return;
+                    for (size_t i = 0; i < out.size(); ++i) {
+                        const auto& v = cj[key][i];
+                        const double d = v.is_number() ? finiteOrZero(v.get<double>()) : 0.0;
+                        out[i] = d <= 0.0 ? 0u : d >= 4294967295.0 ? UINT32_MAX : static_cast<uint32_t>(d);
+                    }
+                };
+                readSecs("monthSec", y.monthSec);
+                readSecs("hourSec", y.hourSec);
+                if (cj.contains("days") && cj["days"].is_string()) RideCalendar::daysFromHex(cj["days"].get<std::string>(), y);
+                m_exploration.restoreCalendarYear(year, y);
+            }
+        }
+
+        // Brapped's yearly copies (brapped.h), by year. One that does not read
+        // is dropped, and noteYearStart() takes it again at load: partial
+        // ("since first run") with no earlier copy, else a whole year from today.
+        if (j.contains("yearStart") && j["yearStart"].is_object()) {
+            for (auto& [yearKey, copyJson] : j["yearStart"].items()) {
+                int year = 0;
+                try { year = std::stoi(yearKey); } catch (const std::exception&) { continue; }
+                Brapped::YearStart ys;
+                if (year > 1970 && year < 10000 && Brapped::fromJsonText(copyJson.dump(), ys)) {
+                    m_yearStarts[year] = ys;
+                }
+            }
+        }
+        if (j.contains("brappedAnnounced") && j["brappedAnnounced"].is_number_integer()) {
+            m_brappedAnnounced = j["brappedAnnounced"].get<int>();
+        }
+        if (j.contains("brappedQuizAsked") && j["brappedQuizAsked"].is_number_integer()) {
+            m_brappedQuizAsked = j["brappedQuizAsked"].get<int>();
+        }
+
         DEBUG_INFO_F("[StatsManager] Loaded stats: %zu track/bike combos, %zu bikes, %zu PBs from %s",
                      m_trackBikeStats.size(), m_bikeOdometers.size(), m_personalBests.size(), filePath.c_str());
 
@@ -311,6 +361,9 @@ void StatsManager::load(const char* savePath) {
         m_globalStats = GlobalStats();
         m_fmx = FmxLifetimeStats();
         m_exploration.clear();
+        m_yearStarts.clear();
+        m_brappedAnnounced = 0;
+        m_brappedQuizAsked = 0;
         achievements.clearStates();
     } catch (const std::exception& e) {
         DEBUG_INFO_F("[StatsManager] Error loading stats: %s — starting fresh", e.what());
@@ -323,6 +376,9 @@ void StatsManager::load(const char* savePath) {
         m_globalStats = GlobalStats();
         m_fmx = FmxLifetimeStats();
         m_exploration.clear();
+        m_yearStarts.clear();
+        m_brappedAnnounced = 0;
+        m_brappedQuizAsked = 0;
         achievements.clearStates();
     }
     // What this startup itself says (days, versions, packs, the build), then:
@@ -330,6 +386,9 @@ void StatsManager::load(const char* savePath) {
     // grants for anything already met, one summary toast if there were any.
     m_exploration.onStartup(m_savePath);
     achievements.onStatsLoaded();
+    // After the achievements settle, so the copy holds the tiers this load
+    // granted rather than counting them as earned this year.
+    noteYearStart();
 }
 
 // A stats file that would not load starts the session fresh, and the next save
@@ -510,6 +569,11 @@ void StatsManager::writeStatsFile() {
             tbJson["totalTimeOnTrackMs"] = stats.totalTimeOnTrackMs;
             tbJson["totalDistanceM"] = stats.totalDistanceM;
             tbJson["crashCount"] = stats.crashCount;
+            if (stats.races > 0) {   // sparse: most entries never raced
+                tbJson["races"] = stats.races;
+                tbJson["wins"] = stats.wins;
+                tbJson["podiums"] = stats.podiums;
+            }
             tbJson["gearShiftCount"] = stats.gearShiftCount;
             tbJson["penaltyCount"] = stats.penaltyCount;
             tbJson["penaltyTimeMs"] = stats.penaltyTimeMs;
@@ -604,6 +668,27 @@ void StatsManager::writeStatsFile() {
             }
             if (!ex.empty()) j["exploration"] = ex;
         }
+
+        // The ride calendar, by year (ride_calendar.h).
+        if (!m_exploration.calendar().years().empty()) {
+            nlohmann::json cal = nlohmann::json::object();
+            for (const auto& [year, y] : m_exploration.calendar().years()) {
+                cal[std::to_string(year)] = { {"monthSec", y.monthSec}, {"hourSec", y.hourSec},
+                                              {"days", RideCalendar::daysHex(y)} };
+            }
+            j["calendar"] = cal;
+        }
+
+        // Brapped's yearly copies, by year (brapped.h).
+        if (!m_yearStarts.empty()) {
+            nlohmann::json years = nlohmann::json::object();
+            for (const auto& [year, ys] : m_yearStarts) {
+                years[std::to_string(year)] = nlohmann::json::parse(Brapped::toJsonText(ys));
+            }
+            j["yearStart"] = years;
+        }
+        if (m_brappedAnnounced > 0) j["brappedAnnounced"] = m_brappedAnnounced;
+        if (m_brappedQuizAsked > 0) j["brappedQuizAsked"] = m_brappedQuizAsked;
 
         // Through the shared writer (atomic replace, off the game thread). Saved only off
         // track -- leaving for the pits, leaving the run, shutdown -- together with the PB

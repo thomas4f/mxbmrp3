@@ -390,6 +390,7 @@ void DeckHud::resetCoaches() {
     m_wheelie.reset();
     m_spell.reset();
     m_seenWheelieBest = 0;
+    m_gaugeAngle = 0.0f;
     m_race = RaceState{};
     m_combo = ComboState{};
     m_timing = TimingState{};
@@ -443,13 +444,18 @@ void DeckHud::stepCoaches(int64_t nowUs) {
     const float sample[5] = { bike.speedometer, bike.pitch, bike.roll, bike.slideAngle, bike.rearWheelSpeed };
     if (std::memcmp(sample, m_lastSample, sizeof(sample)) == 0) return;
     std::memcpy(m_lastSample, sample, sizeof(sample));
+    const RiderTrackState* track = pd.getPlayerTrackPosition();
+    const bool crashed = track && track->crashed;
+    // Down, the bike tumbles: the gauge holds the angle the crash found it at
+    if (!crashed) {
+        const float live = m_kind == Kind::Wheelie ? bike.wheelieAngle : (m_kind == Kind::Slide ? bike.slideAngle : 0.0f);
+        m_gaugeAngle = std::isfinite(live) ? live : 0.0f;
+    }
     const int64_t gapUs = m_lastSampleUs > 0 ? std::min(nowUs - m_lastSampleUs, MAX_STEP_US) : 0;
     m_lastSampleUs = nowUs;
     if (gapUs <= 0) return;
     const float dt = static_cast<float>(gapUs) / 1e6f;
 
-    const RiderTrackState* track = pd.getPlayerTrackPosition();
-    const bool crashed = track && track->crashed;
     if (isLaterKind(m_kind)) {
         stepMoreTelemetry(dt, crashed);
     } else if (m_kind == Kind::Wheelie) {
@@ -749,7 +755,7 @@ void DeckHud::computeKey(int (&key)[KEY_SIZE]) const {
         break;
     }
     case Kind::Wheelie:
-        key[0] = quantize(bike.wheelieAngle, 1.0f);
+        key[0] = quantize(m_gaugeAngle, 1.0f);
         key[1] = quantize(m_wheelie.hold, 0.1f);
         key[2] = quantize(m_wheelie.best, 0.1f);
         key[3] = quantize(m_wheelie.zoneLo(), 1.0f);
@@ -758,7 +764,7 @@ void DeckHud::computeKey(int (&key)[KEY_SIZE]) const {
         key[6] = bike.isValid && raceNum == pd.getPlayerRaceNum() ? 1 : 0;
         break;
     case Kind::Slide:
-        key[0] = quantize(bike.slideAngle, 1.0f);
+        key[0] = quantize(m_gaugeAngle, 1.0f);
         key[1] = quantize(m_spell.t, 0.1f);
         key[2] = quantize(m_spell.max, 0.1f);
         key[3] = m_spell.active ? 1 : 0;

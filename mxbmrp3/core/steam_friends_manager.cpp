@@ -648,10 +648,11 @@ void SteamFriendsManager::updateLocalPresence() {
 #endif
     m_lastLoggedSessionGen = session.sessionGeneration;
     if (logThisWrite) {
-        DEBUG_INFO_F("SteamFriendsManager: wrote presence status='%s' track='%s' server='%s' session='%s' state='%s' progress='%s'",
-                     status.c_str(),
+        // The server's name stays out of the log, and with it the status
+        // line that leads with it (logs stay anonymous): whether there is one
+        DEBUG_INFO_F("SteamFriendsManager: wrote presence track='%s' server=%s session='%s' state='%s' progress='%s'",
                      track.empty()      ? "(none)" : track.c_str(),
-                     server.empty()     ? "(none)" : server.c_str(),
+                     server.empty()     ? "(none)" : "(set)",
                      sessionStr.empty() ? "(none)" : sessionStr.c_str(),
                      stateStr.empty()   ? "(none)" : stateStr.c_str(),
                      progress.empty()   ? "(none)" : progress.c_str());

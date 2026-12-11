@@ -34,12 +34,12 @@ public:
         // plugin's own heap and the whole game's, then the same pair for
         // graphics memory (the plugin's count, and Windows' figure for the
         // game, blank before Windows 10). A small trend line and Now / Max per
-        // row, not a graph each: four graphs ran the panel off the screen. Off
-        // by default: it is for checking a "something is eating my memory"
-        // suspicion, not for every session.
+        // row, not a graph each: four graphs ran the panel off the screen. On
+        // by default, so a "something is eating my memory" suspicion can be
+        // checked without a trip to Settings first.
         ELEM_MEMORY = 1 << 2,
 
-        ELEM_DEFAULT = ELEM_CPU  // plugin time enabled by default
+        ELEM_DEFAULT = ELEM_CPU | ELEM_MEMORY  // plugin time and memory enabled by default
     };
 
     // Display mode - controls whether to show graphs, numbers, or both

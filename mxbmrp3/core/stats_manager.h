@@ -11,10 +11,13 @@
 #include "leapfrog.h"
 #include "slalom.h"
 #include "roost_detect.h"
+#include "brapped.h"
 
+#include <map>
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <vector>
 #include <ctime>
 #include <chrono>
 #include <cstdint>
@@ -31,6 +34,9 @@ struct TrackBikeStats {
     int64_t totalTimeOnTrackMs = 0;   // Accumulated riding time
     double totalDistanceM = 0.0;      // Accumulated distance in meters
     int crashCount = 0;
+    int races = 0;                    // races finished on this track and bike (GlobalStats::raceCount's share)
+    int wins = 0;
+    int podiums = 0;                  // wins included
     int gearShiftCount = 0;           // Total gear shifts
     int penaltyCount = 0;             // Number of penalties received
     int64_t penaltyTimeMs = 0;         // Accumulated penalty time in ms
@@ -429,6 +435,23 @@ public:
     // here is what makes that a rule rather than a UI detail.
     bool prestige();
 
+    // Brapped (core/brapped.h): the year so far against this year's copy of
+    // the totals, taken at the first load of each local year (noteYearStart).
+    // The summary is cached and rebuilt only when the figures it reads move,
+    // so the Brapped button can ask on every settings rebuild.
+    Brapped::Totals brappedTotals() const;
+    const Brapped::Summary& brappedSummary() const;
+    // Writes the page (stats_manager_brapped.cpp) beside the stats file and
+    // returns its path; "" when the template is missing or the write failed.
+    // Takes this year's copy first if New Year passed with the game running.
+    // `units`: the player's unit settings, which the HUD side owns.
+    std::string writeBrappedPage(const Brapped::Units& units);
+    const std::map<int, Brapped::YearStart>& yearStarts() const { return m_yearStarts; }
+    // True ONCE a year, from 1 December, when this year has riding to show: the
+    // caller says so with a toast (HudManager::announceBrapped). The year it was
+    // said is kept in the stats file, so a restart does not say it again.
+    bool claimBrappedAnnouncement();
+
     // Current context accessors (for settings tab display)
     std::string getCurrentTrackId() const;
     std::string getCurrentBikeName() const;
@@ -467,6 +490,9 @@ private:
     // because the PB store is keyed per bike and the default scope needs it to
     // read a class best back out. See prestige().
     void wipe(bool keepLapRecords);
+    // Takes this local year's copy if there is none yet (brapped.h has when it is
+    // partial). After a wipe the copy is retaken, so the year counts from there.
+    void noteYearStart(bool retake = false);
     const std::string& getFilePath() const;
     void migrateOldFiles();
 
@@ -489,6 +515,12 @@ private:
     std::unordered_map<std::string, TrackBikeStats> m_trackBikeStats;
     std::unordered_map<std::string, StatsPersonalBestData> m_personalBests;
     std::unordered_map<std::string, double> m_bikeOdometers;
+    std::map<int, Brapped::YearStart> m_yearStarts;   // by local year
+    int m_brappedAnnounced = 0;                         // the last year the toast was shown
+    int m_brappedQuizAsked = 0;                         // the last year whose page carried the quiz
+    // brappedSummary()'s cache and what it was built from.
+    mutable Brapped::Summary m_brappedCache;
+    mutable std::vector<int64_t> m_brappedKey;
     GlobalStats m_globalStats;
     FmxLifetimeStats m_fmx;
 

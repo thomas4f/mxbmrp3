@@ -203,6 +203,9 @@ void StatsManager::recordSessionStart(int sessionType) {
     if (m_currentKey.empty()) {
         DEBUG_WARN("[StatsManager] recordSessionStart called before setCurrentContext — session stats may be incomplete");
     }
+    // A game left running over New Year takes the new year's copy here, at the
+    // next session, rather than at the next launch (a no-op on any other day).
+    noteYearStart();
     // Only reset session stats when the session type actually changes
     // (not on pit stop re-entries within the same session)
     bool sessionChanged = (sessionType != m_lastSessionType);
@@ -383,6 +386,13 @@ void StatsManager::tryRecordRaceFinish(const PluginData& pd, bool final) {
             m_raceFinishRecorded = true;
             m_raceLeftArmed = false;
             m_globalStats.raceCount++;
+            // The same finish, per track and bike: where a rider races and wins.
+            auto tb = m_trackBikeStats.find(m_currentKey);
+            if (tb != m_trackBikeStats.end()) {
+                ++tb->second.races;
+                if (position == 1) ++tb->second.wins;
+                if (position <= 3) ++tb->second.podiums;
+            }
             if (position == 1) m_globalStats.firstPositions++;
             else if (position == 2) m_globalStats.secondPositions++;
             else if (position == 3) m_globalStats.thirdPositions++;
@@ -911,6 +921,9 @@ bool StatsManager::prestige() {
 }
 
 void StatsManager::wipe(bool keepLapRecords) {
+    // This year's copy must exist BEFORE the counters go: the retake below keeps
+    // it as where last year ended (New Year passed with the game running).
+    noteYearStart();
     m_trackBikeStats.clear();
     m_bikeOdometers.clear();
     if (!keepLapRecords) {
@@ -979,4 +992,8 @@ void StatsManager::wipe(bool keepLapRecords) {
     if (m_sessionActive && !m_currentKey.empty()) {
         m_trackBikeStats[m_currentKey];
     }
+
+    // Brapped's year now counts from here: every counter it is measured by just
+    // went to zero (or, on a prestige, all but the lap book).
+    noteYearStart(/*retake=*/true);
 }

@@ -366,6 +366,7 @@ Fonts, textures and icons are loose files in their own subfolders. Themes, gamep
 | `mxbmrp3_tracked_riders.json` | Tracked riders with colors and icons |
 | `mxbmrp3_rumble_profiles.json` | Per-bike rumble effect profiles |
 | `mxbmrp3_stats.json` | Unified stats, personal bests, odometer data, and earned achievements |
+| `mxbmrp3_brapped_<year>.html` | Your Brapped page for that year (for example mxbmrp3_brapped_2026.html), written (and replaced) each time you open it from Settings |
 | `mxbmrp3_pb_traces.json` | Your all-time PB lap per track and bike, used by the Gap Bar and Lap Log's All-time PB gap reference |
 | `mxbmrp3_analytics.json` | Anonymous random install ID for the usage survey (see [Privacy](#privacy)) |
 | `mxbmrp3_log.txt` | The plugin's log for the current session - worth attaching to a bug report |
@@ -457,7 +458,7 @@ What it sends:
 | Achievement progress | Which achievements are unlocked and at what tier, plus three totals: the share of tiers earned, how many are unlocked, and how many outside the completion figures (hidden ones and misfortunes) are unlocked |
 | Session length | How long a play session lasted (start to clean exit), so the developer can gauge typical usage |
 | Crashes | If the game crashed last session: which module faulted and where, the error code, the access type (read/write/execute) and the memory address it tried to access (different every launch, so it identifies nothing), the plugin and game versions at the time, and a short backtrace of the faulting call stack (the top several module-and-offset frames, so a plugin fault can be told apart from a bystander to a game or driver crash) - enough to group similar crashes, but never the memory dump or its contents. Reported on the next launch |
-| Link clicks | Which in-plugin link you click (documentation, community, GitHub, GitHub Releases, or the thank-you link) - nothing else |
+| Link clicks | Which in-plugin link you click (documentation, community, GitHub, or the thank-you link), and that you opened your Brapped page - nothing else, not what it shows |
 | Prestige | That you traded a finished achievement ladder for a prestige level, and which level it reached |
 
 What it does not send: no names, no in-game/online activity, no telemetry, no lap times, no server or rider data, and no crash dump or log (those stay on your machine) - nothing identifying. The pings are fire-and-forget and never affect performance.

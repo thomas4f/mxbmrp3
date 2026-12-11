@@ -279,7 +279,7 @@ void PluginData::removeRaceEntry(int raceNum) {
     auto it = m_raceEntries.find(raceNum);
 
     if (it != m_raceEntries.end()) {
-        DEBUG_INFO_F("Race entry %d removed: %s", raceNum, it->second.name);
+        DEBUG_INFO_F("Race entry %d removed", raceNum);   // the race number, never the name (logs stay anonymous)
 
         // Invalidate cache if we're removing the player's entry
         if (raceNum == m_playerRaceNum) {
@@ -878,9 +878,12 @@ void PluginData::updatePlayerRaceNum() const {
     m_playerRaceNum = -1;
     m_bPlayerRaceNumValid = false;
 
-    // Warn once if player not found - helps debug server-forced name prefix issues
+    // Warn once if player not found - helps debug server-forced name prefix
+    // issues. The name's shape, never the name itself (logs stay anonymous):
+    // its length and whether it carries a "TAG | " prefix
     if (!m_raceEntries.empty() && !m_bPlayerNotFoundWarned) {
-        DEBUG_WARN_F("Local player '%s' not found in %zu race entries", playerName, m_raceEntries.size());
+        DEBUG_WARN_F("Local player not found in %zu race entries (name %zu chars, %s)", m_raceEntries.size(),
+                     std::strlen(playerName), std::strstr(playerName, " | ") ? "with a prefix" : "no prefix");
         m_bPlayerNotFoundWarned = true;
     }
 }

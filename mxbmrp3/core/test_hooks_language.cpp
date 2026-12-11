@@ -4,7 +4,8 @@
 // (i18n_test): switch the language the way the Appearance tab's Language row
 // does, read back every name the active settings tab's lists would offer,
 // what a TR / TRC call returns, and how much of a deck text's room a string
-// takes (deck_hud_test's check that translations fit their tier).
+// takes (deck_hud_test's check that translations fit their tier). Also the
+// Windows region the units' System choice follows (units_region_test).
 //
 // Same rules as core/test_hooks.cpp: the whole file is gated on
 // MXBMRP3_TEST_BUILD and mxbmrp3/CMakeLists.txt removes it from every shipping
@@ -16,6 +17,7 @@
 
 #include "hud_manager.h"
 #include "i18n.h"
+#include "unit_region.h"
 #include "../hud/deck_hud.h"
 #include "../hud/settings_hud.h"
 
@@ -28,6 +30,13 @@ extern "C" {
 // What the Language row's step does: pick a pack by folder ("" = English).
 __declspec(dllexport) void MXBMRP3_Test_SetLanguage(const char* folder) {
     I18n::setLanguage(folder ? folder : "");
+}
+
+// Stand in a Windows regional format ("en-GB") for the units' System choice;
+// nullptr = Windows' own again. Marks every HUD dirty, as a unit step does.
+__declspec(dllexport) void MXBMRP3_Test_SetSystemRegion(const char* locale) {
+    UnitRegion::overrideSystemLocale(locale);
+    HudManager::getInstance().markAllHudsDirty();
 }
 
 // Every name of every named list (dropdown) on the active settings tab, one per

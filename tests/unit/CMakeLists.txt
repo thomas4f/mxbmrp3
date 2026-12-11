@@ -44,6 +44,8 @@ set(MXB_UNIT_SOURCES
     test_text_edit.cpp
     test_settings_find.cpp
     test_i18n.cpp
+    test_brapped.cpp
+    test_ride_calendar.cpp
     test_achievements.cpp
     test_system_messages.cpp
     test_analytics_remote_config.cpp
@@ -71,6 +73,7 @@ set(MXB_UNIT_SOURCES
     test_update_version_match.cpp
     test_update_link.cpp
     test_ui_config.cpp
+    test_unit_region.cpp
     test_render_frame_buffer.cpp
     test_crash_stack_format.cpp
     test_blue_flag_detect.cpp
@@ -96,6 +99,7 @@ set(MXB_UNIT_SOURCES
     test_lap_log_plan.cpp
     test_plate_geometry.cpp
     test_gamepad_geometry.cpp
+    test_pack_paint.cpp
     test_asset_packs.cpp
     palette_test.cpp
     pack_by_name_test.cpp
@@ -163,6 +167,7 @@ set(MXB_UNIT_SOURCES
     test_clip_marks.cpp
     pixel_text_test.cpp
     shim/logger_stub.cpp
+    shim/unit_region_stub.cpp
     ${MXB_ROOT}/mxbmrp3/core/hud_sw_renderer.cpp
     ${MXB_ROOT}/mxbmrp3/core/render_asset_decode.cpp
     ${MXB_ROOT}/mxbmrp3/diagnostics/video_memory.cpp
@@ -175,7 +180,9 @@ set(MXB_UNIT_SOURCES
     # test_pb_trace_store.cpp round-trips the real file reader/writer (JSON + <fstream>).
     ${MXB_ROOT}/mxbmrp3/core/pb_trace_store.cpp
     # test_system_messages.cpp: the toast queue + startup-popup bookkeeping (no I/O).
-    ${MXB_ROOT}/mxbmrp3/core/system_messages.cpp)
+    ${MXB_ROOT}/mxbmrp3/core/system_messages.cpp
+    # test_brapped.cpp: the yearly copy, the summary and the page (pure, JSON only).
+    ${MXB_ROOT}/mxbmrp3/core/brapped.cpp)
 
 # Its testReset() is compiled only into test builds; the unit TU asks for it.
 set_source_files_properties(${MXB_ROOT}/mxbmrp3/core/system_messages.cpp

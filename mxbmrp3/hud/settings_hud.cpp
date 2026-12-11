@@ -4,6 +4,7 @@
 // ============================================================================
 #include "settings_hud.h"
 #include "../core/stats_manager.h"
+#include "../core/spotter_manager.h"
 #include "ideal_lap_hud.h"
 #include "lap_log_hud.h"
 #include "friends_hud.h"
@@ -79,6 +80,7 @@
 #include "../core/plugin_data.h"
 #include "../core/tooltip_manager.h"
 #include "../handlers/draw_handler.h"
+#include "settings/brapped_button.h"
 #include <cstring>
 #include <algorithm>
 #include <cmath>
@@ -396,6 +398,7 @@ void SettingsHud::update() {
         rebuildAndRecord();
         clearDataDirty();
     }
+    BrappedButton::tick(m_quads);   // the Brapped button's light; a no-op until the title band places it
 
     // Refresh the Save button when the unsaved-changes state flips (a HUD dragged while the
     // panel is open, an auto-save/leave-track flush clearing it), so it lights up / greys out.
@@ -444,6 +447,10 @@ void SettingsHud::update() {
         const int youtube = static_cast<int>(YouTubeChatManager::getInstance().getStatus());
         if (youtube != m_cachedYouTubeStatus) { m_cachedYouTubeStatus = youtube; setDataDirty(); }
     }
+
+    // Spotter tab: the installed voices are read on the spotter's worker and
+    // land a moment after spoken audio is switched on.
+    if (SpotterManager::getInstance().adoptTtsVoices()) setDataDirty();
 
 #if GAME_HAS_DISCORD
     // Check for Discord state changes (for live status updates in General tab)

@@ -6,7 +6,7 @@
 // Not a panel: no settings row, no INI section, no position, no dragging,
 // never on the companion window. Hidden until the game starts and hidden
 // again when it ends, so it draws nothing the rest of the time. The high
-// score is StatsManager's (Settings > Stats, the Brick Breaker achievement).
+// score is StatsManager's (the Brick Breaker achievement).
 // HudManager::isHeldBack exempts it from the hide-all and widget toggles
 // while it runs.
 // ============================================================================

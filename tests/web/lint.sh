@@ -25,6 +25,6 @@ command -v node >/dev/null || { echo "ERROR: Node.js not found"; exit 1; }
 # covers, which is every .js in the repo bar node_modules and vendor.
 cd "${ROOT}"
 if [ "$#" -eq 0 ] || [ "${1}" = "--fix" ]; then
-    set -- "$@" mxbmrp3_data/web tests/web
+    set -- "$@" mxbmrp3_data/web mxbmrp3_data/brapped tests/web
 fi
 exec "${HERE}/node_modules/.bin/eslint" --config "${HERE}/eslint.config.mjs" "$@"

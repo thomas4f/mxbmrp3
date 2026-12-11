@@ -48,8 +48,7 @@ int DeckHud::themed(int sprite) const {
 // A theme's own picture in a theme that bakes its colours (tint = 0) draws as
 // painted, at the box's opacity, as its slices do; anything else takes `fill`
 unsigned long DeckHud::imageColor(int sprite, int drawn, unsigned long fill) const {
-    if (drawn == sprite || activeTheme()->tintable) return fill;
-    return PluginUtils::applyOpacity(ColorPalette::WHITE, static_cast<float>((fill >> 24) & 0xFF) / 255.0f);
+    return drawn == sprite ? fill : activeTheme()->artColor(fill);
 }
 
 // A style's [fonts] sit where a theme's do: under the player's pick
@@ -356,7 +355,8 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
         const Box& b = deck.boxes[i];
         if (!b.present || b.row != rows) continue;
         // The row under the pointer takes your row's band, muted, as the
-        // Standings HUD bands it (your own row keeps its own)
+        // Standings HUD bands it (your own row keeps its own), at least
+        // HOVER_BAND_OPACITY strong
         const bool hoverBand = rows && m_rowHover && b.when == ROW_ME && !m_rows.text[ROW_ME][0];
         if (b.when != F_NONE && !m_rows.text[b.when][0] && !hoverBand) continue;
         // The deck's glow, under the box (and under what the boxes after it draw)
@@ -399,7 +399,8 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
             const float right = to >= 0 && laid[to].str ? std::max(laid[to].right, laid[ti].right) : laid[ti].right;
             w = right - laid[ti].left + 2.0f * b.pad;
         }
-        const unsigned long fill = PluginUtils::applyOpacity(color, std::clamp(bgOpacity * b.opacity, 0.0f, 1.0f));
+        const float boxOpacity = hoverBand ? std::max(b.opacity, HOVER_BAND_OPACITY) : b.opacity;
+        const unsigned long fill = PluginUtils::applyOpacity(color, std::clamp(bgOpacity * boxOpacity, 0.0f, 1.0f));
         // Theme art needs an upright rect; a leaning box is always solid. An
         // image is upright art with its slant painted in, so a hugging one draws.
         // The theme's slanted frame, where it has one, replaces an upright,
@@ -532,6 +533,7 @@ unsigned long DeckHud::toneColor(uint8_t tone, const Text* t, unsigned long norm
     case TONE_GOOD:  return t ? resolve(t->goodColor, ColorSlot::POSITIVE) : getColor(ColorSlot::POSITIVE);
     case TONE_BAD:   return t ? resolve(t->badColor, ColorSlot::NEGATIVE) : getColor(ColorSlot::NEGATIVE);
     case TONE_BEST:  return t ? resolve(t->bestColor, ColorSlot::POSITIVE) : getColor(ColorSlot::POSITIVE);
+    case TONE_WARN:  return t ? resolve(t->warnColor, ColorSlot::WARNING) : getColor(ColorSlot::WARNING);
     default:         return normal;
     }
 }
@@ -688,8 +690,7 @@ bool DeckHud::addArt(DeckLayout::Art art, int sprite, float x, float y, float w,
 // without the turned picture draws the end as is. Our renderers read no edge
 // that way, so they draw both the same.
 void DeckHud::addSlantFrame(const ThemeAsset& theme, float x, float y, float w, float h, unsigned long fill) {
-    const unsigned long color = theme.tintable
-        ? fill : PluginUtils::applyOpacity(ColorPalette::WHITE, static_cast<float>((fill >> 24) & 0xFF) / 255.0f);
+    const unsigned long color = theme.artColor(fill);
     const bool back = leansBack();   // its ends' mirrors
     const float capL = std::min(h * theme.slantLeftAspect[back], w * 0.5f);
     const float capR = std::min(h * theme.slantRightAspect[back], w * 0.5f);

@@ -13,6 +13,7 @@
 #include "hud_manager.h"
 #include "../hud/gl_confirm_hud.h"
 #include "layout_config.h"
+#include "../diagnostics/environment_report.h"
 #include "../diagnostics/logger.h"
 #include "../diagnostics/timer.h"
 #include "asset_manager.h"
@@ -223,6 +224,7 @@ void HudManager::produceFrame(int iState) {
         if (firstDraw) {   // m_lastDrawTime never resets: once per session
             announceAllHiddenAtStart();
             announceStartupProblems();
+            announceBrapped();
         }
     }
 
@@ -240,6 +242,7 @@ void HudManager::produceFrame(int iState) {
         HotkeyManager::getInstance().update();
         SettingsManager::getInstance().pollSaveResult();   // a writer-thread save's outcome
         StatsManager::getInstance().pollSaveResult();      // ...and the stats file's
+        EnvironmentReport::logDrawSettingsIfChanged();     // a log line when the setup changed
         if (bm.active) bm.framePollTimeUs += DrawHandler::getCurrentTimeUs() - pollStart;
     }
 

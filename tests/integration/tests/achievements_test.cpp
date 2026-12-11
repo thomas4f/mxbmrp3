@@ -188,6 +188,16 @@ TEST_CASE("achievements: a race win awards tiers, toasts each, persists, and doe
         CHECK_FALSE(j["achievements"]["unlocked"]["races"].contains("unlockedAt"));   // no date is collected
         CHECK_FALSE(j["achievements"]["unlocked"].contains("laps"));   // tier 0 rows are not written
         CHECK(j["global"].value("cleanRaceCount", 0) == 1);
+        // The same finish, per track and bike: one entry raced once, and won.
+        int races = 0, wins = 0, podiums = 0;
+        for (const auto& [key, tb] : j["trackBike"].items()) {
+            races += tb.value("races", 0);
+            wins += tb.value("wins", 0);
+            podiums += tb.value("podiums", 0);
+        }
+        CHECK(races == 1);
+        CHECK(wins == 1);
+        CHECK(podiums == 1);
         host.shutdown();
     }
 

@@ -188,6 +188,39 @@ TEST_CASE("teardown: DLL unload WITHOUT Shutdown() (auto-save backstop) is clean
 }
 
 // ============================================================================
+// The spotter's worker reads the installed voices when spoken audio goes on
+// (SpotterManager::requestTtsVoices), so with the spotter saved on it STARTS at
+// settings load rather than at the first cue, and a session that never speaks
+// still has it: COM initialised, the list answered, parked in its queue wait
+// with no voice object. This is that worker meeting the no-Shutdown() backstop.
+//
+// WAIT FOR THE PARK, for the reason the case above gives. Unloading while the
+// enumeration is IN FLIGHT is the accepted no-Shutdown() hazard: its
+// CoCreateInstance wants the loader lock the unloading thread holds, and under
+// Wine that window is wide enough that a case racing it (startup, switch on,
+// unload) faulted on most runs ("Unhandled page fault on execute access", wine
+// exit 5). What the worker must never do is START an enumeration after the
+// stop signal; that is by construction, not by this test -- it takes the
+// request under the queue mutex, after the m_running check, the same lock the
+// destructor stops it under (spotter_manager_audio.cpp, workerThread).
+// ============================================================================
+TEST_CASE("teardown: unload WITHOUT Shutdown() with a worker that only read the voices is clean") {
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup("Z:\\tmp\\mxbmrp3-tests\\teardown_voice_request\\");
+        host.spotterEnable(true);   // asks the worker for the voices, and returns
+        // Parked means answered: the request was raised before the worker
+        // started, and it takes the request before it can wait.
+        CHECK(host.spotterWaitWorkerParked());
+        host.skipShutdownOnDestroy();
+    }  // <-- ~PluginHost -> FreeLibrary -> ~SpotterManager's spinThenDetach
+
+    // Reached only if the wine process survived the DLL unload.
+    CHECK(true);
+}
+
+// ============================================================================
 // The friend-scan worker's teardown. scanFriends() was moved off the game thread
 // because it ran ~11 SEH-wrapped Steam IPC calls per friend, inline in Draw, and
 // showed up as a periodic 2 ms frame spike every SCAN_INTERVAL_MS.

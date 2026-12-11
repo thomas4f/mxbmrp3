@@ -549,6 +549,8 @@ private:
     // Same first Draw: what went wrong out of sight while loading (an unreadable
     // settings or stats file, the web overlay's port taken).
     void announceStartupProblems();
+    // Same first Draw, once a year from 1 December: this year's Brapped is ready.
+    void announceBrapped();
     void announceProfileSwitch(ProfileType profile);
     void collectRenderData();
     // Build one surface's frame into the given vectors. companion=false reproduces

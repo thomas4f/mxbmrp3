@@ -180,7 +180,7 @@ echo "== Building staging tree =="
 mkdir -p "${STAGE}/mxbmrp3_data/fonts" "${STAGE}/mxbmrp3_data/textures" \
          "${STAGE}/mxbmrp3_data/icons" "${STAGE}/mxbmrp3_data/web/js" \
          "${STAGE}/mxbmrp3_data/web/fonts" "${STAGE}/mxbmrp3_data/web/icons" \
-         "${STAGE}/mxbmrp3_data/web/logos" \
+         "${STAGE}/mxbmrp3_data/web/logos" "${STAGE}/mxbmrp3_data/brapped" \
          "${STAGE}/mxbmrp3_data/themes/testtheme" \
          "${STAGE}/mxbmrp3_data/gamepads/testpad" \
          "${STAGE}/mxbmrp3_data/pitboards/testboard" \
@@ -204,6 +204,7 @@ echo j > "${STAGE}/mxbmrp3_data/web/js/overlay-render.js"
 echo w > "${STAGE}/mxbmrp3_data/web/fonts/Tiny5.ttf"
 echo s > "${STAGE}/mxbmrp3_data/web/icons/gear.svg"
 echo p > "${STAGE}/mxbmrp3_data/web/logos/logo1.png"
+echo b > "${STAGE}/mxbmrp3_data/brapped/brapped.html"
 # A theme is a SUBDIRECTORY of themes/, never a loose file, so the installer's
 # recursive File must find one -- makensis fails the whole build on an empty
 # glob, which is how the missing themes/ line here surfaced: the .nsi shipped
@@ -220,6 +221,20 @@ echo n > "${STAGE}/mxbmrp3_data/gamepads/testpad/testpad.ini"
 # risk, so a third staged subdirectory.
 echo b > "${STAGE}/mxbmrp3_data/pitboards/testboard/background.tga"
 echo n > "${STAGE}/mxbmrp3_data/pitboards/testboard/testboard.ini"
+# The shipped bases and colourways the upgrade case below checks by name: a base
+# keeps its background and gains paint layers, a colourway ships only its ini.
+mkdir -p "${STAGE}/mxbmrp3_data/gamepads/xbox" "${STAGE}/mxbmrp3_data/gamepads/xbox-crimson" \
+         "${STAGE}/mxbmrp3_data/gamepads/ds4-yellow" "${STAGE}/mxbmrp3_data/pitboards/classic" \
+         "${STAGE}/mxbmrp3_data/pitboards/silver"
+echo g > "${STAGE}/mxbmrp3_data/gamepads/xbox/background.tga"
+echo p > "${STAGE}/mxbmrp3_data/gamepads/xbox/paint_1.tga"
+echo n > "${STAGE}/mxbmrp3_data/gamepads/xbox/gamepad.ini"
+echo n > "${STAGE}/mxbmrp3_data/gamepads/xbox-crimson/gamepad.ini"
+echo n > "${STAGE}/mxbmrp3_data/gamepads/ds4-yellow/gamepad.ini"
+echo b > "${STAGE}/mxbmrp3_data/pitboards/classic/background.tga"
+echo p > "${STAGE}/mxbmrp3_data/pitboards/classic/paint_2.tga"
+echo n > "${STAGE}/mxbmrp3_data/pitboards/classic/pitboard.ini"
+echo n > "${STAGE}/mxbmrp3_data/pitboards/silver/pitboard.ini"
 # Spotter voice packs nest like themes (spotters/<voice>/*.wav + <voice>.ini);
 # a fourth recursive File line, a fourth empty-glob risk, a fourth staged
 # subdirectory.
@@ -441,6 +456,7 @@ echo "== Case 1: elevated-child install (MX Bikes) =="
 wineserver -w
 assert_file "${MXB}/mxbmrp3.dlo"                         "dlo installed"
 assert_file "${MXB}/mxbmrp3_data/web/js/overlay-render.js" "mxbmrp3_data tree installed"
+assert_file "${MXB}/mxbmrp3_data/brapped/brapped.html" "Brapped template installed"
 # Shipping the OFL fonts and the MIT gamepad art without these is a licence
 # violation, and nothing else would notice: the plugin never reads them, so the
 # install works perfectly with them absent.
@@ -588,8 +604,37 @@ grep -qE "^stamp=[0-9]" "${MARKER}" 2>/dev/null \
 # player who opted out and upgraded before ever launching the game; re-stamping it
 # would re-apply it against someone who has since turned analytics back on.
 sed -i 's/^stamp=.*/stamp=1.0.0.0\r/' "${MARKER}"
+# The same upgrade takes away the deck pictures Modern and Retro shipped up to
+# 1.36.2: File /r only adds, and a left-over deck_*.tga would still reskin the
+# deck, so the player's colours would not reach it (his call, 9 Dec).
+THEMES="${MXB}/mxbmrp3_data/themes"
+for t in modern-dark modern-light retro-dark retro-light; do
+  mkdir -p "${THEMES}/${t}"
+  printf 'x' > "${THEMES}/${t}/deck_tab.tga"
+  printf 'x' > "${THEMES}/${t}/title_left.tga"
+done
+assert_file "${THEMES}/modern-dark/deck_tab.tga" "an old deck picture is planted"
+# ...and the full-picture backgrounds the pad and board colourways shipped up to
+# 1.36.2: a left-over one would draw instead of the paint layers (pack_paint.h),
+# so every colourway kept loading its whole picture. The bases keep theirs.
+PACKS="${MXB}/mxbmrp3_data"
+for d in gamepads/xbox-crimson gamepads/ds4-yellow pitboards/silver; do
+  mkdir -p "${PACKS}/${d}"
+  printf 'x' > "${PACKS}/${d}/background.tga"
+done
 "${WINE}" "${SETUP}" /ELEVATED /S "/MXB=$(winpath "${MXB}")" >/dev/null 2>&1
 wineserver -w
+for t in modern-dark modern-light retro-dark retro-light; do
+  assert_no_file "${THEMES}/${t}/deck_tab.tga" "an upgrade removes ${t}'s old deck picture"
+  assert_file "${THEMES}/${t}/title_left.tga" "an upgrade keeps ${t}'s other pictures"
+done
+for f in gamepads/xbox-crimson/gamepad gamepads/ds4-yellow/gamepad pitboards/silver/pitboard; do
+  d="$(dirname "${f}")"
+  assert_no_file "${PACKS}/${d}/background.tga" "an upgrade removes ${d}'s old background"
+  assert_file "${PACKS}/${f}.ini" "an upgrade keeps ${d}'s ini"
+done
+assert_file "${PACKS}/gamepads/xbox/background.tga" "an upgrade keeps the base pad's background"
+assert_file "${PACKS}/pitboards/classic/paint_2.tga" "an upgrade installs the board's paint layers"
 grep -q "analyticsOptOut=1" "${MARKER}" 2>/dev/null \
   && pass "an upgrade keeps an earlier opt-out" || fail "an upgrade dropped an earlier opt-out"
 grep -q "^stamp=1.0.0.0" "${MARKER}" 2>/dev/null \

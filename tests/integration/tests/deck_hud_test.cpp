@@ -29,7 +29,8 @@
 //   * the riding gauges (Wheelie, Slide, Spin) draw in every shipped style;
 //     the Slide gauge times a slide past grip and keeps the session's longest
 //     as MAX (deck_coach.h's rules, here through real telemetry and the
-//     deck's own clock);
+//     deck's own clock); Wheelie and Slide hold their angle through a crash,
+//     as the widgets freeze their needles;
 //   * the Combo deck follows a chain through FmxManager: the trick turning
 //     as a chip, the points and multiplier once it lands, LANDED +points
 //     when the chain banks (into SCORE and BEST), BAILED and no points when
@@ -55,8 +56,9 @@
 //     a preview on the Decks tab.
 //   * the Fuel deck reads the Fuel widget's figures with the widget off:
 //     the laps left, the fuel and the average a lap, the tank as blocks,
-//     and the laps left warm under two; its history is the player's own,
-//     on track, for one session.
+//     and the laps left in the widget's tones (warning under four, hot
+//     under two); its history is the player's own, on track, for one
+//     session.
 //   * the Now Playing deck shows the player's track and times, its buttons,
 //     volume and track strip take clicks and drags (NowPlayingControls, the
 //     widget's own), the track strip carries its knob only while the player
@@ -688,22 +690,27 @@ TEST_CASE("decks: a theme's deck_ image replaces the pack's") {
 // its base theme's, else Cabinet Dark's, and decks-slanted.ini the same way
 // for the Slanted Style. Each theme here is set beside two skins of it that
 // draw its art: "-skin" holds no layout (so draws the theme's own) and "-cab"
-// holds one built on Cabinet Dark's (so draws Cabinet in the theme's art).
-// Before, every theme drew Cabinet's boxes in its colours. The Retro layout
-// shows the two pieces of theme art it adds: the name tab in the theme's
-// title bar (art = title, its nine slices) and each meter sunk in the theme's
-// card (a well), so it draws more themed quads than Cabinet in the same art.
+// holds one built on Cabinet Dark's (so draws Cabinet in the theme's art),
+// and "-own" one that adds two pieces of theme art: the name tab in the
+// theme's title bar (art = title, its nine slices) and the stamp on its card,
+// so it draws more themed quads than Cabinet in the same art.
 TEST_CASE("decks: a deck follows its theme's own layout, Regular or Slanted") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_theme_style\\";
     stageStyles(save);
     const char* const themes[] = { "carbon-dark", "modern-light", "retro-dark", "retro-light" };
     for (const char* theme : themes) {
         stagePack(save, "themes", theme);
-        for (const char* kind : { "-skin", "-cab" }) {
+        // "-skin" holds no layout (draws the theme's), "-cab" holds Cabinet
+        // Dark's, "-own" one of its own: the shipped themes all draw Cabinet's
+        // since 9 Dec (his call), so their own layout cannot show the difference
+        for (const char* kind : { "-skin", "-cab", "-own" }) {
             const std::string dir = save + "mxbmrp3\\themes\\" + theme + kind + "\\";
             CreateDirectoryA(dir.c_str(), nullptr);
             writeFile(dir + "theme.ini", (std::string("[pack]\nbase = ") + theme + "\n").c_str());
             if (std::string(kind) == "-cab") writeFile(dir + "decks.ini", "[pack]\nbase = cabinet-dark\n");
+            if (std::string(kind) == "-own")
+                writeFile(dir + "decks.ini", "[pack]\nbase = cabinet-dark\n[speed-box-3]\nart = title\nborder = 0\n"
+                                             "[speed-box-4]\nart = card\nborder = 0\n");
         }
     }
 
@@ -736,16 +743,16 @@ TEST_CASE("decks: a deck follows its theme's own layout, Regular or Slanted") {
     for (const char* theme : themes) {
         INFO("theme " << theme);
         const std::string skin = std::string(theme) + "-skin", cab = std::string(theme) + "-cab";
-        const Frame own = frame(theme, nullptr);
-        CHECK(same(own, frame(skin, nullptr)));
-        CHECK_FALSE(same(own, frame(cab, nullptr)));
+        const std::string mine = std::string(theme) + "-own";
+        CHECK(same(frame(theme, nullptr), frame(skin, nullptr)));
+        CHECK_FALSE(same(frame(mine, nullptr), frame(cab, nullptr)));
         // None of them has a Slanted layout: each draws Cabinet Dark's
-        const Frame slanted = frame(theme, "slant");
+        const Frame slanted = frame(mine, "slant");
         CHECK(same(slanted, frame(skin, "slant")));
         CHECK(same(slanted, frame(cab, "slant")));
     }
-    // Retro's title-bar tab and meter well are the theme's art
-    CHECK(frame("retro-dark", nullptr).textured > frame("retro-dark-cab", nullptr).textured);
+    // The own layout's title-bar tab and stamp card are the theme's art
+    CHECK(frame("retro-dark-own", nullptr).textured > frame("retro-dark-cab", nullptr).textured);
 }
 
 // Where a layout finds its pictures and where a theme without one finds its
@@ -1301,6 +1308,14 @@ TEST_CASE("decks: the Slide gauge times a slide past grip and keeps the longest 
     rows = host.hudStringRows("slide_deck");
     CHECK_MESSAGE(after(rows, "MAX") == first, "a crash times nothing: " << joined(rows));
     CHECK_MESSAGE(after(rows, "SLIDE") == last, "the last slide stays up: " << joined(rows));
+    // The needle holds where the crash found it (25 degrees the other way)
+    // while the bike tumbles, as the Slide widget's does; back up, it reads again
+    CHECK_MESSAGE(has(rows, "25\xB0"), "held through the crash: " << joined(rows));
+    CHECK_MESSAGE(!has(rows, "40\xB0"), "not the tumbling bike's angle: " << joined(rows));
+    host.raceTrackPosition({ { .num = PLAYER, .trackPos = 0.1f, .crashed = 0 } });
+    for (int i = 0; i < 5; ++i) sample(20.0f);
+    rows = host.hudStringRows("slide_deck");
+    CHECK_MESSAGE(has(rows, "20\xB0"), "up again, live: " << joined(rows));
     host.shutdown();
 }
 
@@ -2065,6 +2080,8 @@ TEST_CASE("decks: spectating, a Standings deck row follows its rider on a click"
     host.draw();
     const size_t clean = quads();
     const std::vector<unsigned long> cleanColors = colors();
+    std::vector<unsigned long> cleanFull;   // with alpha, for the hover band's
+    for (size_t i = 0; i < clean; ++i) cleanFull.push_back(host.quadColor("standings_deck", static_cast<int>(i)));
     const auto cleanMuted = muted();
 
     // Over Cal's row: one band more; away again: gone
@@ -2073,6 +2090,22 @@ TEST_CASE("decks: spectating, a Standings deck row follows its rider on a click"
     host.draw();
     CHECK_MESSAGE(quads() == clean + 1, "the row under the pointer is banded");
     CHECK_MESSAGE(muted() == cleanMuted + 1, "in the Muted colour, as the Standings HUD's band");
+    {
+        // At least HOVER_BAND_OPACITY (half): Cabinet's row-me band is 0.22,
+        // which in grey all but vanished on the dark deck. The band is the
+        // one Muted quad the pointer added (the deck's rims are Muted too).
+        std::vector<unsigned long> before = cleanFull;
+        unsigned long hoverAlpha = 0;
+        int added = 0;
+        for (size_t i = 0; i < quads(); ++i) {
+            const unsigned long c = host.quadColor("standings_deck", static_cast<int>(i));
+            const auto it = std::find(before.begin(), before.end(), c);
+            if (it != before.end()) { before.erase(it); continue; }
+            if ((c & 0xFFFFFFul) == 0x00FF00ul) { hoverAlpha = (c >> 24) & 0xFFul; ++added; }
+        }
+        REQUIRE_MESSAGE(added == 1, "one Muted quad added by the pointer: " << added);
+        CHECK_MESSAGE(hoverAlpha >= 120ul, "the band at least half strong: alpha " << hoverAlpha);
+    }
     host.injectMouse(true, 0.02f, 0.02f, 0);
     host.draw();
     CHECK_MESSAGE(quads() == clean, "the band goes with the pointer");
@@ -4048,11 +4081,19 @@ TEST_CASE("decks: the Fuel deck shows the laps left, the fuel and the average a 
     const unsigned long plain = colourOf(host, "fuel_deck", "10.3");
     REQUIRE(plain != 0ul);
 
+    // The Fuel widget's tones: warning under four laps, hot under two
+    ride(2.0f);
+    rows = host.hudStringRows("fuel_deck");
+    CHECK_MESSAGE(has(rows, "3.3"), "under four laps: " << joined(rows));
+    const unsigned long warning = colourOf(host, "fuel_deck", "3.3");
+    CHECK_MESSAGE(warning != plain, "the laps left in the warning colour under four");
+
     ride(1.0f);
     rows = host.hudStringRows("fuel_deck");
     CHECK_MESSAGE(has(rows, "1.7"), "under two laps: " << joined(rows));
     const unsigned long warm = colourOf(host, "fuel_deck", "1.7");
     CHECK_MESSAGE(warm != plain, "the laps left warm under two");
+    CHECK_MESSAGE(warm != warning, "hot under two, not the warning colour");
     host.shutdown();
 }
 
@@ -5247,18 +5288,22 @@ TEST_CASE("decks: every shipped deck keeps the content margins") {
 // A deck's `art = title` box is the theme's title band, and like a HUD's band
 // it is a card COVER: the panel's fill is cut around it, so the band does not
 // composite over a second layer of fill and read a shade darker than the
-// panel. Modern draws the Speed deck's name on one, under a theme with title
-// art. The cover alone was not enough: a deck's fill pool was one strip, so
+// panel. A theme may draw the Speed deck's name on one (the shipped themes
+// stopped on 9 Dec, so a Modern child stages it). The cover alone was not enough: a deck's fill pool was one strip, so
 // the cut overflowed to the whole centre.
 TEST_CASE("decks: a deck's title box cuts the panel's fill under it") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_title_cut\\";
     stageStyles(save);
     stagePack(save, "themes", "modern-dark");
+    const std::string own = save + "mxbmrp3\\themes\\modern-title\\";
+    CreateDirectoryA(own.c_str(), nullptr);
+    writeFile(own + "theme.ini", "[pack]\nbase = modern-dark\n");
+    writeFile(own + "decks.ini", "[pack]\nbase = cabinet-dark\n[speed-box-3]\nart = title\nborder = 0\n");
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasFillCut());
-    host.writeSettingsFile(save.c_str(),
-        "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpeedDeck]\nvisible=1\n" + deckIni("modern"));
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS
+                                         "[SpeedDeck]\nvisible=1\n[Display]\npanelTheme=modern-title\n[Decks]\nslanted=0\n");
     startDecks(host, save.c_str());
     openRace(host);
     host.draw();
@@ -5425,6 +5470,14 @@ TEST_CASE("decks: the Wheelie deck times a hold and lights the balance zone") {
     for (int i = 0; i < 50; ++i) sample(55.0f);    // past the zone
     CHECK_MESSAGE(lit(hot) >= 1, "past the zone: hot");
     CHECK(lit(zone) == 0);
+    // A crash at 55 degrees: the gauge holds 55 while the bike tumbles, as
+    // the Wheelie widget's needle does; back up, it reads again
+    host.raceTrackPosition({ { .num = PLAYER, .trackPos = 0.1f, .crashed = 1 } });
+    for (int i = 0; i < 20; ++i) sample(80.0f);
+    rows = host.hudStringRows("wheelie_deck");
+    CHECK_MESSAGE(has(rows, "55\xB0"), "held through the crash: " << joined(rows));
+    CHECK_MESSAGE(!has(rows, "80\xB0"), "not the tumbling bike's angle: " << joined(rows));
+    host.raceTrackPosition({ { .num = PLAYER, .trackPos = 0.1f, .crashed = 0 } });
     for (int i = 0; i < 20; ++i) sample(0.0f);     // down: the hold is MAX
     rows = host.hudStringRows("wheelie_deck");
     CHECK_MESSAGE(after(rows, "MAX") == "2.0", "the longest hold: " << joined(rows));
@@ -6406,6 +6459,36 @@ TEST_CASE("decks: the Timing deck shows the race time once through the flag, and
     REQUIRE_MESSAGE(host.elapsedLapTime() >= elapsedAtFlag + 5000, "the timer runs on: " << elapsedAtFlag << " -> " << host.elapsedLapTime());
     CHECK_MESSAGE(host.hudRebuildCount("timing_deck") == rebuilds, "no rebuild after the flag");
     CHECK(joined(host.hudStringRows("timing_deck")) == joined(rows));
+    host.shutdown();
+}
+
+// Past the flag the lap count stops at the race's laps, everywhere it shows:
+// the Race deck always clamped (5/5), while the Lap widget and the Timing
+// HUD's Lap readout read the cool-down lap as 6/5. Fails if either goes back
+// to counting past the race's laps.
+TEST_CASE("decks: past the flag the Race deck, the Lap widget and the Timing HUD's lap all read 5/5") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_lap_flag\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[RaceDeck]\nvisible=1\n"
+                                         "[LapWidget]\nvisible=1\n[TimingHud]\nvisible=1\nreadout_lap=1\n");
+    startDecks(host, save.c_str());
+    openRace(host);
+    const auto lapShown = [&](const char* id) { return joined(host.hudStringRows(id)); };
+    REQUIRE_MESSAGE(lapShown("lap_widget").find("2/5") != std::string::npos, lapShown("lap_widget"));
+    // The five laps done: the player through the flag, on the cool-down lap
+    host.classify(RACE, 450000, {
+        { .num = 22, .best = 90000, .laps = 5, .gap = 0 },
+        { .num = PLAYER, .best = 90000, .laps = 5, .gap = 1500 },
+    });
+    host.draw();
+    host.draw();
+    CHECK_MESSAGE(lapShown("race_deck").find("[5][/5]") != std::string::npos, lapShown("race_deck"));
+    CHECK_MESSAGE(lapShown("lap_widget").find("5/5") != std::string::npos, lapShown("lap_widget"));
+    CHECK_MESSAGE(lapShown("lap_widget").find("6/5") == std::string::npos, lapShown("lap_widget"));
+    CHECK_MESSAGE(lapShown("timing_hud").find("5/5") != std::string::npos, lapShown("timing_hud"));
+    CHECK_MESSAGE(lapShown("timing_hud").find("6/5") == std::string::npos, lapShown("timing_hud"));
     host.shutdown();
 }
 

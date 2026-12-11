@@ -40,7 +40,10 @@ namespace {
 // (SettingsHud::m_openSerial), not on each rebuild (the panel rebuilds on every
 // hover change, twice: the measure pass, then the draw); a pack installed while
 // the menu is open shows the next time it opens. The SAPI voices are the
-// session list SpotterManager read at plugin load (getTtsVoices).
+// session list SpotterManager holds (getTtsVoices): empty until spoken audio
+// is on and its worker has read them, so they are taken from it on every draw
+// rather than kept per opening, or switching the spotter on with the menu open
+// would leave the row empty.
 //
 // NOT while the panel measures its tallest tab: every opening lays out every
 // tab for its height, Spotter included, and the lists change no row's height,
@@ -64,13 +67,13 @@ const SpotterLists& spotterLists(unsigned openSerial, bool measuring) {
     if (!s_lists.read || s_lists.serial != openSerial) {
         const SpotterManager& spotter = SpotterManager::getInstance();
         s_lists.packs = std::make_shared<const std::vector<std::string>>(spotter.listAvailablePacks());
-        s_lists.voices = SpotterManager::getInstance().getTtsVoices();   // once per session
         s_lists.serial = openSerial;
         s_lists.read = true;
 #if defined(MXBMRP3_TEST_BUILD)
         ++g_spotterListReads;
 #endif
     }
+    s_lists.voices = SpotterManager::getInstance().getTtsVoices();   // a pointer copy; enumerated once per session
     return s_lists;
 }
 }  // namespace
@@ -276,8 +279,10 @@ BaseHud* SettingsHud::renderTabSpotter(SettingsLayoutContext& ctx) {
     };
     voice.postStep = []() { SpotterManager::getInstance().previewVoice(/*ttsOnly=*/true); };
     voice.repeat = false;  // a step plays a preview
+    // Not while the list is still with the worker: an arrow would step through
+    // an empty list and store "System default" over the saved choice.
     ctx.addCycleControl(TR("TTS voice"), ttsShown.c_str(), voice,
-        nullptr, on, ttsVoice.empty(), "spotter.tts_voice");
+        nullptr, on && !spotter.isTtsVoiceListPending(), ttsVoice.empty(), "spotter.tts_voice");
 
     // --- Callouts: which cue categories are announced (audio AND subtitle —
     // the gate sits before composition, so a muted category is truly silent,

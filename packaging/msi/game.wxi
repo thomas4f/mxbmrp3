@@ -129,6 +129,48 @@
   <SetProperty Id="$(var.G)_WIPE_FRESH" Action="$(var.G)WipeFreshPath" Value="[PersonalFolder]PiBoSo\$(var.DocsFolder)\mxbmrp3\" After="$(var.G)WipeUnPath" Sequence="execute"
                Condition="FRESH=&quot;1&quot; AND NOT Installed" />
 
+  <!-- Retired shipped pictures, removed on install (NSIS's Delete lines in
+       INSTALL_GAME_FILES, the same list): an install over an older NSIS, zip or
+       MSI copy would otherwise keep them, and a theme's own picture wins over
+       the shared art, so the decks would go on drawing the old parts. Each is
+       a folder of OUR payload, named by path because the payload's directory
+       ids are positional (gen_payload.py); set once directories resolve. -->
+  <SetProperty Id="$(var.G)_OLD_MD" Action="$(var.G)OldMd" Value="[$(var.G)DATA]themes\modern-dark\" After="CostFinalize" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_ML" Action="$(var.G)OldMl" Value="[$(var.G)DATA]themes\modern-light\" After="$(var.G)OldMd" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_RD" Action="$(var.G)OldRd" Value="[$(var.G)DATA]themes\retro-dark\" After="$(var.G)OldMl" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_RL" Action="$(var.G)OldRl" Value="[$(var.G)DATA]themes\retro-light\" After="$(var.G)OldRd" Sequence="execute" />
+
+  <!-- The colourway backgrounds retired when pads and boards became one picture
+       plus paint layers (NSIS: DROP_OLD_COLOURWAY). Left behind they still draw
+       right, as the skin's own picture, but each costs its memory again. -->
+  <SetProperty Id="$(var.G)_OLD_XCRIM" Action="$(var.G)OldXCrim" Value="[$(var.G)DATA]gamepads\xbox-crimson\" After="$(var.G)OldRl" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DCRIM" Action="$(var.G)OldDCrim" Value="[$(var.G)DATA]gamepads\ds4-crimson\" After="$(var.G)OldXCrim" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BCRIM" Action="$(var.G)OldBCrim" Value="[$(var.G)DATA]pitboards\crimson\" After="$(var.G)OldDCrim" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_XCYAN" Action="$(var.G)OldXCyan" Value="[$(var.G)DATA]gamepads\xbox-cyan\" After="$(var.G)OldBCrim" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DCYAN" Action="$(var.G)OldDCyan" Value="[$(var.G)DATA]gamepads\ds4-cyan\" After="$(var.G)OldXCyan" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BCYAN" Action="$(var.G)OldBCyan" Value="[$(var.G)DATA]pitboards\cyan\" After="$(var.G)OldDCyan" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_XGRAP" Action="$(var.G)OldXGrap" Value="[$(var.G)DATA]gamepads\xbox-graphite\" After="$(var.G)OldBCyan" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DGRAP" Action="$(var.G)OldDGrap" Value="[$(var.G)DATA]gamepads\ds4-graphite\" After="$(var.G)OldXGrap" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BGRAP" Action="$(var.G)OldBGrap" Value="[$(var.G)DATA]pitboards\graphite\" After="$(var.G)OldDGrap" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_XLIME" Action="$(var.G)OldXLime" Value="[$(var.G)DATA]gamepads\xbox-lime\" After="$(var.G)OldBGrap" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DLIME" Action="$(var.G)OldDLime" Value="[$(var.G)DATA]gamepads\ds4-lime\" After="$(var.G)OldXLime" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BLIME" Action="$(var.G)OldBLime" Value="[$(var.G)DATA]pitboards\lime\" After="$(var.G)OldDLime" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_XNAVY" Action="$(var.G)OldXNavy" Value="[$(var.G)DATA]gamepads\xbox-navy\" After="$(var.G)OldBLime" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DNAVY" Action="$(var.G)OldDNavy" Value="[$(var.G)DATA]gamepads\ds4-navy\" After="$(var.G)OldXNavy" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BNAVY" Action="$(var.G)OldBNavy" Value="[$(var.G)DATA]pitboards\navy\" After="$(var.G)OldDNavy" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_XORAN" Action="$(var.G)OldXOran" Value="[$(var.G)DATA]gamepads\xbox-orange\" After="$(var.G)OldBNavy" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DORAN" Action="$(var.G)OldDOran" Value="[$(var.G)DATA]gamepads\ds4-orange\" After="$(var.G)OldXOran" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BORAN" Action="$(var.G)OldBOran" Value="[$(var.G)DATA]pitboards\orange\" After="$(var.G)OldDOran" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_XROYA" Action="$(var.G)OldXRoya" Value="[$(var.G)DATA]gamepads\xbox-royal\" After="$(var.G)OldBOran" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DROYA" Action="$(var.G)OldDRoya" Value="[$(var.G)DATA]gamepads\ds4-royal\" After="$(var.G)OldXRoya" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BROYA" Action="$(var.G)OldBRoya" Value="[$(var.G)DATA]pitboards\royal\" After="$(var.G)OldDRoya" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_XSILV" Action="$(var.G)OldXSilv" Value="[$(var.G)DATA]gamepads\xbox-silver\" After="$(var.G)OldBRoya" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DSILV" Action="$(var.G)OldDSilv" Value="[$(var.G)DATA]gamepads\ds4-silver\" After="$(var.G)OldXSilv" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BSILV" Action="$(var.G)OldBSilv" Value="[$(var.G)DATA]pitboards\silver\" After="$(var.G)OldDSilv" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_XYELL" Action="$(var.G)OldXYell" Value="[$(var.G)DATA]gamepads\xbox-yellow\" After="$(var.G)OldBSilv" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_DYELL" Action="$(var.G)OldDYell" Value="[$(var.G)DATA]gamepads\ds4-yellow\" After="$(var.G)OldXYell" Sequence="execute" />
+  <SetProperty Id="$(var.G)_OLD_BYELL" Action="$(var.G)OldBYell" Value="[$(var.G)DATA]pitboards\yellow\" After="$(var.G)OldDYell" Sequence="execute" />
+
   <StandardDirectory Id="ProgramFiles64Folder">
     <Directory Id="$(var.G)ROOT" Name="$(var.GameFolder)">
       <Directory Id="$(var.G)PLUGINS" Name="plugins">
@@ -166,6 +208,40 @@
            beside an MSI-managed plugin and remove it behind the MSI's back.
            (Its Add/Remove Programs entry goes in mxbmrp3.wxs's Takeover.) -->
       <RemoveFile Id="$(var.G)NsisUninst" Name="mxbmrp3_uninstall.exe" On="install" />
+
+      <!-- The retired deck pictures (properties above). -->
+      <RemoveFile Id="$(var.G)OldDeckMd" Property="$(var.G)_OLD_MD" Name="deck_*.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldDeckMl" Property="$(var.G)_OLD_ML" Name="deck_*.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldDeckRd" Property="$(var.G)_OLD_RD" Name="deck_*.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldDeckRl" Property="$(var.G)_OLD_RL" Name="deck_*.tga" On="install" />
+      <!-- The retired colourway backgrounds (properties above). -->
+      <RemoveFile Id="$(var.G)OldBgXCrim" Property="$(var.G)_OLD_XCRIM" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDCrim" Property="$(var.G)_OLD_DCRIM" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBCrim" Property="$(var.G)_OLD_BCRIM" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgXCyan" Property="$(var.G)_OLD_XCYAN" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDCyan" Property="$(var.G)_OLD_DCYAN" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBCyan" Property="$(var.G)_OLD_BCYAN" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgXGrap" Property="$(var.G)_OLD_XGRAP" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDGrap" Property="$(var.G)_OLD_DGRAP" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBGrap" Property="$(var.G)_OLD_BGRAP" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgXLime" Property="$(var.G)_OLD_XLIME" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDLime" Property="$(var.G)_OLD_DLIME" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBLime" Property="$(var.G)_OLD_BLIME" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgXNavy" Property="$(var.G)_OLD_XNAVY" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDNavy" Property="$(var.G)_OLD_DNAVY" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBNavy" Property="$(var.G)_OLD_BNAVY" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgXOran" Property="$(var.G)_OLD_XORAN" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDOran" Property="$(var.G)_OLD_DORAN" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBOran" Property="$(var.G)_OLD_BORAN" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgXRoya" Property="$(var.G)_OLD_XROYA" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDRoya" Property="$(var.G)_OLD_DROYA" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBRoya" Property="$(var.G)_OLD_BROYA" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgXSilv" Property="$(var.G)_OLD_XSILV" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDSilv" Property="$(var.G)_OLD_DSILV" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBSilv" Property="$(var.G)_OLD_BSILV" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgXYell" Property="$(var.G)_OLD_XYELL" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgDYell" Property="$(var.G)_OLD_DYELL" Name="background.tga" On="install" />
+      <RemoveFile Id="$(var.G)OldBgBYell" Property="$(var.G)_OLD_BYELL" Name="background.tga" On="install" />
 
       <!-- Uninstall removes mxbmrp3_data whole, as the NSIS uninstaller's
            RMDir /r does: a file an in-plugin update added since is not in this

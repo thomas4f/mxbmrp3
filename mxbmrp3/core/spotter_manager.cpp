@@ -17,6 +17,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
@@ -397,6 +398,37 @@ std::vector<std::string> SpotterManager::listAvailablePacks() const {
     FindClose(h);
     std::sort(packs.begin(), packs.end());
     return packs;
+}
+
+void SpotterManager::setEnabled(bool on) {
+    const bool turnedOn = on && !m_enabled;
+    m_enabled = on;
+    if (!turnedOn) return;
+    // The one place the installed voices are asked for: here, at the settings
+    // load that finds spoken audio saved on or at the click that turns it on.
+    // The worker reads them; the chosen voice is resolved when they land
+    // (adoptTtsVoices), whichever order the INI's keys arrived in.
+    requestTtsVoices();
+}
+
+int SpotterManager::sapiRateForSpeed(float speed) {
+    // SAPI's rate is an integer -10..10 on a roughly exponential scale where
+    // 10 is about 3x. Inverting 3^(rate/10) keeps the TTS path in step with
+    // the multiplier the wav paths stretch by, so the setting means one
+    // thing whichever backend a cue lands on.
+    if (speed <= 0.0f) return 0;
+    const double r = 10.0 * std::log(static_cast<double>(speed)) / std::log(3.0);
+    const int rounded = static_cast<int>(r < 0 ? r - 0.5 : r + 0.5);
+    return rounded < -10 ? -10 : (rounded > 10 ? 10 : rounded);
+}
+
+void SpotterManager::publishAudioSettings() {
+    if (m_volume < 0) m_volume = 0;
+    if (m_volume > 100) m_volume = 100;
+    if (m_speed < SpotterStretch::kMinSpeed) m_speed = SpotterStretch::kMinSpeed;
+    if (m_speed > SpotterStretch::kMaxSpeed) m_speed = SpotterStretch::kMaxSpeed;
+    m_volumePublished.store(m_volume, std::memory_order_relaxed);
+    m_speedPublished.store(m_speed, std::memory_order_relaxed);
 }
 
 void SpotterManager::setCategoryEnabled(SpotterPhrase::Category cat, bool on) {

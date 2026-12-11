@@ -187,6 +187,16 @@ foreach ($d in @(@($mxb, 'mxbmrp3.dlo'), @($gpbNsis, 'mxbmrp3_gpb.dlo'))) {
 # A NEWER versioned plugin (any PE with a higher version will do), as a later
 # release's NSIS or zip install leaves it: the file-version rules alone would
 # keep it beside this release's data.
+# Colourway backgrounds shipped up to 1.36.2 (game.wxi's retired list).
+foreach ($d in @('gamepads\xbox-crimson', 'gamepads\ds4-yellow', 'pitboards\silver')) {
+    New-Item -ItemType Directory -Force -Path "$mxb\mxbmrp3_data\$d" | Out-Null
+    Set-Content -Path "$mxb\mxbmrp3_data\$d\background.tga" -Value 'old'
+}
+# Deck pictures Modern and Retro shipped up to 1.36.2 (game.wxi's retired list).
+foreach ($t in @('modern-dark', 'modern-light', 'retro-dark', 'retro-light')) {
+    New-Item -ItemType Directory -Force -Path "$mxb\mxbmrp3_data\themes\$t" | Out-Null
+    Set-Content -Path "$mxb\mxbmrp3_data\themes\$t\deck_tab.tga" -Value 'old'
+}
 Copy-Item "$env:SystemRoot\System32\notepad.exe" "$mxb\mxbmrp3.dlo" -Force
 Copy-Item -Recurse "$Staging\mxbmrp3_data\web" "$mxb\mxbmrp3_data\" -Force
 Get-ChildItem -Recurse -File "$mxb\mxbmrp3_data\web" | ForEach-Object { Set-Content -Path $_.FullName -Value 'stale' }
@@ -203,6 +213,14 @@ Check-Payload $gpbNsis 'mxbmrp3_gpb.dlo' 'GP Bikes (NSIS folder taken over)'
 Hasnt "$gpb\mxbmrp3_gpb.dlo"              'NSIS folder wins over Steam detection'
 Hasnt "$mxb\mxbmrp3_uninstall.exe"        'NSIS uninstaller removed (MX Bikes)'
 Hasnt "$gpbNsis\mxbmrp3_uninstall.exe"    'NSIS uninstaller removed (GP Bikes)'
+foreach ($d in @('gamepads\xbox-crimson', 'gamepads\ds4-yellow', 'pitboards\silver')) {
+    Hasnt "$mxb\mxbmrp3_data\$d\background.tga" "$d's retired background removed"
+}
+Has "$mxb\mxbmrp3_data\gamepads\xbox\background.tga" "the base pad's background installed"
+foreach ($t in @('modern-dark', 'modern-light', 'retro-dark', 'retro-light')) {
+    Hasnt "$mxb\mxbmrp3_data\themes\$t\deck_tab.tga" "$t's retired deck picture removed"
+    Has   "$mxb\mxbmrp3_data\themes\$t\theme.ini" "$t's theme.ini installed"
+}
 Hasnt $nsisKey                            'NSIS Add/Remove Programs entry removed'
 $p = Prefs $mxb
 # The Privacy page was not answered (an upgrade skips it), so the earlier

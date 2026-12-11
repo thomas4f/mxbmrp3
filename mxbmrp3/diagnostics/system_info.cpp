@@ -160,6 +160,15 @@ const char* cpuName(char* buf, size_t size) {
     return PluginUtils::trimInPlace(buf);
 }
 
+std::string userLocale() {
+    wchar_t buf[LOCALE_NAME_MAX_LENGTH] = {};
+    if (GetUserDefaultLocaleName(buf, LOCALE_NAME_MAX_LENGTH) <= 0) return std::string();
+    // Locale names are ASCII (e.g. "en-US"), so a plain narrowing is safe.
+    std::string s;
+    for (const wchar_t* p = buf; *p; ++p) s += static_cast<char>(*p & 0x7F);
+    return s;
+}
+
 unsigned logicalCores() {
     return static_cast<unsigned>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
 }

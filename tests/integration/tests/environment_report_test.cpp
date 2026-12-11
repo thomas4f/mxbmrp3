@@ -14,7 +14,11 @@
 //      what it is (a copy loaded under an OBS capture hook's name).
 //   5. With the game's GL context current (Xvfb, as gl_render_test), the first
 //      frame names the GPU, the GL version and the viewport, read from it.
-//   6. The game's build stamp in the log is the one in the .exe FILE the
+//   6. A drawing setting changed mid-session logs the "Drawing" line again, as
+//      "Drawing changed", once per change and never on a frame that changed
+//      nothing. A config reload that changes nothing logs neither that line nor
+//      the factory-defaults warning every reload used to write.
+//   7. The game's build stamp in the log is the one in the .exe FILE the
 //      process started from (diagnostics/host_build_stamp.h: the plugin reads
 //      nothing of the game's memory, its image headers included).
 //
@@ -140,6 +144,36 @@ TEST_CASE("environment report: the GPU is read from the game's GL context at the
     CHECK(log.find("Compatibility mode: none") != std::string::npos);
     CHECK(log.find("Game viewport: ") != std::string::npos);
     CHECK(log.find("Game viewport: 0x0") == std::string::npos);
+}
+
+TEST_CASE("environment report: a mid-session drawing change is logged once, a reload is quiet") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\envreport_change\\";
+    CreateDirectoryA("Z:\\tmp\\mxbmrp3-tests", nullptr);
+    CreateDirectoryA(save.c_str(), nullptr);
+    DeleteFileA((save + "mxbmrp3\\mxbmrp3_log.txt").c_str());
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup(save.c_str());
+        host.draw();
+        host.draw();   // nothing changed: no line
+        host.setDisplayTarget(1);   // Companion
+        host.draw();
+        host.draw();   // the same change is not logged twice
+        host.setDisplayTarget(0);   // back to In-game
+        host.draw();
+        host.loadSettings(save.c_str());   // what the RELOAD_CONFIG hotkey runs
+        host.draw();
+        host.draw();
+        host.shutdown();
+    }
+    const std::string log = ini::readFile(save + "mxbmrp3\\mxbmrp3_log.txt");
+    REQUIRE_FALSE(log.empty());
+    CHECK(count(log, "Drawing: Direct GL off, plugin thread off, display In-game") == 1);
+    CHECK(count(log, "Drawing changed: ") == 2);
+    CHECK(count(log, "Drawing changed: Direct GL off, plugin thread off, display Companion") == 1);
+    CHECK(count(log, "Drawing changed: Direct GL off, plugin thread off, display In-game") == 1);
+    CHECK(log.find("captureFactoryDefaults()") == std::string::npos);
 }
 
 TEST_CASE("environment report: the game's build is read from its .exe on disk") {

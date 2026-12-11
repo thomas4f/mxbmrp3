@@ -28,6 +28,7 @@ inline void mxbBumpThemeGeneration() { ++mxbThemeGenerationRef(); }
 #include <string>
 
 #include "motion.h"
+#include "unit_region.h"
 
 // Temperature unit options (SessionHud weather, TyreTempWidget values)
 enum class TemperatureUnit : uint8_t {
@@ -95,13 +96,19 @@ public:
     bool getAutoSave() const { return m_bAutoSave; }
     void setAutoSave(bool enabled) { m_bAutoSave = enabled; }
 
-    // Temperature unit setting (SessionHud weather, TyreTempWidget values)
-    TemperatureUnit getTemperatureUnit() const { return m_temperatureUnit; }
-    void setTemperatureUnit(TemperatureUnit unit) { m_temperatureUnit = unit; }
+    // Temperature unit in effect (SessionHud weather, TyreTempWidget values): the
+    // Windows region's unless the player picked one (Appearance > Temp unit).
+    TemperatureUnit getTemperatureUnit() const {
+        return m_temperatureUnit.resolve(UnitRegion::systemUnits().fahrenheit
+                                             ? TemperatureUnit::FAHRENHEIT : TemperatureUnit::CELSIUS);
+    }
+    // The setting itself (System or a pick), for the settings menu and the INI.
+    UnitSetting<TemperatureUnit>& temperatureUnit() { return m_temperatureUnit; }
+    const UnitSetting<TemperatureUnit>& temperatureUnit() const { return m_temperatureUnit; }
     // A Celsius reading as the whole number to show in the selected unit, rounded.
     // Game data is always Celsius; colour thresholds compare against the raw value.
     int toDisplayTemperature(float celsius) const {
-        const float v = (m_temperatureUnit == TemperatureUnit::FAHRENHEIT)
+        const float v = (getTemperatureUnit() == TemperatureUnit::FAHRENHEIT)
                             ? celsius * 1.8f + 32.0f : celsius;
         return static_cast<int>(std::lround(v));
     }
@@ -341,7 +348,7 @@ private:
     bool m_bScreenClamping = false;  // Screen clamping disabled by default
     bool m_bMenuOnlyCursor = false;  // Cursor follows mouse movement by default
     bool m_bAutoSave = true;         // Auto-save enabled by default
-    TemperatureUnit m_temperatureUnit = TemperatureUnit::CELSIUS;  // Celsius by default
+    UnitSetting<TemperatureUnit> m_temperatureUnit;  // follows the Windows region by default
     PBScope m_pbScope = PBScope::CATEGORY;  // Per-category PB tracking by default
     int m_defaultReference = 0;             // Session PB (PbGapTracker::Ref::SESSION_PB)
     int m_defaultFreezeMs = 5000;           // FreezeDuration::DEFAULT_MS

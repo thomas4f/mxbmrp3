@@ -510,6 +510,13 @@ TEST_CASE("decks tab: a dropdown on a scrolled row opens at its row") {
     // but laid out in the list (it stays put while they scroll).
     REQUIRE(host.settingsDropdownSpan("decks.shape", &x0, &y, &w));
 
+    // Start clean, so only the open-and-shut below can dirty it; flush and
+    // draw BEFORE the snapshot, or the footer's Save -> Saved reads as a
+    // string the open list added.
+    host.flushIfDirty();
+    REQUIRE_FALSE(host.isDirty());
+    host.draw();
+
     using Rows = std::vector<PluginHost::StringRow>;
     Rows shut = host.hudStringRows("settings_hud");
     // How far the strings the open list added sit from the box's centre line
@@ -538,6 +545,10 @@ TEST_CASE("decks tab: a dropdown on a scrolled row opens at its row") {
     host.clickAt(0.01f, 0.99f);   // shut
     host.draw();
     REQUIRE(listGap() < 0.0);
+    // Opening and shutting a list changes no setting, so nothing is pending:
+    // the box click fell through to markSettingsDirty(), and with auto-save
+    // off the footer lit "Save" for a change never made.
+    CHECK_FALSE(host.isDirty());
 
     // A dropdown above the list, on the same tab (the Carousel card's Marker),
     // opens at its box too: only a box inside a list's row moves with the row.

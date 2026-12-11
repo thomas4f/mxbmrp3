@@ -619,6 +619,25 @@ def cut_names(name):
     return out + [n + TURNED for n in out if n in LEFT_ENDS]
 
 
+# A SLICE IS CUT AS SMALL AS IT DRAWS. A nine-slice edge is stretched along its
+# length and a centre both ways, so an axis that is uniform carries nothing: it
+# is written one pixel thick (a flat centre is 1x1). Drawn stretched, it is the
+# same colour on every pixel, so the panel looks identical, and the game holds a
+# fraction of the texture. can_fit() below widens it back for --from-theme.
+STRETCH = {"edge_top": "x", "edge_bottom": "x", "edge_left": "y", "edge_right": "y", "center": "xy"}
+
+
+def shrink(name, picture):
+    """`picture` with each stretched axis that is uniform cut to one pixel."""
+    axes = next((a for part, a in STRETCH.items()
+                 if any(name == f"{s}_{part}" for s in SETS_WITH_TITLE)), "")
+    if "x" in axes and len({tuple(r[x] for r in picture) for x in range(len(picture[0]))}) == 1:
+        picture = [r[:1] for r in picture]
+    if "y" in axes and len({tuple(r) for r in picture}) == 1:
+        picture = picture[:1]
+    return picture
+
+
 def slice_master(master, outdir=None, force_ini=False):
     """Cut a master by its .cells; (folder, names written, art warnings)."""
     out, cells = read_cells(master)
@@ -632,7 +651,7 @@ def slice_master(master, outdir=None, force_ini=False):
         if x + cw > w or y + ch > h:
             raise SystemExit(f"{master}: cell {name} runs past the {w}x{h} sheet")
         pictures[name] = crop(rows, x, y, cw, ch)
-        write_tga(os.path.join(outdir, name + ".tga"), pictures[name])
+        write_tga(os.path.join(outdir, name + ".tga"), shrink(name, pictures[name]))
         written.append(name + ".tga")
         cut = {name: pictures[name]}
         if leans(name):   # its mirror, for the decks that lean the other way

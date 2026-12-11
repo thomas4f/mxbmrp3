@@ -20,7 +20,7 @@ void UiConfig::resetToDefaults() {
     m_bScreenClamping = false;
     m_bMenuOnlyCursor = false;
     m_bAutoSave = true;
-    m_temperatureUnit = TemperatureUnit::CELSIUS;
+    m_temperatureUnit = UnitSetting<TemperatureUnit>();
     m_pbScope = PBScope::CATEGORY;
     m_defaultReference = 0;
     m_defaultFreezeMs = 5000;

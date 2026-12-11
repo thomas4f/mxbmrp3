@@ -211,13 +211,16 @@ void logGraphics() {
     }
 }
 
-void logDrawSettings() {
+// `label` is "Drawing" at the first frame and "Drawing changed" for a later change
+// (logDrawSettingsIfChanged), so a player's log reads the same line both times.
+void logDrawSettings(const char* label) {
     const UiConfig& ui = UiConfig::getInstance();
     const char* target = "In-game";
     if (ui.getDisplayTarget() == DisplayTarget::COMPANION) target = "Companion";
     else if (ui.getDisplayTarget() == DisplayTarget::BOTH) target = "Both";
     const std::string& theme = ui.getThemeName();
-    DEBUG_INFO_F("Drawing: Direct GL %s, plugin thread %s, display %s, companion GPU %s, theme %s",
+    DEBUG_INFO_F("%s: Direct GL %s, plugin thread %s, display %s, companion GPU %s, theme %s",
+                 label,
                  ui.getGlInGame() ? "on" : "off",
                  PluginThread::getInstance().enabled() ? "on" : "off",
                  target,
@@ -267,7 +270,7 @@ void logFirstFrame() {
     try {
         DEBUG_INFO("Environment at the first frame:");
         logGraphics();
-        logDrawSettings();
+        logDrawSettings("Drawing");
         const std::vector<Module> mods = collectModules();
         logModules(mods);
         s_firstFrameNames.clear();
@@ -276,6 +279,59 @@ void logFirstFrame() {
         }
     } catch (const std::exception& e) {
         DEBUG_WARN_F("Environment report (first frame) failed: %s", e.what());
+    }
+}
+
+namespace {
+
+// What the "Drawing" line says, as plain values: compared every frame, so nothing
+// here allocates. The theme is watched through its generation counter, which bumps
+// on every theme change (and on a reload or re-discovery, which may keep the same
+// name): only then is the name itself compared, against the copy kept below.
+// Touched only by the thread running produceFrame. A plugin-thread switch hands
+// that role between the game thread and the worker, and the worker's start and
+// join order the two.
+struct DrawState {
+    bool glInGame = false;
+    bool pluginThread = false;
+    bool companionGpu = false;
+    DisplayTarget target = DisplayTarget::IN_GAME;
+    unsigned int themeGeneration = 0;   // 0 = never sampled
+};
+DrawState s_drawState;
+std::string s_drawTheme;
+
+}  // namespace
+
+void logDrawSettingsIfChanged() {
+    try {
+        const UiConfig& ui = UiConfig::getInstance();
+        DrawState now;
+        now.glInGame = ui.getGlInGame();
+        now.pluginThread = PluginThread::getInstance().enabled();
+        now.companionGpu = CompanionWindow::getInstance().getHwAccel();
+        now.target = ui.getDisplayTarget();
+        now.themeGeneration = mxbThemeGeneration();
+
+        const bool first = (s_drawState.themeGeneration == 0);
+        bool changed = now.glInGame != s_drawState.glInGame ||
+                       now.pluginThread != s_drawState.pluginThread ||
+                       now.companionGpu != s_drawState.companionGpu ||
+                       now.target != s_drawState.target;
+        if (now.themeGeneration != s_drawState.themeGeneration) {
+            // Rare (a theme pick or a reload), so the string work stays off the
+            // ordinary frame.
+            if (ui.getThemeName() != s_drawTheme) {
+                s_drawTheme = ui.getThemeName();
+                changed = true;
+            }
+        }
+        s_drawState = now;
+        // The first sample is the baseline: the first frame's own "Drawing" line
+        // has just said the same.
+        if (changed && !first) logDrawSettings("Drawing changed");
+    } catch (const std::exception& e) {
+        DEBUG_WARN_F("Environment report (drawing change) failed: %s", e.what());
     }
 }
 

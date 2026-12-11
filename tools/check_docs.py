@@ -1527,15 +1527,17 @@ def check_shipped_pack_skins(failures):
     this proves the shipped packs obey it, which is the half a synthetic
     fixture cannot cover.
 
-    Stems come from asset_manager.h, so adding one to a kStems table makes this
+    Stems come from pack_sprites.h, so adding one to a kStems table makes this
     check demand it of every shipped pack rather than going quietly out of date.
+    The paint layers (paint_N) are optional parts, so they are not demanded.
     """
-    header = open(os.path.join(REPO, "mxbmrp3/core/asset_manager.h"),
+    header = open(os.path.join(REPO, "mxbmrp3/core/pack_sprites.h"),
                   encoding="utf-8").read()
 
     def stems_of(namespace):
         m = re.search(namespace + r"\b.*?kStems\[\] = \{(.*?)\};", header, re.S)
-        return re.findall(r'"([^"]+)"', m.group(1)) if m else []
+        stems = re.findall(r'"([^"]+)"', m.group(1)) if m else []
+        return [st for st in stems if not st.startswith("paint_")]
 
     kinds = (("gamepads", stems_of("namespace GamepadSprite")),
              ("pitboards", stems_of("namespace PitboardSprite")))
@@ -1546,7 +1548,7 @@ def check_shipped_pack_skins(failures):
             continue
         if not stems:
             failures.append(f"check_shipped_pack_skins: could not read the {subdir} "
-                            "kStems table from asset_manager.h -- this check is blind.")
+                            "kStems table from pack_sprites.h -- this check is blind.")
             continue
 
         bases = {}          # pack -> base name ("" = standalone)

@@ -332,7 +332,8 @@ void DeckHud::gatherWheelie() {
     char buf[24];
 
     setText(TITLE, title(Kind::Wheelie));
-    const float angle = (bike.isValid && own && std::isfinite(bike.wheelieAngle)) ? std::max(bike.wheelieAngle, 0.0f) : 0.0f;
+    // Held through a crash (m_gaugeAngle), as the Wheelie widget's needle
+    const float angle = (bike.isValid && own) ? std::max(m_gaugeAngle, 0.0f) : 0.0f;
     // Plain values: the lit band and the needle carry the state
     snprintf(buf, sizeof(buf), "%d\xB0", static_cast<int>(angle + 0.5f));   // CP1252 degree sign
     setText(ANGLE, buf, m_wheelie.active ? static_cast<uint8_t>(TONE_NORMAL) : static_cast<uint8_t>(TONE_EMPTY));
@@ -361,7 +362,8 @@ void DeckHud::gatherSlide() {
     char buf[24];
 
     setText(TITLE, title(Kind::Slide));
-    const float slip = (bike.isValid && own && std::isfinite(bike.slideAngle)) ? bike.slideAngle : 0.0f;
+    // Held through a crash (m_gaugeAngle), as the Slide widget's needle
+    const float slip = (bike.isValid && own) ? m_gaugeAngle : 0.0f;
     // Plain values: the lit band and the needle carry the state
     const int shown = static_cast<int>(std::fabs(slip) + 0.5f);
     snprintf(buf, sizeof(buf), "%d\xB0", shown);   // CP1252 degree sign

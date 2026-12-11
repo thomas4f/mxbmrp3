@@ -240,7 +240,7 @@ inline constexpr int PILL_WORD = 24;
 
 // How a value is coloured beyond its text's own colour: the deck says what a
 // value means, the layout says what that looks like.
-enum Tone : uint8_t { TONE_NORMAL = 0, TONE_EMPTY, TONE_HOT, TONE_GOOD, TONE_BAD, TONE_BEST };
+enum Tone : uint8_t { TONE_NORMAL = 0, TONE_EMPTY, TONE_HOT, TONE_GOOD, TONE_BAD, TONE_BEST, TONE_WARN };
 // A signed time delta's tone, deltaColorSlot's rule (color_config.h): ahead
 // (negative) good, behind bad, even normal
 constexpr Tone deltaTone(int deltaMs) { return deltaMs < 0 ? TONE_GOOD : (deltaMs > 0 ? TONE_BAD : TONE_NORMAL); }
@@ -419,6 +419,7 @@ struct Text {
     Color goodColor;         // TONE_GOOD; default positive
     Color badColor;          // TONE_BAD; default negative
     Color bestColor;         // TONE_BEST; default positive
+    Color warnColor;         // TONE_WARN; default warning
     bool row = false;        // part of the row template, as Box::row
 };
 

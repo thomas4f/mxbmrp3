@@ -266,6 +266,12 @@ msgctxt "tooltip"
 msgid "A crash tally for streaming - counts across sessions and restarts until you reset it."
 msgstr "Compteur de chutes pour le stream - continue entre séances et redémarrages jusqu'à remise à zéro."
 
+msgid "A day counts when you played with MXBMRP3 on. Your longest streak is the most of those days in a row."
+msgstr "Un jour compte quand tu as joué avec MXBMRP3 actif. Ta plus longue série est le plus de ces jours d'affilée."
+
+msgid "A fastest lap is the quickest lap of anyone in the race. Penalty-free streak is the most races in a row without a penalty."
+msgstr "Un meilleur tour est le tour le plus rapide de la course, tous pilotes confondus. La série sans pénalité est le plus de courses d'affilée sans pénalité."
+
 msgctxt "tooltip"
 msgid "A line for every achievement you earn, good or bad."
 msgstr "Une phrase pour chaque succès obtenu, bon ou mauvais."
@@ -273,6 +279,9 @@ msgstr "Une phrase pour chaque succès obtenu, bon ou mauvais."
 msgctxt "tooltip"
 msgid "A new notice takes the card over, drawn as on Notices, then your page comes back."
 msgstr "Une nouvelle alerte prend la carte, comme sur Alertes, puis votre page revient."
+
+msgid "A personal best is your fastest valid lap on one track with one bike."
+msgstr "Un record perso est ton tour valide le plus rapide sur une piste avec une moto."
 
 msgctxt "tooltip"
 msgid "A soft halo behind the lights that call for action: RPM, gear at shift, warnings, Dash RPM and fuel."
@@ -321,6 +330,9 @@ msgstr "Succès"
 #. max 48 characters
 msgid "Achievements earned, at any tier"
 msgstr "Succès obtenus, tous niveaux"
+
+msgid "Achievements you have earned, out of those listed in Settings > Achievements. Each bar is one group there."
+msgstr "Les succès obtenus, parmi ceux listés dans Réglages > Succès. Chaque barre est un groupe de cette liste."
 
 msgctxt "tooltip"
 msgid "Adapt density to the on-screen map, so every track looks and costs about the same."
@@ -376,6 +388,9 @@ msgstr "Après contrôle manuel, reprise auto quand la manette est inactive ce t
 msgid "Air Miles"
 msgstr ""
 
+msgid "Airborne is all your time with both wheels off the ground, tricks or not."
+msgstr "En l'air est tout ton temps avec les deux roues décollées, figure ou pas."
+
 #. max 23 characters
 msgid "Alert distance"
 msgstr "Dist. alerte"
@@ -405,6 +420,12 @@ msgstr "Côté arr."
 #. max 15 characters
 msgid "Alongside front"
 msgstr "Côté avant"
+
+msgid "Also rarer than most"
+msgstr "Plus rare que la plupart"
+
+msgid "Also rarer than most lists the next two."
+msgstr "Plus rare que la plupart montre les deux suivants."
 
 msgctxt "tooltip"
 msgid "Also show message text in the chatter's name color."
@@ -569,6 +590,9 @@ msgctxt "tooltip"
 msgid "Back to the More page."
 msgstr "Retour à la page Plus."
 
+msgid "Backflips"
+msgstr "Backflips"
+
 #. max 11 characters
 msgid "Background"
 msgstr "Fond"
@@ -636,6 +660,9 @@ msgstr "Profileur de perf"
 msgid "Best"
 msgstr "Meilleur"
 
+msgid "Best chain"
+msgstr "Meilleure chaîne"
+
 msgid "Best lap"
 msgstr "Meilleur"
 
@@ -697,10 +724,6 @@ msgstr "Bas"
 
 msgid "Brand"
 msgstr "Marque"
-
-#. max 15 characters
-msgid "Breakout score"
-msgstr "Score brique"
 
 #, c-format
 msgid "Breakout score %s"
@@ -1616,6 +1639,9 @@ msgstr "Tous les pilotes sur le tour, en repères de la Barre d'écart, le leade
 msgid "Everything"
 msgstr "Tout"
 
+msgid "Everything the stats file has kept since you started using MXBMRP3, not only this year."
+msgstr "Tout ce que le fichier de stats a gardé depuis que tu utilises MXBMRP3, pas seulement cette année."
+
 msgid "Expand"
 msgstr "Déplier"
 
@@ -1832,6 +1858,9 @@ msgstr "Cinq tours de suite, à un dixième près"
 msgid "Flat Map"
 msgstr "Carte à plat"
 
+msgid "Flip"
+msgstr "Retourner"
+
 msgid "Flipper"
 msgstr "Flipper"
 
@@ -1932,6 +1961,9 @@ msgstr "Frein AV"
 msgid "Front suspension"
 msgstr "Suspension AV"
 
+msgid "Frontflips"
+msgstr "Frontflips"
+
 msgid "Fsu"
 msgstr "Sav"
 
@@ -1941,6 +1973,9 @@ msgstr "Ess"
 #. max 11 characters
 msgid "Fuel"
 msgstr "Essence"
+
+msgid "Fuel burnt adds up every bike and session. Spectating is time spent watching others and replays."
+msgstr "L'essence brûlée additionne toutes les motos et sessions. Spectateur est le temps passé à regarder les autres et les replays."
 
 #. max 15 characters
 msgid "Fuel laps left"
@@ -2134,6 +2169,9 @@ msgstr "Les HUD, alertes et ce menu apparaissent en fondu, le rapport et le comp
 
 msgid "Hang Time"
 msgstr "Temps de vol"
+
+msgid "Hardest hit is the biggest jolt you have taken, in g. Most in one session is your most crashes in a single session."
+msgstr "Le plus gros choc est le plus fort impact encaissé, en g. Max. par session est ton plus grand nombre de chutes en une seule session."
 
 #. max 15 characters
 msgid "Hazards"
@@ -2363,6 +2401,9 @@ msgstr "En cours"
 msgctxt "tooltip"
 msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
 msgstr "En course. Non : aux interm. ; Écarts : en direct ; Écart+ordre : et l'ordre en direct."
+
+msgid "In someone's roost is time spent racing close behind another rider."
+msgstr "Dans la roost est le temps passé à rouler juste derrière un autre pilote."
 
 msgid "In-game"
 msgstr "En jeu"
@@ -2802,6 +2843,9 @@ msgstr "Outsider"
 
 msgid "Finish on MX2 against a mostly MX1 grid"
 msgstr "Finir en MX2 face à une grille surtout MX1"
+
+msgid "About this card"
+msgstr "À propos de cette carte"
 
 msgid "Above Your Weight"
 msgstr "Hors catégorie"
@@ -3367,6 +3411,9 @@ msgstr ""
 msgid "Opponents"
 msgstr "Adversaires"
 
+msgid "Oppos"
+msgstr "Oppos"
+
 msgid "Or turn on Auto-fetch in MXBMRP3 Settings > Records"
 msgstr "Ou activez Charger auto dans MXBMRP3 Réglages > Records"
 
@@ -3512,6 +3559,9 @@ msgstr "Pénalités"
 #. max 15 characters
 msgid "Penalty"
 msgstr "Pénalité"
+
+msgid "Penalty-free streak"
+msgstr "Série sans pénalité"
 
 msgid "Per lap"
 msgstr "Par tour"
@@ -4052,6 +4102,9 @@ msgid "Rev limiter"
 msgstr "Rupteur"
 
 
+msgid "Ridden is the distance you rode on track, from MXBMRP3's own odometer."
+msgstr "Parcouru est la distance roulée sur la piste, selon le compteur de MXBMRP3."
+
 #, c-format
 msgid "Ride %s different bikes"
 msgstr "Piloter %s motos différentes"
@@ -4311,6 +4364,9 @@ msgstr "Fil des événements : changements de séance, meilleurs tours, pénalit
 
 msgid "Scrubber"
 msgstr "Scrubber"
+
+msgid "Scrubs"
+msgstr "Scrubs"
 
 #. max 48 characters
 msgid "Seat Time"
@@ -5344,6 +5400,9 @@ msgctxt "tooltip"
 msgid "The bar along each deck's foot. Speed keeps its revs."
 msgstr "La barre au pied de chaque deck. Speed garde ses tours."
 
+msgid "The best you have ever done, as the stats file keeps it. In a full year, only the records you beat that year."
+msgstr "Ton meilleur de tous les temps, tel que le fichier de stats le garde. Sur une année complète, seulement les records battus cette année-là."
+
 msgctxt "tooltip"
 msgid "The field's race news: others' laps, penalties, pit stops, retirements."
 msgstr "Les infos du peloton : tours des autres, pénalités, arrêts, abandons."
@@ -5414,6 +5473,9 @@ msgstr "Notification affichée quand un niveau est obtenu. Non = suivi quand mê
 msgctxt "tooltip"
 msgid "The track playing, its controls and the volume to drag."
 msgstr "Le titre en cours, ses commandes et le volume à faire glisser."
+
+msgid "The trick mix is every trick you landed, by kind. Your best chain is your highest score from tricks linked together."
+msgstr "Le mix de figures est chaque figure réussie, par type. Ta meilleure chaîne est ton plus gros score de figures enchaînées."
 
 msgid "Theme"
 msgstr "Thème"
@@ -5667,6 +5729,9 @@ msgstr "Premiers"
 msgid "Top speed"
 msgstr "Vit. max"
 
+msgid "Top speed is the fastest you have gone on any track and bike."
+msgstr "La vitesse max est la plus haute atteinte, toutes pistes et motos confondues."
+
 msgid "Total"
 msgstr "Total"
 
@@ -5718,6 +5783,12 @@ msgstr "Circuit, serveur et joueurs"
 msgid "Tracked Riders"
 msgstr "Pilotes suivis"
 
+msgid "Tracks you rode this year that you had never ridden before."
+msgstr "Les pistes roulées cette année que tu n'avais jamais roulées avant."
+
+msgid "Tracks, bikes and classes count the different ones you rode. Main class is the class you rode farthest."
+msgstr "Pistes, motos et catégories comptent celles, différentes, que tu as roulées. La catégorie principale est celle où tu as roulé le plus loin."
+
 msgctxt "tooltip"
 msgid "Trades every achievement and its counters for a badge. Lap records kept. Click twice; no way back."
 msgstr "Échange tous les succès et compteurs contre un badge. Records gardés. 2 clics ; irréversible."
@@ -5727,6 +5798,9 @@ msgstr "Collectionneur de figures"
 
 msgid "Trick Stack"
 msgstr "Pile de figures"
+
+msgid "Trick mix"
+msgstr "Mix de figures"
 
 #. max 43 characters
 msgid "Trick scoring and combos"
@@ -5760,6 +5834,9 @@ msgstr "Turn down"
 
 msgid "Turn achievement toasts off"
 msgstr "Désactiver les notifications de succès"
+
+msgid "Turn downs"
+msgstr "Turn downs"
 
 msgid "Turn off"
 msgstr "Désactiver"
@@ -5834,16 +5911,16 @@ msgid "Uniform"
 msgstr "Uniforme"
 
 msgctxt "tooltip"
-msgid "Unit for fuel display. Liters or Gallons."
-msgstr "Unité de carburant : litres ou gallons."
+msgid "Unit for fuel display. System follows your Windows region."
+msgstr "Unité de carburant. Système suit votre région Windows."
 
 msgctxt "tooltip"
-msgid "Unit for speed display. mph or km/h."
-msgstr "Unité de vitesse : mph ou km/h."
+msgid "Unit for speed display. System follows your Windows region."
+msgstr "Unité de vitesse. Système suit votre région Windows."
 
 msgctxt "tooltip"
-msgid "Unit for temperature display. Celsius or Fahrenheit."
-msgstr "Unité de température : Celsius ou Fahrenheit."
+msgid "Unit for temperature display. System follows your Windows region."
+msgstr "Unité de température. Système suit votre région Windows."
 
 msgid "Unknown"
 msgstr "Inconnu"
@@ -6162,6 +6239,9 @@ msgstr "Pack de phrases et d'enregistrements utilisé. 'default' = celui fourni.
 msgid "Whip It"
 msgstr "Fouette"
 
+msgid "Whips"
+msgstr "Whips"
+
 msgid "White"
 msgstr "Blanc"
 
@@ -6233,8 +6313,23 @@ msgstr "Jaune"
 msgid "You"
 msgstr "Toi"
 
+msgid "You crashed %1 times, and got back up every time."
+msgstr "Tu es tombé %1 fois, et tu t'es relevé à chaque fois."
+
+msgid "You finished %1 races, won %2 and stood on the podium %3 times."
+msgstr "Tu as terminé %1 courses, gagné %2 et fini %3 fois sur le podium."
+
 msgid "You have the latest version."
 msgstr "Vous avez la dernière version."
+
+msgid "You set %1 personal bests."
+msgstr "Tu as établi %1 records perso."
+
+msgid "You spent %1 in the air."
+msgstr "Tu as passé %1 en l'air."
+
+msgid "You spent %1 on the bike and rode %2."
+msgstr "Tu as passé %1 sur la moto et parcouru %2."
 
 #. max 25 characters
 msgid "YouTube"
@@ -6273,6 +6368,9 @@ msgctxt "tooltip"
 msgid "Your gap to a reference lap across the whole lap: green where you gained, red where you lost."
 msgstr "Votre écart à un tour de référence sur tout le tour : vert gagné, rouge perdu."
 
+msgid "Your home track is where you spent the most time on track."
+msgstr "Ta piste préférée est celle où tu as roulé le plus longtemps."
+
 msgctxt "tooltip"
 msgid "Your last and best lap with their gap to your ideal lap, and the ideal itself."
 msgstr "Votre dernier et meilleur tour, leur écart au tour idéal, et l'idéal lui-même."
@@ -6288,6 +6386,9 @@ msgstr "Vos trois derniers tours et leur écart au meilleur, dans l'ordre de l'H
 msgctxt "tooltip"
 msgid "Your numbers: lap and sector times, position, gaps, time left."
 msgstr "Vos chiffres : temps au tour et secteurs, position, écarts, temps restant."
+
+msgid "Your rider type is the achievement tier you hold that the fewest MXBMRP3 riders reach, from the usage survey. A tier that seven in ten riders reach never counts."
+msgstr "Ton profil de pilote est le palier de succès que tu as et que le moins de pilotes MXBMRP3 atteignent, d'après l'enquête d'utilisation. Un palier atteint par sept pilotes sur dix ne compte jamais."
 
 msgctxt "tooltip"
 msgid "Your row and the riders around it, drawn as on Standings."
@@ -6459,3 +6560,349 @@ msgstr "VRAM jeu"
 msgctxt "tooltip"
 msgid "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch."
 msgstr "RAM et mémoire graphique, du plugin et de tout le jeu, actuelles et au plus haut depuis le lancement."
+
+msgid "%1 hours, %2 laps"
+msgstr "%1 heures, %2 tours"
+
+msgid "%1 moved up a tier"
+msgstr "%1 ont monté d'un palier"
+
+msgid "%1 new this year"
+msgstr "%1 nouveaux cette année"
+
+msgid "%1 races"
+msgstr "%1 courses"
+
+msgid "%1 ridden"
+msgstr "%1 parcourus"
+
+msgid "Biggest drop: %1"
+msgstr "Plus gros gain : %1"
+
+msgid "Open Brapped %d"
+msgstr "Ouvrir Brapped %d"
+
+msgid "Open Brapped"
+msgstr "Ouvrir Brapped"
+
+msgid "Brapped not written"
+msgstr "Brapped non écrit"
+
+msgid "Copied"
+msgstr "Copié"
+
+msgid "Copy failed"
+msgstr "Échec de la copie"
+
+msgid "Every card is a picture. Save it, or copy it and paste it into Discord."
+msgstr "Chaque carte est une image. Enregistre-la, ou copie-la et colle-la dans Discord."
+
+msgid "Getting faster"
+msgstr "Plus rapide"
+
+msgid "Home track"
+msgstr "Piste préférée"
+
+msgid "In someone's roost"
+msgstr "Dans la roost"
+
+msgid "Made by MXBMRP3 on this PC. Nothing on this page goes online."
+msgstr "Créé par MXBMRP3 sur ce PC. Rien sur cette page n'est envoyé en ligne."
+
+msgid "On the bike"
+msgstr "Sur la moto"
+
+msgid "On track"
+msgstr "Sur la piste"
+
+msgid "PBs"
+msgstr "PB"
+
+msgid "Podiums"
+msgstr "Podiums"
+
+msgid "Ridden"
+msgstr "Parcouru"
+
+msgid "Since %1"
+msgstr "Depuis le %1"
+
+msgid "So far"
+msgstr "Jusqu'ici"
+
+msgid "The list ranks tracks by time ridden, not by laps."
+msgstr "La liste classe les pistes par temps roulé, pas par tours."
+
+msgid "The page template is missing. Reinstall the plugin."
+msgstr "Le modèle de page est absent. Réinstalle le plugin."
+
+msgid "Tricks landed"
+msgstr "Figures réussies"
+
+msgid "Up in the air"
+msgstr "Dans les airs"
+
+msgid "Wins"
+msgstr "Victoires"
+
+msgid "Your %1"
+msgstr "Ton %1"
+
+msgctxt "tooltip"
+msgid "Your year as share cards, opened in your browser. Nothing goes online."
+msgstr "Ton année en cartes à partager, ouverte dans ton navigateur. Rien n'est envoyé en ligne."
+
+msgid "airborne"
+msgstr "en l'air"
+
+msgid "personal bests"
+msgstr "records perso"
+
+msgid "Your %d Brapped is ready"
+msgstr "Ton Brapped %d est prêt"
+
+msgid "Share cards of your year, top left in Settings"
+msgstr "Des cartes de ton année, en haut à gauche des Paramètres"
+
+msgid "Your year on the bike"
+msgstr "Ton année à moto"
+
+msgid "Click or tap to go on"
+msgstr "Clique ou touche pour continuer"
+
+msgid "Skip to the cards"
+msgstr "Aller aux cartes"
+
+msgid "Play again"
+msgstr "Rejouer"
+
+msgid "Share your %1"
+msgstr "Partage ton %1"
+
+msgid "Tracks ridden"
+msgstr "Pistes roulées"
+
+msgid "Most of it was at %1."
+msgstr "La plupart à %1."
+
+msgid "Most ridden bike"
+msgstr "Moto la plus roulée"
+
+msgid "Main class"
+msgstr "Catégorie principale"
+
+msgid "Classes ridden"
+msgstr "Catégories roulées"
+
+msgid "New ground"
+msgstr "Nouveau terrain"
+
+msgid "tracks ridden for the first time"
+msgstr "pistes roulées pour la 1re fois"
+
+msgid "Closest to perfect compares a PB with your best sectors there put together. The gap is time you have already shown you can find."
+msgstr "Plus proche de la perfection compare un record avec tes meilleurs secteurs réunis. L'écart est du temps que tu as déjà montré pouvoir trouver."
+
+msgid "Closest to perfect: %1"
+msgstr "Plus proche de la perfection : %1"
+
+msgid "off your best sectors put together"
+msgstr "de tes meilleurs secteurs réunis"
+
+msgid "Personal records"
+msgstr "Records personnels"
+
+msgid "Longest jump"
+msgstr "Saut le plus long"
+
+msgid "Highest jump"
+msgstr "Saut le plus haut"
+
+msgid "Longest flight"
+msgstr "Vol le plus long"
+
+msgid "Longest wheelie"
+msgstr "Wheelie le plus long"
+
+msgid "Longest stoppie"
+msgstr "Stoppie le plus long"
+
+msgid "Longest day"
+msgstr "Plus longue journée"
+
+msgid "Longest session"
+msgstr "Plus longue session"
+
+msgid "Distance flown"
+msgstr "Distance en vol"
+
+msgid "Bikes ridden"
+msgstr "Motos roulées"
+
+msgid "Rough days"
+msgstr "Jours difficiles"
+
+msgid "crashes, and back up every time"
+msgstr "chutes, et relevé à chaque fois"
+
+msgid "Hardest hit"
+msgstr "Plus gros choc"
+
+msgid "Most in one session"
+msgstr "Max. par session"
+
+msgid "Races are the races you finished. A clean race is one finished without a crash."
+msgstr "Les courses sont celles que tu as terminées. Une course propre est terminée sans chute."
+
+msgid "Races left early"
+msgstr "Abandons"
+
+msgid "Longest crash-free"
+msgstr "Record sans chute"
+
+msgid "Races left early are races you quit before the finish. Longest crash-free is your longest time riding without a crash."
+msgstr "Les abandons sont les courses quittées avant l'arrivée. Record sans chute est ton plus long temps de roulage sans tomber."
+
+msgid "Races on 20+ grids"
+msgstr "Courses à 20+ pilotes"
+
+msgid "Racing"
+msgstr "Course"
+
+msgid "Clean races"
+msgstr "Courses propres"
+
+msgid "Rain races"
+msgstr "Sous la pluie"
+
+msgid "Your rarest feat, which only %1 of riders reach: %2."
+msgstr "Ton exploit le plus rare, que seuls %1 des pilotes atteignent : %2."
+
+msgid "Your rarest feat, which %1 of riders reach: %2."
+msgstr "Ton exploit le plus rare, que %1 des pilotes atteignent : %2."
+
+msgid "Your rider type"
+msgstr "Ton profil de pilote"
+
+msgid "Weekend Warrior"
+msgstr "Guerrier du week-end"
+
+msgid "Out for the fun of it."
+msgstr "Pour le plaisir."
+
+msgid "Only %1 of riders get there."
+msgstr "Seuls %1 des pilotes y arrivent."
+
+msgid "%1 of riders get there."
+msgstr "%1 des pilotes y arrivent."
+
+msgid "Your bike of choice was the %1."
+msgstr "Ta moto préférée était la %1."
+
+msgid "Your cards"
+msgstr "Tes cartes"
+
+msgid "Showing up"
+msgstr "Présent"
+
+msgid "days you showed up"
+msgstr "jours où tu étais là"
+
+msgid "Longest streak"
+msgstr "Plus longue série"
+
+msgid "%1 days"
+msgstr "%1 jours"
+
+msgid "%1 h"
+msgstr "%1 h"
+
+msgid "%1 min"
+msgstr "%1 min"
+
+msgid "%1 s"
+msgstr "%1 s"
+
+msgid "km/h"
+msgstr "km/h"
+
+msgid "mph"
+msgstr "mph"
+
+msgid "Servers ridden"
+msgstr "Serveurs roulés"
+
+msgid "Fuel burnt"
+msgstr "Essence brûlée"
+
+msgid "Spectating"
+msgstr "Spectateur"
+
+msgid "The Racer"
+msgstr "Le Compétiteur"
+
+msgid "The Winner"
+msgstr "Le Vainqueur"
+
+msgid "The Grinder"
+msgstr "Le Bosseur"
+
+msgid "Stopwatch Chaser"
+msgstr "Chasseur de chrono"
+
+msgid "The Shadow"
+msgstr "L'Ombre"
+
+msgid "Holeshot Hunter"
+msgstr "As du holeshot"
+
+msgid "The Charger"
+msgstr "Le Remonteur"
+
+msgid "The Closer"
+msgstr "Le Finisseur"
+
+msgid "Front Runner"
+msgstr "En tête"
+
+msgid "The Survivor"
+msgstr "Le Survivant"
+
+msgid "Server Hopper"
+msgstr "Globe-serveur"
+
+msgid "The Collector"
+msgstr "Le Collectionneur"
+
+msgid "Smooth Operator"
+msgstr "Tout en douceur"
+
+msgid "The Flipper"
+msgstr "Le Flippeur"
+
+msgid "Sky Pilot"
+msgstr "Pilote du ciel"
+
+msgid "Everyone's stats"
+msgstr "Les stats de tous"
+
+msgid "Quick guess"
+msgstr "Devine"
+
+msgid "How far did you ride?"
+msgstr "Quelle distance as-tu parcourue ?"
+
+msgid "Which track did you ride most?"
+msgstr "Sur quel circuit as-tu le plus roulé ?"
+
+msgid "How many times did you crash?"
+msgstr "Combien de fois es-tu tombé ?"
+
+msgid "Right!"
+msgstr "Bonne réponse !"
+
+msgid "Not quite: %1"
+msgstr "Pas tout à fait : %1"
+
+msgid "Your guesses: %1 of %2 right."
+msgstr "Tes paris : %1 sur %2 justes."

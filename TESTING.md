@@ -57,7 +57,7 @@ greener than CI:
 |---|---|
 | `fontgen` | `tools/fontgen/test.sh` - the generator matches PiBoSo's fontgen on a baseline, and every shipped `.fnt` regenerates byte for byte with tabular digits |
 | `outlines2ttf` | `tools/fontgen/test_outlines2ttf.sh` - the outline-sheet importer (`outlines2ttf.py`: artwork `.ai`/`.pdf`/`.svg` -> `.ttf`, then fontgen -> `.fnt`). |
-| `themeslice` | `tools/themeslice/themeslice.py --selftest` - the theme slicer's **round trip**: assemble a synthetic asymmetric theme into a master + `.cells` and cut it back byte for byte (symmetric input cannot detect a transposed cell, which is the failure that ships two corners wrong). |
+| `themeslice` | `tools/themeslice/themeslice.py --selftest` - the theme slicer's **round trip**: assemble a synthetic asymmetric theme into a master + `.cells` and cut it back byte for byte (symmetric input hides a transposed cell, which ships two corners wrong). |
 | `analytics-selftest` | `tools/analytics_report.py --selftest`. Needs pandas + markdown-it-py (`./tools/install_deps.sh analytics`), else SKIPs |
 | `icon-repro` | `tests/integration/check_icon_reproducibility.sh` - regenerates every shipped `mxbmrp3_data/icons/*.tga` from `assets/icons/*.svg` under the **pinned** cairosvg and requires a byte match, both set directions included. |
 | `analytics-fetch-selftest` | `tools/analytics_fetch.py --selftest` - the Aptabase fetcher's rejections. |
@@ -267,6 +267,8 @@ game API is an integration test instead. The authoritative TU list is
 - `test_i18n.cpp` - `core/i18n.h`: .po, TR(), pseudo-locale, shipped packs
 - `test_hotkey_names.cpp` / `test_slider_control.cpp` - hotkey names fit; slider mapping
 - `test_system_messages.cpp` - `core/system_messages.h`: the toast queue and which startup message is owed
+- `test_brapped.cpp` - `core/brapped.h`: the year, the written page; `brapped_year_test.cpp`: the yearly copy
+- `test_ride_calendar.cpp` - `core/ride_calendar.h`: per-year month/hour/day riding, the two-year window
 - `test_achievements.cpp` - `core/achievements.h` + `core/exploration_signals.h`: the catalogue's invariants (listed in its header), tiers, progress, formatting, and generates `docs/achievements.md`
 - `test_analytics_remote_config.cpp` - the remote sampling cost lever (`parseFullSample`/`shouldSendFull`): fails open to full, deterministic 0.0/1.0 endpoints
 - `test_analytics_endpoint.cpp` - App-Key → Aptabase ingest-region routing (unknown/self-hosted → "" = no send)
@@ -279,9 +281,10 @@ game API is an integration test instead. The authoritative TU list is
 - `test_tooltip_length.cpp` - every settings tooltip fits the 2-line/~120-char render limit
 - `test_media_app_filter.cpp` - `nowPlayingApps` matching
 - `test_update_asset_select.cpp` - the updater's release-asset picker (the symbols-zip-matched-first regression)
-- `test_update_version_match.cpp` - `UpdateChecker::isSameRelease`: is the running DLL the update just installed?
+- `test_update_version_match.cpp` - `UpdateChecker::isSameRelease`: is the running DLL the one just installed?
 - `test_update_link.cpp` - what the updater calls a link
 - `test_ui_config.cpp` - INI-only grid-overlay defaults + the `majorEvery` clamp
+- `test_unit_region.cpp` - region -> units
 - `test_render_frame_buffer.cpp` - the plugin-worker-thread triple buffer: the producer never writes the displayed slot; `acquire()` returns the latest published frame
 - `test_crash_stack_format.cpp` - the crash handler's backtrace string formatting + the whole-frame `MAX_STACK_CHARS` budget
 - `pixel_text_test.cpp` - `core/pixel_text.h`, the missing-assets warning's quad alphabet.
@@ -309,8 +312,8 @@ game API is an integration test instead. The authoritative TU list is
 - `test_lap_delta_rate.cpp` - the Map's lap delta colouring (`LapDeltaRate` in `core/lap_delta_profile.h`) plus `PluginUtils::mixColor`.
 - `test_pb_trace_store.cpp` - the persisted PB tables (`core/pb_trace_store.h`): round-trip with holes, malformed input refused alone, fastest lap per key, clear.
 - `test_live_gap_engine.cpp` - the live gap core (`core/live_gap_engine.h`): steady gaps, one slot, a rider ahead, the line, staleness, what a trail forgets.
-- `test_marker_label.cpp` - the rider-marker label core (`hud/marker_label.h`) behind Map, Radar and Gap Bar: the text per mode, the no-position fallbacks, podium colours, and the enum values the Gap Bar saves.
-- `test_settings_serde.cpp` - the enum<->string converter pairs in `core/settings_serde.h` + `core/settings_serde_hud.h`, the entire on-disk representation of every enum setting.
+- `test_marker_label.cpp` - the rider-marker label core (`hud/marker_label.h`) behind Map, Radar and Gap Bar.
+- `test_settings_serde.cpp` - the enum<->string pairs in `core/settings_serde.h` + `core/settings_serde_hud.h`: every enum setting's on-disk form.
 - `test_director_scoring.cpp` - the auto-director's story-score formulas (`core/director_scoring.h`).
 - `test_director_detect.cpp` - the overtake/drop edge detectors (`core/director_detect.h`).
 - `test_camera_resolve.cpp` - spectate camera-name matching and role->index resolution (`handlers/camera_resolve.h`).
@@ -319,6 +322,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_font_metrics.cpp` - `LayoutMetrics` measures and Turkish-slot ink, vs the shipped `.fnt`.
 - `test_font_codepage.cpp` - `core/font_codepage.h`: slots, conversion, Find fold.
 - `test_gamepad_geometry.cpp` - the gamepad widget's unit system (`hud/gamepad_geometry.h`).
+- `test_pack_paint.cpp` - pad and board paint layers (`hud/pack_paint.h`).
 - `test_asset_packs.cpp` - the SHIPPED asset packs (gamepad pads and pit boards)' inis still describe the pads they replaced.
 - `test_plate_geometry.cpp` - the standings race-number plate box (`hud/plate_geometry.h`): the plate is **centred in its row**.
 - `test_lap_log_plan.cpp` - the Lap Log's row planning (`hud/lap_log_plan.h`): which rows are drawn and in what order.
@@ -525,7 +529,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `proximity_test.cpp` | **Roost end to end** from the real `RaceTrackPosition` batch into StatsManager. |
 | `fmx_test.cpp` | **FMX trick detection + scoring** through the real RunTelemetry path under the injectable FMX clock: hop, full-pitch BACKFLIP, landing grace, chain banking and crash-during-grace (state via `MXBMRP3_Test_FmxState`). |
 | `records_parse_test.cpp` | records provider (MXB-only): canned responses through the **real parse path** (`MXBMRP3_Test_RecordsParse`), the fetch worker via a stub seam incl. **shutdown mid-fetch** (the join contract), and the category dropdown |
-| `version_test.cpp` | update-checker version ordering (numeric, not lexicographic); plus the load-time **API handshake** - `GetModID`/`GetModDataVersion`/`GetInterfaceVersion` resolve under the exact export names the game looks up and answer what `mxb_api.cpp`'s static_asserts agreed to |
+| `version_test.cpp` | update-checker version ordering (numeric, not lexicographic); plus the load-time **API handshake** - `GetModID`/`GetModDataVersion`/`GetInterfaceVersion` resolve under the exact export names the game looks up |
 | `updater_test.cpp` | update install pipeline (backup→extract→verify→**rollback**) + **locked-file retry**: aborts intact when the target is held, recovers a transient lock |
 | `settings_migration_test.cpp` | a version-mismatched INI (missing / `=4` / `=99` version line) keeps the user's HUD settings instead of silently wiping them |
 | `settings_tab_test.cpp` | the settings menu **remembers its open tab**: the focused tab round-trips through save→load (by name, in `[Profiles] activeTab`), and an unknown/unavailable tab name is ignored (no empty tab) |
@@ -538,7 +542,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `gap_bar_splits_test.cpp` | Gap Bar split ticks: centerline splits or learned crossings |
 | `gap_bar_auto_range_test.cpp` | Gap Bar Auto range: fits the lap's largest gap, holds it, starts over each lap |
 | `pb_gap_golden_test.cpp` | **real-data golden for the live gap to PB**: a recorded grid-start race and a practice with a pit-out replayed on the recorded clock: no gap on the grid lap, every line within 0.5 s of the official delta, no jump at a lap boundary |
-| `pb_trace_persist_test.cpp` | **the all-time PB gap trace outlives the session**: a PB from one plugin lifetime is the all-time reference on the next lifetime's first flying lap, session and last-lap still empty; class scope plants the class's fastest trace on another bike, bike scope none |
+| `pb_trace_persist_test.cpp` | **the all-time PB gap trace outlives the session**: a PB from one plugin lifetime is the all-time reference on the next one's first flying lap, session and last-lap still empty; class scope plants the class's fastest trace on another bike, bike scope none |
 | `server_best_test.cpp` | **Server best gap reference**: a rival's traced lap is read as it in both orders at the line; an untraceable faster lap or a new session drops it |
 | `settings_apply_values_test.cpp` | **apply-path coverage (non-defaults)**: non-default profile overrides survive load→save only if `applyProfile` applied them - the idempotency test's blind spot |
 | `settings_defer_test.cpp` | **deferred auto-save**: `markDirty()` applies a change live but writes *nothing* to disk; `flushIfDirty()` (the leave-track flush) then writes exactly once; a flush with nothing dirty is a no-op |
@@ -552,6 +556,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `dash_test.cpp` | Dash: the shared notice, pages, the +/- cycle |
 | `now_playing_test.cpp` | Now Playing: widget, Dash page, controls, notice |
 | `default_positions_test.cpp`, `spotter_position_test.cpp` | Default spots clear of shipped-on HUDs; v11, v12 moves |
+| `units_region_test.cpp` | Units by region; v13 move |
 | `spotter_tricks_test.cpp` | Spotter Tricks/Achievements: Tricks off by default, named mid-air, landing, combo, crash, silent in races |
 | `spotter_language_test.cpp` | Spotter follows the menus' language: shipped Swedish lines and words, runtime switch, a voice pack stays English |
 | `delta_trace_test.cpp` | Delta Trace: the reference line through laps, pits and sessions; no quad wound the way the game culls |
@@ -585,22 +590,22 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `xinput_thread_test.cpp` | XInput **I/O thread**: the rumble send policy and 8-bit quantization, asserted on what `setVibration()` posts |
 | `settings_click_test.cpp` | the settings-menu **click path** through the real `handleClick` (`MXBMRP3_Test_SettingsClickStepped`): `SteppedControl` clamp + hold-repeat acceleration |
 | `rumble_effect_test.cpp` | rumble **effect math** through the real RunTelemetry path, incl. per-bike profile JSON and its malformed fallback |
-| `plugin_thread_test.cpp` | the **`[Advanced] pluginThread=1` worker thread**: every game-state callback applied on a separate thread is functionally equivalent to the sync path - the same synthetic race produces the same standings (with a `pluginThreadFlush()` barrier before asserting) |
-| `plugin_thread_golden_test.cpp` | threaded twin of `replay_golden_test`: the same real full-race callback capture (the committed `*.tape.gz` fixture) reconstructs the **identical** golden result with the worker on - no event dropped, reordered, or raced across the queue |
+| `plugin_thread_test.cpp` | the **`[Advanced] pluginThread=1` worker thread**: every game-state callback applied on a separate thread is functionally equivalent to the sync path - the same synthetic race produces the same standings |
+| `plugin_thread_golden_test.cpp` | threaded twin of `replay_golden_test`: the same real race capture (the committed `*.tape.gz`) reconstructs the **identical** golden result with the worker on - no event dropped, reordered or raced |
 | `plugin_thread_latency_test.cpp` | the worker's whole point: a 60 ms stall injected into `produceFrame` (via `MXBMRP3_Test_SetProduceDelayMs`) is paid by the game's Draw in sync mode but **not** in threaded mode; performance metrics stay live off-thread |
 | `plugin_thread_abort_test.cpp` | worker killed by an escaping exception (via `MXBMRP3_Test_PluginThreadAbortWorker`): routing falls back inline immediately, the stranded backlog is drained in order, and threaded mode latches off (no respawn loop) |
 | `plugin_thread_switch_test.cpp` | **runtime legacy↔threaded switch** (the RELOAD_CONFIG path): flip the `[Advanced] pluginThread` flag and the next Draw's `reconcileEnabled()` starts/stops the worker - standings stay correct sync, threaded, then sync again, on one instance |
 | `plugin_thread_teardown_test.cpp` | teardown with the worker **still running** and a callback still queued: `shutdown()` joins the worker first and drains the queue inline - clean return, no hang, no use-after-free |
 | `plugin_thread_flush_test.cpp` | `flush()` **terminates** when the worker never drains (`MXBMRP3_Test_PluginThreadSwallowBatches`). |
 | `analytics_wiring_test.cpp` | analytics **event wiring** via the dry-run capture seam (no network): app_started is the always-sent tier (anon id + feature flags + `isDebug`); a full launch enqueues session_end + custom, a minimal launch drops both, a crash bypasses the gate |
-| `analytics_identity_test.cpp` | **a corrupt analytics file is repaired, not carried for life**: a truncated file gives its id back and is rewritten (a cut-short number is not adopted), the next load is clean; a file with no id gets a new one once; whole and missing files read as before |
+| `analytics_identity_test.cpp` | **a corrupt analytics file is repaired, not carried for life**: a truncated file gives its id back and is rewritten (no cut-short number adopted), the next load clean; a file with no id gets a new one once; whole and missing files read as before |
 | `atomic_writer_test.cpp` | **the shared atomic writer**: whole writes, stale temps swept, fresh ones left alone. |
 | `http_test.cpp` | the **serving path**: the real HTTP server answers `/api/state` and it byte-matches the direct `snapshot()` |
 | `http_robust_test.cpp` | slow-loris / partial / malformed clients don't wedge the server or stall the game-thread snapshot |
 | `http_sse_test.cpp` | the **streaming path**: `/api/events` initial frame, a pushed change, and a prompt shutdown with a client attached |
 | `http_gating_test.cpp` | `onDataChanged`'s two change classes (frequent types gated on clients, rare transitions always rebuilt) and the build-side coalescing window |
 | `replay_test.cpp` | the tape read/dispatch machinery: a `TapeWriter`-synthesized tape round-trips through `replayTape()` (no game needed) |
-| `recorder_test.cpp` | the **in-plugin recorder** end-to-end: disabled (default) writes nothing; enabled, a known synthetic stream produces a well-formed `MXBHREC` tape (raw bytes asserted: magic, framing, per-type counts, the compound packings) that replays back to the same standings |
+| `recorder_test.cpp` | the **in-plugin recorder** end-to-end: disabled (default) writes nothing; enabled, a known synthetic stream produces a well-formed `MXBHREC` tape that replays back to the same standings |
 | `replay_golden_test.cpp` | **real-data golden master** (solo): replays a real 1-lap MXB Club capture, asserts the reconstructed result |
 | `replay_golden_multi_test.cpp` | **real-data golden master** (24-rider Farm14 race): the whole pipeline at once - winner, time gaps, fastest-lap chip on a non-winner, a real penalty, a lapped rider, DSQ/DNS/retired |
 | `teardown_test.cpp` | shutdown/unload **under load** (HTTP/SSE live + the 24-rider tape), plus unload **without** Shutdown |

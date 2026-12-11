@@ -18,6 +18,7 @@
 #include "../hud/pitboard_geometry.h"   // PitboardLayout::BoardGeometry (ditto)
 #include "../hud/gauge_geometry.h"      // GaugeLayout::GaugeGeometry (ditto)
 #include "../hud/deck_layout.h"         // DeckLayout::DeckGeometry (ditto)
+#include "pack_sprites.h"                // GamepadSprite / PitboardSprite / GaugeSprite registries
 
 #include <string>
 #include <vector>
@@ -184,6 +185,14 @@ struct ThemeAsset {
     // Getting this wrong is silent and looks like "the theme is just dark": a baked
     // cyan glow times a near-black background is near-black.
     bool tintable = true;
+
+    // What this theme's own art draws with, given the colour a flat fill would
+    // take there: tintable art takes `fill`; painted art keeps its colours
+    // (white) at fill's alpha. The one statement of the rule above, for the
+    // HUD frames and every deck piece cut from the theme.
+    unsigned long artColor(unsigned long fill) const {
+        return tintable ? fill : (fill & 0xFF000000UL) | 0x00FFFFFFUL;
+    }
 
     // THE CARD SET: a second, quieter 9-slice for elements drawn INSIDE a panel --
     // HUD title bands and (settings) section cards -- rather than for the frame.
@@ -417,79 +426,17 @@ struct ThemeAsset {
 // also means the SETTING can name the pad instead of indexing discovery order --
 // an index silently reassigns every user's selection the moment a pack is added,
 // removed or renamed, which is the same rule icon overrides and themes follow.
+// Each pack type's sprite registry (kStems) is in pack_sprites.h; GamepadAsset
+// is below, after the board and gauges structs.
 // ============================================================================
-namespace GamepadSprite {
-    // Every sprite one pad pack contributes, in registration order.
-    enum Part {
-        BACKGROUND = 0,      // the controller photograph
-        STICK,
-        DPAD_BUTTON,
-        MENU_BUTTON,
-        TRIGGER_L, TRIGGER_R,
-        BUMPER_L, BUMPER_R,
-        FACE,                // generic face button; the menu button's fallback art
-        FACE_1, FACE_2, FACE_3, FACE_4,
-        FACE_1_PRESSED, FACE_2_PRESSED, FACE_3_PRESSED, FACE_4_PRESSED,
-        COUNT
-    };
-
-    // THE REGISTRY. Discovery walks this table to hand out sprite indices and
-    // HudManager walks the SAME table to register the files, so the two orders
-    // cannot diverge -- the failure themes can still have (a pack drawing another
-    // pack's sprites) is not expressible here, because there is only one order.
-    //
-    // Indexed by Part; the static_assert below is what keeps them in step.
-    inline constexpr const char* kStems[] = {
-        "background",
-        "stick",
-        "dpad_button",
-        "menu_button",
-        "trigger_button_l", "trigger_button_r",
-        "bumper_button_l",  "bumper_button_r",
-        "face_button",
-        "face_button_1", "face_button_2", "face_button_3", "face_button_4",
-        "face_button_1_pressed", "face_button_2_pressed",
-        "face_button_3_pressed", "face_button_4_pressed",
-    };
-    static_assert(sizeof(kStems) / sizeof(kStems[0]) == COUNT,
-                  "kStems must name exactly one file per GamepadSprite::Part -- adding a "
-                  "Part without its stem would shift every later pack's sprite indices");
-
-    // GamepadWidget::addFaceButton indexes these two runs arithmetically
-    // (FACE_1 + n, FACE_1_PRESSED + n) from the button number, so reordering the
-    // enum would silently swap A with X rather than fail to build.
-    static_assert(FACE_2 == FACE_1 + 1 && FACE_3 == FACE_1 + 2 && FACE_4 == FACE_1 + 3,
-                  "FACE_1..FACE_4 must stay contiguous and in order");
-    static_assert(FACE_2_PRESSED == FACE_1_PRESSED + 1 && FACE_3_PRESSED == FACE_1_PRESSED + 2 &&
-                  FACE_4_PRESSED == FACE_1_PRESSED + 3,
-                  "FACE_1_PRESSED..FACE_4_PRESSED must stay contiguous and in order");
-}
 
 // PIT BOARD PACKS -- pitboards/<name>/pitboard.ini plus its art.
 //
-// Same shape and same reasoning as a gamepad pack, one sprite instead of
-// seventeen. What it buys is different, though: the numbers that place text on
+// Same shape and same reasoning as a gamepad pack, one picture (plus its paint
+// layers) instead of seventeen. What it buys is different, though: the numbers that place text on
 // the board travel WITH the picture, so a custom board can be handed to anyone.
 // Art in a flat textures/ folder with its layout in the user's own settings file
 // cannot -- the picture travels and its layout does not.
-namespace PitboardSprite {
-    enum Part {
-        BACKGROUND = 0,   // the board artwork
-        COUNT
-    };
-
-    // THE REGISTRY, exactly as GamepadSprite::kStems is: discovery walks it to
-    // hand out sprite indices and HudManager walks the same table to register the
-    // files. One order, so the two cannot diverge. One entry today; the mechanism
-    // is the point, since a second sprite would otherwise need a hand-matched
-    // list, which is the failure this shape exists to rule out.
-    inline constexpr const char* kStems[] = {
-        "background",
-    };
-    static_assert(sizeof(kStems) / sizeof(kStems[0]) == COUNT,
-                  "kStems must name exactly one file per PitboardSprite::Part");
-}
-
 struct PitboardAsset {
     std::string name;          // directory name, e.g. "classic"
     std::string displayName;   // [board] name, else generated from the directory
@@ -506,14 +453,16 @@ struct PitboardAsset {
     // means "same as the base" rather than "built-in default".
     PitboardLayout::BoardGeometry geometry;
 
-    // Per Part: does the sprite file resolve from the BASE pack's folder
-    // (true) or this pack's own (false)? Registration reads this so the file
-    // list matches what discovery accepted.
+    // Per Part: does the sprite resolve to the BASE pack's file (true) or this
+    // pack's own (false)? An inherited part carries the base's INDEX, so the
+    // base's picture is registered once however many skins draw it; only own
+    // files are registered per pack (ownSpriteCount).
     bool spriteFromBase[PitboardSprite::COUNT] = {};
 
     // Sprite index per PitboardSprite::Part. A pack is only accepted with its
-    // whole RESOLVED set present (own file, else the base's), so these are all
-    // non-zero or the pack is not in m_pitboards at all.
+    // whole REQUIRED set resolved (own file, else the base's), so those are all
+    // non-zero or the pack is not in m_pitboards at all. The optional paint
+    // layers are 0 when the pack has none.
     int sprites[PitboardSprite::COUNT] = {};
 };
 
@@ -529,24 +478,6 @@ struct PitboardAsset {
 // twice for the matched case; and the mixed case is already answered twice over
 // -- each widget selects its own pack, and `base =` makes "my tacho over the
 // shipped speedo" a two-file pack.
-namespace GaugeSprite {
-    enum Part {
-        TACHO = 0,   // the rev-counter face
-        SPEEDO,      // the speedometer face
-        COUNT
-    };
-
-    // THE REGISTRY, exactly as GamepadSprite::kStems and PitboardSprite::kStems
-    // are: discovery walks it to hand out sprite indices and HudManager walks the
-    // same table to register the files. One order, so the two cannot diverge.
-    inline constexpr const char* kStems[] = {
-        "tacho",
-        "speedo",
-    };
-    static_assert(sizeof(kStems) / sizeof(kStems[0]) == COUNT,
-                  "kStems must name exactly one file per GaugeSprite::Part");
-}
-
 struct GaugesAsset {
     std::string name;          // directory name, e.g. "classic"
     std::string displayName;   // [gauges] name, else generated from the directory
@@ -612,14 +543,14 @@ struct GamepadAsset {
     // read; for a based pack, a copy of the base's geometry first.
     GamepadLayout::PadGeometry geometry;
 
-    // Per Part: file resolves from the base pack's folder (true) or this
-    // pack's own (false). See PitboardAsset.
+    // Per Part: the base's sprite (true) or this pack's own file (false). See
+    // PitboardAsset.
     bool spriteFromBase[GamepadSprite::COUNT] = {};
 
     // Sprite index per GamepadSprite::Part. A pack is only accepted with the whole
-    // RESOLVED set present (own file, else the base's -- see discoverGamepads), so
-    // these are all non-zero or the pack is not in m_gamepads at all -- there is no
-    // half-registered pad drawing holes.
+    // REQUIRED set resolved (own file, else the base's -- see discoverGamepads), so
+    // those are all non-zero or the pack is not in m_gamepads at all -- there is no
+    // half-registered pad drawing holes. Paint layers are 0 when the pack has none.
     int sprites[GamepadSprite::COUNT] = {};
 };
 
@@ -1211,6 +1142,11 @@ private:
     void reloadPackLayouts(std::vector<Pack>& packs, const char* subdir, const char* stem,
                            void (*readIni)(const std::string&, Pack&),
                            void (*seed)(const std::string&, Pack&) = nullptr);
+    // One pack's sprite indices, own files only; defined and documented in
+    // asset_manager_packs.cpp, the one TU that calls it.
+    template <typename Pack>
+    static void assignPackSprites(Pack& pack, const Pack* base, const std::string& dir,
+                                  const char* const* stems, int count, int required, int& next);
 
     // A pit board's art proportions default to the ARTWORK's own, read from the .tga,
     // so a pack stating no [art] block still draws undistorted (the classic board's pitboard.ini documents

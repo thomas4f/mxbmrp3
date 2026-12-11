@@ -72,6 +72,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "spotter_cue_pack.h"
@@ -244,7 +245,9 @@ public:
     // (publishAudioSettings) so the settings tab's stepper can bind plain
     // int pointers like every other stepped control.
     bool isEnabled() const { return m_enabled; }
-    void setEnabled(bool on) { m_enabled = on; }
+    // Out of line: switching spoken audio ON is what first asks for the
+    // Windows voices (getTtsVoices), which the chosen one is resolved against.
+    void setEnabled(bool on);
     bool isSubtitlesEnabled() const { return m_subtitles; }
     void setSubtitlesEnabled(bool on) { m_subtitles = on; }
     bool isCategoryEnabled(SpotterPhrase::Category cat) const {
@@ -349,13 +352,33 @@ public:
     const std::string& getTtsVoice() const { return m_ttsVoice; }
     void setTtsVoice(const std::string& name);
     // Installed SAPI voice names (tab picker, setTtsVoice's check), read ONCE
-    // per session: the first call enumerates, and PluginManager::initialize()
-    // makes that call at plugin load, so the game thread never pays it while
-    // driving. Not cheap -- SAPI's enumeration is a COM round trip worth tens
-    // of ms on Windows (a ~40 ms frame each time the settings menu opened in
-    // 1.32 before release). A voice installed mid-session shows after a game
-    // restart. Empty on a machine with no SAPI voices (every Wine prefix).
+    // per session, ONLY WITH SPOKEN AUDIO ON, and NEVER ON THE GAME THREAD.
+    // Switching spoken audio on (setEnabled) asks the worker for them; this
+    // returns an empty list until they are back, and isTtsVoiceListPending()
+    // says so for the settings row. A voice installed mid-session shows after
+    // a game restart. Empty on a machine with no SAPI voices (every Wine prefix).
+    //
+    // Why the worker: SAPI's enumeration is a COM round trip worth tens of ms
+    // on Windows -- more with a third-party engine that loads its runtime to
+    // answer -- and that was a hitched frame wherever the game thread paid it
+    // (each settings-menu opening in 1.32 before release, then plugin load,
+    // then the click that switched the spotter on).
+    //
+    // Why off means NOT ASKED, rather than asked and unused: asking is not
+    // free of side effects. On a Windows profile where nothing has used speech
+    // yet, SAPI's enumeration WRITES the voice it would pick by default to
+    // HKCU (DefaultTokenId under Speech\Voices and Speech_OneCore\Voices), and
+    // no uninstaller of ours can take that back -- it cannot tell that value
+    // from one the player chose later. The spotter is off by default, so a
+    // player who never turns it on must never have Windows touched for it.
+    // Pinned by settings_heavy_steps_test.cpp.
     const std::shared_ptr<const std::vector<std::string>>& getTtsVoices();
+    // Asked for and not back yet: the settings row waits rather than offer an
+    // empty list as if no voice were installed.
+    bool isTtsVoiceListPending() const { return m_voiceList == VoiceList::Reading; }
+    // Take the worker's list if it has landed (one atomic load when it has
+    // not). True on the call that took it, for the settings menu to redraw.
+    bool adoptTtsVoices();
 
 #if defined(MXBMRP3_TEST_BUILD)
     // Inject pack CONTENT directly (parsed from text) — the harness stages no
@@ -421,8 +444,14 @@ private:
     // spotter speaks English, even with the menus in a language that has no
     // spotter.ini: one sentence must not mix two languages.
     std::string spokenText(const char* english) const;
-    // setTtsVoice's resolution, also run when the language changes.
+    // setTtsVoice's resolution, also run when the language changes and when
+    // the installed voices land (adoptTtsVoices); a no-op until they have.
     void publishTtsVoice();
+    // Ask the worker for the installed voices, once per session.
+    void requestTtsVoices();
+    bool requestTtsVoicesFromWorker();
+    // Start the worker if it is not running. Game thread, m_mutex held.
+    void startWorkerLocked() MXB_REQUIRES(m_mutex);
 
     void emitCue(const char* key,
                  SpotterPhrase::Category cat, SpotterVars::Vars vars,
@@ -724,8 +753,16 @@ private:
     // can't ride an atomic, so the published one is guarded like the cue log
     // and copied under the lock at each utterance.
     std::string m_ttsVoice;  // mt-plain: game thread only; the worker reads the guarded copy below
-    // getTtsVoices()' session list (game thread); null until first asked.
+    // getTtsVoices()' session list (game thread); null until adopted.
     std::shared_ptr<const std::vector<std::string>> m_ttsVoices;
+    // Where that list is: never asked for, with the worker, or adopted.
+    enum class VoiceList { NotAsked, Reading, Ready };
+    VoiceList m_voiceList = VoiceList::NotAsked;   // mt-plain: game thread only
+    // The hand-off. The game thread raises Wanted, the worker answers with
+    // (name, locale) pairs under the lock and raises Arrived.
+    std::atomic<bool> m_voiceListWanted{false};
+    std::atomic<bool> m_voiceListArrived{false};
+    std::vector<std::pair<std::string, std::string>> m_voiceListFromWorker MXB_GUARDED_BY(m_mutex);
     // Each voice's locale ("sv-SE", "" when unknown), parallel to m_ttsVoices.
     std::vector<std::string> m_ttsVoiceLocales;
     // The chosen voice's DISPLAY NAME (empty = system default), which the

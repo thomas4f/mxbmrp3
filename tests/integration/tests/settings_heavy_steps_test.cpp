@@ -25,10 +25,23 @@
 //    lists were read in that pass, so SAPI's cold first enumeration (it loads
 //    the speech runtime) hitched the first menu opening of a session for
 //    players who never open this tab (1.32, before release).
-// 3. The SAPI voices are read once per SESSION, at plugin load, never by the
-//    menu: the enumeration is a COM round trip worth tens of ms on Windows,
-//    so even a once-per-opening read hitched the frame the Spotter tab drew.
-//    A voice installed mid-session shows after a game restart.
+// 3. The SAPI voices are read once per SESSION, only with spoken audio ON,
+//    and never on the game thread: the enumeration is a COM round trip worth
+//    tens of ms on Windows, so it hitched a frame wherever the game thread
+//    paid it (each menu opening in 1.32 before release, then plugin load, then
+//    the click that switched the spotter on). The spotter's worker reads them;
+//    the TTS voice row waits, disabled, until they are in. A voice installed
+//    mid-session shows after a game restart.
+//
+//    With spoken audio OFF (the default) they are not read at all, not at
+//    plugin load and not by opening the tab. Through 1.36.2 the list was read
+//    at every plugin load. On a Windows profile where nothing had used speech
+//    yet, SAPI answered that read by WRITING its default voice to the player's
+//    registry (HKCU ...\Speech\Voices\DefaultTokenId and the Speech_OneCore
+//    twin), which no uninstall takes back: a change to Windows for a feature
+//    the player never switched on (seen in a Process Monitor trace of a
+//    default-settings ride). Wine has no voices and writes nothing, so what is
+//    pinned here is the read itself.
 // ============================================================================
 #include "doctest.h"
 #include "integration_main.h"
@@ -106,21 +119,92 @@ TEST_CASE("settings: the Spotter tab reads its packs and voices once per opening
     host.shutdown();
 }
 
-TEST_CASE("settings: the SAPI voices are read once, at plugin load") {
+namespace {
+// The worker answers within milliseconds under Wine (there are no voices);
+// the bound only stops a broken hand-off from hanging the suite.
+bool waitForVoiceReads(int (*Voices)(), int want) {
+    for (int i = 0; i < 400 && Voices() < want; ++i) Sleep(5);
+    return Voices() == want;
+}
+}  // namespace
+
+TEST_CASE("settings: the SAPI voices are not read until spoken audio is on, then once, off the game thread") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_heavy_steps\\");
     auto Voices = host.sym<int (*)()>("MXBMRP3_Test_TtsVoiceReads");
     REQUIRE_MESSAGE(Voices, "MXBMRP3_Test_TtsVoiceReads not exported (test build?)");
-    const int atLoad = Voices();
-    CHECK(atLoad == 1);
-    for (int i = 0; i < 3; ++i) {
-        host.showSettings(true);
-        host.setActiveTab("Spotter");
-        host.draw();
-        host.showSettings(false);
-        host.draw();
+    auto Pending = host.sym<int (*)()>("MXBMRP3_Test_TtsVoiceListPending");
+    REQUIRE_MESSAGE(Pending, "MXBMRP3_Test_TtsVoiceListPending not exported (test build?)");
+    auto openSpotterTab = [&host]() {
+        for (int i = 0; i < 3; ++i) {
+            host.showSettings(true);
+            host.setActiveTab("Spotter");
+            host.draw();
+            host.showSettings(false);
+            host.draw();
+        }
+    };
+    // Spoken audio is off by default: nothing at load, nothing from the tab.
+    CHECK(Voices() == 0);
+    CHECK(Pending() == 0);
+    openSpotterTab();
+    CHECK(Voices() == 0);
+    CHECK(Pending() == 0);
+    // Switching it on ASKS, and returns: the list is the worker's to read.
+    host.spotterEnable(true);
+    CHECK(Pending() == 1);
+    REQUIRE(waitForVoiceReads(Voices, 1));
+    // The game thread takes it on its next look (the menu's update, here).
+    host.showSettings(true);
+    host.setActiveTab("Spotter");
+    host.draw();
+    CHECK(Pending() == 0);
+    host.showSettings(false);
+    // Once per session: the tab and a second switch read nothing more.
+    openSpotterTab();
+    host.spotterEnable(false);
+    host.spotterEnable(true);
+    openSpotterTab();
+    CHECK(Pending() == 0);
+    Sleep(50);
+    CHECK(Voices() == 1);
+    // Off again before the save at shutdown: this folder is shared with the
+    // cases above, and a rerun must start from the default.
+    host.spotterEnable(false);
+    host.shutdown();
+}
+
+TEST_CASE("settings: with spoken audio saved on, the SAPI voices are asked for at plugin load") {
+    const char* dir = "Z:\\tmp\\mxbmrp3-tests\\settings_heavy_steps_voice_on\\";
+    // Its own folder, made here (the plugin makes only its own subfolder), so
+    // the `enabled=1` this case saves reaches no other case.
+    CreateDirectoryA(dir, nullptr);
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup(dir);
+        host.spotterEnable(true);
+        REQUIRE(host.save());
+        host.shutdown();
     }
-    CHECK(Voices() == atLoad);
+    // The second launch finds `enabled=1`: asked for while the settings load,
+    // so the list is in long before the player reaches the track.
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    auto Voices = host.sym<int (*)()>("MXBMRP3_Test_TtsVoiceReads");
+    REQUIRE_MESSAGE(Voices, "MXBMRP3_Test_TtsVoiceReads not exported (test build?)");
+    // Counted from before Startup: the counter may outlive the first host.
+    const int base = Voices() + 1;
+    host.startup(dir);
+    REQUIRE(waitForVoiceReads(Voices, base));
+    host.showSettings(true);
+    host.setActiveTab("Spotter");
+    host.draw();
+    host.showSettings(false);
+    Sleep(50);
+    CHECK(Voices() == base);
+    host.spotterEnable(false);
+    host.save();
     host.shutdown();
 }

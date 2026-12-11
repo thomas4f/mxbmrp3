@@ -212,17 +212,6 @@ std::string osName() {
     return "Windows";
 }
 
-std::string userLocale() {
-    wchar_t buf[LOCALE_NAME_MAX_LENGTH] = {};
-    if (GetUserDefaultLocaleName(buf, LOCALE_NAME_MAX_LENGTH) > 0) {
-        // Locale names are ASCII (e.g. "en-US"), so a plain narrowing is safe.
-        std::string s;
-        for (wchar_t* p = buf; *p; ++p) s += static_cast<char>(*p & 0x7F);
-        return s;
-    }
-    return "";
-}
-
 }  // namespace
 
 AnalyticsManager::AnalyticsManager()
@@ -290,7 +279,7 @@ std::string AnalyticsManager::buildEventBody() const {
     using nlohmann::json;
 
     json sys;
-    sys["locale"] = userLocale();
+    sys["locale"] = SystemInfo::userLocale();
     sys["osName"] = osName();
     if (!m_osVersion.empty()) sys["osVersion"] = m_osVersion;  // shim-proof, incl. Wine
 #ifdef _DEBUG

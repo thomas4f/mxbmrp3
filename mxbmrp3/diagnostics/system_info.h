@@ -31,6 +31,11 @@ std::string compatibilityLayers();
 // a pointer into `buf`.
 const char* cpuName(char* buf, size_t size);
 
+// The Windows regional format as a locale name ("en-US", "de-DE"): the region
+// the usage survey reports and display units follow (core/unit_region.h).
+// "" when Windows has none.
+std::string userLocale();
+
 // Logical processors across every processor group.
 unsigned logicalCores();
 

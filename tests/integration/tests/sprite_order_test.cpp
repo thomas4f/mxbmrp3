@@ -149,6 +149,13 @@ TEST_CASE("sprite order self-check is green across rejects, skins and packs") {
     const std::string padSkin = tree.pads() + "\\zskin";
     makeDirs(padSkin);
     writeText(padSkin + "\\zskin.ini", "[pack]\nbase = basepad\n");
+    // ...with a paint layer the ini-only skin shares, and a skin drawing its own
+    // background (a fresh sprite, and no paint): shared and own parts interleave.
+    writeTga(tree.pads() + "\\basepad\\paint_1.tga", 8, 8);
+    const std::string padDrawn = tree.pads() + "\\drawn";
+    makeDirs(padDrawn);
+    writeTga(padDrawn + "\\background.tga", 8, 8);
+    writeText(padDrawn + "\\drawn.ini", "[pack]\nbase = basepad\n");
 
     host.startup((tree.cwd + "\\save\\").c_str());
 

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!--
+  mxbmrp3_data/brapped/brapped.html - the Brapped page's TEMPLATE.
+
+  The plugin (core/brapped.cpp) turns this into ONE self-contained file in the
+  player's stats folder when the settings panel's Brapped button is clicked:
+    - every web font named in the style block is replaced by the font itself
+      (data URI), so the file still looks right when it is sent to someone;
+    - the DATA block is replaced by the player's numbers;
+    - the brapped.js script tag is replaced by the script itself.
+  Opened as it is (no plugin), the page draws its own demo numbers, which is
+  how tests/web/tests/brapped.spec.js and a designer see it.
+
+  Nothing here goes online: no requests, no analytics, no server. Sharing is the
+  player's own act (Save / Copy on a card), and the usage survey link opens the
+  public report only when it is clicked.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MXBMRP3 Brapped</title>
+<style>
+@font-face { font-family: WrDisplay; src: url(../web/fonts/EnterSansman-Italic.ttf); }
+@font-face { font-family: WrBold; src: url(../web/fonts/Tomorrow-BoldItalic.ttf); }
+@font-face { font-family: WrSemi; src: url(../web/fonts/Tomorrow-SemiBoldItalic.ttf); }
+@font-face { font-family: WrText; src: url(../web/fonts/Geist-Regular.ttf); }
+@font-face { font-family: WrTextB; src: url(../web/fonts/Geist-SemiBold.ttf); }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0a0a0a; color: #fff; font-family: WrText, sans-serif; }
+/* The page: a hero panel over an evenly split grid of tall cards. balance()
+   in brapped.js sets the grid's columns and gives the hero the grid's width,
+   so their edges line up. The hero has two fixed places: the words (title,
+   Play again and the survey button beside it) on the left, the 4:5 summary on
+   the right; where both do not fit beside each other, balance() stacks them,
+   the summary under the words, so nothing lands in between. */
+header { margin: 28px 32px 0; padding: 36px 40px; border-radius: 22px; display: grid;
+         grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 32px 48px;
+         background: radial-gradient(120% 140% at 0% 0%, #3a1670 0%, #1a0b33 45%, #0e0e14 100%);
+         box-shadow: inset 0 0 0 1px #ffffff12; }
+#hero:empty { display: none; }
+h1 { font: 60px/1.05 WrBold, sans-serif; margin: 0 0 12px; }   /* translated: Tomorrow has the Turkish letters EnterSansman lacks */
+.brand { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 18px; }
+.brand b { font: 30px/1 WrDisplay, sans-serif; }
+.brand span { font: 15px WrTextB, sans-serif; color: #b9a9d6; white-space: nowrap; }
+.sub { color: #c9bfdc; font-size: 17px; margin: 0; max-width: 560px; line-height: 1.5; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+.actions button { border-radius: 12px; padding: 14px 24px; font: 16px WrTextB, sans-serif; cursor: pointer; }
+.actions .primary { color: #fff; border: 0; background: linear-gradient(90deg, #ff4f9a, #7a2cff 55%, #1e88ff);
+                    box-shadow: 0 6px 22px #7a2cff66; }
+.actions .primary:hover { filter: brightness(1.12); }
+h2 { font: 15px WrTextB, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #8d8d99;
+     margin: 34px 32px 0; }
+#wall { display: grid; grid-template-columns: repeat(auto-fill, 300px); gap: 28px; padding: 16px 32px 40px;
+        align-items: start; }
+.card { position: relative; }
+.card canvas { display: block; width: 300px; border-radius: 16px; box-shadow: 0 10px 30px #000c; transition: transform .15s; }
+.card:hover canvas, .card:hover .grab, .card:hover .flipbtn { transform: translateY(-3px); }
+.card.summary canvas { width: 400px; }
+/* Copy sits on the card's own top-right corner, clear of the kicker on the left. */
+.grab, .flipbtn { position: absolute; top: 12px; right: 12px; transition: transform .15s, background .15s;
+        background: #0000004d; color: #fff; border: 1px solid #ffffff40; border-radius: 999px;
+        padding: 6px 14px; font: 13px WrTextB, sans-serif; cursor: pointer;
+        backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.grab:hover, .flipbtn:hover { background: #00000080; border-color: #ffffff80; }
+/* Flip on the bottom-right corner, under the card's own figures. */
+.flipbtn { top: auto; bottom: 12px; }
+/* A flip: a quarter turn to edge-on, the other side drawn, and back. */
+#stage { transition: transform .16s ease-in; }
+.card canvas.turn, #stage.turn { transform: scaleX(0); }
+@media (prefers-reduced-motion: reduce) { #stage, .card canvas { transition: none; } }
+header.stacked { grid-template-columns: minmax(0, 1fr); }
+header.stacked #hero { justify-self: start; }
+/* The second action, the survey: a quiet button beside Play again, the arrow
+   saying it opens a website. One row of actions, so nothing floats. */
+.actions .ghost { display: inline-flex; align-items: center; border-radius: 12px; padding: 14px 22px;
+                  font: 16px WrTextB, sans-serif; color: #fff; text-decoration: none;
+                  background: #ffffff14; border: 1px solid #ffffff40; }
+.actions .ghost:hover { background: #ffffff26; border-color: #ffffff80; }
+footer { color: #6c6c6c; font-size: 13px; padding: 0 32px 32px; }
+/* The story: one card at a time over everything, scaled to the window. */
+body.playing { overflow: hidden; }
+/* A column: the bars' strip on top, the card, then Skip under it, clear of the card. */
+#story { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; gap: 12px; padding-top: 14px;
+         user-select: none; -webkit-user-select: none; cursor: pointer; z-index: 10; }
+#story[hidden] { display: none; }
+#nodata { max-width: 36em; margin: 20vh auto; padding: 0 24px; font-size: 22px; line-height: 1.5; }
+#stage { height: calc(100vh - 100px); max-width: calc(100vw - 16px); aspect-ratio: 1080 / 1920; border-radius: 18px; }
+#stage.summary { aspect-ratio: 1080 / 1350; height: auto; width: min(100vw - 32px, (100vh - 100px) * 0.8); }
+#bars { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px;
+        width: min(560px, 100vw - 24px); }
+#bars div { flex: 1; height: 4px; background: #ffffff40; border-radius: 2px; overflow: hidden; }
+#bars i { display: block; height: 100%; width: 0; background: #fff; }
+/* A card opened from the wall: no clock, so no bars. */
+#story.viewing #bars { visibility: hidden; }
+.card canvas { cursor: zoom-in; }
+#skip, #flip { flex: none; background: #ffffff1a; color: #fff; border: 1px solid #ffffff33;
+        border-radius: 20px; padding: 8px 16px; font: 14px WrTextB, sans-serif; cursor: pointer; }
+#skip:hover, #flip:hover { background: #ffffff33; }
+#flip[hidden] { display: none; }
+/* The quiz's choices, over the lower half of its card (placed by placeQuiz). */
+#quiz { position: fixed; display: flex; flex-direction: column; gap: .5em; padding: 0 1.74em; box-sizing: border-box; }  /* 80 of the card's 1080 (1em = 46 of them); a % would be of the window */
+#quiz[hidden] { display: none; }
+#quiz button { font: 1em WrSemi, sans-serif; color: #fff; background: #ffffff1f; border: 2px solid #ffffff55;
+               border-radius: .5em; padding: .55em .8em; text-align: left; cursor: pointer; }
+#quiz button:hover:not(:disabled) { background: #ffffff33; }
+#quiz button:disabled { cursor: default; opacity: .55; }
+#quiz button.right { background: #1fae6b; border-color: #1fae6b; opacity: 1; }
+#quiz button.wrong { background: #d8434b; border-color: #d8434b; opacity: 1; }
+#quiz p { margin: .3em 0 0; font: 1.1em WrBold, sans-serif; min-height: 1.3em; }
+.under { display: flex; gap: 10px; flex: none; }
+@media (max-width: 600px) {
+  header { margin: 14px; padding: 24px 20px; }
+  h2 { margin-left: 14px; }
+  #wall, footer { padding-left: 14px; padding-right: 14px; }
+  #wall { grid-template-columns: 1fr; }
+  /* The summary as wide as the cards below it: out to the panel's edges (its padding is 20 px a side). */
+  #hero { width: calc(100% + 40px); margin: 0 -20px; }
+  .card, .card canvas, .card.summary canvas { width: 100%; }
+}
+</style>
+</head>
+<body>
+<header><div><div class="brand"><b>MXBMRP3</b><span id="edition"></span></div><h1 id="title">Brapped</h1><p class="sub" id="sub"></p>
+<div class="actions"><button class="primary" id="again"></button>
+<a class="ghost" id="survey" href="https://thomas4f.github.io/mxbmrp3/usage_survey/" target="_blank" rel="noopener"></a></div></div>
+<div id="hero"></div></header>
+<h2 id="cardsHead"></h2>
+<main id="wall"></main>
+<footer id="foot"></footer>
+<div id="story" hidden><div id="bars"></div><canvas id="stage"></canvas><div id="quiz" hidden></div><div class="under"><button id="flip"></button><button id="skip"></button></div></div>
+<script>/*DATA*/window.BRAPPED_DATA = null;/*END DATA*/</script>
+<script src="brapped.js"></script>
+</body>
+</html>

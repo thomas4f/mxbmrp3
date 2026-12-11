@@ -33,6 +33,7 @@
 #pragma once
 
 #include "exploration_signals.h"
+#include "ride_calendar.h"
 
 #include <cstdint>
 #include <map>
@@ -276,6 +277,10 @@ public:
     // Steady Hands' running stint: seconds ridden since the last crash, persisted
     // so the menus, a session change or a restart pause it rather than end it.
     double crashFreeSec() const { return m_crashFreeMs / 1000.0; }
+    // When the riding happened, per local year (ride_calendar.h), for a future
+    // Brapped. Fed while moving; persisted with the stats; cleared with them.
+    const RideCalendar& calendar() const { return m_calendar; }
+    void restoreCalendarYear(int year, const RideCalendarYear& y) { m_calendar.restore(year, y); }
     void restoreScalars(const std::string& firstRunDate, int lastDay, int crashDumpsSeen, int dayStreak,
                         int rideDay, double todayRideSec, double crashFreeSec);
     void clear();
@@ -320,6 +325,8 @@ private:
     int m_rideDay = 0;                 // the local day m_todayRideSec belongs to (0 = none yet)
     double m_todayRideSec = 0.0;       // seconds ridden within it, for Iron Butt's max
     int m_crashDumpsSeen = -1;         // .dmp files in crashes\ at the last startup; -1 = never counted
+    int m_clockHour = -1;              // local hour at the last clock read (-1 = none yet this run)
+    RideCalendar m_calendar;
     bool m_dirty = false;
 
     // The final lap read both ways - a place taken (Last Gasp) and the lead

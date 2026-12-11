@@ -5,6 +5,7 @@
 #include "settings_layout.h"
 #include "../settings_hud.h"
 #include "../stats_hud.h"
+#include "../speed_widget.h"
 #include "../../core/stats_manager.h"
 #include "../../core/plugin_utils.h"
 #include "../../core/color_config.h"
@@ -151,7 +152,10 @@ BaseHud* SettingsHud::renderTabStats(SettingsLayoutContext& ctx) {
 
     double totalDist = stats.getTotalOdometer();
     char distBuf[32];
-    PluginUtils::formatDistance(totalDist, distBuf, sizeof(distBuf));
+    // In miles when the Speed unit is mph, as the Stats HUD and the Speedo's odometer.
+    const SpeedWidget* speedWidget = ctx.parent->getSpeedWidget();
+    const bool miles = speedWidget && speedWidget->getSpeedUnit() == SpeedWidget::SpeedUnit::MPH;
+    PluginUtils::formatDistance(totalDist, distBuf, sizeof(distBuf), miles);
     addGlobalRow(TR("Distance"), distBuf);
 
     int globalCrashes = stats.getGlobalTotalCrashes();

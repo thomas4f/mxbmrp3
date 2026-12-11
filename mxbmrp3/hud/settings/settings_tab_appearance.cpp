@@ -9,7 +9,6 @@
 #include <vector>
 #include "settings_layout.h"
 #include "../settings_hud.h"
-#include "../session_hud.h"
 #include "../speed_widget.h"
 #include "../fuel_widget.h"
 #include "../clock_widget.h"
@@ -58,46 +57,33 @@ bool SettingsHud::handleClickTabAppearance(const ClickRegion& region) {
             }
             return true;
 
-        // Display section unit toggles.
         // CLOCK_FORMAT_TOGGLE is handled by the common handlers (works from any tab).
-        case ClickRegion::SPEED_UNIT_TOGGLE:
-            if (m_speed) {
-                auto currentUnit = m_speed->getSpeedUnit();
-                m_speed->setSpeedUnit(currentUnit == SpeedWidget::SpeedUnit::MPH
-                    ? SpeedWidget::SpeedUnit::KMH
-                    : SpeedWidget::SpeedUnit::MPH);
-                setDataDirty();
-            }
-            return true;
-
-        case ClickRegion::FUEL_UNIT_TOGGLE:
-            if (m_fuel) {
-                auto currentUnit = m_fuel->getFuelUnit();
-                m_fuel->setFuelUnit(currentUnit == FuelWidget::FuelUnit::LITERS
-                    ? FuelWidget::FuelUnit::GALLONS
-                    : FuelWidget::FuelUnit::LITERS);
-                setDataDirty();
-            }
-            return true;
-
-        case ClickRegion::TEMP_UNIT_TOGGLE:
-            {
-                auto currentUnit = UiConfig::getInstance().getTemperatureUnit();
-                UiConfig::getInstance().setTemperatureUnit(
-                    currentUnit == TemperatureUnit::CELSIUS
-                        ? TemperatureUnit::FAHRENHEIT
-                        : TemperatureUnit::CELSIUS);
-                // Also update SessionHud since it displays temperature
-                if (m_session) {
-                    m_session->setDataDirty();
-                }
-                setDataDirty();
-            }
-            return true;
 
         default:
             return false;
     }
+}
+
+// A unit row's list (Speed, Fuel, Temp): System, which follows the Windows
+// region (core/unit_region.h), then the metric unit, then the other. Three
+// named states, so the row draws as a dropdown. A unit shows in many HUDs
+// (Speedo, Dash, decks, Session weather, tyre temps), so a step marks them all.
+template <typename E>
+static SettingsHud::CycleControl unitCycle(UnitSetting<E>* setting, E metric, const char* metricName,
+                                           E other, const char* otherName, BaseHud* dirtyHud) {
+    SettingsHud::CycleControl c;
+    c.count = 3;
+    c.get = [setting, metric]() { return setting->followSystem ? 0 : (setting->chosen == metric ? 1 : 2); };
+    c.set = [setting, metric, other](int i) {
+        if (i <= 0) *setting = UnitSetting<E>();
+        else setting->pick(i == 1 ? metric : other);
+    };
+    c.nameOf = [metricName, otherName](int i) {
+        return std::string(i <= 0 ? TR("System") : (i == 1 ? metricName : otherName));
+    };
+    c.postStep = []() { HudManager::getInstance().markAllHudsDirty(); };
+    c.dirtyHud = dirtyHud;
+    return c;
 }
 
 // Static member function of SettingsHud
@@ -273,33 +259,31 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     // count is the rows below; one short and the last row lands on the next.
     ctx.beginColumns(2, 11, DISPLAY_LABEL_CHARS);
 
-    // Speed unit toggle
+    // Speed, fuel and temperature units: System (follows the Windows region),
+    // then the metric unit, then the other.
     {
         SpeedWidget* speedWidget = ctx.parent->getSpeedWidget();
-        ctx.addCycleControl(TR("Speed unit"), (speedWidget && speedWidget->getSpeedUnit() == SpeedWidget::SpeedUnit::KMH) ? "km/h" : "mph",
-                            SettingsHud::ClickRegion::SPEED_UNIT_TOGGLE,
-                            SettingsHud::ClickRegion::SPEED_UNIT_TOGGLE,
-                            speedWidget, /*enabled=*/true, /*isOff=*/false,
-                            "appearance.speed_unit");
+        if (speedWidget) {
+            const auto c = unitCycle(&speedWidget->m_speedUnit, SpeedWidget::SpeedUnit::KMH, "km/h",
+                                     SpeedWidget::SpeedUnit::MPH, "mph", speedWidget);
+            ctx.addCycleControl(TR("Speed unit"), c.nameOf(c.get()).c_str(), c, speedWidget,
+                                /*enabled=*/true, /*isOff=*/false, "appearance.speed_unit");
+        }
     }
-
-    // Fuel unit toggle
     {
         FuelWidget* fuelWidget = ctx.parent->getFuelWidget();
-        ctx.addCycleControl(TR("Fuel unit"), (fuelWidget && fuelWidget->getFuelUnit() == FuelWidget::FuelUnit::GALLONS) ? "gal" : "L",
-                            SettingsHud::ClickRegion::FUEL_UNIT_TOGGLE,
-                            SettingsHud::ClickRegion::FUEL_UNIT_TOGGLE,
-                            fuelWidget, /*enabled=*/true, /*isOff=*/false,
-                            "appearance.fuel_unit");
+        if (fuelWidget) {
+            const auto c = unitCycle(&fuelWidget->m_fuelUnit, FuelWidget::FuelUnit::LITERS, "L",
+                                     FuelWidget::FuelUnit::GALLONS, "gal", fuelWidget);
+            ctx.addCycleControl(TR("Fuel unit"), c.nameOf(c.get()).c_str(), c, fuelWidget,
+                                /*enabled=*/true, /*isOff=*/false, "appearance.fuel_unit");
+        }
     }
-
-    // Temperature unit toggle
     {
-        ctx.addCycleControl(TR("Temp unit"), (UiConfig::getInstance().getTemperatureUnit() == TemperatureUnit::FAHRENHEIT) ? "F" : "C",
-                            SettingsHud::ClickRegion::TEMP_UNIT_TOGGLE,
-                            SettingsHud::ClickRegion::TEMP_UNIT_TOGGLE,
-                            nullptr, /*enabled=*/true, /*isOff=*/false,
-                            "appearance.temp_unit");
+        const auto c = unitCycle(&UiConfig::getInstance().temperatureUnit(), TemperatureUnit::CELSIUS, "C",
+                                 TemperatureUnit::FAHRENHEIT, "F", nullptr);
+        ctx.addCycleControl(TR("Temp unit"), c.nameOf(c.get()).c_str(), c, nullptr,
+                            /*enabled=*/true, /*isOff=*/false, "appearance.temp_unit");
     }
 
     // Clock format toggle

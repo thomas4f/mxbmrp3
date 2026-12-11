@@ -234,9 +234,6 @@ public:
             GAPBAR_GAP_TEXT_TOGGLE,    // Toggle gap text visibility (GapBarHud)
             // (Range / Width / Freeze / Marker scale are data-driven STEPPED controls.)
             GAPBAR_GAP_BAR_TOGGLE,     // Toggle gap bar visualization (green/red bars)
-            SPEED_UNIT_TOGGLE,         // Toggle speed unit (mph/km/h)
-            FUEL_UNIT_TOGGLE,          // Toggle fuel unit (L/gal)
-            TEMP_UNIT_TOGGLE,          // Toggle temperature unit (C/F)
             PB_SCOPE_TOGGLE,           // Toggle personal best scope (Bike/Category)
             GRID_SNAP_TOGGLE,          // Toggle grid snapping for HUD positioning
             SCREEN_CLAMP_TOGGLE,       // Toggle screen clamping for HUD positioning
@@ -349,7 +346,7 @@ public:
             MAP_RANGE_ADAPTIVE_TOGGLE, // Toggle Follow's range growing with speed (MapHud)
             NOW_PLAYING_TOGGLE,        // Toggle the Now playing integration
             FIND_FIELD, FIND_RESULT,   // the title band's Find box and a result row
-            SCROLL_BAR,                // a list's scrollbar; steppedIndex = its ScrollView::Id
+            SCROLL_BAR, OPEN_BRAPPED,  // a list's scrollbar (steppedIndex = its ScrollView::Id); the title band's Brapped button
 
             // Sentinel, always last. settings_layout_test.cpp's golden encodes
             // region types as raw ORDINALS, and this enum is unnumbered and
@@ -1273,7 +1270,7 @@ private:
     TextField m_textField = TextField::NONE;
     SettingsFind::State m_find;   // the Find box: index, query, hits (settings_hud_find.cpp)
     void buildFindIndex(const ScaledDimensions& dim); void openFind(); void closeFind();
-    void buildFindField(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& mainCol);
+    void buildFindField(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& mainCol); void buildBrappedButton(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& sideCol);
     std::string m_shownCaptureText;  // the text field at its last rebuild (rebuilt only on an edit)
     size_t m_shownCaptureCursor = 0;
 
@@ -1466,7 +1463,7 @@ private:
     // Index of the first click region belonging to the ACTIVE TAB's content (the
     // sidebar's regions precede it). See testPerturbActiveTab.
     int m_testContentRegionBegin = 0;
-    int testPerturbWalk(int only, bool alternate, std::string* idOut);
+    int testPerturbWalk(int only, bool alternate, std::string* idOut, bool landed = false);
     bool testPerturbRegion(size_t i, bool alternate);
     // See testContentColumnX().
     float m_testLabelX = 0.0f;

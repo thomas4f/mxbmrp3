@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cctype>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -88,8 +89,54 @@ public:
     // Format duration as "Xh XXm" for hours, "M:SS" for minutes, "0:00" for zero
     static void formatDuration(int64_t totalMs, char* buffer, size_t bufferSize);
 
-    // Format distance with appropriate units: "X,XXX km" for >=1000km, "X km" for >=1km, "X m" for <1km
-    static void formatDistance(double meters, char* buffer, size_t bufferSize);
+    // Format distance with appropriate units: "X,XXX km" for >=1000km, "X km" for >=1km,
+    // "X m" for <1km. `miles` (the Speed unit is mph): the same in mi, and feet under 0.1 mi.
+    // Header-only so tests/unit/test_plugin_utils.cpp can pin it.
+    static void formatDistance(double meters, char* buffer, size_t bufferSize, bool miles) {
+        if (bufferSize < 10) {  // Need space for at least "1,234 km\0"
+            if (bufferSize > 0) buffer[0] = '\0';
+            return;
+        }
+        // Metric: metres under 1 km. Miles: feet under a tenth of a mile (528 ft),
+        // the way a US trip meter reads, then tenths and hundredths of a mile.
+        const char* longUnit = miles ? "mi" : "km";
+        const char* shortUnit = miles ? "ft" : "m";
+        if (meters <= 0.0) {
+            snprintf(buffer, bufferSize, "0 %s", shortUnit);
+            return;
+        }
+        const double big = miles ? meters / 1609.344 : meters / 1000.0;
+        if (big >= 1000.0) {
+            // Use comma-separated thousands for large distances (no decimals)
+            char raw[32];
+            snprintf(raw, sizeof(raw), "%.0f", big);
+            int len = static_cast<int>(strlen(raw));
+            // Insert commas into buffer with bounds checking
+            char* out = buffer;
+            size_t remaining = bufferSize;
+            for (int i = 0; i < len; ++i) {
+                if (i > 0 && (len - i) % 3 == 0) {
+                    if (remaining < 2) break;  // Need room for comma + more
+                    *out++ = ',';
+                    remaining--;
+                }
+                if (remaining < 2) break;  // Need room for char + null
+                *out++ = raw[i];
+                remaining--;
+            }
+            // Append the unit suffix with safe bounds
+            snprintf(out, remaining, " %s", longUnit);
+        } else if (big >= 100.0) {
+            snprintf(buffer, bufferSize, "%.1f %s", big, longUnit);   // 100-999: 1 decimal
+        } else if (big >= (miles ? 0.1 : 1.0)) {
+            snprintf(buffer, bufferSize, "%.2f %s", big, longUnit);   // up to 99: 2 decimals
+        } else {
+            // Not "small": <windows.h> (rpcndr.h) #defines small as char, so MSVC
+            // reads "const double char" (the mingw cross-build doesn't see it).
+            const double shortDistance = miles ? meters * 3.28084 : meters;
+            snprintf(buffer, bufferSize, "%d %s", static_cast<int>(shortDistance), shortUnit);
+        }
+    }
 
     static const char* getEventTypeString(int eventType);
     static const char* getSessionString(int eventType, int session, bool brief = false);

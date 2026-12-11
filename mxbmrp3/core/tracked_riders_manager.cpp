@@ -119,8 +119,7 @@ bool TrackedRidersManager::addTrackedRider(const std::string& name, unsigned lon
 
     // Enforce maximum limit
     if (static_cast<int>(m_trackedRiders.size()) >= MAX_TRACKED_RIDERS) {
-        DEBUG_INFO_F("TrackedRidersManager: Cannot add rider '%s', max limit (%d) reached",
-                     name.c_str(), MAX_TRACKED_RIDERS);
+        DEBUG_INFO_F("TrackedRidersManager: Cannot add a rider, max limit (%d) reached", MAX_TRACKED_RIDERS);
         return false;
     }
 
@@ -147,8 +146,9 @@ bool TrackedRidersManager::addTrackedRider(const std::string& name, unsigned lon
     PluginData::getInstance().notifyTrackedRidersChanged();
     StatsManager::getInstance().exploration().onRiderTracked();   // Stalker
 
-    DEBUG_INFO_F("TrackedRidersManager: Added rider '%s' with color %lu and shape %d",
-                 name.c_str(), color, shapeIndex);
+    // Other riders' names stay out of the log (logs stay anonymous)
+    DEBUG_INFO_F("TrackedRidersManager: Added a rider with color %lu and shape %d (%zu tracked)",
+                 color, shapeIndex, m_trackedRiders.size());
 
     return true;
 }
@@ -162,8 +162,8 @@ bool TrackedRidersManager::removeTrackedRider(const std::string& name) {
         return false;
     }
 
-    DEBUG_INFO_F("TrackedRidersManager: Removed rider '%s'", name.c_str());
     m_trackedRiders.erase(it);
+    DEBUG_INFO_F("TrackedRidersManager: Removed a rider (%zu tracked)", m_trackedRiders.size());
     m_bDirty = true;
     m_needsSave = true;
     PluginData::getInstance().notifyTrackedRidersChanged();

@@ -320,6 +320,14 @@ TEST_CASE("decks: a theme without the mirrored pictures stands Lean back Upright
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_shape_nomirror\\";
     stageCabinet(save);
     stagePack(save, "themes", "retro-dark");
+    // A theme with an Upright of its own (the Gap deck's name tab and stamp in
+    // its title and card art), so standing in Cabinet's Upright would show.
+    // The shipped themes all draw Cabinet's pieces since 9 Dec (his call).
+    const std::string own = save + "mxbmrp3\\themes\\retro-own\\";
+    CreateDirectoryA(own.c_str(), nullptr);
+    writeFile(own + "theme.ini", "[pack]\nbase = retro-dark\n");
+    writeFile(own + "decks.ini", "[pack]\nbase = cabinet-dark\n[gap-box-3]\nart = title\nborder = 0\n"
+                                 "[gap-box-4]\nart = card\nborder = 0\n");
     // From the staged copy, and from the plugin's own folder the startup sync
     // fills (which keeps what earlier cases synced into it)
     const auto dropMirrors = [](const std::string& theme) {
@@ -354,7 +362,7 @@ TEST_CASE("decks: a theme without the mirrored pictures stands Lean back Upright
     };
     Look uprights[2];
     for (int t = 0; t < 2; ++t) {
-        const char* theme = t == 0 ? "cabinet-dark" : "retro-dark";
+        const char* theme = t == 0 ? "cabinet-dark" : "retro-own";
         INFO(theme);
         const Look upright = drawn(theme, "upright"), lean = drawn(theme, "lean");
         const Look back = drawn(theme, "lean-back"), autoLook = drawn(theme, "auto");
@@ -943,4 +951,70 @@ TEST_CASE("decks: under Theme None every Shape stands Upright, and is kept") {
     const Look themedUp = drawn("cabinet-dark", "upright", 0.2f, 0.05f);
     const Look themedLean = drawn("cabinet-dark", "lean", 0.2f, 0.05f);
     CHECK(themedLean.e.r - themedLean.e.l != themedUp.e.r - themedUp.e.l);
+}
+
+// One colour setting, one part, in every theme and shape (his call, 9 Dec):
+// the title and the gear in Primary, the labels in Tertiary (as on every
+// classic HUD), the name tab's plate in Background. Each setting is pinned
+// to a colour no theme uses, so a part drawn in anything else (a theme's own
+// slot, or its own painted picture) shows. It failed while Carbon, Modern and
+// Retro set their Upright titles to Primary over Cabinet's Accent (so a
+// deck's title changed colour when Auto leaned it), drew the tab from their
+// own pictures, and the gear was in Warning where the Gear widget has Primary.
+TEST_CASE("decks: each colour setting draws the same deck part in every theme and shape") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_colour_roles\\";
+    stageStyles(save);
+    // ABGR, each red channel its own: 0x40 + the slot's index
+    const auto pinned = [](int slot) { return 0xFF571340UL + static_cast<unsigned long>(slot); };
+    constexpr int PRIMARY = 0, TERTIARY = 2, BACKGROUND = 4;
+    std::string colors = "[Colors]\n";
+    const char* const keys[] = { "primary", "secondary", "tertiary", "muted", "background",
+                                 "positive", "warning", "neutral", "negative", "accent" };
+    for (int i = 0; i < 10; ++i) {
+        char line[48];
+        snprintf(line, sizeof(line), "%s=0x%08lX\n", keys[i], pinned(i));
+        colors += line;
+    }
+    const auto rgb = [](unsigned long c) { return c & 0xFFFFFFUL; };
+    for (const char* theme : { "cabinet-dark", "carbon-dark", "modern-dark", "retro-dark",
+                               "cabinet-light", "carbon-light", "modern-light", "retro-light" }) {
+        for (const char* shape : { "upright", "lean" }) {
+            INFO(theme << " " << shape);
+            PluginHost host(dllPath());
+            REQUIRE(host.loaded());
+            host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n[Display]\npanelTheme=") + theme +
+                                                     "\n" + colors + "[Decks]\nshape=" + shape + "\n[SpeedDeck]\nvisible=1\n");
+            startDecks(host, save.c_str());
+            openRace(host);
+            host.draw();
+            const auto rows = host.hudStringRows("speed_deck");
+            const auto colourOf = [&](const char* text) {
+                for (size_t i = 0; i < rows.size(); ++i)
+                    if (rows[i].text == text) return rgb(host.stringColor("speed_deck", static_cast<int>(i)));
+                return 0UL;
+            };
+            CHECK_MESSAGE(colourOf("SPEED") == rgb(pinned(PRIMARY)), joined(rows));
+            CHECK_MESSAGE(colourOf("3") == rgb(pinned(PRIMARY)), joined(rows));
+            CHECK_MESSAGE(colourOf("MPH") == rgb(pinned(TERTIARY)), joined(rows));
+            // The plate is the Background quad UNDER the title, and smaller than
+            // the deck: in Cabinet the body is Background too, so "any
+            // Background quad" could not fail there.
+            const auto quadRects = host.hudQuadRects("speed_deck");
+            const PluginHost::StringRow* title = nullptr;
+            for (const auto& r : rows) if (r.text == "SPEED") title = &r;
+            REQUIRE(title);
+            const auto area = [](const PluginHost::QuadRect& q) { return (q.r - q.l) * (q.b - q.t); };
+            double body = 0.0;
+            for (const auto& q : quadRects) body = std::max(body, area(q));
+            bool plate = false;
+            for (int i = 0; i < static_cast<int>(quadRects.size()) && !plate; ++i) {
+                const auto& q = quadRects[i];
+                plate = rgb(host.quadColor("speed_deck", i)) == rgb(pinned(BACKGROUND))
+                     && q.l <= title->x && title->x <= q.r && q.t <= title->y + 0.004 && title->y <= q.b
+                     && area(q) < body * 0.5;
+            }
+            CHECK_MESSAGE(plate, "the name tab's plate (under the title) takes the Background setting");
+            host.shutdown();
+        }
+    }
 }

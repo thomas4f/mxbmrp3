@@ -248,6 +248,7 @@ public:
         m_settingsUntipped = sym<int(*)(char*,int)>("MXBMRP3_Test_SettingsUntippedRows");
         m_settingsFind = sym<int(*)(const char*,char*,int)>("MXBMRP3_Test_SettingsFind");
         m_setLanguage = sym<void(*)(const char*)>("MXBMRP3_Test_SetLanguage");
+        m_setSystemRegion = sym<void(*)(const char*)>("MXBMRP3_Test_SetSystemRegion");
         m_settingsListNames = sym<int(*)(char*,int)>("MXBMRP3_Test_SettingsListNames");
         m_settingsTextRoom = sym<int(*)(char*,int)>("MXBMRP3_Test_SettingsTextRoom");
         m_settingsFindLanding = sym<int(*)(char*,int)>("MXBMRP3_Test_SettingsFindLanding");
@@ -409,6 +410,8 @@ public:
         m_pitboardStemSrc   = sym<int(*)(const char*, int)>("MXBMRP3_Test_PitboardStemSource");
         m_pitboardPackArtW  = sym<float(*)(const char*)>("MXBMRP3_Test_PitboardPackArtWidth");
         m_pitboardTextColor = sym<unsigned(*)(const char*)>("MXBMRP3_Test_PitboardTextColor");
+        m_packSprite        = sym<int(*)(int, const char*, int)>("MXBMRP3_Test_PackSprite");
+        m_packPaintColor    = sym<unsigned(*)(int, const char*, int)>("MXBMRP3_Test_PackPaintColor");
         m_padStemCount      = sym<int(*)()>("MXBMRP3_Test_GamepadStemCount");
         m_padStemName       = sym<void(*)(int, char*, int)>("MXBMRP3_Test_GamepadStemName");
         m_spriteOrderMism   = sym<int(*)()>("MXBMRP3_Test_SpriteOrderMismatches");
@@ -438,6 +441,9 @@ public:
         m_statsSetNow       = sym<void(*)(long long)>("MXBMRP3_Test_StatsSetNowUs");
         m_statsOdoState     = sym<void(*)(double*,double*,double*,int*)>("MXBMRP3_Test_StatsOdometerState");
         m_statsSave         = sym<void(*)()>("MXBMRP3_Test_StatsSave");
+        m_statsClearAll     = sym<void(*)()>("MXBMRP3_Test_StatsClearAll");
+        m_brappedSummary    = sym<void(*)(int*,int*,double*)>("MXBMRP3_Test_BrappedSummary");
+        m_writeBrappedPage  = sym<void(*)(char*,int,int,int)>("MXBMRP3_Test_WriteBrappedPage");
         m_achTier           = sym<int(*)(const char*)>("MXBMRP3_Test_AchievementTier");
         m_achValue          = sym<double(*)(const char*)>("MXBMRP3_Test_AchievementValue");
         m_achToastsQueued   = sym<unsigned int(*)()>("MXBMRP3_Test_AchievementToastsQueued");
@@ -591,6 +597,11 @@ public:
         // classifications; a test's session clock is scripted, so off unless a
         // test asks (liveGapWallClock).
         if (m_liveWall) m_liveWall(0);
+        // Units follow the Windows region (System), and Wine's region is the
+        // host's LANG. Pin the UK, whose units (mph, litres, Celsius) are the
+        // defaults every test before System was written against; a test about
+        // the region sets its own (units_region_test).
+        if (m_setSystemRegion) m_setSystemRegion("en-GB");
         if (!m_keepStartupMessages && m_msgSettle) m_msgSettle();
         return rc;
     }
@@ -1773,6 +1784,13 @@ public:
         m_setLanguage(folder);
         return true;
     }
+    // Stand in a Windows regional format ("en-GB") for the units' System choice;
+    // nullptr = Windows' own again. MXBMRP3_Test_SetSystemRegion.
+    bool setSystemRegion(const char* locale) {
+        if (!m_setSystemRegion) return false;
+        m_setSystemRegion(locale);
+        return true;
+    }
     // Every name every dropdown on the active settings tab offers, as drawn now.
     // -1 = hook absent. MXBMRP3_Test_SettingsListNames.
     int settingsListNames(std::vector<std::string>* names) {
@@ -2418,6 +2436,14 @@ public:
     unsigned pitboardTextColor(const char* pack) {
         return m_pitboardTextColor ? m_pitboardTextColor(pack) : 0u;
     }
+    // A pack part's sprite index (0 = none, -1 = no such pack or hook) and a
+    // paint layer's colour (ABGR, 0 = none); board = pit boards, else gamepads.
+    int packSprite(bool board, const char* pack, int part) {
+        return m_packSprite ? m_packSprite(board ? 1 : 0, pack, part) : -1;
+    }
+    unsigned packPaintColor(bool board, const char* pack, int layer) {
+        return m_packPaintColor ? m_packPaintColor(board ? 1 : 0, pack, layer) : 0u;
+    }
 
     // The sprite-order self-check's verdict (0 = discovery indices and the
     // registered sprite table agree; -1 = hook missing). Meaningful after
@@ -2537,6 +2563,22 @@ public:
     }
     // Force a stats save (same save() as the leave-track flush; no-op when clean).
     void statsSave() { if (m_statsSave) m_statsSave(); }
+    // Settings > Stats > Clear all.
+    void statsClearAll() { if (m_statsClearAll) m_statsClearAll(); }
+    // The Brapped page's year: which, partial or not, and its distance (m).
+    struct BrappedYear { int year = 0; bool partial = false; double distanceM = -1.0; };
+    BrappedYear brappedSummary() {
+        BrappedYear y; int partial = 0;
+        if (m_brappedSummary) { m_brappedSummary(&y.year, &partial, &y.distanceM); y.partial = partial != 0; }
+        return y;
+    }
+
+    // Writes the Brapped page (no browser); its path, or "" when not written.
+    std::string writeBrappedPage(bool miles = false, bool gallons = false) {
+        char buf[512] = {0};
+        if (m_writeBrappedPage) m_writeBrappedPage(buf, sizeof(buf), miles ? 1 : 0, gallons ? 1 : 0);
+        return buf;
+    }
 
     // --- Achievements ----------------------------------------------------------
     // See MXBMRP3_Test_Achievement*. Tier is 0..4 by catalogue id (-1 = unknown id).
@@ -4108,6 +4150,7 @@ private:
     int         (*m_settingsUntipped)(char*,int) = nullptr;
     int         (*m_settingsFind)(const char*,char*,int) = nullptr;
     void        (*m_setLanguage)(const char*) = nullptr;
+    void        (*m_setSystemRegion)(const char*) = nullptr;
     int         (*m_settingsListNames)(char*,int) = nullptr;
     int         (*m_settingsFindLanding)(char*,int) = nullptr;
     int         (*m_settingsControlSpan)(const char*,int,float*,float*,float*) = nullptr;
@@ -4265,6 +4308,8 @@ private:
     int         (*m_pitboardStemSrc)(const char*, int) = nullptr;
     float       (*m_pitboardPackArtW)(const char*) = nullptr;
     unsigned    (*m_pitboardTextColor)(const char*) = nullptr;
+    int         (*m_packSprite)(int, const char*, int) = nullptr;
+    unsigned    (*m_packPaintColor)(int, const char*, int) = nullptr;
     int         (*m_padStemCount)() = nullptr;
     void        (*m_padStemName)(int, char*, int) = nullptr;
     int         (*m_spriteOrderMism)() = nullptr;
@@ -4291,6 +4336,9 @@ private:
     void        (*m_statsSetNow)(long long) = nullptr;
     void        (*m_statsOdoState)(double*,double*,double*,int*) = nullptr;
     void        (*m_statsSave)() = nullptr;
+    void        (*m_statsClearAll)() = nullptr;
+    void        (*m_brappedSummary)(int*,int*,double*) = nullptr;
+    void        (*m_writeBrappedPage)(char*,int,int,int) = nullptr;
     int         (*m_achTier)(const char*) = nullptr;
     double      (*m_achValue)(const char*) = nullptr;
     unsigned int(*m_achToastsQueued)() = nullptr;

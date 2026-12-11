@@ -284,8 +284,14 @@ DiscordManager::PresenceSendResult DiscordManager::sendPresenceUpdate() {
 #endif
     m_lastLoggedSessionGen = gen;
     if (logThisSend) {
+#ifdef _DEBUG
         DEBUG_INFO_F("DiscordManager: Sending presence: %.500s%s",
                      json.c_str(), json.length() > 500 ? "..." : "");
+#else
+        // The payload names the server, so a player's log carries only its
+        // size (logs stay anonymous); a Debug build logs it whole
+        DEBUG_INFO_F("DiscordManager: Sending presence (%zu bytes)", json.length());
+#endif
     }
 
     if (!writeFrame(DiscordOpcode::FRAME, json.c_str(), json.length())) {

@@ -129,3 +129,31 @@ TEST_CASE("memory watch: log lines and the Performance HUD's memory and VRAM sec
     CHECK(line("; VRAM: plugin about 282 MB, game 2400 MB of 8192 MB") == 2);
     CHECK(line("Memory: ") == 5);
 }
+
+// The Memory section is on by default (Thomas's call, 10 Dec 2026: it is what a
+// player turns to when something seems to eat memory, so it should not need a
+// trip to Settings first). With it, the Performance HUD at its default spot must
+// still end on the screen: the four graph sections it replaced did not.
+TEST_CASE("memory watch: the Memory section is on by default and the panel stays on screen") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\memory_watch\\default\\";
+    CreateDirectoryA(save.c_str(), nullptr);   // a clean tree of its own: no earlier case's INI
+    PluginHost::ScreenEdges e;
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup(save.c_str());
+        REQUIRE_MESSAGE(host.hasScreenEdges(), "build without the hooks");
+        REQUIRE(host.setHudVisible("performance_hud", true));
+        host.draw();
+        e = host.hudScreenEdges("performance_hud");
+        host.save();
+        host.shutdown();
+    }
+    const ini::Map saved = ini::parse(ini::readFile(save + "mxbmrp3\\mxbmrp3_settings.ini"));
+    const auto mem = saved.find({"PerformanceHud", "elem_memory"});
+    REQUIRE(mem != saved.end());
+    CHECK(mem->second == "1");
+    REQUIRE(e.b > e.t);
+    CHECK(e.t >= 0);
+    CHECK(e.b <= 1000000);
+}

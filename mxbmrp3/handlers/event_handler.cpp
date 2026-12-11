@@ -51,11 +51,11 @@ void Handlers::handleEventInit(Unified::VehicleEventData* psEventData) {
     PluginData::getInstance().setServerType(psEventData->serverType);
     PluginData::getInstance().setServerName(psEventData->serverName);
 
-    DEBUG_INFO_F("EventInit: eventType=%d (%s), serverType=%d, server='%s'",
+    // The server's name stays out of the log (logs stay anonymous)
+    DEBUG_INFO_F("EventInit: eventType=%d (%s), serverType=%d",
         static_cast<int>(psEventData->eventType),
         PluginUtils::getEventTypeString(static_cast<int>(psEventData->eventType)),
-        psEventData->serverType,
-        psEventData->serverName);
+        psEventData->serverType);
 #endif
 
     // Set stats context for this track/bike combination

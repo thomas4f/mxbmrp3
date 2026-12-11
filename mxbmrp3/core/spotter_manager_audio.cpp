@@ -22,9 +22,14 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
-#include <cmath>
 #include <cstring>
 #include <cwchar>
+
+#if defined(MXBMRP3_TEST_BUILD)
+// How many times the voice list was enumerated (MXBMRP3_Test_TtsVoiceReads).
+// Atomic: the worker counts, a test reads.
+std::atomic<int> g_ttsVoiceReads{0};
+#endif
 
 // spotter_tts_voice.h spells the speak flags as raw numbers so the unit suite
 // can pin them without sapi.h; these make sure they mean what they say.
@@ -81,10 +86,11 @@ std::string wideToUtf8(const wchar_t* wide) {
 // case this cannot serve — COM refusing to initialise — and because it is what
 // answers on a machine with no SAPI at all (every Wine prefix).
 //
-// COM ON THE GAME THREAD, scoped to this call. It runs once per session, at
-// plugin load (SpotterManager::getTtsVoices), never per frame, and all three CoInitializeEx outcomes are
-// real: S_OK (ours to undo), S_FALSE (already initialised here, still ours to
-// balance), RPC_E_CHANGED_MODE (the game holds a different apartment — use it,
+// ON THE WORKER, never the game thread: it runs once per session, when the
+// worker answers SpotterManager::requestTtsVoices(). COM is scoped to this call
+// all the same, and all three CoInitializeEx outcomes are handled: S_OK (ours
+// to undo), S_FALSE (already initialised here, which is the worker's own init,
+// still ours to balance), RPC_E_CHANGED_MODE (a different apartment -- use it,
 // and do NOT uninitialise something we did not start).
 std::vector<std::pair<std::string, std::string>> enumerateTtsVoicesViaSapi() {
     std::vector<std::pair<std::string, std::string>> voices;
@@ -323,14 +329,14 @@ ISpObjectToken* findVoiceToken(const std::string& displayName) {
 // supplies, have no registry entry at all.
 //
 // The one case a registry walk would serve and this cannot: if CoInitializeEx
-// fails on the GAME thread, this returns empty while the audio worker — which
-// does its own init — could still have spoken. The list is then empty rather
-// than wrong, on a machine where COM is broken enough that the rest of the
-// game is in trouble too. A second implementation of the same question, kept
-// for that, is a thing waiting to disagree with the first.
+// fails on the worker, this returns empty -- and so does speech, which needs
+// the same init. The list is then empty rather than wrong, on a machine where
+// COM is broken enough that the rest of the game is in trouble too. A second
+// implementation of the same question, kept for that, is a thing waiting to
+// disagree with the first.
 std::vector<std::pair<std::string, std::string>> enumerateTtsVoices() {
     auto viaSapi = enumerateTtsVoicesViaSapi();
-    // ONCE per run, not per call. Only getTtsVoices() calls this, once per
+    // ONCE per run, not per call. Only the worker calls this, once per
     // session, so today the guard only keeps it that way: the full catalogue
     // is fifteen lines, which buried the one line that says what was chosen
     // when this ran on every voice click.
@@ -364,105 +370,6 @@ std::wstring utf8ToWide(const std::string& utf8) {
 
 }  // namespace
 
-int SpotterManager::sapiRateForSpeed(float speed) {
-    // SAPI's rate is an integer -10..10 on a roughly exponential scale where
-    // 10 is about 3x. Inverting 3^(rate/10) keeps the TTS path in step with
-    // the multiplier the wav paths stretch by, so the setting means one
-    // thing whichever backend a cue lands on.
-    if (speed <= 0.0f) return 0;
-    const double r = 10.0 * std::log(static_cast<double>(speed)) / std::log(3.0);
-    const int rounded = static_cast<int>(r < 0 ? r - 0.5 : r + 0.5);
-    return rounded < -10 ? -10 : (rounded > 10 ? 10 : rounded);
-}
-
-void SpotterManager::publishAudioSettings() {
-    if (m_volume < 0) m_volume = 0;
-    if (m_volume > 100) m_volume = 100;
-    if (m_speed < SpotterStretch::kMinSpeed) m_speed = SpotterStretch::kMinSpeed;
-    if (m_speed > SpotterStretch::kMaxSpeed) m_speed = SpotterStretch::kMaxSpeed;
-    m_volumePublished.store(m_volume, std::memory_order_relaxed);
-    m_speedPublished.store(m_speed, std::memory_order_relaxed);
-}
-
-void SpotterManager::setTtsVoice(const std::string& name) {
-    m_ttsVoice = name;
-    publishTtsVoice();
-}
-
-void SpotterManager::publishTtsVoice() {
-    // Resolved HERE, not in publishAudioSettings() and not at the utterance.
-    // Not at the utterance because the worker must touch neither the
-    // registry nor a game-thread member; not in publishAudioSettings()
-    // because that is the volume/speed stepper's per-tick callback — a
-    // registry enumeration behind it would walk the SAPI catalogue ten times a
-    // second while somebody holds the volume arrow. The voice changes only
-    // with the setting or the spotter's language (reloadCuePack), and both
-    // land here, so this is the only place the lookup belongs.
-    //
-    // What crosses to the worker is the DISPLAY NAME, which the worker matches
-    // against a live SAPI enumeration. Not `<voice required="Name=...">`
-    // markup, which matches the token's Attributes\Name rather than its
-    // display name and fails silently (spotter_tts_voice.h), and not a
-    // resolved registry path: matching the display string ourselves has
-    // neither problem, and it reaches the voices a path cannot — an engine
-    // that produces its tokens through an enumerator has no registry path at
-    // all.
-    //
-    // Checked here anyway, so an uninstalled voice says so ONCE at the click
-    // rather than at every utterance. The setting is kept either way, so
-    // reinstalling the voice restores the choice.
-    std::string voiceName = m_ttsVoice;
-    if (!m_ttsVoice.empty()) {
-        const std::vector<std::string>& voices = *getTtsVoices();
-        const bool installed =
-            std::find(voices.begin(), voices.end(), m_ttsVoice) != voices.end();
-        if (!installed) {
-            DEBUG_WARN_F("Spotter: TTS voice '%s' is not installed - using the "
-                         "system default (the setting is kept)",
-                         m_ttsVoice.c_str());
-            voiceName.clear();
-        }
-    }
-    // The system default, with the spotter speaking another language: that
-    // language's voice when one is installed, so Swedish lines are not read
-    // in an English accent. Only the DEFAULT is replaced -- a voice the player
-    // picked is theirs. Without one the default voice reads the translation
-    // anyway: the words are right even when the accent is not.
-    if (m_ttsVoice.empty() && !m_spokenLanguage.empty()) {
-        getTtsVoices();
-        voiceName = SpotterTtsVoice::forLanguage(*m_ttsVoices, m_ttsVoiceLocales,
-                                                 m_spokenLanguage);
-        if (voiceName.empty()) {
-            DEBUG_INFO_F("Spotter: no '%s' voice installed - the default voice "
-                         "reads the translation", m_spokenLanguage.c_str());
-        }
-    }
-    DEBUG_INFO_F("Spotter: TTS voice set to '%s'",
-                 voiceName.empty() ? "system default" : voiceName.c_str());
-    MutexLock lock(m_mutex);
-    m_ttsVoicePublished = voiceName;
-}
-
-#if defined(MXBMRP3_TEST_BUILD)
-// How many times the voice list was enumerated (MXBMRP3_Test_TtsVoiceReads).
-int g_ttsVoiceReads = 0;
-#endif
-
-const std::shared_ptr<const std::vector<std::string>>& SpotterManager::getTtsVoices() {
-    if (!m_ttsVoices) {
-        std::vector<std::string> voices;
-        m_ttsVoiceLocales.clear();
-        for (const auto& v : enumerateTtsVoices()) {
-            voices.push_back(v.first);
-            m_ttsVoiceLocales.push_back(v.second);
-        }
-        m_ttsVoices = std::make_shared<const std::vector<std::string>>(std::move(voices));
-#if defined(MXBMRP3_TEST_BUILD)
-        ++g_ttsVoiceReads;
-#endif
-    }
-    return m_ttsVoices;
-}
 SpotterManager::~SpotterManager() {
     // Backstop for the unload-WITHOUT-Shutdown() path only; the normal path
     // (shutdown() below) has already joined, so joinable() is false here.
@@ -512,7 +419,33 @@ void SpotterManager::playWav(const std::string& path, bool perishable) {
     enqueue(std::move(cue));
 }
 
+void SpotterManager::startWorkerLocked() {
+    if (m_running.load(std::memory_order_acquire)) return;
+    // Reap a worker that exited by exception (finished but unjoined —
+    // assigning over a joinable std::thread calls std::terminate()).
+    if (m_workerThread.joinable()) {
+        try { m_workerThread.join(); } catch (...) {}
+    }
+    m_finished.store(false, std::memory_order_release);
+    m_running.store(true, std::memory_order_release);
+    m_workerThread = std::thread(&SpotterManager::workerThread, this);
+}
+
+bool SpotterManager::requestTtsVoicesFromWorker() {
+    {
+        MutexLock lock(m_mutex);
+        if (m_shutdown.load(std::memory_order_acquire)) return false;   // enqueue()'s rule
+        startWorkerLocked();
+        m_voiceListWanted.store(true, std::memory_order_release);
+    }
+    m_cv.notify_one();
+    return true;
+}
+
 void SpotterManager::enqueue(SpotterCue cue) {
+    // The voices the worker read, if they have landed, so the voice this cue
+    // is spoken in is the resolved one (an atomic load when there is nothing).
+    adoptTtsVoices();
     {
         MutexLock lock(m_mutex);
         // NEVER after shutdown. `!m_running` is both "not started yet" and
@@ -524,16 +457,7 @@ void SpotterManager::enqueue(SpotterCue cue) {
         // m_spectatedRaceNum directly and logs no events. This is the two lines
         // that keep it that way.
         if (m_shutdown.load(std::memory_order_acquire)) return;
-        if (!m_running.load(std::memory_order_acquire)) {
-            // Reap a worker that exited by exception (finished but unjoined —
-            // assigning over a joinable std::thread calls std::terminate()).
-            if (m_workerThread.joinable()) {
-                try { m_workerThread.join(); } catch (...) {}
-            }
-            m_finished.store(false, std::memory_order_release);
-            m_running.store(true, std::memory_order_release);
-            m_workerThread = std::thread(&SpotterManager::workerThread, this);
-        }
+        startWorkerLocked();
         if (m_queue.push(std::move(cue))) {
             DEBUG_WARN("Spotter: cue queue full, dropped oldest pending cue");
         }
@@ -937,11 +861,22 @@ void SpotterManager::workerThread() {
         for (;;) {
             SpotterCue cue;
             bool cuttingIn = false;
+            bool listVoices = false;
             {
                 CvLock lk(m_mutex);
                 SpotterCueQueue::Next next = SpotterCueQueue::Next::Idle;
                 for (;;) {
                     if (!m_running.load(std::memory_order_acquire)) break;
+                    // Before any cue: the game thread resolves the chosen
+                    // voice against this list (requestTtsVoices). Taken HERE,
+                    // under the lock and after the m_running check, like a
+                    // cue: the destructor's backstop stops the worker under
+                    // this same lock, so a request is never taken up after the
+                    // stop was observed (see below).
+                    if (m_voiceListWanted.exchange(false, std::memory_order_acq_rel)) {
+                        listVoices = true;
+                        break;
+                    }
                     const uint64_t now = GetTickCount64();
                     // A settings click wants its preview NOW (previewVoice).
                     const uint64_t until =
@@ -967,31 +902,59 @@ void SpotterManager::workerThread() {
                 }
                 m_workerParked.store(false, std::memory_order_release);
                 if (!m_running.load(std::memory_order_acquire)) break;
-                const uint64_t now = GetTickCount64();
-                if (next == SpotterCueQueue::Next::CutIn) {
-                    if (!m_queue.popCutIn(cue, now)) continue;
-                    cuttingIn = true;
-                } else if (!m_queue.pop(cue, now)) {
-                    continue;
+                // The list is read below, outside the lock; no cue is popped.
+                if (!listVoices) {
+                    const uint64_t now = GetTickCount64();
+                    if (next == SpotterCueQueue::Next::CutIn) {
+                        if (!m_queue.popCutIn(cue, now)) continue;
+                        cuttingIn = true;
+                    } else if (!m_queue.pop(cue, now)) {
+                        continue;
+                    }
+                    // Popping IS the moment nothing is speaking, so an interrupt
+                    // that nobody consumed dies here rather than cutting off the
+                    // cue it was asking for. It only ever means "stop what is
+                    // sounding NOW".
+                    //
+                    // Both ways it went wrong without this. From idle, the flag
+                    // survived into the preview's OWN poll loop, which purged the
+                    // very sample the click asked to hear — intermittently,
+                    // because clicking fast enough meant each preview consumed the
+                    // flag by interrupting the previous one, and it worked. And a
+                    // preview on a RECORDED pack never reaches speak() at all, so
+                    // the flag sat set until some unrelated TTS cue minutes later
+                    // ran into it.
+                    //
+                    // INSIDE the lock, beside the pop it belongs to — see
+                    // previewVoice for the window that opens when the two are
+                    // apart.
+                    m_interruptSpeech.store(false, std::memory_order_release);
                 }
-                // Popping IS the moment nothing is speaking, so an interrupt
-                // that nobody consumed dies here rather than cutting off the
-                // cue it was asking for. It only ever means "stop what is
-                // sounding NOW".
-                //
-                // Both ways it went wrong without this. From idle, the flag
-                // survived into the preview's OWN poll loop, which purged the
-                // very sample the click asked to hear — intermittently,
-                // because clicking fast enough meant each preview consumed the
-                // flag by interrupting the previous one, and it worked. And a
-                // preview on a RECORDED pack never reaches speak() at all, so
-                // the flag sat set until some unrelated TTS cue minutes later
-                // ran into it.
-                //
-                // INSIDE the lock, beside the pop it belongs to — see
-                // previewVoice for the window that opens when the two are
-                // apart.
-                m_interruptSpeech.store(false, std::memory_order_release);
+            }
+
+            // The installed voices, with no lock held: a COM round trip worth
+            // tens of ms, which is why it is the worker's and not the game
+            // thread's. An empty list still ARRIVES, or the settings row would
+            // wait for it forever.
+            //
+            // Its CoCreateInstance can need the LOADER LOCK. On an unload
+            // without Shutdown() the unloading thread holds that lock, so an
+            // enumeration STARTED after the stop signal never returns and the
+            // detached thread faults in unmapped code (thread_detach_grace.h:
+            // no loader-lock work after the stop). Taking the request under
+            // the lock above is what rules that out. One already in flight
+            // when the stop lands is the same accepted hazard as the first
+            // cue's lazy CoCreateInstance (teardown_test.cpp).
+            if (listVoices) {
+                std::vector<std::pair<std::string, std::string>> voices;
+                try { voices = enumerateTtsVoices(); } catch (...) { voices.clear(); }
+                MutexLock lock(m_mutex);
+                m_voiceListFromWorker = std::move(voices);
+                m_voiceListArrived.store(true, std::memory_order_release);
+#if defined(MXBMRP3_TEST_BUILD)
+                g_ttsVoiceReads.fetch_add(1, std::memory_order_relaxed);
+#endif
+                continue;
             }
 
             // The stumble before a cut-in - not when cutting off another

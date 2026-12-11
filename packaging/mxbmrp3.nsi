@@ -103,6 +103,17 @@
 ; only when the user's own asset tree has a copy, so a leftover Setup wrote is
 ; silent without anything having to remove it.
 
+; The full-picture backgrounds the pad and board colourways shipped up to 1.36.2.
+; Each colourway is now one ini over its base's paint layers, and a pack that
+; keeps a background of its own draws it and no paint, so an upgrade must take the
+; old copies away (File /r only adds) or every colourway goes on loading its own
+; whole picture. Shipped copies only; the player's own packs live in Documents.
+!macro DROP_OLD_COLOURWAY InstallPath Colour
+  Delete "${InstallPath}\mxbmrp3_data\gamepads\xbox-${Colour}\background.tga"
+  Delete "${InstallPath}\mxbmrp3_data\gamepads\ds4-${Colour}\background.tga"
+  Delete "${InstallPath}\mxbmrp3_data\pitboards\${Colour}\background.tga"
+!macroend
+
 !macro INSTALL_GAME_FILES InstallPath DloFile GameName
   StrCpy $gameLabel "${GameName}"
   DetailPrint "$(MXB_DP_INSTALLING)"
@@ -196,12 +207,30 @@
   ; The DEBUG theme is not here to exclude: it is not BUILT. Its master and ini
   ; live in assets/themes/, and a skinner cuts the slices with tools/themeslice
   ; when they want it -- so nothing downstream has to remember to leave it out.
+  ; Modern's and Retro's own deck pictures were dropped after 1.36.2, so their
+  ; decks take the player's colours (one colour setting, one part, every theme).
+  ; File /r only adds, so an upgrade would keep the old pictures, and the decks
+  ; would go on drawing them: take them away first. Shipped copies only; the
+  ; player's own themes live in Documents.
+  Delete "${InstallPath}\mxbmrp3_data\themes\modern-dark\deck_*.tga"
+  Delete "${InstallPath}\mxbmrp3_data\themes\modern-light\deck_*.tga"
+  Delete "${InstallPath}\mxbmrp3_data\themes\retro-dark\deck_*.tga"
+  Delete "${InstallPath}\mxbmrp3_data\themes\retro-light\deck_*.tga"
   SetOutPath "${InstallPath}\mxbmrp3_data\themes"
   File /r "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\themes\*.*"
 
   ; Gamepad packs (one folder per pad: its .tga set + gamepad.ini placing the buttons
   ; on the artwork). /r for the same reason as themes -- each pack is its own
   ; subdirectory and the set of names is not known here.
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" crimson
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" cyan
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" graphite
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" lime
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" navy
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" orange
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" royal
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" silver
+  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" yellow
   SetOutPath "${InstallPath}\mxbmrp3_data\gamepads"
   File /r "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\gamepads\*.*"
 
@@ -245,6 +274,11 @@
   ; Web overlay logos (optional - the folder may legitimately be empty)
   SetOutPath "${InstallPath}\mxbmrp3_data\web\logos"
   File /nonfatal "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\web\logos\*.*"
+
+  ; Brapped page template (the plugin fills it in and writes the page beside
+  ; the stats file; its fonts are the web overlay's, from web\fonts above)
+  SetOutPath "${InstallPath}\mxbmrp3_data\brapped"
+  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\brapped\*.*"
 
   DetailPrint "$(MXB_DP_GAME_DONE)"
 !macroend

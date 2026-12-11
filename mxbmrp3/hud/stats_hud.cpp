@@ -200,7 +200,8 @@ void StatsHud::rebuildRenderData() {
     const StatsManager& stats = StatsManager::getInstance();
     const TrackBikeStats* tbStats = (m_showAllTime && !isSpectating) ? stats.getTrackBikeStats() : nullptr;
 
-    // Speed unit preference (guard for early construction before HudManager is fully initialized)
+    // Speed unit preference, which also picks km or miles for the distances
+    // (guard for early construction before HudManager is fully initialized)
     bool useKmh = false;
     const auto& hm = HudManager::getInstance();
     if (hm.isInitialized()) {
@@ -273,7 +274,7 @@ void StatsHud::rebuildRenderData() {
         PluginUtils::formatDuration(static_cast<int64_t>(lastLapMs), lTimeBuf, sizeof(lTimeBuf));
 
         double lastDist = stats.getLastLapDistance();
-        PluginUtils::formatDistance(lastDist, lDistBuf, sizeof(lDistBuf));
+        PluginUtils::formatDistance(lastDist, lDistBuf, sizeof(lDistBuf), !useKmh);
 
         snprintf(lCrashBuf, sizeof(lCrashBuf), "%d", stats.getLastLapCrashes());
         snprintf(lShiftBuf, sizeof(lShiftBuf), "%d", stats.getLastLapGearShifts());
@@ -336,7 +337,7 @@ void StatsHud::rebuildRenderData() {
     int64_t sessionDurMs = m_showSession ? stats.getSessionDurationMs() : 0;
     PluginUtils::formatDuration(sessionDurMs, sTimeBuf, sizeof(sTimeBuf));
     double sessionDistM = m_showSession ? stats.getSessionTripDistance() : 0.0;
-    PluginUtils::formatDistance(sessionDistM, sDistBuf, sizeof(sDistBuf));
+    PluginUtils::formatDistance(sessionDistM, sDistBuf, sizeof(sDistBuf), !useKmh);
     snprintf(sCrashBuf, sizeof(sCrashBuf), "%d", m_showSession ? stats.getSessionCrashes() : 0);
     snprintf(sShiftBuf, sizeof(sShiftBuf), "%d", m_showSession ? stats.getSessionGearShifts() : 0);
 
@@ -386,7 +387,7 @@ void StatsHud::rebuildRenderData() {
     int64_t allTimeMs = stats.getCurrentTotalTimeOnTrackMs();
     PluginUtils::formatDuration(allTimeMs, aTimeBuf, sizeof(aTimeBuf));
     double allTimeDistM = m_showAllTime ? stats.getCurrentTotalDistanceM() : 0.0;
-    PluginUtils::formatDistance(allTimeDistM, aDistBuf, sizeof(aDistBuf));
+    PluginUtils::formatDistance(allTimeDistM, aDistBuf, sizeof(aDistBuf), !useKmh);
     snprintf(aCrashBuf, sizeof(aCrashBuf), "%d", tbStats ? tbStats->crashCount : 0);
     snprintf(aShiftBuf, sizeof(aShiftBuf), "%d", tbStats ? tbStats->gearShiftCount : 0);
 

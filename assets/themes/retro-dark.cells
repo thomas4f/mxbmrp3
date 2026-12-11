@@ -37,15 +37,5 @@ title_edge_right 152 728 64 64
 title_corner_bl 8 800 64 64
 title_edge_bottom 80 800 64 64
 title_corner_br 152 800 64 64
-deck_slant_frame_321x23 8 872 321 23
-deck_stamp 8 903 90 28
-deck_stamp_frame 8 939 1 1
-deck_tab 8 948 60 19
-deck_tab_frame 8 975 1 1
-deck_well_188x21 8 984 188 21
-deck_well_198x10 8 1013 198 10
-deck_well_244x59 8 1031 244 59
-deck_well_304x10 8 1098 304 10
-deck_well_30x61 8 1116 30 61
-frame_slant_left 8 1185 90 324
-frame_slant_right 8 1517 90 324
+frame_slant_left 8 872 90 324
+frame_slant_right 8 1204 90 324

@@ -10,6 +10,7 @@
 #include "../core/color_config.h"
 #include "../core/asset_manager.h"
 #include "../core/xinput_reader.h"
+#include "pack_paint.h"
 #include "../diagnostics/logger.h"
 #include <cmath>
 #include <cstring>
@@ -172,6 +173,11 @@ void GamepadWidget::rebuildRenderData() {
         unsigned long darkTint = PluginUtils::makeColor(15, 15, 15);
         quadEntry.m_ulColor = PluginUtils::applyOpacity(darkTint, m_fBackgroundOpacity);
         m_quads.push_back(quadEntry);
+        // The paint layers too, in the same dark: the background has no body where
+        // they colour it, so leaving them out would punch the body out of the silhouette.
+        if (pack) PackPaint::addLayers(m_quads, m_quads.size() - 1, packBackground,
+                                       &pack->sprites[GamepadSprite::PAINT_1], layout.paint,
+                                       darkTint);
 
         // Centered disconnect message
         float centerX = ORIGIN_X + backgroundWidth / 2;
@@ -190,8 +196,11 @@ void GamepadWidget::rebuildRenderData() {
         return;
     }
 
-    // Add background quad (normal brightness)
+    // Add background quad (normal brightness), then the pack's paint over it
+    const size_t backgroundQuad = m_quads.size();
     addBackgroundQuad(ORIGIN_X, ORIGIN_Y, backgroundWidth, backgroundHeight);
+    if (pack) PackPaint::addLayers(m_quads, backgroundQuad, packBackground,
+                                   &pack->sprites[GamepadSprite::PAINT_1], layout.paint);
     // No caption at all here -- not a title toggle switched off, NO title -- so
     // nothing reaches the caption path, and that is what emits the body card
     // the constructor asked for with m_bContentCard. Without this the flag drew

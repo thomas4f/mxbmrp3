@@ -27,9 +27,7 @@ void Handlers::handleRaceAddEntry(Unified::RaceEntryData* psRaceAddEntry) {
             PluginData::getInstance().setWaitingForPlayerEntry(false);
             PluginData::getInstance().clearPendingPlayerRaceNum();
             PluginData::getInstance().setPlayerRaceNum(psRaceAddEntry->raceNum);
-            DEBUG_INFO_F("Local player identified: raceNum=%d, name='%s'",
-                         psRaceAddEntry->raceNum,
-                         psRaceAddEntry->name);
+            DEBUG_INFO_F("Local player identified: raceNum=%d", psRaceAddEntry->raceNum);
 
             // FALLBACK: If EventInit() was not called (e.g., joined mid-session),
             // extract category from player's entry

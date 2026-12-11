@@ -151,8 +151,9 @@ void FuelWidget::rebuildRenderData() {
         fuelColor = usedColor = avgColor = estColor = mutedColor;
     } else {
         // Determine unit label and conversion factor
-        const char* unitLabel = UnitConversion::fuelLabel(m_fuelUnit == FuelUnit::GALLONS);
-        float unitConversion = (m_fuelUnit == FuelUnit::GALLONS) ? UnitConversion::LITERS_TO_GALLONS : 1.0f;
+        const bool gallons = getFuelUnit() == FuelUnit::GALLONS;
+        const char* unitLabel = UnitConversion::fuelLabel(gallons);
+        float unitConversion = gallons ? UnitConversion::LITERS_TO_GALLONS : 1.0f;
 
         // Current fuel
         float displayFuel = bikeData.fuel * unitConversion;

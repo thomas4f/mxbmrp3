@@ -591,9 +591,11 @@ TEST_CASE("strip-chart HUDs: primitive parity goldens") {
     // Performance HUD (live-measured graphs: pin the deterministic subset)
     // =========================================================================
     {
-        // Enable BOTH sections (FPS is off by default) so both addStripChartFrame
-        // call sites are exercised.
-        loadPhase({ "PerformanceHud" }, { { { "PerformanceHud", "elem_fps" }, "1" } });
+        // Enable BOTH graph sections (FPS is off by default) so both addStripChartFrame
+        // call sites are exercised, and the Memory table off (on by default since
+        // 1.37): it draws no strip chart and its rows are not this golden's subject.
+        loadPhase({ "PerformanceHud" }, { { { "PerformanceHud", "elem_fps" }, "1" },
+                                          { { "PerformanceHud", "elem_memory" }, "0" } });
         (void)probe.fingerprint();
         int nq = 0, ns = 0; QuadRow* q = nullptr; StrRow* s = nullptr;
         probe.draw(nq, q, ns, s);

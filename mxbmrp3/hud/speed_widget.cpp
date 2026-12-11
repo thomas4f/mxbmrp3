@@ -109,7 +109,7 @@ void SpeedWidget::rebuildRenderData() {
         snprintf(speedValueBuffer, sizeof(speedValueBuffer), "%s", Placeholders::GENERIC);
     } else {
         snprintf(speedValueBuffer, sizeof(speedValueBuffer), "%d",
-                 UnitConversion::shownSpeed(bikeData.speedometer, m_speedUnit == SpeedUnit::KMH));
+                 UnitConversion::shownSpeed(bikeData.speedometer, getSpeedUnit() == SpeedUnit::KMH));
     }
 
     // Value and units are centered on the CARD (PanelPlan::sectionBoxCenterX --
@@ -129,7 +129,7 @@ void SpeedWidget::rebuildRenderData() {
 
     // Add units label (title font at normal size) - centered
     if (m_enabledRows & ROW_UNITS) {
-        const char* unitsLabel = UnitConversion::speedLabel(m_speedUnit == SpeedUnit::KMH);
+        const char* unitsLabel = UnitConversion::speedLabel(getSpeedUnit() == SpeedUnit::KMH);
         addString(unitsLabel, centerX, currentY - dim.lineHeightNormal * UNITS_RAISE_SHARE, Justify::CENTER,
             this->getFont(FontCategory::TITLE), textColor, dim.fontSize);
     }

@@ -423,6 +423,9 @@ private:
     // The settings button's switches carried onto the Toggles strip, in every
     // profile cache (the strip replaced the button). See the definition.
     void migrateSettingsButton();
+    // The v13 migration: a file still on all three old unit defaults (mph,
+    // litres, Celsius) follows the Windows region. See settings_manager_global.cpp.
+    void migrateUnitsToSystem(int loadedVersion, HudManager& hudManager);
     // 1.36's one deck Opacity and Scale in [Decks] handed to every deck's own
     // section, in every profile cache and the base. See settings_hud_registry_decks.cpp.
     void migrateSharedDeckLook();

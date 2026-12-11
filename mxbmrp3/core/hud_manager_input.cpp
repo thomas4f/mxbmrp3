@@ -679,3 +679,19 @@ void HudManager::announceStartupProblems() {
     }
 #endif
 }
+
+// Brapped's one call to action (core/brapped.h): a toast, once a season, that
+// opens Settings, whose title band carries the button (brapped_button.h). Never the browser itself: a click on a
+// notice must not switch the player out of the game.
+void HudManager::announceBrapped() {
+    StatsManager& stats = StatsManager::getInstance();
+    if (!stats.claimBrappedAnnouncement()) return;
+    SystemMessages::Toast t;
+    snprintf(t.title, sizeof(t.title), TR("Your %d Brapped is ready"), stats.brappedSummary().year);
+    snprintf(t.detail, sizeof(t.detail), "%s", TR("Share cards of your year, top left in Settings"));
+    snprintf(t.icon, sizeof(t.icon), "calendar-days");
+    t.key = SystemMessages::KEY_BRAPPED_READY;
+    t.tab = SettingsHud::TAB_STATS;
+    t.durationMs = SystemMessages::WARNING_DURATION_MS;   // said once a year, so held a little longer
+    SystemMessages::getInstance().post(t);
+}

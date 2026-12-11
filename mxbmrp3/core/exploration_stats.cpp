@@ -199,6 +199,7 @@ void ExplorationStats::clear() {
     m_crashDumpsSeen = -1;
     m_rideDay = 0;
     m_todayRideSec = 0.0;
+    m_calendar.clear();
     // The stint goes with the ladder. It persists and only a crash ends it, so
     // a wipe that kept it re-earned Steady Hands on the first riding second
     // after a prestige (prestige_test).
@@ -266,6 +267,7 @@ void ExplorationStats::noteStatsLoadedHash(uint64_t loadedHash, uint64_t expecte
 bool ExplorationStats::checkClock(bool riding) {
     bool moved = false;
     const LocalTime now = localNow();
+    m_clockHour = now.hour;   // the ride calendar's hour, at this read's granularity
     // Regular: a new local day, at a startup or partway through a long night.
     const int today = now.year * 10000 + now.month * 100 + now.day;
     if (today != m_lastDay) {
@@ -896,6 +898,11 @@ void ExplorationStats::tick(bool spectating, bool rumbleLive, bool onTrack, bool
         }
         m_todayRideSec += 1.0;
         moved |= raise(Signal::DayRideHours, m_todayRideSec / 3600.0);
+        // The ride calendar: the same second, on the same day, in the hour the
+        // clock was last read. Not before this run's first read (the day loaded
+        // from the file may be an old one). Saved with the next save; it alone
+        // does not mark the stats dirty, the ride time it rides along with does.
+        if (m_clockHour >= 0) m_calendar.addSecond(m_lastDay, m_clockHour);
     }
     // The overlay's total restarts with the process: count what it grew by.
     if (overlayConnectionsTotal > m_overlaySeen) {

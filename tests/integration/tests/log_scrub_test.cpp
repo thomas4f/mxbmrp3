@@ -14,6 +14,10 @@
 // name, and logs are posted with bug reports. The pure matching rules (case,
 // separators, C:\Users\tom vs C:\Users\tomas, the player name left alone) are
 // pinned in tests/unit/test_log_scrub.cpp; this is the wiring.
+//
+//   3. No rider's or server's name reaches the log either: the server at
+//      EventInit, the player identified, a rider leaving, a rider tracked.
+//      The lines stay, by race number. Before 1.37 each carried the name.
 // ============================================================================
 #include "doctest.h"
 #include "integration_main.h"
@@ -59,4 +63,33 @@ TEST_CASE("log scrub: a save path under the user profile never reaches the log")
     // one placeholder or the other depending on the prefix; either is the scrub.
     CHECK(low.find("%userprofile%\\mxbmrp3-log-scrub\\mxbmrp3\\mxbmrp3_log.txt") != std::string::npos);
     CHECK(low.find("crashhandler installed, dumps -> %userprofile%\\mxbmrp3-log-scrub") != std::string::npos);
+}
+
+TEST_CASE("log scrub: no rider's or server's name reaches the log") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\log_names\\";
+    CreateDirectoryA("Z:\\tmp\\mxbmrp3-tests", nullptr);
+    CreateDirectoryA(save.c_str(), nullptr);
+    DeleteFileA((save + "mxbmrp3\\mxbmrp3_log.txt").c_str());
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup(save.c_str());
+        // Every name carries "Qzx", which nothing else in a log does
+        host.eventInit("TestTrack", "AliceQzx", 1600.0f, 2, "Test 450", "MX1", "", /*serverType=*/1, "ServerQzx");
+        host.addEntry(101, "BobQzx");
+        host.addEntry(1, "AliceQzx");
+        host.draw();
+        host.removeEntry(101);
+        CHECK(host.trackRider("CarlQzx"));
+        host.draw();
+        host.shutdown();   // flushes the log
+    }
+    const std::string log = ini::readFile(save + "mxbmrp3\\mxbmrp3_log.txt");
+    REQUIRE_FALSE(log.empty());
+    CHECK_MESSAGE(lower(log).find("qzx") == std::string::npos, "a name reached the log");
+    // The lines themselves stay, by number
+    CHECK(log.find("serverType=1") != std::string::npos);
+    CHECK(log.find("Local player identified: raceNum=1") != std::string::npos);
+    CHECK(log.find("Race entry 101 removed") != std::string::npos);
+    CHECK(log.find("TrackedRidersManager: Added a rider") != std::string::npos);
 }

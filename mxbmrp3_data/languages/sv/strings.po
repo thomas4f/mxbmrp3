@@ -265,6 +265,12 @@ msgctxt "tooltip"
 msgid "A crash tally for streaming - counts across sessions and restarts until you reset it."
 msgstr "En kraschräknare för streaming - räknar över sessioner och omstarter tills du nollställer den."
 
+msgid "A day counts when you played with MXBMRP3 on. Your longest streak is the most of those days in a row."
+msgstr "En dag räknas när du spelade med MXBMRP3 på. Din längsta svit är flest sådana dagar i rad."
+
+msgid "A fastest lap is the quickest lap of anyone in the race. Penalty-free streak is the most races in a row without a penalty."
+msgstr "Ett snabbaste varv är racets snabbaste varv av alla. Svit utan straff är flest race i rad utan straff."
+
 msgctxt "tooltip"
 msgid "A line for every achievement you earn, good or bad."
 msgstr "En replik för varje utmärkelse du får, bra som dålig."
@@ -272,6 +278,9 @@ msgstr "En replik för varje utmärkelse du får, bra som dålig."
 msgctxt "tooltip"
 msgid "A new notice takes the card over, drawn as on Notices, then your page comes back."
 msgstr "En ny notis tar över kortet, ritad som på Notiser, sedan kommer din sida tillbaka."
+
+msgid "A personal best is your fastest valid lap on one track with one bike."
+msgstr "Ett personbästa är ditt snabbaste giltiga varv på en bana med en hoj."
 
 msgctxt "tooltip"
 msgid "A soft halo behind the lights that call for action: RPM, gear at shift, warnings, Dash RPM and fuel."
@@ -320,6 +329,9 @@ msgstr "Utmärkelser"
 #. max 48 characters
 msgid "Achievements earned, at any tier"
 msgstr "Utmärkelser tagna, oavsett nivå"
+
+msgid "Achievements you have earned, out of those listed in Settings > Achievements. Each bar is one group there."
+msgstr "Utmärkelser du har tagit, av dem som listas i Inställningar > Utmärkelser. Varje stapel är en grupp där."
 
 msgctxt "tooltip"
 msgid "Adapt density to the on-screen map, so every track looks and costs about the same."
@@ -375,6 +387,9 @@ msgstr "Efter manuell styrning: återuppta när handkontrollen varit stilla så 
 msgid "Air Miles"
 msgstr "Luftmil"
 
+msgid "Airborne is all your time with both wheels off the ground, tricks or not."
+msgstr "I luften är all din tid med båda hjulen i luften, trick eller inte."
+
 #. max 23 characters
 msgid "Alert distance"
 msgstr "Varningsavstånd"
@@ -404,6 +419,12 @@ msgstr "Bredvid bak"
 #. max 15 characters
 msgid "Alongside front"
 msgstr "Bredvid fram"
+
+msgid "Also rarer than most"
+msgstr "Också ovanligare än de flesta"
+
+msgid "Also rarer than most lists the next two."
+msgstr "Också ovanligare än de flesta visar de två nästa."
 
 msgctxt "tooltip"
 msgid "Also show message text in the chatter's name color."
@@ -568,6 +589,9 @@ msgctxt "tooltip"
 msgid "Back to the More page."
 msgstr "Tillbaka till sidan Mer."
 
+msgid "Backflips"
+msgstr "Backflips"
+
 #. max 11 characters
 msgid "Background"
 msgstr "Bakgrund"
@@ -635,6 +659,9 @@ msgstr "Prestandaprofilerare"
 msgid "Best"
 msgstr "Bäst"
 
+msgid "Best chain"
+msgstr "Bästa kedja"
+
 msgid "Best lap"
 msgstr "Bästa varv"
 
@@ -696,10 +723,6 @@ msgstr "Botten"
 
 msgid "Brand"
 msgstr "Märke"
-
-#. max 15 characters
-msgid "Breakout score"
-msgstr "Breakout-poäng"
 
 #, c-format
 msgid "Breakout score %s"
@@ -1615,6 +1638,9 @@ msgstr "Varje förare längs varvet som Gapstapelns markörer, med ledaren krön
 msgid "Everything"
 msgstr "Allt"
 
+msgid "Everything the stats file has kept since you started using MXBMRP3, not only this year."
+msgstr "Allt statistikfilen har sparat sedan du började använda MXBMRP3, inte bara i år."
+
 msgid "Expand"
 msgstr "Fäll ut"
 
@@ -1831,6 +1857,9 @@ msgstr "Fem varv i rad, alla inom en tiondel"
 msgid "Flat Map"
 msgstr "Platt karta"
 
+msgid "Flip"
+msgstr "Vänd"
+
 msgid "Flipper"
 msgstr "Flipper"
 
@@ -1931,6 +1960,9 @@ msgstr "Frambroms"
 msgid "Front suspension"
 msgstr "Framfjädring"
 
+msgid "Frontflips"
+msgstr "Frontflips"
+
 msgid "Fsu"
 msgstr "Ffj"
 
@@ -1940,6 +1972,9 @@ msgstr "Brä"
 #. max 11 characters
 msgid "Fuel"
 msgstr "Bränsle"
+
+msgid "Fuel burnt adds up every bike and session. Spectating is time spent watching others and replays."
+msgstr "Bränsle bränt räknar ihop alla hojar och pass. Åskådare är tid du tittade på andra och på repriser."
 
 #. max 15 characters
 msgid "Fuel laps left"
@@ -2133,6 +2168,9 @@ msgstr "HUD:ar, notiser och denna meny tonar och glider in och ut, och växel oc
 
 msgid "Hang Time"
 msgstr "Lufttid"
+
+msgid "Hardest hit is the biggest jolt you have taken, in g. Most in one session is your most crashes in a single session."
+msgstr "Hårdaste smällen är den största stöten du har tagit, i g. Flest på ett pass är flest vurpor under ett enda pass."
 
 #. max 15 characters
 msgid "Hazards"
@@ -2362,6 +2400,9 @@ msgstr "Pågår"
 msgctxt "tooltip"
 msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
 msgstr "I lopp. Av: vid mellantider; Gap: live-gap; Gap+ordning: även live-ordning, också på Position och Dash."
+
+msgid "In someone's roost is time spent racing close behind another rider."
+msgstr "I någons roost är tid du körde tätt bakom en annan förare."
 
 msgid "In-game"
 msgstr "I spelet"
@@ -2801,6 +2842,9 @@ msgstr "Underdog"
 
 msgid "Finish on MX2 against a mostly MX1 grid"
 msgstr "Gå i mål på MX2 mot ett mest MX1-fält"
+
+msgid "About this card"
+msgstr "Om kortet"
 
 msgid "Above Your Weight"
 msgstr "Över viktklassen"
@@ -3366,6 +3410,9 @@ msgstr "Oppo"
 msgid "Opponents"
 msgstr "Motståndare"
 
+msgid "Oppos"
+msgstr "Oppos"
+
 msgid "Or turn on Auto-fetch in MXBMRP3 Settings > Records"
 msgstr "Eller Hämta automatiskt: MXBMRP3 Inställningar > Rekord"
 
@@ -3511,6 +3558,9 @@ msgstr "Straff"
 #. max 15 characters
 msgid "Penalty"
 msgstr "Straff"
+
+msgid "Penalty-free streak"
+msgstr "Svit utan straff"
 
 msgid "Per lap"
 msgstr "Per varv"
@@ -4051,6 +4101,9 @@ msgid "Rev limiter"
 msgstr "Varvspärr"
 
 
+msgid "Ridden is the distance you rode on track, from MXBMRP3's own odometer."
+msgstr "Kört är sträckan du körde på banan, från MXBMRP3:s egen vägmätare."
+
 #, c-format
 msgid "Ride %s different bikes"
 msgstr "Kör %s olika hojar"
@@ -4310,6 +4363,9 @@ msgstr "Rullande flöde av lopphändelser: sessionsbyten, snabbaste varv, straff
 
 msgid "Scrubber"
 msgstr "Scrubbare"
+
+msgid "Scrubs"
+msgstr "Scrubs"
 
 #. max 48 characters
 msgid "Seat Time"
@@ -5343,6 +5399,9 @@ msgctxt "tooltip"
 msgid "The bar along each deck's foot. Speed keeps its revs."
 msgstr "Stapeln längst ned på varje deck. Speed behåller varvtalet."
 
+msgid "The best you have ever done, as the stats file keeps it. In a full year, only the records you beat that year."
+msgstr "Det bästa du någonsin gjort, som statistikfilen sparar det. Under ett helt år bara rekorden du slog det året."
+
 msgctxt "tooltip"
 msgid "The field's race news: others' laps, penalties, pit stops, retirements."
 msgstr "Fältets loppnyheter: andras varv, straff, depåstopp, avbrott."
@@ -5413,6 +5472,9 @@ msgstr "Notiskortet som visas när en nivå tas. Av räknar ändå."
 msgctxt "tooltip"
 msgid "The track playing, its controls and the volume to drag."
 msgstr "Låten som spelas, dess knappar och volymen att dra."
+
+msgid "The trick mix is every trick you landed, by kind. Your best chain is your highest score from tricks linked together."
+msgstr "Trickmixen är alla trick du landade, efter sort. Din bästa kedja är din högsta poäng från trick i följd."
 
 msgid "Theme"
 msgstr "Tema"
@@ -5666,6 +5728,9 @@ msgstr "Topplaceringar"
 msgid "Top speed"
 msgstr "Toppfart"
 
+msgid "Top speed is the fastest you have gone on any track and bike."
+msgstr "Toppfart är det snabbaste du har kört på någon bana och hoj."
+
 msgid "Total"
 msgstr "Totalt"
 
@@ -5717,6 +5782,12 @@ msgstr "Bana, server och spelare"
 msgid "Tracked Riders"
 msgstr "Följda förare"
 
+msgid "Tracks you rode this year that you had never ridden before."
+msgstr "Banor du körde i år som du aldrig hade kört förut."
+
+msgid "Tracks, bikes and classes count the different ones you rode. Main class is the class you rode farthest."
+msgstr "Banor, hojar och klasser räknar de olika du körde. Huvudklass är klassen du körde längst sträcka i."
+
 msgctxt "tooltip"
 msgid "Trades every achievement and its counters for a badge. Lap records kept. Click twice; no way back."
 msgstr "Byter alla utmärkelser och deras räknare mot ett märke. Varvrekord behålls. Klicka två gånger; går ej att ångra."
@@ -5726,6 +5797,9 @@ msgstr "Tricksamlare"
 
 msgid "Trick Stack"
 msgstr "Trickstapel"
+
+msgid "Trick mix"
+msgstr "Trickmix"
 
 #. max 43 characters
 msgid "Trick scoring and combos"
@@ -5759,6 +5833,9 @@ msgstr "Turn down"
 
 msgid "Turn achievement toasts off"
 msgstr "Stäng av notiser för utmärkelser"
+
+msgid "Turn downs"
+msgstr "Turn downs"
 
 msgid "Turn off"
 msgstr "Stäng av"
@@ -5833,16 +5910,16 @@ msgid "Uniform"
 msgstr "Enhetlig"
 
 msgctxt "tooltip"
-msgid "Unit for fuel display. Liters or Gallons."
-msgstr "Enhet för bränsle. Liter eller gallon."
+msgid "Unit for fuel display. System follows your Windows region."
+msgstr "Enhet för bränsle. System följer din Windows-region."
 
 msgctxt "tooltip"
-msgid "Unit for speed display. mph or km/h."
-msgstr "Enhet för fart. mph eller km/h."
+msgid "Unit for speed display. System follows your Windows region."
+msgstr "Enhet för fart. System följer din Windows-region."
 
 msgctxt "tooltip"
-msgid "Unit for temperature display. Celsius or Fahrenheit."
-msgstr "Enhet för temperatur. Celsius eller Fahrenheit."
+msgid "Unit for temperature display. System follows your Windows region."
+msgstr "Enhet för temperatur. System följer din Windows-region."
 
 msgid "Unknown"
 msgstr "Okänt"
@@ -6161,6 +6238,9 @@ msgstr "Vilket pakets formuleringar och klipp som används. 'default' är det me
 msgid "Whip It"
 msgstr "Piska till"
 
+msgid "Whips"
+msgstr "Whips"
+
 msgid "White"
 msgstr "Vit"
 
@@ -6232,8 +6312,23 @@ msgstr "Gul"
 msgid "You"
 msgstr "Du"
 
+msgid "You crashed %1 times, and got back up every time."
+msgstr "Du vurpade %1 gånger och kom upp igen varje gång."
+
+msgid "You finished %1 races, won %2 and stood on the podium %3 times."
+msgstr "Du gick i mål i %1 race, vann %2 och stod på pallen %3 gånger."
+
 msgid "You have the latest version."
 msgstr "Du har den senaste versionen."
+
+msgid "You set %1 personal bests."
+msgstr "Du satte %1 personbästa."
+
+msgid "You spent %1 in the air."
+msgstr "Du var %1 i luften."
+
+msgid "You spent %1 on the bike and rode %2."
+msgstr "Du tillbringade %1 på hojen och körde %2."
 
 #. max 25 characters
 msgid "YouTube"
@@ -6272,6 +6367,9 @@ msgctxt "tooltip"
 msgid "Your gap to a reference lap across the whole lap: green where you gained, red where you lost."
 msgstr "Ditt gap till ett referensvarv över hela varvet: grönt där du vann tid, rött där du förlorade."
 
+msgid "Your home track is where you spent the most time on track."
+msgstr "Din hemmabana är där du körde mest tid."
+
 msgctxt "tooltip"
 msgid "Your last and best lap with their gap to your ideal lap, and the ideal itself."
 msgstr "Ditt senaste och bästa varv med gap till ditt idealvarv, och själva idealvarvet."
@@ -6287,6 +6385,9 @@ msgstr "Dina tre senaste varv med gap till ditt bästa, i Varvloggens ordning."
 msgctxt "tooltip"
 msgid "Your numbers: lap and sector times, position, gaps, time left."
 msgstr "Dina siffror: varv- och sektortider, placering, gap, tid kvar."
+
+msgid "Your rider type is the achievement tier you hold that the fewest MXBMRP3 riders reach, from the usage survey. A tier that seven in ten riders reach never counts."
+msgstr "Din förartyp är den utmärkelsenivå du har som minst andel MXBMRP3-förare når, enligt användningsenkäten. En nivå som sju av tio förare når räknas aldrig."
 
 msgctxt "tooltip"
 msgid "Your row and the riders around it, drawn as on Standings."
@@ -6458,3 +6559,349 @@ msgstr "Spel-VRAM"
 msgctxt "tooltip"
 msgid "RAM and graphics memory, the plugin's own and the whole game's, now and the most since launch."
 msgstr "RAM och grafikminne, pluginets eget och hela spelets, nu och det högsta sedan start."
+
+msgid "%1 hours, %2 laps"
+msgstr "%1 timmar, %2 varv"
+
+msgid "%1 moved up a tier"
+msgstr "%1 gick upp en nivå"
+
+msgid "%1 new this year"
+msgstr "%1 nya i år"
+
+msgid "%1 races"
+msgstr "%1 race"
+
+msgid "%1 ridden"
+msgstr "%1 körda"
+
+msgid "Biggest drop: %1"
+msgstr "Största förbättring: %1"
+
+msgid "Open Brapped %d"
+msgstr "Öppna Brapped %d"
+
+msgid "Open Brapped"
+msgstr "Öppna Brapped"
+
+msgid "Brapped not written"
+msgstr "Brapped skrevs inte"
+
+msgid "Copied"
+msgstr "Kopierad"
+
+msgid "Copy failed"
+msgstr "Kopieringen misslyckades"
+
+msgid "Every card is a picture. Save it, or copy it and paste it into Discord."
+msgstr "Varje kort är en bild. Spara den, eller kopiera den och klistra in i Discord."
+
+msgid "Getting faster"
+msgstr "Snabbare"
+
+msgid "Home track"
+msgstr "Hemmabana"
+
+msgid "In someone's roost"
+msgstr "I någons roost"
+
+msgid "Made by MXBMRP3 on this PC. Nothing on this page goes online."
+msgstr "Gjord av MXBMRP3 på den här datorn. Inget på sidan går ut på nätet."
+
+msgid "On the bike"
+msgstr "På hojen"
+
+msgid "On track"
+msgstr "På banan"
+
+msgid "PBs"
+msgstr "PB"
+
+msgid "Podiums"
+msgstr "Pallplatser"
+
+msgid "Ridden"
+msgstr "Kört"
+
+msgid "Since %1"
+msgstr "Sedan %1"
+
+msgid "So far"
+msgstr "Hittills"
+
+msgid "The list ranks tracks by time ridden, not by laps."
+msgstr "Listan rangordnar banor efter körtid, inte efter varv."
+
+msgid "The page template is missing. Reinstall the plugin."
+msgstr "Sidmallen saknas. Installera om pluginet."
+
+msgid "Tricks landed"
+msgstr "Trick landade"
+
+msgid "Up in the air"
+msgstr "Uppe i luften"
+
+msgid "Wins"
+msgstr "Vinster"
+
+msgid "Your %1"
+msgstr "Ditt %1"
+
+msgctxt "tooltip"
+msgid "Your year as share cards, opened in your browser. Nothing goes online."
+msgstr "Ditt år som delbara kort, öppnat i webbläsaren. Inget går ut på nätet."
+
+msgid "airborne"
+msgstr "i luften"
+
+msgid "personal bests"
+msgstr "personbästa"
+
+msgid "Your %d Brapped is ready"
+msgstr "Ditt Brapped för %d är klart"
+
+msgid "Share cards of your year, top left in Settings"
+msgstr "Kort från ditt år, uppe till vänster i Inställningar"
+
+msgid "Your year on the bike"
+msgstr "Ditt år på hojen"
+
+msgid "Click or tap to go on"
+msgstr "Klicka eller tryck för att gå vidare"
+
+msgid "Skip to the cards"
+msgstr "Hoppa till korten"
+
+msgid "Play again"
+msgstr "Spela igen"
+
+msgid "Share your %1"
+msgstr "Dela ditt %1"
+
+msgid "Tracks ridden"
+msgstr "Banor körda"
+
+msgid "Most of it was at %1."
+msgstr "Mest av det på %1."
+
+msgid "Most ridden bike"
+msgstr "Mest körda hoj"
+
+msgid "Main class"
+msgstr "Huvudklass"
+
+msgid "Classes ridden"
+msgstr "Klasser körda"
+
+msgid "New ground"
+msgstr "Ny mark"
+
+msgid "tracks ridden for the first time"
+msgstr "banor körda för första gången"
+
+msgid "Closest to perfect compares a PB with your best sectors there put together. The gap is time you have already shown you can find."
+msgstr "Närmast perfekt jämför ett PB med dina bästa sektorer där ihop. Skillnaden är tid du redan har visat att du kan hitta."
+
+msgid "Closest to perfect: %1"
+msgstr "Närmast perfekt: %1"
+
+msgid "off your best sectors put together"
+msgstr "från dina bästa sektorer ihop"
+
+msgid "Personal records"
+msgstr "Personliga rekord"
+
+msgid "Longest jump"
+msgstr "Längsta hopp"
+
+msgid "Highest jump"
+msgstr "Högsta hopp"
+
+msgid "Longest flight"
+msgstr "Längsta flygtur"
+
+msgid "Longest wheelie"
+msgstr "Längsta wheelie"
+
+msgid "Longest stoppie"
+msgstr "Längsta stoppie"
+
+msgid "Longest day"
+msgstr "Längsta dag"
+
+msgid "Longest session"
+msgstr "Längsta pass"
+
+msgid "Distance flown"
+msgstr "Flygsträcka"
+
+msgid "Bikes ridden"
+msgstr "Hojar körda"
+
+msgid "Rough days"
+msgstr "Tuffa dagar"
+
+msgid "crashes, and back up every time"
+msgstr "vurpor, och upp igen varje gång"
+
+msgid "Hardest hit"
+msgstr "Hårdaste smällen"
+
+msgid "Most in one session"
+msgstr "Flest på ett pass"
+
+msgid "Races are the races you finished. A clean race is one finished without a crash."
+msgstr "Race är de race du gick i mål i. Ett rent race är ett som avslutades utan vurpa."
+
+msgid "Races left early"
+msgstr "Avbrutna race"
+
+msgid "Longest crash-free"
+msgstr "Längst utan vurpa"
+
+msgid "Races left early are races you quit before the finish. Longest crash-free is your longest time riding without a crash."
+msgstr "Avbrutna race är race du lämnade före målgång. Längst utan vurpa är din längsta körtid utan att vurpa."
+
+msgid "Races on 20+ grids"
+msgstr "Race med 20+ förare"
+
+msgid "Racing"
+msgstr "Racing"
+
+msgid "Clean races"
+msgstr "Rena race"
+
+msgid "Rain races"
+msgstr "Race i regn"
+
+msgid "Your rarest feat, which only %1 of riders reach: %2."
+msgstr "Din ovanligaste bedrift, som bara %1 av förarna når: %2."
+
+msgid "Your rarest feat, which %1 of riders reach: %2."
+msgstr "Din ovanligaste bedrift, som %1 av förarna når: %2."
+
+msgid "Your rider type"
+msgstr "Din förartyp"
+
+msgid "Weekend Warrior"
+msgstr "Helgkrigaren"
+
+msgid "Out for the fun of it."
+msgstr "Ute för nöjes skull."
+
+msgid "Only %1 of riders get there."
+msgstr "Bara %1 av förarna når dit."
+
+msgid "%1 of riders get there."
+msgstr "%1 av förarna når dit."
+
+msgid "Your bike of choice was the %1."
+msgstr "Din favorithoj var %1."
+
+msgid "Your cards"
+msgstr "Dina kort"
+
+msgid "Showing up"
+msgstr "På plats"
+
+msgid "days you showed up"
+msgstr "dagar du dök upp"
+
+msgid "Longest streak"
+msgstr "Längsta svit"
+
+msgid "%1 days"
+msgstr "%1 dagar"
+
+msgid "%1 h"
+msgstr "%1 h"
+
+msgid "%1 min"
+msgstr "%1 min"
+
+msgid "%1 s"
+msgstr "%1 s"
+
+msgid "km/h"
+msgstr "km/h"
+
+msgid "mph"
+msgstr "mph"
+
+msgid "Servers ridden"
+msgstr "Servrar körda"
+
+msgid "Fuel burnt"
+msgstr "Bränsle bränt"
+
+msgid "Spectating"
+msgstr "Åskådare"
+
+msgid "The Racer"
+msgstr "Racern"
+
+msgid "The Winner"
+msgstr "Vinnaren"
+
+msgid "The Grinder"
+msgstr "Slitvargen"
+
+msgid "Stopwatch Chaser"
+msgstr "Klockjägaren"
+
+msgid "The Shadow"
+msgstr "Skuggan"
+
+msgid "Holeshot Hunter"
+msgstr "Holeshotjägaren"
+
+msgid "The Charger"
+msgstr "Klättraren"
+
+msgid "The Closer"
+msgstr "Avslutaren"
+
+msgid "Front Runner"
+msgstr "Täten"
+
+msgid "The Survivor"
+msgstr "Överlevaren"
+
+msgid "Server Hopper"
+msgstr "Serverhopparen"
+
+msgid "The Collector"
+msgstr "Samlaren"
+
+msgid "Smooth Operator"
+msgstr "Mjukisen"
+
+msgid "The Flipper"
+msgstr "Volten"
+
+msgid "Sky Pilot"
+msgstr "Himlapiloten"
+
+msgid "Everyone's stats"
+msgstr "Allas statistik"
+
+msgid "Quick guess"
+msgstr "Snabbgissning"
+
+msgid "How far did you ride?"
+msgstr "Hur långt körde du?"
+
+msgid "Which track did you ride most?"
+msgstr "Vilken bana körde du mest?"
+
+msgid "How many times did you crash?"
+msgstr "Hur många gånger kraschade du?"
+
+msgid "Right!"
+msgstr "Rätt!"
+
+msgid "Not quite: %1"
+msgstr "Inte riktigt: %1"
+
+msgid "Your guesses: %1 of %2 right."
+msgstr "Dina gissningar: %1 av %2 rätt."

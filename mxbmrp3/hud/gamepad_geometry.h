@@ -25,6 +25,8 @@
 // ============================================================================
 #pragma once
 
+#include "pack_paint.h"   // PackPaint::Colors (header-only, no deps)
+
 namespace GamepadLayout {
 
 // ---- The metrics this controller layout was authored against (cbbd1a2) ----
@@ -82,6 +84,11 @@ struct PadGeometry {
     float faceButtonSize = 47.0f;   // Square buttons
     float menuButtonWidth = 33.0f, menuButtonHeight = 33.0f;   // Can be non-square
     float stickSize = 83.0f;
+
+    // [paint] color-1 / color-2: the colours the paint layers are drawn in
+    // (pack_paint.h). Rides the base copy like every number here, so a
+    // colourway is these lines and a `base`.
+    PackPaint::Colors paint;
 
     // Position offsets, applied after the base layout calculation.
     float leftTriggerX = 0.041f, leftTriggerY = 0.0143f;

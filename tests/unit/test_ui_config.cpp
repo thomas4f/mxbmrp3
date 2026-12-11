@@ -53,14 +53,24 @@ TEST_CASE("UiConfig: gridOverlayMajorEvery is clamped to [1, 1000]") {
 // honoured it. Both now read the value through this one conversion.
 TEST_CASE("UiConfig: toDisplayTemperature follows the temperature unit") {
     UiConfig& ui = UiConfig::getInstance();
-    ui.setTemperatureUnit(TemperatureUnit::CELSIUS);
+    ui.temperatureUnit().pick(TemperatureUnit::CELSIUS);
     CHECK(ui.toDisplayTemperature(85.4f) == 85);
     CHECK(ui.toDisplayTemperature(85.6f) == 86);
-    ui.setTemperatureUnit(TemperatureUnit::FAHRENHEIT);
+    ui.temperatureUnit().pick(TemperatureUnit::FAHRENHEIT);
     CHECK(ui.toDisplayTemperature(100.0f) == 212);
     CHECK(ui.toDisplayTemperature(0.0f) == 32);
     CHECK(ui.toDisplayTemperature(85.0f) == 185);
-    ui.setTemperatureUnit(TemperatureUnit::CELSIUS);
+    // System: the unit stub's region is metric.
+    ui.temperatureUnit() = UnitSetting<TemperatureUnit>();
+    CHECK(ui.getTemperatureUnit() == TemperatureUnit::CELSIUS);
+    CHECK(ui.toDisplayTemperature(85.4f) == 85);
+}
+
+TEST_CASE("UiConfig: the temperature unit follows the Windows region by default") {
+    UiConfig& ui = UiConfig::getInstance();
+    ui.temperatureUnit().pick(TemperatureUnit::FAHRENHEIT);
+    ui.resetToDefaults();
+    CHECK(ui.temperatureUnit().followSystem);
 }
 
 TEST_CASE("UiConfig: Drop shadow and Glow start on in a shipping build") {

@@ -734,6 +734,26 @@ def release_marks(out_dir, days):
     return [(i, per_day[i][1]) for i in sorted(per_day)]
 
 
+def unrecorded_runs(values, label="not recorded"):
+    """The downloads charts' shaded bands: every run of days with no value, as
+    svg.lines gap ranges. The samples come from the daily job, which cannot fetch
+    a missed day later (GitHub only reports the total as it is now), so a day the
+    job did not run - before tools/release_downloads.py existed, or while the
+    repo's Actions minutes ran out (11-23..11-30) - stays empty for good. Shading
+    every such run, not only the leading one, keeps an outage from reading as a
+    line that simply stops and restarts."""
+    runs, start = [], None
+    for i, v in enumerate(values):
+        if v is None and start is None:
+            start = i
+        elif v is not None and start is not None:
+            runs.append((start, i - 1, label))
+            start = None
+    if start is not None:
+        runs.append((start, len(values) - 1, label))
+    return runs
+
+
 def load_downloads_history(out_dir):
     """usage_survey/downloads_history.csv (tools/release_downloads.py): the total
     downloads as sampled each day, as [(date, total)] date-sorted, or [] when the
@@ -1441,8 +1461,6 @@ def _activity(r, df, started, sessions, axis):
                for d in days]
     if any(v is not None for v in per_day):
         first_day = history[0][0]
-        unrecorded = sum(1 for d in days if d < first_day)
-        dl_gaps = [(0, unrecorded - 1, "not recorded")] if unrecorded else ()
         dl_cum = [totals[d + timedelta(days=1)]
                   if d >= first_day and d + timedelta(days=1) in totals else None
                   for d in days]
@@ -1456,13 +1474,14 @@ def _activity(r, df, started, sessions, axis):
                           [("GitHub releases", dl_cum, svg.PALETTE[0])],
                           subtitle="running total of installer and zip downloads from GitHub, "
                                    "updates included",
-                          gaps=dl_gaps, annotate="ends", end_room=ACTIVITY_END_ROOM),
+                          gaps=unrecorded_runs(dl_cum), annotate="ends",
+                          end_room=ACTIVITY_END_ROOM),
                 "Downloads, cumulative")
         r.chart("activity_downloads_per_day.svg",
                 svg.lines("Downloads per day", xlabels,
                           [("GitHub releases", per_day, svg.PALETTE[0])],
                           subtitle="installer and zip downloads from GitHub each day, updates included",
-                          gaps=dl_gaps, end_room=ACTIVITY_END_ROOM,
+                          gaps=unrecorded_runs(per_day), end_room=ACTIVITY_END_ROOM,
                           marks=release_marks(r.out, days)),
                 "Downloads per day")
 
@@ -2793,6 +2812,13 @@ def selftest():
     # 10-09 has no sample pair: a gap, not a zero, so only 10-10's point is drawn.
     _pl = re.findall(r'<polyline points="([^"]*)"', _dl)
     assert len(_pl) == 1 and " " not in _pl[0], "a missed sample was drawn as zero: " + str(_pl)
+    # Every run of unsampled days is shaded, not only the days before the first
+    # sample: the 11-23..11-30 Actions outage left an interior hole that was drawn
+    # as a bare break in the line.
+    assert unrecorded_runs([None, None, 5, 6, None, None, None, 9, None]) == \
+        [(0, 1, "not recorded"), (4, 6, "not recorded"), (8, 8, "not recorded")], \
+        "unsampled download days must each be shaded"
+    assert unrecorded_runs([1, 2]) == [], "a complete history has no bands"
     # A day keeps its first sample: a same-day rerun changes neither the history
     # nor downloads.json, so the tile, the table and the bullet stay on one sample.
     import release_downloads

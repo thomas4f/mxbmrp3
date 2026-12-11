@@ -29,7 +29,7 @@ framework is [doctest](https://github.com/doctest/doctest), vendored at
 ## What's *not* covered (and how to extend)
 
 The formatting functions in `plugin_utils.**cpp**` (`formatLapTime`,
-`formatSessionClock`, `formatDistance`, `fitText` (its cut, `fitTextInPlace`, is
+`formatSessionClock`, `fitText` (its cut, `fitTextInPlace`, is
 header-only and tested), `sanitizeUntrusted`, the gap formatters, the enum→string
 mappers) are **not** tested here. Compiling that `.cpp` on Linux is currently
 impractical because it reaches into:

@@ -710,10 +710,13 @@ jobs:
           # Built line-by-line rather than as one triple-quoted literal: YAML
           # block scalars strip the block's own indentation, so a multi-line
           # string here reads differently in the file than Python receives it.
-          # Download buttons above the notes, the README's three without its
-          # "latest": each links this release's own file, so an older page
-          # never hands out a newer build. The in-game notes skip a line of
-          # images (text_wrap.h), so these never show up as text there.
+          # Download buttons, the README's three without its "latest": each
+          # links this release's own file, so an older page never hands out a
+          # newer build. They sit under the section's intro or tagline (the
+          # text before its first `### `) and above Added/Changed/Fixed, so the
+          # page opens on what the release is; with no intro they lead. The
+          # in-game notes skip a line of images (text_wrap.h), so these never
+          # show up as text there.
           dl = "https://github.com/%s/releases/download/%s/" % (
               os.environ["REPO"], os.environ["TAG"])
           badge = "https://img.shields.io/badge/Download-%s-%s?style=for-the-badge"
@@ -723,10 +726,14 @@ jobs:
                   ("Installer (MSI)", "Installer_(MSI)", "purple", "mxbmrp3-Setup.msi"),
                   ("ZIP Archive", "ZIP_Archive", "6c757d", "mxbmrp3.zip"),
               ])
-          body = "\n".join([
+          parts = re.split(r"^(?=### )", notes, maxsplit=1, flags=re.M)
+          head, rest = ("", notes)
+          if len(parts) == 2 and parts[0].strip():
+              head, rest = parts[0].strip(), parts[1].strip()
+          body = "\n".join(([head, ""] if head else []) + [
               buttons,
               "",
-              notes,
+              rest,
               "",
               "### Downloads",
               "",

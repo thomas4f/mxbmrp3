@@ -91,7 +91,8 @@ bool DeckHud::drawStandingRows(float x, float y, float w, float h, float bgOpaci
         unsigned long color = hoverBand ? getColor(ColorSlot::MUTED) : resolve(lb.color, ColorSlot::BACKGROUND);
         if (lb.tint && lb.when != F_NONE)
             color = m_rows.ink[lb.when] ? m_rows.ink[lb.when] : toneColor(m_rows.tone[lb.when], nullptr, color);
-        const unsigned long ink = PluginUtils::applyOpacity(color, std::clamp(bgOpacity * lb.opacity, 0.0f, 1.0f));
+        const float boxOpacity = hoverBand ? std::max(lb.opacity, HOVER_BAND_OPACITY) : lb.opacity;
+        const unsigned long ink = PluginUtils::applyOpacity(color, std::clamp(bgOpacity * boxOpacity, 0.0f, 1.0f));
         if (lb.standRim > 0.0f) addStandingRow(x, y, w, h, 0, lb.standRim, ink);   // no fill: the outline only
         else addStandingRow(x, y, w, h, ink, 0.0f, 0);
     }
@@ -104,8 +105,7 @@ bool DeckHud::drawStandingRows(float x, float y, float w, float h, float bgOpaci
 // Upright content keeps its place and the lean overhangs, as Lean's does. The
 // pieces and the left end's turned picture are addSlantFrame's (above).
 void DeckHud::addOneEnd(const ThemeAsset& theme, float x, float y, float w, float h, unsigned long fill) {
-    const unsigned long color = theme.tintable
-        ? fill : PluginUtils::applyOpacity(ColorPalette::WHITE, static_cast<float>((fill >> 24) & 0xFF) / 255.0f);
+    const unsigned long color = theme.artColor(fill);
     const bool back = m_drawStandBack;
     const float band = std::min(theme.frameBorder * DeckLayout::COLUMN_PX, h * 0.5f);
     float l = x, r = x + w;

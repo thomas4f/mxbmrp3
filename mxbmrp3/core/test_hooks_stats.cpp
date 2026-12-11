@@ -19,6 +19,7 @@
 #if defined(MXBMRP3_TEST_BUILD)
 
 #include "stats_manager.h"
+#include <cstdio>
 
 extern "C" {
 
@@ -49,6 +50,33 @@ __declspec(dllexport) void MXBMRP3_Test_StatsOdometerState(double* bikeOdometer,
 // before asserting the dirty-coalescing behaviour.
 __declspec(dllexport) void MXBMRP3_Test_StatsSave() {
     StatsManager::getInstance().save();
+}
+
+// Settings > Stats > Clear all (StatsManager::clearAll -> wipe): Brapped's
+// January reset case needs the wipe without the settings clicks around it.
+__declspec(dllexport) void MXBMRP3_Test_StatsClearAll() {
+    StatsManager::getInstance().clearAll();
+}
+
+// The page's year as the summary reads it: which year, whether it is partial
+// ("so far", all-time) and the distance it shows. The year logic's outcome,
+// without writing the page or opening a browser.
+__declspec(dllexport) void MXBMRP3_Test_BrappedSummary(int* year, int* partial, double* distanceM) {
+    const Brapped::Summary& s = StatsManager::getInstance().brappedSummary();
+    if (year)      *year      = s.year;
+    if (partial)   *partial   = s.partial ? 1 : 0;
+    if (distanceM) *distanceM = s.figures.distanceM;
+}
+
+// Settings > Brapped, short of opening the browser: writes the page beside the
+// stats file and hands back its path ("" when it could not be written).
+// `miles`/`gallons`: the unit settings the button would pass.
+__declspec(dllexport) void MXBMRP3_Test_WriteBrappedPage(char* out, int size, int miles, int gallons) {
+    if (!out || size <= 0) return;
+    Brapped::Units units;
+    units.miles = miles != 0;
+    units.gallons = gallons != 0;
+    snprintf(out, static_cast<size_t>(size), "%s", StatsManager::getInstance().writeBrappedPage(units).c_str());
 }
 
 }  // extern "C"

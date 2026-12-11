@@ -47,7 +47,7 @@ int SpectateHandler::handleSpectateVehicles(int iNumVehicles, Unified::SpectateV
         for (int i = 0; i < iNumVehicles; ++i) {
             if (pasVehicleData[i].raceNum == requested) {
                 // Found the rider - switch to them
-                DEBUG_INFO_F("Spectating rider #%d (%s)", requested, pasVehicleData[i].name);
+                DEBUG_INFO_F("Spectating rider #%d", requested);
                 *piSelect = i;
                 return 1;  // Selection changed
             }

@@ -67,6 +67,18 @@ json_payloads = {
     "json_deep_nest":  b"[" * 2000 + b"]" * 2000,
 }
 
+# stats cases: Brapped's blocks in an otherwise valid stats file - wrong types,
+# huge and negative values, bad year keys - which must load (or drop) cleanly.
+stats_payloads = {
+    "stats_brapped_types": b'{"version": 1, '
+        b'"calendar": {"2026": {"monthSec": [1e400, -5, "x", null, 1, 2, 3, 4, 5, 6, 7, 8], '
+        b'"hourSec": "nope", "days": "zz"}, "x": 3, "99999999": {"monthSec": []}}, '
+        b'"yearStart": {"2026": {"partial": "no", "totals": {"best": {"peakG": "x", "dayH": 1e300, "a": -1}, '
+        b'"sums": [], "topSpeedKey": 7, "trackWins": {"t": 1e300}, "achTier": {"races": 0.5}, '
+        b'"fastestLaps": -3, "cleanRaces": 1e300}}, "abc": {}, "2027": []}, '
+        b'"trackBike": {"t|b": {"races": -4, "wins": 1e9, "podiums": 2}}}',
+}
+
 def write_case(name, settings_bytes, json_map):
     d = os.path.join(OUT, name, "mxbmrp3")
     os.makedirs(d, exist_ok=True)
@@ -84,6 +96,10 @@ for name, data in settings_cases.items():
 # json cases: valid baseline ini + the same malformed payload in every json file
 for name, payload in json_payloads.items():
     write_case(name, BASE.encode(), {f: payload for f in JSON_FILES})
+    names.append(name)
+
+for name, payload in stats_payloads.items():
+    write_case(name, BASE.encode(), {"mxbmrp3_stats.json": payload})
     names.append(name)
 
 with open(os.path.join(OUT, "cases.txt"), "w") as f:

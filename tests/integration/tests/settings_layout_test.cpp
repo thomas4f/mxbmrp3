@@ -197,13 +197,23 @@ int countTooltipRows(const std::vector<std::string>& regions, const char* toolti
 //
 // Then the two became one MASTER_TOGGLE (HudManager::MasterGroup, the tab in
 // the region): one type fewer, every ordinal from 53 down one.
-constexpr int kClickRegionTypeCount = 115;
+//
+// OPEN_BRAPPED (the title band's Brapped button) was appended last: one more
+// type, no ordinal moved.
+//
+// SPEED_UNIT_TOGGLE, FUEL_UNIT_TOGGLE and TEMP_UNIT_TOGGLE then left the enum
+// (the unit rows are shared dropdown descriptors, with System): three fewer
+// types, and every ordinal from 34 up dropped by three -- a pure renumbering.
+constexpr int kClickRegionTypeCount = 113;
 
 }  // namespace
 
 TEST_CASE("settings General tab: click regions survive the layout-helper conversion") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
+    // In Brapped's season, so the title band's Brapped button (hidden Feb-Nov)
+    // is in the sequence (the test build otherwise fixes the clock in June).
+    host.setLocalTime(2026, 12, 5, 12);
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout\\");
     // MARKERS RESET FIRST. The sidebar draws a "New" tag per tagged tab, so the
     // string count below depends on how many are undismissed -- and dismissals
@@ -259,6 +269,9 @@ TEST_CASE("settings General tab: click regions survive the layout-helper convers
 TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
+    // In Brapped's season, so the title band's Brapped button (hidden Feb-Nov)
+    // is in the sequence (the test build otherwise fixes the clock in June).
+    host.setLocalTime(2026, 12, 5, 12);
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout2\\");
 
     host.showSettings(true);
@@ -435,20 +448,23 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     // WIDGETS_TOGGLE and DECKS_TOGGLE became one MASTER_TOGGLE (51): "51:-"
     // on both rows, typecount 116 -> 115, every ordinal from 53 down one;
     // strings unchanged.
+    // OPEN_BRAPPED appended last: typecount 115 -> 116, no ordinal moved. The
+    // Brapped button then joined the title band after the Find field, on every
+    // tab: one region (115:brapped.open), strings 132 -> 133.
     static const char* kGolden =
-        "52:general;52:appearance;52:hotkeys;52:riders;54:-;52:rumble;61:-;52:helmet;73:-;52:director;10:-;52"
-        ":stream_chat;74:-;52:spotter;89:-;52:achievements;40:-;52:updates;47:-;48:-;51:-;52:widgets;51:-;52:"
-        "decks;10:-;52:dash;10:-;52:map;10:-;52:notices;10:-;52:standings;10:-;52:friends;10:-;52:timing;10:"
-        "-;52:lap_log;10:-;52:gap_bar;10:-;52:records;10:-;52:pitboard;52:more;68:general.pb_scope;34:-;34:-;"
-        "68:general.reference;4:general.reference;3:general.reference;108:general.reference;68:general.freeze"
-        ";2:general.freeze;1:general.freeze;107:general.freeze;68:general.live_updates;4:general.live_updates"
-        ";3:general.live_updates;108:general.live_updates;68:general.auto_save;41:-;41:-;68:general.grid_snap"
-        ";35:-;35:-;68:general.screen_clamp;36:-;36:-;68:general.direct_gl;101:-;101:-;68:general.controller;"
-        "4:general.controller;3:general.controller;108:general.controller;68:general.steam_friends;68:general"
-        ".now_playing;68:general.web_server;44:-;44:-;68:general.web_port;45:-;46:-;68:general.auto_switch;49"
-        ":-;49:-;68:general.copy_profile;4:general.copy_profile;3:general.copy_profile;108:general.copy_profi"
-        "le;8:general.reset_profile;9:general.reset_all;53:-;6:-;67:-;112:find.field;typecount=115;strings=13"
-        "2";
+        "49:general;49:appearance;49:hotkeys;49:riders;51:-;49:rumble;58:-;49:helmet;70:-;49:director;10:-;49"
+        ":stream_chat;71:-;49:spotter;86:-;49:achievements;37:-;49:updates;44:-;45:-;48:-;49:widgets;48:-;49:"
+        "decks;10:-;49:dash;10:-;49:map;10:-;49:notices;10:-;49:standings;10:-;49:friends;10:-;49:timing;10:"
+        "-;49:lap_log;10:-;49:gap_bar;10:-;49:records;10:-;49:pitboard;49:more;65:general.pb_scope;31:-;31:-;"
+        "65:general.reference;4:general.reference;3:general.reference;105:general.reference;65:general.freeze"
+        ";2:general.freeze;1:general.freeze;104:general.freeze;65:general.live_updates;4:general.live_updates"
+        ";3:general.live_updates;105:general.live_updates;65:general.auto_save;38:-;38:-;65:general.grid_snap"
+        ";32:-;32:-;65:general.screen_clamp;33:-;33:-;65:general.direct_gl;98:-;98:-;65:general.controller;"
+        "4:general.controller;3:general.controller;105:general.controller;65:general.steam_friends;65:general"
+        ".now_playing;65:general.web_server;41:-;41:-;65:general.web_port;42:-;43:-;65:general.auto_switch;46"
+        ":-;46:-;65:general.copy_profile;4:general.copy_profile;3:general.copy_profile;105:general.copy_profi"
+        "le;8:general.reset_profile;9:general.reset_all;50:-;6:-;64:-;109:find.field;112:brapped.open;typeco"
+        "unt=113;strings=131";
 
     MESSAGE("General tab signature: " << sig);
     CHECK(sig == kGolden);
@@ -527,17 +543,17 @@ TEST_CASE("settings sidebar: the More row opens a page of its tabs") {
     host.draw();
     const std::string top = host.regionSignature();
     REQUIRE(!top.empty());
-    CHECK(has(top, "52:map"));            // the most-used tabs: always listed
-    CHECK(has(top, "52:general"));
-    CHECK(has(top, "52:riders"));         // ...and every global tab
-    CHECK(has(top, "52:spotter"));
-    CHECK(count(top, "52:more;") == 1);   // one More, the per-element section's
-    CHECK_FALSE(has(top, "52:radar"));    // ...and none of its tabs
+    CHECK(has(top, "49:map"));            // the most-used tabs: always listed
+    CHECK(has(top, "49:general"));
+    CHECK(has(top, "49:riders"));         // ...and every global tab
+    CHECK(has(top, "49:spotter"));
+    CHECK(count(top, "49:more;") == 1);   // one More, the per-element section's
+    CHECK_FALSE(has(top, "49:radar"));    // ...and none of its tabs
 
     // Opened by any route, a More tab still isn't a sidebar row.
     host.setActiveTab("Telemetry");
     host.draw();
-    CHECK_FALSE(has(host.regionSignature(), "52:telemetry"));
+    CHECK_FALSE(has(host.regionSignature(), "49:telemetry"));
 
     // The More row opens the page of its tabs.
     float mx = 0.0f, my = 0.0f;
@@ -546,11 +562,11 @@ TEST_CASE("settings sidebar: the More row opens a page of its tabs") {
     host.draw();
     CHECK(host.activeTab() == "More");
     const std::string page = host.regionSignature();
-    CHECK(has(page, "68:radar"));
-    CHECK(has(page, "68:telemetry"));
-    CHECK(has(page, "68:session_charts"));
-    CHECK_FALSE(has(page, "68:riders"));
-    CHECK(count(page, "52:more;") == 1);   // the sidebar is the same height
+    CHECK(has(page, "65:radar"));
+    CHECK(has(page, "65:telemetry"));
+    CHECK(has(page, "65:session_charts"));
+    CHECK_FALSE(has(page, "65:riders"));
+    CHECK(count(page, "49:more;") == 1);   // the sidebar is the same height
 
     // A row's name opens its tab...
     float tx = 0.0f, ty = 0.0f;
@@ -560,12 +576,12 @@ TEST_CASE("settings sidebar: the More row opens a page of its tabs") {
     CHECK(host.activeTab() == "Telemetry");
     // ...which gains the Back button under its content: a TAB region like the
     // sidebar row, the same click. A tab outside More has none (see Map above).
-    CHECK(count(host.regionSignature(), "52:more;") == 1);
-    CHECK(count(host.regionSignature(), "52:more.back;") == 1);
+    CHECK(count(host.regionSignature(), "49:more;") == 1);
+    CHECK(count(host.regionSignature(), "49:more.back;") == 1);
 
     host.clickAbout();
     host.draw();
-    CHECK_FALSE(has(host.regionSignature(), "68:radar"));
+    CHECK_FALSE(has(host.regionSignature(), "65:radar"));
 }
 
 // A More page row's icon switches its HUD, as a sidebar icon does, and the name

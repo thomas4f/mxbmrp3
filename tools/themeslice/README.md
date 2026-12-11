@@ -65,7 +65,7 @@ One line per picture, `<name> x y w h`, plus `out = <folder>` (relative to the
 out = ../../mxbmrp3_data/themes/retro-dark
 frame_corner_tl 8 8 64 64
 ...
-deck_stamp 8 903 90 28
+title_corner_br 152 800 64 64
 ```
 
 `--template` and `--from-theme` write it with the sheet; cutting reads it back,

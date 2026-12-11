@@ -179,10 +179,9 @@ void BaseHud::emitThemedSliceSet(const ThemeAsset& theme, float x, float y,
     // "the theme is just dark" rather than as a bug.
     // Button sprites are always white+alpha and always take the caller's colour,
     // whatever the theme's tintable flag says -- that colour carries state.
-    const unsigned long base = theme.tintable ? this->getColor(ColorSlot::BACKGROUND)
-                                              : ColorPalette::WHITE;
     const unsigned long color = colorOverride ? colorOverride
-                              : PluginUtils::applyOpacity(base, m_fBackgroundOpacity);
+                              : theme.artColor(PluginUtils::applyOpacity(this->getColor(ColorSlot::BACKGROUND),
+                                                                         m_fBackgroundOpacity));
 
     for (int i = 0; i < NineSlice::SLICE_COUNT; ++i) {
         SPluginQuad_t q;

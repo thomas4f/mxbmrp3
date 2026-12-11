@@ -671,9 +671,9 @@ void HudManager::setupDefaultResources() {
     for (const auto& theme : assetMgr.getThemes()) expectedThemeSprites += theme.spriteFiles.size();
     size_t expectedSprites = assetMgr.getTotalTextureSprites() + assetMgr.getIconCount()
                            + expectedThemeSprites
-                           + assetMgr.getGamepadCount() * GamepadSprite::COUNT
-                           + assetMgr.getPitboardCount() * PitboardSprite::COUNT
-                           + assetMgr.getGaugesCount() * GaugeSprite::COUNT
+                           + ownSpriteCount(assetMgr.getGamepads())
+                           + ownSpriteCount(assetMgr.getPitboards())
+                           + ownSpriteCount(assetMgr.getGauges())
                            + assetMgr.getDeckImageCount();
     m_spriteNames.reserve(expectedSprites);
     m_fontNames.reserve(assetMgr.getFontCount());
@@ -714,48 +714,37 @@ void HudManager::setupDefaultResources() {
         themeSprites, assetMgr.getThemeCount());
 
     // Gamepad packs LAST, walking GamepadSprite::kStems in the same order
-    // discoverGamepads() handed out indices in. Unlike the theme block above there
-    // is no per-pack file list to keep in step: both sides iterate the one table,
-    // so "this pack draws another pack's sprites" is not expressible here.
-    for (const GamepadAsset& pad : assetMgr.getGamepads()) {
-        for (int i = 0; i < GamepadSprite::COUNT; ++i) {
-            // A skin's missing stems resolve to its base pack's files -- the
-            // per-stem decision discovery recorded, replayed here so the file
-            // list matches exactly what was accepted.
-            m_spriteNames.push_back(assetMgr.getGamepadPath(
-                pad.spriteFromBase[i] ? pad.baseName : pad.name,
-                GamepadSprite::kStems[i]));
-        }
-    }
+    // discoverGamepads() handed out indices in, each pack's OWN files only
+    // (ownsSprite): a skin's inherited parts draw the base's sprite, registered
+    // once with the base. Unlike the theme block above there is no per-pack file
+    // list to keep in step: both sides iterate the one table.
+    for (const GamepadAsset& pad : assetMgr.getGamepads())
+        for (int i = 0; i < GamepadSprite::COUNT; ++i)
+            if (ownsSprite(pad, i))
+                m_spriteNames.push_back(assetMgr.getGamepadPath(pad.name, GamepadSprite::kStems[i]));
 
-    DEBUG_INFO_F("Added %zu gamepad sprites from %zu packs",
-        assetMgr.getGamepadCount() * GamepadSprite::COUNT, assetMgr.getGamepadCount());
+    DEBUG_INFO_F("Added %d gamepad sprites from %zu packs",
+        ownSpriteCount(assetMgr.getGamepads()), assetMgr.getGamepadCount());
 
     // Pit board packs after the pads, walking PitboardSprite::kStems in the order
     // discoverPitboards() assigned indices in -- same one-table rule.
-    for (const PitboardAsset& board : assetMgr.getPitboards()) {
-        for (int i = 0; i < PitboardSprite::COUNT; ++i) {
-            m_spriteNames.push_back(assetMgr.getPitboardPath(
-                board.spriteFromBase[i] ? board.baseName : board.name,
-                PitboardSprite::kStems[i]));
-        }
-    }
+    for (const PitboardAsset& board : assetMgr.getPitboards())
+        for (int i = 0; i < PitboardSprite::COUNT; ++i)
+            if (ownsSprite(board, i))
+                m_spriteNames.push_back(assetMgr.getPitboardPath(board.name, PitboardSprite::kStems[i]));
 
-    DEBUG_INFO_F("Added %zu pitboard sprites from %zu packs",
-        assetMgr.getPitboardCount() * PitboardSprite::COUNT, assetMgr.getPitboardCount());
+    DEBUG_INFO_F("Added %d pitboard sprites from %zu packs",
+        ownSpriteCount(assetMgr.getPitboards()), assetMgr.getPitboardCount());
 
     // Gauges packs after the boards, walking GaugeSprite::kStems in the order
     // discoverGauges() assigned indices in -- same one-table rule.
-    for (const GaugesAsset& set : assetMgr.getGauges()) {
-        for (int i = 0; i < GaugeSprite::COUNT; ++i) {
-            m_spriteNames.push_back(assetMgr.getGaugesPath(
-                set.spriteFromBase[i] ? set.baseName : set.name,
-                GaugeSprite::kStems[i]));
-        }
-    }
+    for (const GaugesAsset& set : assetMgr.getGauges())
+        for (int i = 0; i < GaugeSprite::COUNT; ++i)
+            if (ownsSprite(set, i))
+                m_spriteNames.push_back(assetMgr.getGaugesPath(set.name, GaugeSprite::kStems[i]));
 
-    DEBUG_INFO_F("Added %zu gauges sprites from %zu packs",
-        assetMgr.getGaugesCount() * GaugeSprite::COUNT, assetMgr.getGaugesCount());
+    DEBUG_INFO_F("Added %d gauges sprites from %zu packs",
+        ownSpriteCount(assetMgr.getGauges()), assetMgr.getGaugesCount());
 
     // Deck layout images after the gauges, each layout's list in the order
     // discoverDecks() assigned indices in (DeckAsset::imagePaths).
@@ -843,19 +832,19 @@ int HudManager::verifySpriteRegistrationOrder(const AssetManager& assetMgr) cons
 
     for (const GamepadAsset& p : assetMgr.getGamepads())
         for (int i = 0; i < GamepadSprite::COUNT; ++i)
-            expect(p.sprites[i],
+            if (p.sprites[i]) expect(p.sprites[i],
                    assetMgr.getGamepadPath(p.spriteFromBase[i] ? p.baseName : p.name,
                                            GamepadSprite::kStems[i]), "gamepad", p.name);
 
     for (const PitboardAsset& b : assetMgr.getPitboards())
         for (int i = 0; i < PitboardSprite::COUNT; ++i)
-            expect(b.sprites[i],
+            if (b.sprites[i]) expect(b.sprites[i],
                    assetMgr.getPitboardPath(b.spriteFromBase[i] ? b.baseName : b.name,
                                             PitboardSprite::kStems[i]), "pitboard", b.name);
 
     for (const GaugesAsset& g : assetMgr.getGauges())
         for (int i = 0; i < GaugeSprite::COUNT; ++i)
-            expect(g.sprites[i],
+            if (g.sprites[i]) expect(g.sprites[i],
                    assetMgr.getGaugesPath(g.spriteFromBase[i] ? g.baseName : g.name,
                                           GaugeSprite::kStems[i]), "gauges", g.name);
 

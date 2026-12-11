@@ -14,10 +14,13 @@
 #if defined(MXBMRP3_TEST_BUILD)
 
 #include "hud_manager.h"
+#include "spotter_manager.h"
 #include "../hud/settings_hud.h"
 
+#include <atomic>
+
 extern int g_spotterListReads;   // settings_tab_spotter.cpp
-extern int g_ttsVoiceReads;      // spotter_manager_audio.cpp
+extern std::atomic<int> g_ttsVoiceReads;   // spotter_manager_audio.cpp (the worker counts)
 
 extern "C" {
 
@@ -29,9 +32,13 @@ __declspec(dllexport) int MXBMRP3_Test_SettingsOnceCycleCount() {
 __declspec(dllexport) int MXBMRP3_Test_SpotterListReads() {
     return g_spotterListReads;
 }
-// Times SpotterManager has enumerated the SAPI voices (once per session).
+// Times SpotterManager's worker has enumerated the SAPI voices (once per session).
 __declspec(dllexport) int MXBMRP3_Test_TtsVoiceReads() {
-    return g_ttsVoiceReads;
+    return g_ttsVoiceReads.load(std::memory_order_relaxed);
+}
+// 1 while the voice list is asked for and not adopted by the game thread yet.
+__declspec(dllexport) int MXBMRP3_Test_TtsVoiceListPending() {
+    return SpotterManager::getInstance().isTtsVoiceListPending() ? 1 : 0;
 }
 
 }  // extern "C"

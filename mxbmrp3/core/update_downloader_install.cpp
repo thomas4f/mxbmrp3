@@ -346,11 +346,13 @@ bool UpdateDownloader::verifyExtractedFiles(const std::string& pluginDir,
 
 // Check if a file should be skipped during extraction
 static bool shouldSkipFile(const std::string& filename) {
-    // Skip documentation files - not needed for runtime
-    if (filename == "LICENSE" ||
-        filename == "README.md" ||
-        filename == "README.txt" ||
-        filename == "THIRD_PARTY_LICENSES.md") {
+    // Skip the manual-install guide - not needed at runtime. LICENSE and
+    // THIRD_PARTY_LICENSES.md are NOT skipped: the installers put them in
+    // mxbmrp3_data (where mapToInstallPath sends them), and the OFL fonts'
+    // and the gamepad art's licences ask for those notices to travel with
+    // every copy, so an update must keep them current.
+    if (filename == "README.md" ||
+        filename == "README.txt") {
         return true;
     }
 
@@ -445,7 +447,7 @@ bool UpdateDownloader::extractAndInstall(const std::vector<char>& zipData, std::
             continue;
         }
 
-        // Skip documentation files (not needed at runtime)
+        // Skip the install guide and other games' .dlo files
         if (shouldSkipFile(filename)) {
             continue;
         }
@@ -564,7 +566,7 @@ bool UpdateDownloader::extractAndInstall(const std::vector<char>& zipData, std::
             continue;
         }
 
-        // Skip documentation files (not needed at runtime)
+        // Skip the install guide and other games' .dlo files
         if (shouldSkipFile(filename)) {
             continue;
         }
