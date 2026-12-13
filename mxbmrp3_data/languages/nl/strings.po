@@ -675,7 +675,7 @@ msgstr "Beste ronde"
 msgid "Best lap time"
 msgstr "Beste rondetijd"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Best sectors combined"
 msgstr "Beste sectoren samen"
 
@@ -978,6 +978,9 @@ msgstr "Verzamel %s straffen"
 
 msgid "Collector"
 msgstr "Verzamelaar"
+
+msgid "Color"
+msgstr "Kleur"
 
 msgctxt "tooltip"
 msgid "Color indicating neutral values (no change)."
@@ -1410,7 +1413,7 @@ msgstr "Déjà Vu"
 msgid "Delta"
 msgstr "Delta"
 
-#. max 15 characters
+#. max 13 characters
 msgid "Delta Trace"
 msgstr "Delta Trace"
 
@@ -1742,7 +1745,7 @@ msgstr "Favoriete Plek"
 msgid "Fbr"
 msgstr "Vra"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Feed of race events"
 msgstr "Overzicht van race-gebeurtenissen"
 
@@ -1925,7 +1928,7 @@ msgstr "Frame Perfect"
 msgid "Frame Rate"
 msgstr "Framerate"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Frame rate and plugin time"
 msgstr "Framerate en plugintijd"
 
@@ -1957,6 +1960,9 @@ msgstr "Van %s"
 
 msgid "Front"
 msgstr "Voor"
+
+msgid "Front and rear"
+msgstr "Voor en achter"
 
 #. max 23 characters
 msgid "Front brake"
@@ -2033,6 +2039,10 @@ msgstr "Gapgrafiek"
 
 msgid "Gap Jumper"
 msgstr "Gatenspringer"
+
+#. max 42 characters
+msgid "Gap across the whole lap"
+msgstr "Gap over de hele ronde"
 
 msgctxt "tooltip"
 msgid "Gap chart: seconds behind the leader (best lap in practice/qual)."
@@ -2404,8 +2414,8 @@ msgid "In Progress"
 msgstr "Bezig"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
-msgstr "In races. Uit: bij de splits; Gaten: live gaten; Gaten+volg.: en live volgorde, ook op Positie en Dash."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
+msgstr "In races. Uit: bij de splits; Gaten: live gaten; Gaten+volg.: ook een live volgorde."
 
 msgid "In someone's roost is time spent racing close behind another rider."
 msgstr "In iemands roost is tijd die je vlak achter een andere rijder reed."
@@ -2693,7 +2703,7 @@ msgstr "Ronden brandstof over, de brandstof en het gemiddelde per ronde."
 msgid "Laps to show"
 msgstr "Te tonen ronden"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Laps, crashes, top speed"
 msgstr "Ronden, crashes, topsnelheid"
 
@@ -3392,9 +3402,6 @@ msgstr "Eénwielertoer"
 msgid "Online"
 msgstr "Online"
 
-msgid "Online lap records"
-msgstr "Online rondrecords"
-
 #. max 8 characters
 msgid "Opacity"
 msgstr "Dekking"
@@ -3585,7 +3592,7 @@ msgstr "Perf."
 msgid "Perfect Race"
 msgstr "Perfecte Race"
 
-#. max 12 characters
+#. max 13 characters
 msgid "Performance"
 msgstr "Performance"
 
@@ -3699,7 +3706,7 @@ msgstr "Poort van de webserver. Wijzig als de standaard al door een ander progra
 msgid "Position"
 msgstr "Positie"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Position and gap charts"
 msgstr "Positie- en gapgrafieken"
 
@@ -4049,6 +4056,9 @@ msgstr "Laad de configuratie opnieuw"
 msgid "Reload the config %s times"
 msgstr "Laad de configuratie %s keer opnieuw"
 
+msgid "Remove"
+msgstr "Verwijderen"
+
 msgctxt "tooltip"
 msgid "Remove the last segment boundary. With none left, the Timing HUD shows normal split/lap timing."
 msgstr "Verwijder de laatste segmentgrens. Zonder grenzen toont de Tijden-HUD gewone split-/rondetijden."
@@ -4185,7 +4195,7 @@ msgstr "Weergave rijdernaam. Uit verbergt de kolom, Kort toont 3 letters, Lang t
 msgid "Riders"
 msgstr "Rijders"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Riders around you"
 msgstr "Rijders om je heen"
 
@@ -5288,6 +5298,9 @@ msgstr "Gewisseld voor de race"
 msgid "System"
 msgstr "Systeem"
 
+msgid "Same as menus"
+msgstr "Zelfde als menu's"
+
 msgid "System default"
 msgstr "Systeemstandaard"
 
@@ -5508,7 +5521,7 @@ msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr "Gas en voorrem: de laatste 2 s en nu."
 
-#. max 43 characters
+#. max 42 characters
 msgid "Throttle, brake, suspension"
 msgstr "Gas, rem, vering"
 
@@ -5780,7 +5793,7 @@ msgstr "Volg bepaalde rijders met eigen kleuren en iconen. Uitgelicht in stand, 
 msgid "Track width"
 msgstr "Baanbreedte"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Track, server and players"
 msgstr "Baan, server en spelers"
 
@@ -5807,7 +5820,7 @@ msgstr "Trickstapel"
 msgid "Trick mix"
 msgstr "Trickmix"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Trick scoring and combos"
 msgstr "Trickscore en combo's"
 
@@ -6232,6 +6245,10 @@ msgstr "Waar de HUD tekent: In-game, een Companion-venster dat je naar een tweed
 msgctxt "tooltip"
 msgid "Where the page icons sit around the card, or Off to hide them."
 msgstr "Waar de pagina-iconen rond de kaart staan, of Uit om ze te verbergen."
+
+msgctxt "tooltip"
+msgid "The language of spoken callouts and subtitles. A voice pack is always English."
+msgstr "De taal van de omroep en de ondertitels. Een stempakket is altijd Engels."
 
 msgctxt "tooltip"
 msgid "Which Windows voice speaks the text-to-speech cues."

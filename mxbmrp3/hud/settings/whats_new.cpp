@@ -36,9 +36,11 @@ namespace {
 // bands does not exist on the Widgets tab until then.
 //
 // A row a PATCH release adds names that patch ("1.37.1"), so its tab tags
-// again for a player who opened it earlier in the line (tabKey).
+// again for a player who opened it earlier in the line (tabKey). 1.37.1 adds
+// the spotter's Language row.
 const Marker kMarkers[] = {
     { SettingsHud::TAB_GENERAL,      "general.live_updates",     "1.37" },
+    { SettingsHud::TAB_SPOTTER,      "spotter.language",         "1.37.1" },
     { SettingsHud::TAB_WIDGETS,      "widgets.prestige",         nullptr, Gate::Unlocked },
 };
 

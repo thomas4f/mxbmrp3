@@ -195,9 +195,9 @@ private:
     // render loop skips a frame whose content is byte-identical to the last, which is
     // the dominant case (the plugin gets no callbacks in menus) -- so anything that
     // changes what should be on screen WITHOUT changing the frame's identity has to say
-    // so here, or the skip strands it indefinitely. Two do: a theme-art reload (same
-    // quads, different pixels) and exposure damage (same everything, but the OS threw
-    // our pixels away). Set from the window thread AND from the render loop, hence
-    // atomic. See the two setters.
+    // so here, or the skip strands it indefinitely. Three do: a theme-art reload (same
+    // quads, different pixels), exposure damage (same everything, but the OS threw
+    // our pixels away) and a backdrop change (setBackground). Set from the window
+    // thread, the render loop AND whichever thread calls setBackground, hence atomic.
     std::atomic<bool> m_forceRepaint{false};
 };

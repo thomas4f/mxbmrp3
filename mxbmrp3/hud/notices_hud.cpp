@@ -1,7 +1,7 @@
 // ============================================================================
 // hud/notices_hud.cpp
 // Notices HUD - displays warnings and PB notifications
-// Shows centered notices above the timing HUD area
+// Shows centered notices in the centre stack's slot under the Dash
 // ============================================================================
 #include "notices_hud.h"
 #include "../core/i18n.h"
@@ -21,21 +21,10 @@
 
 using namespace PluginConstants;
 
-// Center display positioning constants (fixed center-screen layout)
-namespace {
-    // The notice grows UP, with its BOTTOM one row-gap above this divider -- which is
-    // the same line the Timing box starts on. Cell 11; see hud/center_stack.h for the
-    // stack's specification and why this is computed rather than written out.
-    // Stable regardless of the Timing HUD's height (it's below and grows away).
-    // Shared with the Timing HUD so the two centered top-stack panels are the same width.
-    constexpr int NOTICE_WIDTH_CHARS = WidgetDimensions::CENTER_STACK_WIDTH_CHARS;
-
-}
-
 NoticesHud::NoticesHud()
 {
     // TITLE RESTORED, TEMPORARILY. This panel was one of the three the caption was taken
-    // from (see BaseHud::m_titleSupported for the twelve that keep it off). It is back so
+    // from (see BaseHud::m_titleSupported for the eleven that keep it off). It is back so
     // the reason the caption was unwanted can be shown rather than described -- nothing
     // else about this HUD reverted with it: the panel, its body card, the coloured
     // block's outset and the stack spacing are all as the last few commits left them.
@@ -68,7 +57,7 @@ NoticesHud::NoticesHud()
 }
 
 bool NoticesHud::handlesDataType(DataChangeType /*dataType*/) const {
-    return false;  // We poll PluginData directly in update()
+    return false;  // update() polls NoticeTracker's revision
 }
 
 void NoticesHud::update() {
@@ -112,9 +101,7 @@ void NoticesHud::rebuildLayout() {
 // baked-colour theme cannot multiply the meaning away. The plain quad is the
 // fallback when the theme has no button set.
 //
-// Every branch below goes through here so the quad COUNT is uniform: the layout
-// fast path rewrites this span by index, and a branch that pushed its own single
-// quad would desync it.
+// One helper so every branch draws the same shape.
 // A notice IS a button shape: a small coloured rectangle whose colour is state.
 // This reimplemented addButtonQuad exactly -- themed branch, offset, sprite, colour
 // -- which is the duplication that helper was written to end.
@@ -130,7 +117,7 @@ void NoticesHud::addNoticeBackground(float x, float y, float w, float h, unsigne
     // to choose -- a theme wanting the colour edge to edge ships flat button art.
     //
     // NOT opaque: a notice borrows a button's shape but is not a control. These ship at
-    // 10% background opacity -- a whisper over the track -- and the button rule (a thing
+    // 33% background opacity -- a whisper over the track -- and the button rule (a thing
     // you click stays legible) would make every one a solid box.
     addButtonQuad(x, y, w, h, color, /*opaque=*/false);
 }
@@ -143,7 +130,8 @@ void NoticesHud::rebuildRenderData() {
     // The notice up right now, already resolved through the priority ladder and the
     // enabled mask (NoticeTracker::resolveCurrent):
     // WRONG WAY > HAZARD AHEAD > BLUE FLAG > LAPPER AHEAD > OVERTIME > ALL-TIME PB >
-    // FASTEST LAP > SESSION PB > SEGMENT > FINISHED > LAST LAP > DEFAULT SETUP
+    // FASTEST LAP > SESSION PB > SEGMENT > FINISHED > LAST LAP > DEFAULT SETUP >
+    // TRACK CHANGED
     const NoticeTracker::Notice& notice = NoticeTracker::getInstance().current();
     using Kind = NoticeTracker::Kind;
 
@@ -300,15 +288,13 @@ void NoticesHud::resetToDefaults() {
     // default). Fresh installs only -- an upgraded INI keeps the panel on.
     m_bVisible = false;
     // Off by DEFAULT, not unavailable -- the toggle is in the Notices tab. Switching
-    // it on promotes this widget from a bare coloured slab to a real panel with the
-    // slab as its content; see rebuildRenderData for why the panel keeps the slab's
-    // outer width instead of growing around it.
+    // it on adds the caption row; the panel is there either way.
     m_bShowTitle = false;
     setTextureVariant(0);  // No texture by default
     m_fBackgroundOpacity = SettingsLimits::DEFAULT_OPACITY;
     setScale(1.0f);
     // The spot under the Dash that the Gap Bar and Timing share: offsetX is the
-    // CENTRE (all four centred elements agree since settings v7), offsetY the top.
+    // CENTRE (every centred element agrees since settings v7), offsetY the top.
     setPosition(CENTER_ANCHOR_X, CenterStack::underDashBoxTop());
     m_enabledNotices = NOTICE_DEFAULT;
     m_noticeDurationMs = DEFAULT_NOTICE_DURATION_MS;

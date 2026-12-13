@@ -136,14 +136,17 @@ void GapBarHud::rebuildRenderData() {
     clearStrings();
     m_quads.clear();
     m_markerWidth = 0.0f;   // renderRiderMarkers sets it again where markers draw
+    // The running order, polled once per rebuild: labels and colours below read
+    // RunningOrder::placeOf, so the whole bar reads one order
+    PluginData::getInstance().getRunningOrder().poll();
 
     // Get scaled dimensions
     auto dim = getScaledDimensions();
 
     // THE PANEL IS WHAT LINES UP, so the width setting scales the PANEL and the bar is
-    // whatever interior the plan hands back. Notices, Timing and Version each pass
+    // whatever interior the plan hands back. Notices and Timing each pass
     // CenterStack::boxWidth as their minPanelW; passing the same number here at the 50%
-    // default makes all four panels identical -- including whatever the plan rounds to,
+    // default makes all three panels identical -- including whatever the plan rounds to,
     // which arithmetic on the bar could not guarantee. Sizing the BAR to their box
     // instead leaves this panel one padding wider per side, because the bar is content
     // and their box is a panel -- 2 * dim.paddingH, themed or not. The markers are drawn
@@ -217,14 +220,14 @@ void GapBarHud::rebuildRenderData() {
     // to the ask stops a strip above the card it is meant to fill.
     barHeight = plan.sectionBoxH();
     // The bar IS the plan's content column, so it inherits the panel's rounding and
-    // the four panels share an edge exactly.
+    // the three panels share an edge exactly.
     float barWidth = plan.contentW();
 
     const float insetL = static_cast<float>(plan.g.rowsX) * plan.cellW;
     const float boxWidth = plan.width();
     const float boxHeight = plan.height();
 
-    // CENTRE-ANCHORED, as all four centred elements are: offsetX is this panel's
+    // CENTRE-ANCHORED, as every centred element is: offsetX is this panel's
     // CENTRE, so the layout is just half its own width to the left of it and a width
     // change grows the bar symmetrically instead of walking an edge.
     //
@@ -267,78 +270,7 @@ void GapBarHud::rebuildRenderData() {
 
     // ==== GAP BAR (grows from center based on live gap - never frozen) ====
     if (m_showGapBar) {
-        // Always use live gap for the bar visualization (use cached value)
-        int gap = 0;
-        const PluginData& data = PluginData::getInstance();
-
-        if (data.hasValidLiveGap(getReference())) {
-            gap = data.getLiveGap(getReference());
-        }
-
-        // Calculate bar extent: gap / range = percentage of half-bar
-        // Positive gap (behind) = grow left (red), negative gap (ahead) = grow right (green)
-        float gapRatio = static_cast<float>(gap) / static_cast<float>(effectiveRangeMs(gap));
-        gapRatio = std::max(-1.0f, std::min(1.0f, gapRatio));  // Clamp to -1..1
-
-        // THE FILL'S TRAVEL SPANS THE CARD'S DRAWN BOX, the horizontal half of the
-        // same change the outset below makes vertically -- stated in the card's own
-        // terms (PanelPlan::sectionBoxW), not as barWidth plus the LEFT inset mirrored,
-        // which reaches the card's edges only while the [content] terms are
-        // left/right symmetric -- and not the INNER rect, inset by innerInsetH, which
-        // exists for the rider markers and would stop a maxed-out gap short of the
-        // box.
-        //
-        // THE CONSEQUENCE, stated because it is a real trade: the fill and the rider
-        // markers do not share one scale. The markers stay on the inner rect, so a
-        // full-scale fill reaches slightly past where a marker can sit. They measure
-        // different things -- the fill is your gap, the markers are riders -- and the
-        // alternative is a fill that cannot touch the box it lives in.
-        float halfWidth = plan.sectionBoxW() / 2.0f;
-        float centerX = plan.sectionBoxCenterX();
-
-        if (std::abs(gapRatio) > 0.001f) {
-            float quadX, quadWidth;
-            unsigned long fillColor;
-
-            if (gapRatio > 0.0f) {
-                // Behind (slower) - grow left from center, red
-                quadWidth = halfWidth * gapRatio;
-                quadX = centerX - quadWidth;
-                gapTextSlab = this->getColor(ColorSlot::NEGATIVE);
-                fillColor = PluginUtils::applyOpacity(gapTextSlab, m_fBackgroundOpacity);
-            } else {
-                // Ahead (faster) - grow right from center, green
-                quadWidth = halfWidth * (-gapRatio);
-                quadX = centerX;
-                gapTextSlab = this->getColor(ColorSlot::POSITIVE);
-                fillColor = PluginUtils::applyOpacity(gapTextSlab, m_fBackgroundOpacity);
-            }
-
-            // FULL HEIGHT OF THE CONTENT BOX, not the marker inset. The fill is the one
-            // thing here whose SIZE is the reading -- how far off the reference you are
-            // -- and drawn a quarter row short at each end it floats inside the card
-            // with a dark margin above and below. innerInsetV exists to keep the rider
-            // MARKERS clear of the box edges (icons, not a bar), not the fill.
-            //
-            // Only the vertical is freed. The fill's WIDTH stays on the inner rect,
-            // because that is the coordinate system the markers are placed in: a fill
-            // scaled to the box while markers are scaled to the inner rect would put a
-            // full-scale fill edge somewhere no marker can ever reach.
-            // THROUGH THE THEME'S BUTTON SLICES, like the Notices slab beside it: both
-            // are a coloured block whose colour is the reading, and a theme that gives
-            // its buttons a shape should give these the same one. A hand-rolled
-            // SOLID_COLOR quad is the duplication addButtonQuad exists to end -- and
-            // draws a flat rectangle inside a bevelled card on a themed gap bar.
-            //
-            // NOT opaque: like the notice slabs, this is a translucent reading over the
-            // track rather than a control, and the button rule (a thing you click stays
-            // legible) would flatten it to a solid box.
-            // ...and it spans the card exactly, because startY/barHeight ARE the card.
-            // Adding an outset back on at BOTH ends (the top inset twice) would be
-            // short at the bottom by however much the two insets differ -- invisible
-            // on a symmetric border, short of its own content on an asymmetric one.
-            addButtonQuad(quadX, startY, quadWidth, barHeight, fillColor, /*opaque=*/false);
-        }
+        gapTextSlab = renderGapFill(plan, startY, barHeight);
     }
 
     // ==== SPLIT TICKS (over the fill, under the riders) ====
@@ -352,7 +284,7 @@ void GapBarHud::rebuildRenderData() {
         renderRiderMarkers(startX + innerInsetH, startY + innerInsetV, innerWidth, innerHeight, dim);
     }
 
-    // ==== GAP TEXT (centered inside bar, primary color) - conditionally rendered ====
+    // ==== GAP TEXT (centred in the bar, delta colour) - conditionally rendered ====
     if (!m_showGapText) {
         // Skip gap text - user wants pure flat map mode
         // The BOX, not the bar: the box is what the user sees and grabs, and with a
@@ -362,7 +294,7 @@ void GapBarHud::rebuildRenderData() {
         return;
     }
 
-    // ==== GAP TEXT (centered inside bar, primary color) ====
+    // ==== GAP TEXT (centred in the bar, delta colour) ====
     // X: the CARD's centre (PanelPlan::sectionBoxCenterX -- the bar's own centre
     // only while the [content] terms are symmetric), Y: INK-centred in the bar,
     // the same solve TimingHud's big time and the Notices message use.
@@ -432,6 +364,81 @@ void GapBarHud::rebuildRenderData() {
     setBounds(boxLeft, boxTop, boxLeft + boxWidth, boxTop + boxHeight);
 }
 
+// The gap fill: grows from the card's centre by the LIVE gap (never frozen).
+// Returns the slab colour the gap text will land on, or 0 when no fill is drawn.
+unsigned long GapBarHud::renderGapFill(const PanelPlan& plan, float startY, float barHeight) {
+    unsigned long slab = 0;
+    // Always use live gap for the bar visualization (use cached value)
+    int gap = 0;
+    const PluginData& data = PluginData::getInstance();
+
+    if (data.hasValidLiveGap(getReference())) {
+        gap = data.getLiveGap(getReference());
+    }
+
+    // Calculate bar extent: gap / range = percentage of half-bar
+    // Positive gap (behind) = grow left (red), negative gap (ahead) = grow right (green)
+    float gapRatio = static_cast<float>(gap) / static_cast<float>(effectiveRangeMs(gap));
+    gapRatio = std::max(-1.0f, std::min(1.0f, gapRatio));  // Clamp to -1..1
+
+    // THE FILL'S TRAVEL SPANS THE CARD'S DRAWN BOX, the horizontal half of the
+    // same change the outset below makes vertically -- stated in the card's own
+    // terms (PanelPlan::sectionBoxW), not as barWidth plus the LEFT inset mirrored,
+    // which reaches the card's edges only while the [content] terms are
+    // left/right symmetric -- and not the INNER rect, inset by innerInsetH, which
+    // exists for the rider markers and would stop a maxed-out gap short of the
+    // box.
+    //
+    // THE CONSEQUENCE, stated because it is a real trade: the fill and the rider
+    // markers do not share one scale. The markers stay on the inner rect, so a
+    // full-scale fill reaches slightly past where a marker can sit. They measure
+    // different things -- the fill is your gap, the markers are riders -- and the
+    // alternative is a fill that cannot touch the box it lives in.
+    float halfWidth = plan.sectionBoxW() / 2.0f;
+    float centerX = plan.sectionBoxCenterX();
+
+    if (std::abs(gapRatio) > 0.001f) {
+        float quadX, quadWidth;
+        unsigned long fillColor;
+
+        if (gapRatio > 0.0f) {
+            // Behind (slower) - grow left from center, red
+            quadWidth = halfWidth * gapRatio;
+            quadX = centerX - quadWidth;
+            slab = this->getColor(ColorSlot::NEGATIVE);
+            fillColor = PluginUtils::applyOpacity(slab, m_fBackgroundOpacity);
+        } else {
+            // Ahead (faster) - grow right from center, green
+            quadWidth = halfWidth * (-gapRatio);
+            quadX = centerX;
+            slab = this->getColor(ColorSlot::POSITIVE);
+            fillColor = PluginUtils::applyOpacity(slab, m_fBackgroundOpacity);
+        }
+
+        // FULL HEIGHT OF THE CONTENT BOX, not the marker inset. The fill is the one
+        // thing here whose SIZE is the reading -- how far off the reference you are
+        // -- and drawn a quarter row short at each end it floats inside the card
+        // with a dark margin above and below. innerInsetV exists to keep the rider
+        // MARKERS clear of the box edges (icons, not a bar), not the fill.
+        //
+        // THROUGH THE THEME'S BUTTON SLICES, like the Notices slab beside it: both
+        // are a coloured block whose colour is the reading, and a theme that gives
+        // its buttons a shape should give these the same one. A hand-rolled
+        // SOLID_COLOR quad is the duplication addButtonQuad exists to end -- and
+        // draws a flat rectangle inside a bevelled card on a themed gap bar.
+        //
+        // NOT opaque: like the notice slabs, this is a translucent reading over the
+        // track rather than a control, and the button rule (a thing you click stays
+        // legible) would flatten it to a solid box.
+        // ...and it spans the card exactly, because startY/barHeight ARE the card.
+        // Adding an outset back on at BOTH ends (the top inset twice) would be
+        // short at the bottom by however much the two insets differ -- invisible
+        // on a symmetric border, short of its own content on an asymmetric one.
+        addButtonQuad(quadX, startY, quadWidth, barHeight, fillColor, /*opaque=*/false);
+    }
+    return slab;
+}
+
 // No setScale override: this panel is CENTRE-ANCHORED (offsetX is its centre),
 // so the layout recentres on every width change and scaling needs no offset
 // compensation. A setScaleKeepingCenter override ON TOP of that recentring
@@ -467,7 +474,7 @@ void GapBarHud::resetToDefaults() {
     // Settings
     m_freezeDurationMs = FreezeDuration::FOLLOW_DEFAULT;
     m_markerMode = MarkerMode::GHOST;  // Default to ghost-only
-    m_labelMode = LabelMode::NONE;     // No labels by default (like MapHud default)
+    m_labelMode = LabelMode::NONE;     // No labels by default
     m_labelAnchor = LabelAnchor::BELOW;  // ...and under the marker, like the other two
     m_riderColorMode = RiderColorMode::RELATIVE_POS;  // Default to position-based coloring
     m_riderIconIndex = 0;              // 0 = use default icon (circle-chevron-up)
@@ -551,8 +558,9 @@ unsigned long GapBarHud::calculateRiderColor(int riderRaceNum, int displayRaceNu
             if (!pluginData.isRaceSession()) {
                 return this->getColor(ColorSlot::NEUTRAL);
             }
-            int playerPosition = pluginData.getDisplayPositionForRaceNum(displayRaceNum);
-            int riderPosition = pluginData.getDisplayPositionForRaceNum(riderRaceNum);
+            const RunningOrder& running = PluginData::getInstance().getRunningOrder();
+            int playerPosition = running.placeOf(displayRaceNum);
+            int riderPosition = running.placeOf(riderRaceNum);
 
             return PluginUtils::getRelativePositionColor(
                 playerPosition, riderPosition, playerLaps, riderLaps,
@@ -675,7 +683,7 @@ int GapBarHud::collectMarkers(const Unified::TrackPositionData* riders, int coun
             float trackPos = pos.trackPos;
             if (trackPos < 0.0f || trackPos > 1.0f) continue;
 
-            // Calculate color using RELATIVE_POS logic (handles tracked rider colors)
+            // Colour per the selected mode (also handles tracked rider colours)
             unsigned long riderColor = calculateRiderColor(pos.raceNum, displayRaceNum);
 
             // Check for tracked rider custom icon
@@ -731,7 +739,8 @@ int GapBarHud::collectMarkers(const Unified::TrackPositionData* riders, int coun
 // ============================================================================
 void GapBarHud::renderRiderMarkers(float innerX, float innerY, float innerWidth, float innerHeight,
                                     const ScaledDimensions& dim) {
-    const PluginData& pluginData = PluginData::getInstance();
+    // Labels show places in the running order, live with Live updates on Gaps+order
+    const RunningOrder& running = PluginData::getInstance().getRunningOrder();
 
     // Icon size scaled with HUD and marker scale (matches MapHud/StandingsHud pattern)
     // DEFAULT_MARKER_BASE_SIZE is full size, so halfSize = 0.006 * scale * markerScale
@@ -764,7 +773,7 @@ void GapBarHud::renderRiderMarkers(float innerX, float innerY, float innerWidth,
             renderMarkerIcon(markerX, markerY, iconSize, m.sprite, m.color, m.shape);
             // No label for ghost - it's your own best lap
             if (m.kind == MarkerKind::OPPONENT && m_labelMode != LabelMode::NONE) {
-                int position = pluginData.getDisplayPositionForRaceNum(m.raceNum);
+                int position = running.placeOf(m.raceNum);
                 renderMarkerLabel(markerX, markerY, iconHalfSize, m.raceNum, position, dim);
             }
             continue;
@@ -779,7 +788,7 @@ void GapBarHud::renderRiderMarkers(float innerX, float innerY, float innerWidth,
 
         // Render label for self if enabled
         if (m_labelMode != LabelMode::NONE) {
-            int position = pluginData.getDisplayPositionForRaceNum(m.raceNum);
+            int position = running.placeOf(m.raceNum);
             renderMarkerLabel(markerX, selfY, selfIconSize / 2.0f, m.raceNum, position,
                               dim, selfBoost);
         }
@@ -829,7 +838,8 @@ void GapBarHud::followSpectateClick() {
 }
 
 // ============================================================================
-// Render a label below a marker (position and/or race number) - matches MapHud style
+// Render a marker's label (position and/or race number; side per m_labelAnchor,
+// below by default) - matches MapHud style
 // ============================================================================
 void GapBarHud::renderMarkerLabel(float centerX, float centerY, float iconHalfSize,
                                    int raceNum, int position, const ScaledDimensions& dim,

@@ -6,6 +6,7 @@
 // unchanged.
 // ============================================================================
 #include "spotter_manager.h"
+#include <windows.h>
 
 #include "plugin_data.h"
 #include "plugin_utils.h"
@@ -28,17 +29,17 @@
 // COST: a handful of standings lookups per CUE, which is a few per lap, not
 // per frame. Nothing here belongs on the Draw path.
 //
-// The live gaps here and the gap_* CUES are deliberately different numbers and
-// both are right: a cue reports the STOPWATCH value from the last shared
-// timing point (spotter_pace.h), which is what a spotter says at the line;
-// {gap_to_ahead} is where the gap is NOW, which is what a template asking mid-cue
-// wants. The trend pair comes from the pace tracker, so it moves at crossings.
+// The gaps here and the gap_* CUES are one ruler: the STOPWATCH value from a
+// shared timing point (spotter_pace.h). A cue reports the one just measured;
+// {gap_to_ahead} is the last such measurement, served only while it still
+// names the same neighbour. The trend pair comes from the pace tracker, so it moves at crossings.
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
     // NEVER overwrite a value the emitter already set. Where both have an
     // answer the EVENT's is the better one: the gap cues carry the stopwatch
-    // gap from the last shared timing point, and clobbering that with the live
-    // estimate computed below would quietly replace a measurement with a
-    // guess. Assign through this rather than to the field directly.
+    // gap just measured at this timing point, and clobbering that with the
+    // cached one served below would quietly replace it with an older
+    // measurement. Assign through this rather than to the field directly.
     auto fill = [](std::string& field, std::string value) {
         if (field.empty()) field = std::move(value);
     };
@@ -533,8 +534,8 @@ void SpotterManager::emitCue(const char* key, SpotterPhrase::Category cat,
     if (it == m_pack.phrases.end() && rowKey != key) {
         it = m_pack.phrases.find(key);
     }
-    // ...then the key this one refines, so a pack that wrote `gap_ahead` with
-    // {trend_ahead} in it covers the trend cases too (spotter_cue_pack.h).
+    // ...then the key this one refines, so a pack that wrote `gap_behind` with
+    // {trend_behind} in it covers the trend cases too (spotter_cue_pack.h).
     if (it == m_pack.phrases.end()) {
         if (const char* base = SpotterCuePack::fallbackCueKey(key)) {
             it = m_pack.phrases.find(base);
@@ -620,8 +621,8 @@ void SpotterManager::emitCue(const char* key, SpotterPhrase::Category cat,
     }
 #endif
     if (text.empty() && mixFiles.empty() && !wavName) return;  // silent
-    // A cue with something to play, whichever backend plays it (the shipped
-    // pack is all .wav; the TTS path alone would never count it).
+    // A cue with something to play, whichever backend plays it (a recorded
+    // pack is all .wav; counting on the TTS path alone would miss it).
     StatsManager::getInstance().exploration().onSpotterCallout();   // Backseat Driver
 
 #if MXBMRP3_SPOTTER_PROBE
@@ -783,7 +784,7 @@ void SpotterManager::previewVoice(bool ttsOnly) {
         SpotterPhrase::say("point") + " " + SpotterPhrase::numberWords(kPreviewTenths);
 
     // A pack may write its own sample line, with its own recorded segments —
-    // `voice_preview` / `preview_mix`, ordinary cue rows. Absent, the assembly below
+    // `voice_preview` / `voice_preview_mix`, ordinary cue rows. Absent, the assembly below
     // uses ONLY chunks the pack format guarantees (rider.wav, num_*, point.wav),
     // so a voice_preview works for a pack whose author never heard of the key.
     // The voice_preview is a cue like any other, so it sees the same variables —

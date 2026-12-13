@@ -23,7 +23,6 @@ namespace {
     // The shared small-widget width, not a local 8: this widget tiles with the
     // gauges beside it, and a private copy is how that stops being true.
     constexpr int FUEL_WIDGET_WIDTH = WidgetDimensions::SMALL_WIDGET_WIDTH;
-    constexpr float FUEL_WIDGET_Y = 0.2776f;  // Base Y position for fuel widget
 
     // Format a value (+ optional unit) into the compact widget. Once the value
     // reaches double digits the extra character would push a right-justified

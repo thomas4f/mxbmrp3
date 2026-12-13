@@ -1,6 +1,6 @@
 // ============================================================================
 // hud/speedo_widget.h
-// Speedo widget - displays rotating needle (0-230 km/h) with dial background
+// Speedo widget - displays rotating needle with dial background
 // ============================================================================
 #pragma once
 

@@ -266,7 +266,7 @@ SettingsHud::SettingsHud(IdealLapHud* idealLap, LapLogHud* lapLog, FriendsHud* f
     // Pre-allocate vectors
     m_quads.reserve(1);
     m_strings.reserve(60);  // Less text now with tabs
-    m_clickRegions.reserve(90);  // Sized for largest tab (TAB_RIDERS: 30 server + 48 tracked cells + pagination)
+    m_clickRegions.reserve(90);  // A starting size; the vector grows
 
     // Start hidden
     hide();
@@ -315,7 +315,7 @@ void SettingsHud::hide() {
     // had even loaded. A file carrying whatsNewSeen then overwrote it on load and
     // hid the bug; a file WITHOUT that key (fresh install, or any 1.28 INI) kept it
     // and saved it, permanently spending the General tab's next marker on a player
-    // who was never shown one. Latent today only because no marker names that tab.
+    // who was never shown one. 1.37's Live updates marker is on that tab.
     const bool wasVisible = m_bVisible;  // vis-gate: transition edge, not a render gate
     m_bVisible = false;
     // The tab that was open when the panel closed counts as seen, which the CLICK
@@ -389,6 +389,7 @@ void SettingsHud::showWhatsNew() {
     showTab(WhatsNew::firstTabWithNews());
 }
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void SettingsHud::update() {
     if (!m_bVisible) return;  // vis-gate: menu is active-surface-only (see show())
     if (m_openingPress && !InputManager::getInstance().getLeftButton().isPressed) m_openingPress = false;
@@ -752,8 +753,8 @@ void SettingsHud::rebuildLayout() {
     //
     // NO invalidateTallestTab() HERE. This runs on every frame of a drag -- a drag
     // is a position change and arrives as a layout dirty exactly like a scale change
-    // does -- and dropping the measurement made the next rebuild re-lay all
-    // twenty-eight tabs, per frame, to re-derive a number that a drag cannot move.
+    // does -- and dropping the measurement made the next rebuild re-lay every
+    // tab, per frame, to re-derive a number that a drag cannot move.
     // The measurement is keyed on what actually moves it now (SettingsHud::MetricsKey:
     // the row metrics and the theme generation), so a scale or theme change still
     // re-measures and a drag does not.

@@ -83,7 +83,7 @@ SessionChartsHud::SessionChartsHud() {
     m_bContentSections = true;
 
     // Reserve hint only (grown on rebuild, not per frame). Covers the default
-    // 2-chart view over a long race (2 × 10 rows × ~100 laps × 2 for line+dot); the
+    // one-chart view over a long race (10 rows × ~100 laps, sector points on); the
     // rare 4-chart + max-rows + full MAX_LAP_LOG_STORAGE config reallocs a little.
     m_quads.reserve(4096);
     m_strings.reserve(64);
@@ -536,7 +536,7 @@ void SessionChartsHud::drawChart(ChartType type, float x, float y, float w, floa
 }
 
 // Placeholder for a race-only chart shown in a non-race session (practice/qual):
-// position/trace/gap need a mass-start cumulative race to mean anything.
+// the race trace needs a mass-start cumulative race to mean anything.
 void SessionChartsHud::drawRaceOnlyNote(float x, float y, float w, float h) {
     const auto dims = getScaledDimensions();
     addString(TR("Race sessions only"), x + w * 0.5f, y + h * 0.5f - dims.lineHeightNormal * 0.5f,

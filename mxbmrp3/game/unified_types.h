@@ -86,8 +86,8 @@ enum class CommunicationType {
     Unknown = 0,
     StateChange = 1,
     Penalty = 2,
-    PenaltyClear = 3,   // GP Bikes, WRS, KRP only
-    PenaltyChange = 4   // GP Bikes, WRS, KRP only
+    PenaltyClear = 3,   // GP Bikes, WRS only
+    PenaltyChange = 4   // GP Bikes, WRS only
 };
 
 // Penalty types
@@ -107,7 +107,7 @@ enum class Session : int {
     Waiting          = 0,
     Practice         = 1,
     PreQualify       = 2,    // MX Bikes only
-    QualifyPractice  = 3,    // MX Bikes only (still emitted despite doc removal)
+    QualifyPractice  = 3,    // MX Bikes only (see mxbikes_adapter.h toCanonicalSession)
     Qualify          = 4,
     Warmup           = 5,
     Race1            = 6,    // MX Bikes only (multi-heat events)
@@ -244,7 +244,7 @@ struct TelemetryData {
     int crashed = 0;                // 1 = crashed/detached
 
     // Input state
-    float steer = 0;                // degrees (bikes) or -1 to 1 (cars/karts)
+    float steer = 0;                // degrees (all games; negative = right)
     float brake = 0;                // 0-1 (combined for cars, front for bikes)
 
     // Temperatures
@@ -459,7 +459,7 @@ struct RaceCommunicationData {
     int lap;                        // Lap index
     PenaltyType penaltyType;
     int penaltyTime;                // milliseconds
-    int penaltyIndex;               // For clear/change (GP Bikes, WRS, KRP)
+    int penaltyIndex;               // For clear/change (GP Bikes, WRS)
 
     RaceCommunicationData() {
         memset(this, 0, sizeof(*this));

@@ -26,6 +26,8 @@
 #include "tracked_riders_manager.h"
 #include "update_checker.h"
 #include "../hud/achievement_widget.h"
+#include "../hud/settings_hud.h"
+#include "../hud/settings/settings_layout.h"
 
 #include <cstring>
 
@@ -117,6 +119,30 @@ __declspec(dllexport) void MXBMRP3_Test_SetHudsEnabled(int enabled) {
 __declspec(dllexport) void MXBMRP3_Test_SetMasterEnabled(int group, int enabled) {
     if (group < 0 || group >= HudManager::MASTER_GROUP_COUNT) return;
     HudManager::getInstance().setGroupEnabled(static_cast<HudManager::MasterGroup>(group), enabled != 0);
+}
+// The Widgets tab's rows whose HUD the Widgets master switch does NOT hold
+// (HudManager::inGroup), as their tooltip ids, comma-separated. Rows with no HUD
+// on this game, or not yet earned, are not listed. Returns the count, -1 if
+// `out` is too small.
+__declspec(dllexport) int MXBMRP3_Test_WidgetRowsOutsideGroup(char* out, int cap) {
+    if (!out || cap <= 0) return -1;
+    out[0] = '\0';
+    const HudManager& hm = HudManager::getInstance();
+    const HudGroupList::List& list = HudGroupList::widgets();
+    int n = 0;
+    size_t used = 0;
+    for (int i = 0; i < list.rowCount; ++i) {
+        const HudGroupList::Row& row = list.rows[i];
+        const BaseHud* hud = row.get ? row.get(hm.getSettingsHud()) : nullptr;
+        if (!hud || hm.inGroup(HudManager::MasterGroup::Widgets, hud)) continue;
+        const size_t len = std::strlen(row.tooltipId);
+        if (used + len + 2 > static_cast<size_t>(cap)) return -1;
+        if (n) out[used++] = ',';
+        std::memcpy(out + used, row.tooltipId, len + 1);
+        used += len;
+        ++n;
+    }
+    return n;
 }
 // One HUD's game-surface visibility, by harness id (testHudByName). 0 = no
 // such HUD. With SetEveryHudVisible(0) first, a test can put exactly the HUDs

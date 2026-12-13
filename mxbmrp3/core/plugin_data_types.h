@@ -127,7 +127,7 @@ struct SessionData {
         trackId[0] = '\0';
         trackName[0] = '\0';
         trackLength = 0.0f;
-        eventType = 2;  // Default to Race (Testing events are offline-only)
+        eventType = 2;  // Default to Race
         serverType = -1;  // Unknown
         serverName[0] = '\0';
         shiftRPM = 13500;  // Default fallback value
@@ -539,7 +539,7 @@ struct BenchmarkMetrics {
 
     // NOTE: currently UNUSED, and not the profiler's live reset convention — the
     // per-interval zeroing lives in BenchmarkWidget::takeSnapshot() and the peak /
-    // rebuild-count reset in BenchmarkWidget::setVisible(). This clears a different
+    // rebuild-count reset in BenchmarkWidget::beginStint(). This clears a different
     // field set than either (it leaves peakTimeUs and rebuildCount standing), so reach
     // for it only after checking it still matches what you want.
     void reset() {
@@ -598,13 +598,14 @@ struct BenchmarkMetrics {
         }
     }
 
-    // Record a HUD rebuild timing
+    // Record a HUD's whole update() timing
     void recordHudUpdate(int index, long long timeUs) {
         if (index < 0 || index >= hudCount) return;
         huds[index].stintUpdateTimeUs += timeUs;
         huds[index].stintUpdateCount++;
     }
 
+    // Record a HUD rebuild timing
     void recordHudRebuild(int index, long long timeUs) {
         if (index < 0 || index >= hudCount) return;
         huds[index].lastRebuildTimeUs = timeUs;
@@ -758,7 +759,7 @@ struct HistoryBuffers {
     }
 };
 
-// Current lap split data (accumulated times from race start for current lap, player-only)
+// Current lap split data (accumulated times from race start for current lap, per rider)
 struct CurrentLapData {
     int lapNum;
     int split1;     // milliseconds - accumulated time to split 1 (-1 if not crossed yet)
@@ -854,7 +855,6 @@ struct IdealLapData {
     }
 };
 
-// Historical lap data for lap log HUD
 // The lap behind a PB notice and the best it beat (<= 0 = none, a first best),
 // so a notice can say by how much (the Dash's second notice row).
 struct PbNoticeLap {
@@ -864,6 +864,7 @@ struct PbNoticeLap {
     int gainMs() const { return lapMs - previousMs; }   // negative: faster
 };
 
+// Historical lap data for lap log HUD
 struct LapLogEntry {
     // ZERO-based: race_lap_handler builds this from completedLapNumZeroIndexed,
     // and LapLogHud prints `entry.lapNum + 1` to get the "L3" a rider expects.

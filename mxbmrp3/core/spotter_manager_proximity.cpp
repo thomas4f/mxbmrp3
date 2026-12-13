@@ -1,7 +1,7 @@
 // ============================================================================
 // core/spotter_manager_proximity.cpp
 // SpotterManager's per-frame proximity engine: onTrackPositions() feeds the
-// pace tracker and the hazard/stretch detectors and emits the proximity,
+// session-clock milestones and the proximity/hazard detector and emits the proximity,
 // hazard and lapping cues. Split from spotter_manager.cpp; the method body is
 // unchanged.
 // ============================================================================
@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void SpotterManager::onTrackPositions(
     int numVehicles, const Unified::TrackPositionData* positions) {
     if ((!m_enabled && !m_subtitles) || !positions || numVehicles <= 0) {
@@ -27,7 +28,7 @@ void SpotterManager::onTrackPositions(
     // its positions, and they are TIMING cues. They sat below the early return
     // that guards the proximity and hazard work, so muting the two chattier
     // categories silently took "ten minutes to go" and "halfway there" with
-    // them — a Timing switch overruled by an Opponents one.
+    // them — a Timing switch overruled by a Proximity one.
     // (A lap race's halfway_point rides the leader's crossings in
     // onRaceLapCompleted instead.)
     //
@@ -201,7 +202,7 @@ void SpotterManager::onTrackPositions(
         }
     }
 
-    // Lapping traffic (you closing on a backmarker) is Opponents-facing;
+    // Lapping traffic (you closing on a backmarker) is Proximity-facing;
     // same cached detection NoticesHud polls for its LAPPING notice.
     if (wantProx && !raceOver) {
         in.lappingTraffic = pd.isRiderLapping(focused);
@@ -231,7 +232,7 @@ void SpotterManager::onTrackPositions(
         // that its category is on. A tick with no scan leaves nearest = -1,
         // which the detector reads as a release — and that synthetic "Clear."
         // must not escape. Two ways in, and only the first was guarded:
-        // turning Opponents off while a rival is tracked, and the scan being
+        // turning Proximity off while a rival is tracked, and the scan being
         // suppressed on the grid or once your race is over. The second is how
         // a "Clear." still followed the checkered flag after the alongside
         // cooldown fixed the OTHER stray one — same symptom, different path.

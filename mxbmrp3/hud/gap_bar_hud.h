@@ -252,6 +252,7 @@ private:
     // Short ticks at the bar's top and bottom edges at each split, the middle --
     // gap text and rider markers -- left clear.
     void renderSplitTicks(float boxY, float boxH, float innerX, float innerW);
+    unsigned long renderGapFill(const PanelPlan& plan, float startY, float barHeight);
 
     // Helper methods for flat map rendering
     void renderRiderMarkers(float innerX, float innerY, float innerWidth, float innerHeight,

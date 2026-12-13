@@ -1,8 +1,8 @@
 // ============================================================================
 // hud/timing_hud.cpp
 // Timing HUD - displays accumulated split and lap times as they happen
-// Shows accumulated times and gaps (default position: center of screen)
-// Supports real-time elapsed timer with per-column visibility modes
+// Shows accumulated times and gaps (default: top centre, under the Dash - center_stack.h)
+// Supports real-time elapsed timer; one Show mode (Off / At splits / Always) for the panel
 // Example: S1: 30.00s, S2: 60.00s (accumulated), Lap: 90.00s
 // ============================================================================
 #include "timing_hud.h"
@@ -52,7 +52,7 @@ TimingHud::TimingHud()
     , m_previousAllTimeS1PlusS2PlusS3(-1)
 {
     // TITLE RESTORED, TEMPORARILY. This panel was one of the three the caption was taken
-    // from (see BaseHud::m_titleSupported for the twelve that keep it off). It is back so
+    // from (see BaseHud::m_titleSupported for the panels that keep it off). It is back so
     // the reason the caption was unwanted can be shown rather than described -- nothing
     // else about this HUD reverted with it: the panel, its body card, the coloured
     // block's outset and the stack spacing are all as the last few commits left them.
@@ -441,7 +441,8 @@ void TimingHud::rebuildRenderData() {
     // CENTRE-ANCHORED, like the rest of the centre stack: offsetX is the CENTRE
     // (a stored delta from it until the settings v7 migration). Half this panel's
     // own width to the left of that, so it stays centred as the width changes and
-    // keeps sharing edges with the equally wide NoticesHud above it.
+    // keeps sharing edges with the equally wide Notices and Gap Bar panels it
+    // shares the spot with.
     const float bgLeftX = centerAnchoredPanelLeft(backgroundWidth);
 
     addPlanBackground(p, bgLeftX, START_Y);
@@ -501,7 +502,8 @@ void TimingHud::rebuildRenderData() {
 }
 
 TimingHud::SegmentView TimingHud::resolveSegmentView(const PluginData& pluginData) const {
-    // Segment mode: when at least one segment is armed (two boundary points), this
+    // Segment mode: when at least one segment is armed (one point = a full-lap loop, or
+    // two or more boundary points), this
     // timing line shows the custom segment timer instead of the official split/lap,
     // aggregated like the official timer (see readSegmentLine, which the Dash's
     // Timing page reads too). The official-timing machinery still runs in update();
@@ -802,8 +804,6 @@ void TimingHud::addReadoutRows(Readout* readouts, int readoutCount, float y, flo
     //
     // The value is right-justified at contentRight() and the label left-justified
     // at contentX(), so a value may use the row MINUS its own label and a space.
-    // Per row, because the label is what it competes with: "Position" costs the
-    // Position row two characters and costs Server nothing.
     //
     // THE FIRST VERSION OF THIS GOT IT BADLY WRONG, and the arithmetic is worth
     // stating so it is not repeated. It derived the budget from

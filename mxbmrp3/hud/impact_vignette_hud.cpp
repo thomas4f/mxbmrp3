@@ -32,8 +32,7 @@ void ImpactVignetteHud::settle() {
 }
 
 void ImpactVignetteHud::refreshVariants() {
-    // Per frame while the vignette can show, so the lookups run only when the
-    // assets were rediscovered.
+    // Called per hit; the lookups run only when the assets were rediscovered.
     const AssetManager& assets = AssetManager::getInstance();
     if (m_variantGen == assets.themeGeneration()) return;
     m_variantGen = assets.themeGeneration();

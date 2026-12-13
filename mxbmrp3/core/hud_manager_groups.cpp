@@ -35,6 +35,12 @@
 #include "../hud/tacho_widget.h"
 #include "../hud/time_widget.h"
 #include "../hud/wheelie_widget.h"
+#if GAME_HAS_TYRE_TEMP
+#include "../hud/tyre_temp_widget.h"
+#endif
+#if GAME_HAS_ECU
+#include "../hud/ecu_widget.h"
+#endif
 
 const HudManager::MasterGroupInfo& HudManager::masterGroupInfo(MasterGroup group) {
     static const MasterGroupInfo kGroups[MASTER_GROUP_COUNT] = {
@@ -51,10 +57,11 @@ HudManager::MasterGroup HudManager::groupForTab(int tab) {
     return MasterGroup::Count;
 }
 
-// EVERY row of the Widgets tab, which is what the master toggle and its hotkey
-// mean by "the widgets". The Crash and Prestige widgets were missing and so sat
-// through a toggle that took every other one off screen - a hand-kept list, and
-// the two newest names are exactly what a hand-kept list loses.
+// EVERY gauge row of the Widgets tab, which is what the master toggle and its
+// hotkey mean by "the widgets"; its Interface rows (Toggles, Pointer) are chrome
+// and stay. A hand-kept list, and it has lost the newest names twice (Crash and
+// Prestige, then GP Bikes' Tyre Temp and ECU), so hud_group_list_test.cpp holds
+// it to the tab's own rows.
 bool HudManager::inGroup(MasterGroup group, const BaseHud* hud) const {
     if (!hud) return false;
     if (group == MasterGroup::Decks) {
@@ -69,7 +76,14 @@ bool HudManager::inGroup(MasterGroup group, const BaseHud* hud) const {
            hud == m_pGamepad || hud == m_pLean || hud == m_pSlide || hud == m_pWheelie || hud == m_pStance ||
            hud == m_pGforce || hud == m_pCompass ||
            hud == m_pClock || hud == m_pCrash || hud == m_pPrestige || hud == m_pRpm ||
-           hud == m_pNowPlaying;
+           hud == m_pNowPlaying
+#if GAME_HAS_TYRE_TEMP
+           || hud == m_pTyreTemp
+#endif
+#if GAME_HAS_ECU
+           || hud == m_pEcu
+#endif
+           ;
 }
 
 bool HudManager::heldByGroup(const BaseHud* hud) const {

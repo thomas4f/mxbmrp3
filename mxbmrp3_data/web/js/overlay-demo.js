@@ -92,7 +92,7 @@ function startDemo() {
     // Open a clear gap behind the lead pair (94/96) so the field settles into a lead
     // battle AND at least one separate chase pack, instead of one bunched train. The
     // director then cuts between DISTINCT battles as the spectate cycle moves through the
-    // order — which is exactly what the overlay's horizontal battle→battle wipe exists to
+    // order — which is exactly what the overlay's battle→battle cut (slide out, slide in) exists to
     // show (and what tests/web/tests/overlay.spec.js asserts). Shifting everything behind P2 by
     // a fixed amount preserves the midfield's internal spacing (and its own battles).
     for (var ri = 2; ri < roster.length; ri++) roster[ri].pace += 700;
@@ -123,7 +123,7 @@ function startDemo() {
                 // 94/96, chase pair 32/27) rather than churning in and out of a group;
                 // combined with the pace gap opened behind P2 above, that gives the
                 // spectate cycle two DISTINCT battles to cut between (the battle→battle
-                // wipe). Everyone else keeps a random phase for natural midfield mixing.
+                // cut). Everyone else keeps a random phase for natural midfield mixing.
                 var phase = (idx < 2) ? 0.6 : (idx < 4) ? 2.4 : Math.random() * Math.PI * 2;
                 return {
                     num: r.num, fullName: r.name, bike: r.bike, brand: r.brand,
@@ -407,7 +407,7 @@ function startDemo() {
         }
 
         // Camera / director. Feature BATTLES and cut between DISTINCT ones so the
-        // overlay's battle-panel horizontal wipe is exercised, while still dropping to a
+        // overlay's battle→battle cut (slide out, slide in) is exercised, while still dropping to a
         // solo rider every few steps so the focus card keeps varying. The featured battle
         // is held stable BETWEEN spec steps by its FRONT rider's identity (riders joining/
         // leaving a battle don't count as a new one); each new spec step advances to a

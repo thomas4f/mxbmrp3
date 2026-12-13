@@ -13,8 +13,8 @@
 //         } API_GUARD_CATCH("SomeExport")
 //     }
 //
-// API_GUARD_CATCH expands to "catch (...) { ... } catch (...) { ... }" —
-// it is NOT a try-block, so it must follow a try{...} that you write
+// API_GUARD_CATCH expands to
+// "catch (const std::exception&) { ... } catch (...) { ... }" — it is NOT a try-block, so it must follow a try{...} that you write
 // yourself. The name passed in appears in the log line if a throw is
 // caught.
 // ============================================================================

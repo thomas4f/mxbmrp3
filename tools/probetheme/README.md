@@ -26,8 +26,8 @@ flat quad it replaces. Panels with extra sections or buttons pay another 9 each;
 
 Settings → Performance → **Run sweep** (the button toggles; press again to stop
 early). Deliberately a button rather than a hotkey - a binding that floors your
-frame rate for a minute is a key you press by accident. It steps the whole matrix itself - nineteen
-configurations, ~2.8 s each, about a minute total - and writes one
+frame rate for a minute is a key you press by accident. It steps the whole matrix itself - twenty-seven
+configurations, ~2.8 s each, a little over a minute total - and writes one
 `probe_sweep_<timestamp>.txt` into the benchmarks folder with the differences
 already computed.
 

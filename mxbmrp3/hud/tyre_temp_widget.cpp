@@ -30,8 +30,8 @@ TyreTempWidget::TyreTempWidget() {
     m_quads.reserve(13);
 
     // Reserve space for strings:
+    // - the caption
     // - 3 L/M/R section labels (shared across both wheels)
-    // - 2 F/R wheel labels (one per row, in the left padding)
     // - 6 temperature values
     m_strings.reserve(11);
 
@@ -106,8 +106,8 @@ void TyreTempWidget::rebuildRenderData() {
         ? wheelsHeight / static_cast<float>(NUM_WHEELS)
         : 0.0f;
 
-    // BOX-MODEL: the plan owns padding, chrome and the card (this panel has no
-    // caption at all); the widget states only its content — the wheel rows.
+    // BOX-MODEL: the plan owns padding, chrome and the card (the caption is off
+    // by default); the widget states only its content — the wheel rows.
     PanelWant want;
     want.contentW = contentWidth;
     want.sectionH = { contentHeight };

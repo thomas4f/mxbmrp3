@@ -324,6 +324,7 @@ float StandingsHud::getColumnHeaderTextX(uint8_t columnIndex, float columnPositi
     return textX;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void StandingsHud::renderRiderRow(const DisplayEntry& entry, bool isPlaceholder, float currentY, const ScaledDimensions& dim, int rowIndex) {
 
     const char* placeholder = Placeholders::GENERIC;
@@ -470,7 +471,7 @@ void StandingsHud::renderRiderRow(const DisplayEntry& entry, bool isPlaceholder,
             }
         }
 
-        // Use podium colors for position column (P1/P2/P3), secondary for others
+        // Use podium colors for position column (P1/P2/P3), tertiary for others
         // Skip for non-participants (DNS/DSQ/RET) — they use muted for all columns
         unsigned long columnColor = textColor;
 
@@ -517,8 +518,8 @@ void StandingsHud::renderRiderRow(const DisplayEntry& entry, bool isPlaceholder,
         } else if (col.columnIndex == COL_IDX_PENALTY && !isPlaceholder && entry.penalty > 0) {
             columnColor = this->getColor(ColorSlot::WARNING);
         } else if (col.columnIndex == COL_IDX_POSGAIN && !isPlaceholder && !isMutedRider && entry.hasPosDelta) {
-            // Gained = positive color, lost = negative. Held (delta 0) renders the generic
-            // placeholder "-" and is muted by the placeholder branch below.
+            // Gained = positive color, lost = negative. Held (delta 0) renders an
+            // empty cell.
             if (entry.posDelta > 0)      columnColor = this->getColor(ColorSlot::POSITIVE);
             else if (entry.posDelta < 0) columnColor = this->getColor(ColorSlot::NEGATIVE);
         }
@@ -532,7 +533,7 @@ void StandingsHud::renderRiderRow(const DisplayEntry& entry, bool isPlaceholder,
         if (col.columnIndex == COL_IDX_GAP && !isPlaceholder &&
             !isMutedRider && strcmp(text, Placeholders::GENERIC) != 0) {
             if (entry.gapColorOverride != 0) {
-                // Adjacent mode coloring takes priority (green for ahead, red for behind)
+                // Adjacent mode coloring takes priority (NEGATIVE for the rider ahead, POSITIVE for the one behind)
                 columnColor = entry.gapColorOverride;
             } else {
                 switch (entry.gapStyle) {
@@ -575,7 +576,7 @@ void StandingsHud::renderRiderRow(const DisplayEntry& entry, bool isPlaceholder,
         // Column alignment differs by layout/content.
         //   Modern:  position right-aligned,  race number centered on the plate.
         //   Classic: position centered,       race number right-aligned (no plate).
-        //   PosGain: caret+count group centered (see getColumnTextX).
+        //   PosGain: caret+count group left-aligned (see getColumnTextX).
         //   Best:    right-aligned (lap times line up by fractional seconds).
         //   Gap:     right-aligned (numeric values and text labels alike).
         //   Penalty: right-aligned ("+5s" / "-").
@@ -693,7 +694,7 @@ void StandingsHud::buildColumnTable() {
     m_cachedBackgroundWidth = 0;
 
     // Build table of enabled columns only (POSGAIN sits between POS and RACENUM in layout)
-    // Column indices: 0=TRACKED, 1=POS, 8=POSGAIN, 2=RACENUM, 3=NAME, 4=BIKE, 5=BEST_LAP, 9=LAST_LAP, 6=GAP, 7=PENALTY
+    // Column indices: 0=TRACKED, 1=POS, 8=POSGAIN, 2=RACENUM, 3=NAME, 10=CATEGORY, 4=BIKE, 5=BEST_LAP, 9=LAST_LAP, 6=GAP, 7=PENALTY
     struct ColumnSpec {
         uint32_t flag;
         uint8_t index;

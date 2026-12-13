@@ -6,6 +6,7 @@
 // spotter_manager_*.cpp TUs beside it.
 // ============================================================================
 #include "spotter_manager.h"
+#include "data_pack.h"
 #include "plugin_names.h"
 
 #include "asset_manager.h"   // userAssetDir(), for the shadow warning below
@@ -48,7 +49,7 @@ SpotterManager& SpotterManager::getInstance() {
 }
 
 
-// The eight hazard setters below all clamp, and three of them clamp to the
+// The hazard setters below all clamp, and three of them clamp to the
 // same cooldown range.
 namespace {
 constexpr int kCooldownMinMs = 5000, kCooldownMaxMs = 300000;
@@ -163,11 +164,9 @@ bool readPackFile(const std::string& name, SpotterCuePack::Pack& out,
     }
     const std::string& iniPath = ini.path;
     try {
-        std::ifstream file(iniPath, std::ios::binary);
-        if (!file.is_open()) return false;
-        std::ostringstream buffer;
-        buffer << file.rdbuf();
-        out = SpotterCuePack::parse(buffer.str());
+        std::string text;
+        if (!DataPack::readFile(iniPath, text)) return false;
+        out = SpotterCuePack::parse(text);
         dirOut = dir;
         return true;
     } catch (...) {
@@ -188,11 +187,9 @@ bool readLanguageFile(const std::string& folder, SpotterCuePack::Pack& out) {
                              AssetManager::LANGUAGES_SUBDIR + "\\" + folder +
                              "\\" + kLanguageSpotterFile;
     try {
-        std::ifstream file(path, std::ios::binary);
-        if (!file.is_open()) return false;
-        std::ostringstream buffer;
-        buffer << file.rdbuf();
-        out = SpotterCuePack::parse(buffer.str());
+        std::string text;
+        if (!DataPack::readFile(path, text)) return false;
+        out = SpotterCuePack::parse(text);
         return true;
     } catch (...) {
         DEBUG_WARN_F("Spotter: failed to read language file '%s'", path.c_str());
@@ -204,6 +201,17 @@ bool readLanguageFile(const std::string& folder, SpotterCuePack::Pack& out) {
 void SpotterManager::onLanguageChanged() {
     if (I18n::activeFolder() == m_languageLoadedFor) return;
     reloadCuePack();
+}
+
+void SpotterManager::setSpeakEnglish(bool on) {
+    if (m_speakEnglish == on) return;
+    m_speakEnglish = on;
+    const std::string before = m_spokenLanguage;
+    reloadCuePack();
+    // reloadCuePack republishes the voice when the lines changed language.
+    // They may not have (menus with no spotter.ini) while the voice the
+    // default resolves to still has.
+    if (m_spokenLanguage == before) publishTtsVoice();
 }
 
 std::string SpotterManager::spokenText(const char* english) const {
@@ -287,12 +295,15 @@ void SpotterManager::reloadCuePack() {
     m_spokenLanguage.clear();
     SpotterPhrase::spokenWords().clear();
     SpotterCuePack::Pack lang;
-    if (!overlaid && readLanguageFile(m_languageLoadedFor, lang)) {
+    if (!overlaid && !m_speakEnglish && readLanguageFile(m_languageLoadedFor, lang)) {
         m_spokenLanguage = m_languageLoadedFor;
         base.phrases = SpotterCuePack::mergePhrases(base, lang);
         for (const auto& kv : lang.words) SpotterPhrase::spokenWords()[kv.first] = kv.second;
         DEBUG_INFO_F("Spotter: language '%s' (%zu lines, %zu words)",
                      m_spokenLanguage.c_str(), lang.phrases.size(), lang.words.size());
+    } else if (!overlaid && m_speakEnglish && !m_languageLoadedFor.empty()) {
+        DEBUG_INFO_F("Spotter: set to English - not speaking language '%s'",
+                     m_languageLoadedFor.c_str());
     } else if (overlaid && !m_languageLoadedFor.empty()) {
         DEBUG_INFO_F("Spotter: voice pack '%s' selected - speaking its own "
                      "words, not language '%s'", m_packName.c_str(),
@@ -387,15 +398,10 @@ void SpotterManager::reloadCuePack() {
 
 std::vector<std::string> SpotterManager::listAvailablePacks() const {
     std::vector<std::string> packs;
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA((std::string(kPackRoot) + "*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return packs;
-    do {
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-        if (fd.cFileName[0] == '.') continue;
-        packs.emplace_back(fd.cFileName);
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
+    for (const DataPack::Entry& e : DataPack::list(kPackRoot)) {
+        if (!e.isDir || e.name[0] == '.') continue;
+        packs.emplace_back(e.name);
+    }
     std::sort(packs.begin(), packs.end());
     return packs;
 }

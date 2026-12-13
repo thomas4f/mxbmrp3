@@ -8,7 +8,7 @@
 // the drawing is the layout's, as for every deck.
 //
 // One file for all of them, so a deck that goes is its Kind, its section here,
-// its rows in each deck.ini, its Decks tab row and its registry line.
+// its rows in each decks.ini, its Decks tab row and its registry line.
 // ============================================================================
 #include "deck_hud.h"
 #include "deck_format.h"

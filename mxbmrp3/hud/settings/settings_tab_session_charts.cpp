@@ -1,6 +1,6 @@
 // ============================================================================
 // hud/settings/settings_tab_session_charts.cpp
-// Tab renderer + click handler for the Session Charts HUD settings.
+// Tab renderer for the Session Charts HUD settings.
 // ============================================================================
 #include "settings_layout.h"
 #include "../settings_hud.h"

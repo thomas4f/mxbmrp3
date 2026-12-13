@@ -218,6 +218,7 @@ void FmxManager::updateRotation(const Unified::TelemetryData& telemetry, float d
 // ============================================================================
 // Main Trick Detection State Machine
 // ============================================================================
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void FmxManager::updateTrickDetection(const Unified::TelemetryData& telemetry, float dt) {
     auto now = Fmx::clockNow();
 
@@ -347,7 +348,7 @@ void FmxManager::updateTrickDetection(const Unified::TelemetryData& telemetry, f
             // say 50 m where Gap Jumper grants 60. It used to be the path summed
             // from wherever the trick CLASSIFIED, and firstClassify zeroes the
             // distance on purpose, so everything before the air trick committed
-            // (0.3s, more for a rotation) was missing from the number on screen
+            // (the 0.5s airborne latch, more for a rotation) was missing from the number on screen
             // while the achievement counted the whole jump. The peak height in
             // the same HUD row already comes off the flight, which is why it
             // agreed and this did not.
@@ -623,9 +624,10 @@ Fmx::TrickType FmxManager::classifyCurrentTrick(const Unified::TelemetryData& te
     // per-frame airborne flag here would briefly flip hasAirtime true during
     // a sub-debounce bump on a long wheelie, reclassify the wheelie to
     // AIR/Whip for a frame or two, then revert on landing — a visible title
-    // flicker. Real air tricks (flips at 270°+, whip/scrub gated by
-    // airCommitTime at 0.3s) take far longer than the airborne debounce
-    // anyway, so they don't lose anything by waiting for the latch.
+    // flicker. The latch (AIRBORNE_DEBOUNCE_TIME, 0.5s) is therefore the
+    // binding gate for a trick that starts in the air; airCommitTime (0.3s)
+    // only matters for one that started on the ground. Flips at 270°+ take
+    // longer than either.
     bool hasAirtime = m_activeTrick.hasBeenAirborne;
 
     // =========================================================================
@@ -669,7 +671,7 @@ Fmx::TrickType FmxManager::classifyCurrentTrick(const Unified::TelemetryData& te
     }
 
     // =========================================================================
-    // PRIORITY 3: Partial rotation tricks (30-179°)
+    // PRIORITY 3: Partial rotation tricks (30-269°)
     // =========================================================================
     // Require the rider to be CURRENTLY airborne in addition to having latched
     // hasAirtime and reaching airCommitTime. Without the airborne gate, a

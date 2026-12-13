@@ -1,6 +1,7 @@
 // ============================================================================
 // hud/official_gap_freeze.cpp
-// The shared split/lap freeze of the Gap Bar, Lap Log and Timing -- see the header.
+// The shared split/lap freeze of the Gap Bar, Lap Log, Timing, Dash and Deck -- see
+// the header.
 // ============================================================================
 #include "official_gap_freeze.h"
 

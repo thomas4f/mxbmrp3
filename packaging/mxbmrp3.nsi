@@ -87,58 +87,35 @@
     RMDir /r "$userDocuments\PiBoSo\${DocsFolder}\${PLUGIN_NAME_LC}"
 !macroend
 
-; Install the plugin DLO + the whole mxbmrp3_data payload into one game's plugins
-; folder. ONE definition for all three games — the per-game sections used to carry
-; three hand-duplicated copies of this file list, so a new data subfolder (or a new
-; file extension in an existing one) silently shipped to fewer than all games.
-; Subfolder globs are *.* on purpose: the build workspace only contains files that
-; are meant to ship, and extension-globs (e.g. fonts\*.ttf) are exactly the drift
-; trap this macro removes. When ADDING a new mxbmrp3_data subfolder: add it here
-; (once), plus sw.js PRECACHE_URLS / AssetManager::syncUserAssets per AGENTS.md.
+; Install the plugin DLO + its data pack into one game's plugins folder. ONE
+; definition for all three games, so all three always ship the same payload.
 ;
-; Setup writes files and never deletes any. It briefly pruned each pack's
-; pre-rename <name>.ini here, which meant re-deriving PackIni::resolve's rules in
-; NSIS -- and getting them wrong, by deleting the canonical ini of a pack named
-; after its own type. The plugin decides instead: it warns about a shadowed ini
-; only when the user's own asset tree has a copy, so a leftover Setup wrote is
-; silent without anything having to remove it.
-
-; The full-picture backgrounds the pad and board colourways shipped up to 1.36.2.
-; Each colourway is now one ini over its base's paint layers, and a pack that
-; keeps a background of its own draws it and no paint, so an upgrade must take the
-; old copies away (File /r only adds) or every colourway goes on loading its own
-; whole picture. Shipped copies only; the player's own packs live in Documents.
-!macro DROP_OLD_COLOURWAY InstallPath Colour
-  Delete "${InstallPath}\mxbmrp3_data\gamepads\xbox-${Colour}\background.tga"
-  Delete "${InstallPath}\mxbmrp3_data\gamepads\ds4-${Colour}\background.tga"
-  Delete "${InstallPath}\mxbmrp3_data\pitboards\${Colour}\background.tga"
-!macroend
-
+; The data is ONE file, mxbmrp3_data.pkz: the whole mxbmrp3_data folder as a
+; stored zip, built by tools\datapack\pack.py. The game reads our sprites and
+; fonts from it and the plugin reads everything else from it (core/data_pack.h),
+; with a loose file under plugins\mxbmrp3_data\ winning over the packed one.
+; The licence notices (LICENSE, THIRD_PARTY_LICENSES.md) are inside it, beside
+; the payload they cover.
+;
+; Setup writes files and never deletes the player's. The loose copies an older
+; Setup put in plugins\mxbmrp3_data\ are removed by the PLUGIN on its next start,
+; and only those that match a file we shipped byte for byte (the pack carries the
+; list); doing it in the plugin covers the ZIP and the MSI too, which no Setup
+; logic can reach.
 !macro INSTALL_GAME_FILES InstallPath DloFile GameName
   StrCpy $gameLabel "${GameName}"
   DetailPrint "$(MXB_DP_INSTALLING)"
 
-  ; Plugin DLO
   SetOutPath "${InstallPath}"
   File "${PLUGIN_SOURCE_PATH}\${DloFile}"
+  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data.pkz"
 
-  ; Licence notices. Required, not courtesy: everything below carries assets whose
-  ; licences make the notice a CONDITION of redistributing a copy -- the OFL-1.1
-  ; font families under fonts\ and web\fonts\ (OFL section 2), the Apache-2.0 ones
-  ; beside them (Apache section 4a), and Gamepad Viewer's MIT-licensed artwork
-  ; under gamepads\. The zip has always carried both files at
-  ; its root; the installer carried neither, so the recommended install path was
-  ; the one shipping the fonts and the art with no notice attached.
-  ;
-  ; Inside mxbmrp3_data\ rather than beside the DLO, for two reasons: the notice
-  ; then sits with the payload it covers, and the uninstaller's existing
-  ; `RMDir /r mxbmrp3_data` takes it away again -- a file next to the DLO would
-  ; need its own Delete in all three per-game blocks, which is exactly the kind of
-  ; hand-duplicated list this macro exists to remove.
   ; Setup's choices, for a plugin whose settings file does not exist yet: the
   ; language the player picked for Setup, and the Privacy page's opt-out. See
   ; core/install_prefs.h for how the plugin honours each, and why each is safe on
-  ; an upgrade.
+  ; an upgrade. Beside the DLO, not in mxbmrp3_data\, which no longer exists on a
+  ; default install (Setup up to 1.37 wrote mxbmrp3_data\install_prefs.ini; the
+  ; plugin removes that one).
   ;
   ; The language is always written; the plugin applies it only on its first
   ; launch, and keeps "follow Windows" when it is the language Windows selects.
@@ -148,7 +125,7 @@
   ; overrule an in-game opt-out on upgrade. Rewriting the whole file each time is
   ; also what clears an older Setup's opt-out once the box is left ticked, so a
   ; stale line cannot re-apply against a newer version's stamp.
-  SetOutPath "${InstallPath}\mxbmrp3_data"
+  ;
   ; When the player did not see the Privacy page (an upgrade, or a silent run),
   ; an opt-out an earlier Setup wrote is carried over with its OLD stamp: one the
   ; plugin has honoured stays ignored, one it has not yet seen (game never
@@ -158,15 +135,18 @@
   ${If} $analyticsOptOut != "1"
   ${AndIf} $privacyAsked != "1"
   ${AndIf} $freshInstallSelected != "1"
-    ReadINIStr $carriedOptOut "${InstallPath}\mxbmrp3_data\install_prefs.ini" "Install" "analyticsOptOut"
-    ReadINIStr $carriedStamp "${InstallPath}\mxbmrp3_data\install_prefs.ini" "Install" "stamp"
+    StrCpy $9 "${InstallPath}\mxbmrp3_install.ini"
+    IfFileExists $9 +2 0
+      StrCpy $9 "${InstallPath}\mxbmrp3_data\install_prefs.ini"
+    ReadINIStr $carriedOptOut $9 "Install" "analyticsOptOut"
+    ReadINIStr $carriedStamp $9 "Install" "stamp"
   ${EndIf}
   ; The error flag is GLOBAL and STICKY -- a failed RMDir /r in the fresh-install
   ; wipe above leaves it set, and the IfNot below would then read that instead of
   ; this FileOpen and skip the write in silence. Every other ${Errors} site in
   ; this script clears first; this one did not.
   ClearErrors
-  FileOpen $9 "${InstallPath}\mxbmrp3_data\install_prefs.ini" w
+  FileOpen $9 "${InstallPath}\mxbmrp3_install.ini" w
   ${IfNot} ${Errors}
     FileWrite $9 "; Written by ${PLUGIN_NAME} Setup. Read by the plugin: the language on its$\r$\n"
     FileWrite $9 "; first launch only, an opt-out ONCE - the in-game settings are$\r$\n"
@@ -184,101 +164,6 @@
     ${EndIf}
     FileClose $9
   ${EndIf}
-  File "${PLUGIN_SOURCE_PATH}\LICENSE"
-  File "${PLUGIN_SOURCE_PATH}\THIRD_PARTY_LICENSES.md"
-
-  ; Fonts
-  SetOutPath "${InstallPath}\mxbmrp3_data\fonts"
-  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\fonts\*.fnt"
-
-  ; Textures
-  SetOutPath "${InstallPath}\mxbmrp3_data\textures"
-  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\textures\*.tga"
-
-  ; Icons
-  SetOutPath "${InstallPath}\mxbmrp3_data\icons"
-  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\icons\*.tga"
-
-  ; Panel themes (one folder per theme: corner/edge/center .tga + theme.ini, plus
-  ; an optional icons\ subfolder overriding icons from the set above).
-  ; /r because each theme is its own subdirectory -- unlike the flat asset folders
-  ; above, the set of directory names is not known here -- and it carries the icon
-  ; subfolder with it.
-  ; The DEBUG theme is not here to exclude: it is not BUILT. Its master and ini
-  ; live in assets/themes/, and a skinner cuts the slices with tools/themeslice
-  ; when they want it -- so nothing downstream has to remember to leave it out.
-  ; Modern's and Retro's own deck pictures were dropped after 1.36.2, so their
-  ; decks take the player's colours (one colour setting, one part, every theme).
-  ; File /r only adds, so an upgrade would keep the old pictures, and the decks
-  ; would go on drawing them: take them away first. Shipped copies only; the
-  ; player's own themes live in Documents.
-  Delete "${InstallPath}\mxbmrp3_data\themes\modern-dark\deck_*.tga"
-  Delete "${InstallPath}\mxbmrp3_data\themes\modern-light\deck_*.tga"
-  Delete "${InstallPath}\mxbmrp3_data\themes\retro-dark\deck_*.tga"
-  Delete "${InstallPath}\mxbmrp3_data\themes\retro-light\deck_*.tga"
-  SetOutPath "${InstallPath}\mxbmrp3_data\themes"
-  File /r "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\themes\*.*"
-
-  ; Gamepad packs (one folder per pad: its .tga set + gamepad.ini placing the buttons
-  ; on the artwork). /r for the same reason as themes -- each pack is its own
-  ; subdirectory and the set of names is not known here.
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" crimson
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" cyan
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" graphite
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" lime
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" navy
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" orange
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" royal
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" silver
-  !insertmacro DROP_OLD_COLOURWAY "${InstallPath}" yellow
-  SetOutPath "${InstallPath}\mxbmrp3_data\gamepads"
-  File /r "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\gamepads\*.*"
-
-  ; Pit board packs (one folder per board: background.tga + pitboard.ini placing the
-  ; rows on it). /r for the same reason as themes and gamepads.
-  SetOutPath "${InstallPath}\mxbmrp3_data\pitboards"
-  File /r "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\pitboards\*.*"
-
-  ; Spotter voice packs. Only the TEXT-ONLY `default` pack is bundled -- it is
-  ; a few KB of phrases spoken by Windows TTS, and it ships so the spotter's
-  ; wording is a file people can read and edit. Packs with RECORDED audio are
-  ; a separate download (tens of MB of wav for a feature that is off until you
-  ; turn it on), baked by tools/spottergen and extracted here or into
-  ; the user's own Documents folder. /r for the same reason as themes,
-  ; gamepads and pitboards -- each pack is its own subdirectory.
-  SetOutPath "${InstallPath}\mxbmrp3_data\spotters"
-  File /r "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\spotters\*.*"
-
-  ; Gauges packs (one folder per set: tacho.tga + speedo.tga + gauge.ini stating
-  ; what each face READS and where its needle sweeps). /r for the same reason as
-  ; every other pack type -- each set is its own subdirectory.
-  SetOutPath "${InstallPath}\mxbmrp3_data\gauges"
-  File /r "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\gauges\*.*"
-
-  ; Language packs (one folder per language: language.ini + strings.po) and the
-  ; translation template beside them. /r for the same reason as every other pack
-  ; type -- each language is its own subdirectory.
-  SetOutPath "${InstallPath}\mxbmrp3_data\languages"
-  File /r "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\languages\*.*"
-
-  ; Web overlay files (root files + each asset subfolder)
-  SetOutPath "${InstallPath}\mxbmrp3_data\web"
-  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\web\*.*"
-  SetOutPath "${InstallPath}\mxbmrp3_data\web\js"
-  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\web\js\*.*"
-  SetOutPath "${InstallPath}\mxbmrp3_data\web\fonts"
-  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\web\fonts\*.*"
-  SetOutPath "${InstallPath}\mxbmrp3_data\web\icons"
-  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\web\icons\*.*"
-
-  ; Web overlay logos (optional - the folder may legitimately be empty)
-  SetOutPath "${InstallPath}\mxbmrp3_data\web\logos"
-  File /nonfatal "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\web\logos\*.*"
-
-  ; Brapped page template (the plugin fills it in and writes the page beside
-  ; the stats file; its fonts are the web overlay's, from web\fonts above)
-  SetOutPath "${InstallPath}\mxbmrp3_data\brapped"
-  File "${PLUGIN_SOURCE_PATH}\mxbmrp3_data\brapped\*.*"
 
   DetailPrint "$(MXB_DP_GAME_DONE)"
 !macroend
@@ -1800,6 +1685,8 @@ Section "Uninstall"
     StrCpy $gameLabel "MX Bikes"
     DetailPrint "$(MXB_DP_UN_FROM)"
     Delete "$MXBikesInstallPath\${MXBIKES_DLO}"
+    Delete "$MXBikesInstallPath\mxbmrp3_data.pkz"
+    Delete "$MXBikesInstallPath\mxbmrp3_install.ini"
     RMDir /r "$MXBikesInstallPath\mxbmrp3_data"
     ; An in-plugin update parks the previous .dlo and mxbmrp3_data here and keeps
     ; them until the next update (update_downloader_install.cpp): our files only.
@@ -1822,6 +1709,8 @@ Section "Uninstall"
     StrCpy $gameLabel "GP Bikes"
     DetailPrint "$(MXB_DP_UN_FROM)"
     Delete "$GPBikesInstallPath\${GPBIKES_DLO}"
+    Delete "$GPBikesInstallPath\mxbmrp3_data.pkz"
+    Delete "$GPBikesInstallPath\mxbmrp3_install.ini"
     RMDir /r "$GPBikesInstallPath\mxbmrp3_data"
     RMDir /r "$GPBikesInstallPath\mxbmrp3_update_backup"  ; see the MX Bikes note
     Delete /REBOOTOK "$GPBikesInstallPath\${PLUGIN_NAME_LC}_uninstall.exe"  ; see the MX Bikes note
@@ -1836,6 +1725,8 @@ Section "Uninstall"
     StrCpy $gameLabel "Kart Racing Pro"
     DetailPrint "$(MXB_DP_UN_FROM)"
     Delete "$KRPInstallPath\${KRP_DLO}"
+    Delete "$KRPInstallPath\mxbmrp3_data.pkz"
+    Delete "$KRPInstallPath\mxbmrp3_install.ini"
     RMDir /r "$KRPInstallPath\mxbmrp3_data"
     RMDir /r "$KRPInstallPath\mxbmrp3_update_backup"  ; see the MX Bikes note
     Delete /REBOOTOK "$KRPInstallPath\${PLUGIN_NAME_LC}_uninstall.exe"  ; see the MX Bikes note

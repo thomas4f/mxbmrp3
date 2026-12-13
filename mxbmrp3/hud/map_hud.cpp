@@ -545,7 +545,7 @@ void MapHud::calculateTrackBounds() {
                  m_minX, m_maxX, m_minY, m_maxY, trackAspectRatio, m_fBaseMapWidth, m_fTrackScale);
 }
 
-void MapHud::rebuildRenderData() {
+void MapHud::rebuildRenderData() {  // NOLINT(readability-function-size): predates the cap; split it, never grow it
     m_motionUnderQuadFirst = m_motionUnderQuadEnd = -1;   // set again below if the outline draws
     m_quads.clear();
     clearStrings();
@@ -648,7 +648,7 @@ void MapHud::rebuildRenderData() {
     // and nothing inside them.
     //
     // Whole cells on BOTH axes rather than equal pixels: the grid is 10.56 x
-    // 12.672px at 1080p, so a panel cannot be both, and every other themed margin
+    // 11.88px at 1080p, so a panel cannot be both, and every other themed margin
     // quantises in cells. The map AREA is still visually square -- that is
     // squareWidth/squareHeight, untouched -- it just sits in a box that agrees
     // with the grid.
@@ -735,7 +735,7 @@ void MapHud::rebuildRenderData() {
     // Clip to the map area below the title
     // Inset by half outline width since we clip on centerline but edges extend beyond
     // OUTLINE_WIDTH_MULTIPLIER lives in map_hud_internal.h (markers size to the
-    // track fill width, so this clip inset is its only consumer).
+    // track fill width, so its consumers are the outline pass and this clip inset).
     // Calculate effective track width for clipping (same ratio as renderTrack)
     float clipTrackWidth = m_maxX - m_minX;
     float clipTrackHeight = m_maxY - m_minY;

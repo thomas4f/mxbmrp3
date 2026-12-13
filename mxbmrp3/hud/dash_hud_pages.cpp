@@ -557,12 +557,11 @@ void DashHud::drawFlatMap(float left, float width, float boxY, float boxH, const
     };
 
     // The race leader's crown, as on the Map (never the displayed rider's own
-    // marker, which stays theirs).
-    int leaderRaceNum = -1;
-    if (data.isRaceSession()) {
-        const std::vector<int>& order = data.getDisplayClassificationOrder();
-        if (!order.empty()) leaderRaceNum = order.front();
-    }
+    // marker, which stays theirs): first in the running order, polled once
+    // here; the labels below read placeOf, so the page reads one order.
+    RunningOrder& running = PluginData::getInstance().getRunningOrder();
+    const int runningLeader = running.leader();
+    const int leaderRaceNum = data.isRaceSession() ? runningLeader : -1;
     const RiderFlagIcons::Icon crown = leaderRaceNum >= 0
         ? m_flagIcons.get(RiderFlagIcons::Kind::Leader, getColor(ColorSlot::NEGATIVE)) : RiderFlagIcons::Icon{};
 
@@ -589,7 +588,7 @@ void DashHud::drawFlatMap(float left, float width, float boxY, float boxH, const
 
         // The Gap Bar's labels.
         if (labelMode == GapBarHud::LabelMode::NONE) continue;
-        const int position = data.getDisplayPositionForRaceNum(m.raceNum);
+        const int position = running.placeOf(m.raceNum);
         char label[20];
         if (!MarkerLabel::format(labelMode, position, m.raceNum, label, sizeof(label))) continue;
         const float fontSize = dim.fontSizeSmall * markerScale * boost;

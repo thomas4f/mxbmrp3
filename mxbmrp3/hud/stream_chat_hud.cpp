@@ -416,6 +416,7 @@ bool StreamChatHud::showPlatformIcons() const {
     return live > 1;
 }
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void StreamChatHud::rebuildRenderData() {
     m_quads.clear();
     clearStrings();

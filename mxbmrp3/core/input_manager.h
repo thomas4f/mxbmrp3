@@ -5,7 +5,10 @@
 #pragma once
 
 #include "plugin_constants.h"
-#include <windows.h>  // For HWND type
+// HWND as <windows.h> declares it (STRICT), without the header: base_hud.h
+// includes this one, so windows.h reached every HUD's TU through it.
+struct HWND__;
+typedef HWND__* HWND;
 #include <array>
 #include <chrono>
 
@@ -187,7 +190,7 @@ private:
     HWND surfaceWindowUnderCursor(HWND fallback) const;
 
     HWND m_gameWindow;
-    DWORD m_processId;  // Cached process ID (never changes)
+    unsigned long m_processId;   // DWORD  // Cached process ID (never changes)
     int m_windowWidth;
     int m_windowHeight;
     HWND m_activeWindow;       // Foreground window the cursor maps into (game or companion)

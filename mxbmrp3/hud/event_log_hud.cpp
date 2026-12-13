@@ -317,8 +317,8 @@ void EventLogHud::rebuildRenderData() {
     float timestampX = contentStartX + iconOffset;
     float messageX = timestampX + timestampWidth;
 
-    // Fill empty rows with muted placeholder dashes so the player can see
-    // the full extent of the HUD before any events arrive
+    // Empty rows still push their three (empty) strings so the index walk in
+    // rebuildLayout stays 1 + 3 * rows
     int emptyRows = m_maxDisplayEvents - numRows;
     unsigned long placeholderColor = getColor(ColorSlot::MUTED);
 
@@ -541,7 +541,7 @@ void EventLogHud::rebuildLayout() {
     float currentY = plan.contentY();
     size_t stringIndex = 0;
 
-    // UNCONDITIONAL, mirroring rebuildRenderData above -- two faults, one line.
+    // UNCONDITIONAL, mirroring rebuildRenderData above.
     //
     // THE INDEX. The caption ALWAYS pushes a string (an empty one when the title is
     // hidden), so m_strings is always 1 + 3 * rows. Consuming index 0 only when the
@@ -550,12 +550,6 @@ void EventLogHud::rebuildLayout() {
     // until the next data-driven rebuild. Reachable unthemed: title off, then drag or
     // rescale. Every HUD that walks strings sequentially positions its title
     // unconditionally.
-    //
-    // THE ADVANCE. reservedTitleHeight(), not a bare row -- it returns 0 when the
-    // title is hidden, which is what makes the unconditional form correct, and it
-    // agrees with the full rebuild under a band-without-card theme where the bare
-    // row is a cell short. A fast path that advances differently from the rebuild it
-    // mirrors desyncs the two.
     if (stringIndex < m_strings.size()) {
         positionString(stringIndex++, plan.X(plan.g.captionX), planTitleY(plan));
     }

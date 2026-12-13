@@ -58,8 +58,10 @@ are gated by `MXBMRP3_TEST_BUILD` / `_MSC_VER`, so the MSVC build is unaffected.
   `cmake --preset msvc-ninja` then `cmake --build --preset ninja-mxb`, inside a
   Developer Command Prompt so `cl.exe` is on PATH. The release scripts and CI
   keep using `build/msvc`, so the two trees never meet.
-- **Deploy**: set `MXB_PLUGIN_PATH` (and/or `GPB_PLUGIN_PATH`, `KRP_PLUGIN_PATH`)
-  and the post-build step copies each `.dlo` into that game's `plugins/` folder.
+- **Deploy**: every MSVC build writes `build/mxbmrp3_data.pkz` (the data folder packed
+  by `tools/datapack/pack.py`; needs Python 3). Set `MXB_PLUGIN_PATH` (and/or
+  `GPB_PLUGIN_PATH`, `KRP_PLUGIN_PATH`) and the build copies each `.dlo` and
+  the pack into that game's `plugins/` folder, the pack on every build.
   One variable per game on purpose - a single shared one meant a full build
   dropped all three plugins into whichever game it named, and PiBoSo loads every
   `.dlo` it finds there. Unset variables are simply skipped.
@@ -90,7 +92,11 @@ testing philosophy, and how to add a test. Everything runs on any Linux host and
 in CI (`.github/workflows/tests.yml`), no game and no Windows. Neither repo runs
 them on a push - you trigger the suite with **Run workflow**, and the release
 workflow runs it as its own gate; the free public mirror additionally runs it on
-every pull request. The essentials:
+every pull request. None of those compile with MSVC: for a break only the
+shipping compiler sees (a Windows SDK macro, an MSVC-only warning), run
+[`msvc-check.yml`](.github/workflows/msvc-check.yml), which builds all three
+games Debug and Release without packaging; it costs nothing on the public
+mirror. The essentials:
 
 **Everything at once, via CTest** (standard runner; `CMakeLists.txt` registers the
 gates and builds nothing):
@@ -135,7 +141,7 @@ run them before pushing anything they cover. Most take seconds and need no Wine;
 ./tests/integration/check_thread_safety.sh    # no raw std::mutex (the analysis cannot see it)
 ./tests/integration/check_mt_flags.sh         # plain value member in a thread-owning class
 ./tests/integration/check_banned_constructs.sh # own throw, strcpy/strcat/sprintf, printf
-./tests/integration/check_clang_tidy.sh       # clang-tidy: use-after-move + clang -Wthread-safety (minutes)
+./tests/integration/check_clang_tidy.sh       # clang-tidy: use-after-move, function size, cognitive complexity + clang -Wthread-safety (minutes)
 ./tests/integration/check_title_tier.sh       # a full HUD's caption asks for the Large tier
 ./tests/integration/check_hud_raw_cache.sh    # raw Unified:: members cached in a HUD
 ./tests/integration/check_name_literals.sh    # the mxbmrp3 / mxbmrp3_data folder names spelled outside plugin_names.h
@@ -147,7 +153,7 @@ run them before pushing anything they cover. Most take seconds and need no Wine;
 ./tests/integration/check_file_budgets.sh     # file-size ratchet: >1,000 lines needs a stated `// file-budget:`
 ./tests/integration/check_style.sh            # tabs/trailing-WS/CRLF/final newline
 ./tests/integration/check_pages_render.sh     # the docs through kramdown, the renderer the Pages site uses
-./tests/integration/check_lazy_module_imports.sh # no import-table entry for opengl32/d3d11/dcomp (links first, so minutes not seconds)
+./tests/integration/check_lazy_module_imports.sh # no import-table entry for opengl32/d3d11/d3dcompiler/dcomp (links first, so minutes not seconds)
 ./tests/run_cppcheck.sh                       # cppcheck static analysis (zero-finding baseline)
 ./tests/integration/check_session_hook.sh     # the SessionStart hook still provisions + reports
 ./tests/web/lint.sh                           # eslint over every .js (overlay + the web suite)
@@ -163,13 +169,14 @@ report-only `dll-coverage` (`./tools/install_deps.sh codeql` once, then
 *CodeQL* has when to run it, its cost, the baseline file and its false-green guards.
 
 `./tests/integration/run_game_demo.sh` (CTest gate `game-demo`, opt-in) loads
-the plugin into the **real game**: the free MX Bikes demo under Wine, clicked
-onto a track, then the plugin log and crash folder are checked and a screenshot
-of the game's own renderer is kept in `build/game-demo/`. The repo and CI carry
+the plugin into the **real game**: the free MX Bikes demo under Wine, started
+with its `-testing` switch straight into Testing and clicked onto the track,
+then the plugin log and crash folder are checked and a screenshot of the
+game's own renderer is kept in `build/game-demo/`. The repo and CI carry
 no copy of the game, so point it at one you installed:
 `MXBMRP3_GAME_DEMO=<game folder> ctest --test-dir build/tests -R game-demo`
 (`./tools/install_deps.sh gamedemo` adds xdotool). The script's header has why
-the game cannot be trimmed and how the clicks stay robust.
+the game cannot be trimmed and what `-testing` needs.
 
 `check_session_hook.sh` is the odd one out: it tests a *script*, not the plugin.
 `.claude/hooks/session-start.sh` is what makes an unprovisioned box
@@ -191,7 +198,10 @@ asserts the plugin's own computed state (`snapshot()`, or typed `MXBMRP3_Test_*`
 hooks for internal state) - including **real-data golden masters** that replay
 captured in-game callback tapes; it catches logic regressions, not just
 portability breakage. Layer 3 is the specialized modalities (persistence property
-test, config/callback fuzzing, CPU perf baseline). Layer 4 drives the web overlay
+test, config/callback fuzzing, CPU perf baseline, and `game-smoke`: the only
+gate that RUNS GP Bikes and KRP, one practice session each through that game's
+own exports, via `tests/integration/run_game_smoke.sh`; run it after touching an
+adapter, a `GAME_HAS_*` path or a non-MXB `*_api.cpp`). Layer 4 drives the web overlay
 in a real browser. The cross-build's source divergences from the shipping MSVC
 build are in [`tests/integration/README.md`](tests/integration/README.md).
 
@@ -226,7 +236,7 @@ threading alternative (`std::thread` needs it) and the `/usr/bin/wine` launcher.
 
 By group: unit tests need `build`; the integration and specialized tests add
 `mingw wine python`; the installer test adds `nsis` (plus `python`, for its
-version-info assertions); the thread-safety check adds
+version-info assertions); the clang-tidy gate adds
 `clang` (any recent version - it only front-end-parses, no codegen or linking);
 the Layer 4 web tests and the `eslint` gate need `node` and nothing else, since
 `tests/web/run.sh` fetches Playwright + Chromium on first run and `lint.sh`

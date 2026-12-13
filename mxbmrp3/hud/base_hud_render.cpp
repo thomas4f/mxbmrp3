@@ -76,22 +76,6 @@ void BaseHud::addRolledString(const DigitRoll::Roller& roll, float x, float y, i
     }
 }
 
-// Themed band behind the title row.
-//
-// This is the first theme element that is not a FRAME. A 9-slice frames a rect the
-// HUD already has; a title band is NEW geometry, drawn where the HUD previously
-// drew nothing -- which is why the "chevron" theme could not fake one from its top
-// edge: an edge slice only ever occupies the corner inset (a fraction of a percent
-// of screen height) and can never reach down behind the title text.
-//
-// Reuses the panel's own nine slices at a reduced inset, so it reads as an inner
-// card in the theme's own language rather than needing a second sprite set. That is
-// deliberately the FIRST thing to try; a theme that wants a distinct title
-// treatment would need its own slices, and this is how we find out whether it does.
-//
-// Emitted from the caption path (after addBackgroundQuad, which every HUD calls
-// first) so it lands on top of the panel background and behind all text -- the game
-// draws every quad before every string, so text ordering takes care of itself.
 // Whether a band would actually be drawn. Split out of the band emitter so a caller
 // can RESERVE the band's height before emitting it -- the settings panel computes
 // its panel height before it has laid anything out, and a predicate that drifted

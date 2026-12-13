@@ -298,7 +298,7 @@ void appendSession(std::string& out, const SnapshotCtx& ctx) {
     {
         // Session clock: MM:SS countdown, or the time+lap overtime label
         // ("N TO GO" / "FINAL LAP" / "CHECKERED") so the web header matches the
-        // in-game StandingsHud / TimeWidget. The overlay renders this string
+        // in-game StandingsHud / TimingHud. The overlay renders this string
         // directly, so the label needs no client-side logic.
         int sessionTime = ctx.pd.getSessionClockTime();
         char timeBuf[PluginUtils::SESSION_CLOCK_CHARS];
@@ -425,6 +425,7 @@ void appendSession(std::string& out, const SnapshotCtx& ctx) {
 }
 
 // Standings section of the snapshot. See buildJsonSnapshot().
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void appendStandings(std::string& out, const SnapshotCtx& ctx) {
     // --- Standings ---
     out += ",\"standings\":[";
@@ -614,7 +615,7 @@ void appendStandings(std::string& out, const SnapshotCtx& ctx) {
                 }
 
                 // Ideal lap (sum of best individual sectors) for the battle/focus cards.
-                // Only emitted once every sector has a time (getIdealLapTime() returns -1
+                // Only emitted once sectors 1-3 each have a best (getIdealLapTime() returns -1
                 // otherwise), so the overlay shows a placeholder until it's real.
                 if (idealLap) {
                     int idealMs = idealLap->getIdealLapTime();

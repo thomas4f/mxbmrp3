@@ -18,10 +18,12 @@
 #include "doctest.h"
 #include "integration_main.h"
 #include "plugin_host.h"
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 typedef void   (*PFN_MapI)(int);
@@ -888,4 +890,106 @@ TEST_CASE("map: in a race the leader's marker is the crown, in podium gold") {
         CHECK(goldMarkers(host) == 0);
         host.shutdown();
     }
+}
+
+// The rider markers follow Live updates on Gaps+order, as Standings and the
+// Position widget do: the Map's, the Radar's, the Gap Bar's and the Dash Flat
+// map's position labels read the running order (RunningOrder::positionOf), and
+// the Map's and the Dash Flat map's crown the running order's leader, so a
+// rider who goes by on track is relabelled and crowned at once rather than
+// when the game's classification catches up seconds later. They read the
+// official classification before (12 Dec playtest: "when passing someone their
+// icon on the map should change"). Fails if any of them goes back to it. Here,
+// beside the Map's own tests, as one pass drives all four.
+TEST_CASE("map: rider markers' labels and crown follow the live order with Live updates on Gaps+order") {
+    constexpr int RACE = 6, PLAYER = 10, BOB = 22, CARL = 33;
+    constexpr unsigned long GOLD_BGR = 0x0000D7FFul;   // PodiumColors::GOLD, packed ABGR
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasStringRows());
+    const char* save = "Z:\\tmp\\mxbmrp3-tests\\map_live_order\\";
+    // The Dash on its Flat map page, which labels its markers as the Gap Bar does
+    host.writeSettingsFile(save, "[Settings]\nversion=11\n[General]\nliveUpdates=2\n"
+                                 "[Messages]\ndashTried=1\n"
+                                 "[MapHud]\nvisible=1\nlabelMode=BOTH\n"
+                                 "[RadarHud]\nvisible=1\nradarMode=ON\nradarRange=50\nlabelMode=BOTH\n"
+                                 "[GapBarHud]\nvisible=1\nmarkerMode=1\nlabelMode=BOTH\n"
+                                 "[DashHud]\nvisible=1\nnotice_takeover=0\npage=flatmap\n");
+    REQUIRE(host.startup(save) >= 0);
+    REQUIRE(host.hasInkHooks());
+    // The harness stages no icon set: a synthetic theme lends the crown a
+    // sprite before the Map and the Dash first look it up
+    REQUIRE(host.hasIconTheming());
+    host.installTheme("crown", 0.0f, 0.0f, /*titleBand=*/0, /*card=*/0);
+    REQUIRE(host.setThemeIcon("crown", 900003, 0));
+    host.mapFlatOverview();
+    host.eventInit("CircleTrack", "Alice");
+    host.raceEvent("CircleTrack");
+    host.addEntry(PLAYER, "Alice");
+    host.addEntry(BOB, "Bob");
+    host.addEntry(CARL, "Carl");
+    host.session(RACE, /*numLaps=*/10, /*lengthMs=*/0);
+    host.trackCenterline(circleTrack(), {});
+    const std::vector<ClassRow> official = {
+        { .num = PLAYER, .laps = 1, .gap = 0 },
+        { .num = BOB, .laps = 1, .gap = 400 },
+        { .num = CARL, .laps = 1, .gap = 900 },
+    };
+    // Fixed spots, one each, Bob a few metres from the player so the Radar
+    // shows him; only trackPos (the order) moves
+    auto ride = [&host](float player, float bob, float carl) {
+        host.raceTrackPosition({
+            { .num = PLAYER, .trackPos = player, .posX = 0.0f, .posZ = 160.0f, .yaw = 0.0f },
+            { .num = BOB, .trackPos = bob, .posX = 8.0f, .posZ = 166.0f, .yaw = 0.0f },
+            { .num = CARL, .trackPos = carl, .posX = -100.0f, .posZ = 160.0f, .yaw = 0.0f },
+        });
+    };
+    const auto has = [&host](const char* hud, const char* text) {
+        for (const auto& r : host.hudStringRows(hud))
+            if (r.text == text) return true;
+        return false;
+    };
+    const auto goldMarkers = [&host](const char* hud) {
+        int n = 0;
+        const size_t quads = host.hudQuadRects(hud).size();
+        for (size_t i = 0; i < quads; ++i)
+            if ((host.quadColor(hud, static_cast<int>(i)) & 0x00FFFFFFul) == GOLD_BGR) ++n;
+        return n;
+    };
+    host.classify(RACE, 1000, official);
+    ride(0.30f, 0.29f, 0.20f);
+    host.draw();
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));   // past the Gap Bar's and Dash's 16 ms redraw interval
+    host.draw();
+    for (const char* hud : { "map_hud", "radar_hud", "gap_bar_hud", "dash_hud" }) {
+        INFO(std::string(hud));
+        REQUIRE(has(hud, "P2 #22"));
+    }
+    REQUIRE(has("map_hud", "P1 #10"));
+    // The player leads, and the player's own marker is never crowned
+    REQUIRE(goldMarkers("map_hud") == 0);
+    REQUIRE(goldMarkers("dash_hud") == 0);
+    // Bob goes by and stays ahead, past the live order's half-second hold;
+    // the classification still says the player leads
+    float pos = 0.40f;
+    for (int i = 0; i < 25; ++i) {
+        // The session clock runs, as in the game: the live order reads the
+        // live gaps, and a gap is a time
+        host.classify(RACE, 1050 + i * 50, official);
+        ride(pos, pos + 0.01f, pos - 0.1f);
+        host.draw();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        pos += 0.002f;
+    }
+    host.draw();
+    for (const char* hud : { "map_hud", "radar_hud", "gap_bar_hud", "dash_hud" }) {
+        INFO(std::string(hud));
+        CHECK(has(hud, "P1 #22"));
+        CHECK_FALSE(has(hud, "P2 #22"));
+    }
+    CHECK(has("map_hud", "P2 #10"));
+    CHECK(has("map_hud", "P3 #33"));
+    CHECK(goldMarkers("map_hud") == 1);    // Bob, who leads on track
+    CHECK(goldMarkers("dash_hud") == 1);
+    host.shutdown();
 }

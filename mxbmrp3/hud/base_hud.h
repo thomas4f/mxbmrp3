@@ -228,7 +228,7 @@ public:
     // self-heals on load. No migration, and no way back into the dead state.
     //
     // POINTERWIDGET SHIPS ARTWORK AND IS DELIBERATELY NOT ONE OF THESE. It looks like
-    // the sixth member of the set and is not: it BRANCHES on the flag
+    // a member of the set and is not: it BRANCHES on the flag
     // (`m_bShowBackgroundTexture ? createPointerSprite() : createPointerQuads()`), so
     // Off draws the cursor as accent-coloured shapes instead of the .tga. Both spell a
     // cursor, so that Off is a style choice and has to stay. The test for membership is
@@ -247,7 +247,7 @@ public:
     // from the textures/ folder), so getAvailableTextureVariants() is empty and
     // without this the settings row would offer the per-HUD THEME control instead.
     // That control is dead on exactly these HUDs: m_textureRequired forces the artwork
-    // on, and artwork makes resolveActiveTheme() return nullptr -- so the theme it
+    // on, and artwork makes resolveActiveTheme() return the null theme -- so the theme it
     // offers can never take effect. Radar, which has a base name, shows a Texture
     // cycle; this gives the pack HUDs the same shape.
     enum class PackKind { None, Gamepad, Pitboard, Gauges };
@@ -264,11 +264,8 @@ public:
     // cannot disagree, and greying the row cannot leave the HUD's own m_bShowTitle
     // set underneath.
     //
-    // The three CENTRE-STACK panels (Timing, Gap Bar, Notices) are false because they
-    // are one-line readouts stacked against the top edge: a caption over each turns
-    // three thin bars into three two-row panels and pushes the stack down the screen.
-    // The rest are panels whose content IS the panel -- a pit board, a radar sweep, a
-    // gauge face, the pad artwork, the cursor, the Toggles strip.
+    // The HUDs that are false are panels whose content IS the panel -- a pit board, a
+    // radar sweep, a gauge face, the pad artwork, the cursor, the Toggles strip.
     //
     // THE RENDER PATH IS UNAFFECTED: the caption path handles the hidden case itself
     // (it emits the body card and an empty string, which is what keeps every layout
@@ -297,10 +294,10 @@ public:
         // by settings_idempotency_test, on a harness that stages no textures/ at all.
         //
         // hasBackgroundArtwork(), NOT getAvailableTextureVariants(): the variant list is
-        // EMPTY for the two HUDs the rule is actually about. The gamepad and the pit
-        // board carry no texture base name at all -- their art comes from PACKS -- so a
-        // guard on the variant list switches the enforcement off for exactly them
-        // (asset_pack_test pins the invariant). Two art sources, one question.
+        // EMPTY for the HUDs the rule is actually about. The gamepad, the pit board, the
+        // speedo and the tacho carry no texture base name -- their art comes from PACKS
+        // -- so a guard on the variant list switches the enforcement off for exactly
+        // them (asset_pack_test pins the invariant). Two art sources, one question.
         //
         // So this and setTextureVariant's snap deliberately do not call the SAME
         // function: the snap picks a variant NUMBER, which only a texture HUD has, so
@@ -387,20 +384,19 @@ public:
     float contentPaddingY() const;
 
     // The BASE padding on its own, before the theme's borders widen it -- the built-in,
-    // or `[panel] padding-x/-y` when the active theme names one. contentPadding{X,Y}()
-    // above is what a panel is normally built from; this is for the two places that
-    // legitimately need the base alone (the settings panel's own vertical structure, and
-    // a caption drawn by a HUD with no panel background).
+    // or `[panel] padding` when the active theme names one. contentPadding{X,Y}()
+    // above is what a panel is built from; these are only the base term of those and
+    // of centerStackPaddingX().
     float basePaddingX() const;
     float basePaddingY() const;
 
-    // THE VISIBLE GAP between two carded boxes, at this HUD's scale: the built-in, or the
-    // active theme's `[content] gap`. The ONE reader of ThemeAsset::sectionGap.
+    // THE VISIBLE GAP between two carded boxes, at this HUD's scale: the facing
+    // `[content] margin`s plus `[panel] gap`, theme or built-in (contentGapCells).
     //
     // Spent at all three boundaries where two carded boxes meet -- the title band to the
     // body card (contentCardTop), one HUD section to the next (PanelBox::layoutPanel),
     // one settings card to the next (SettingsLayoutContext::addSectionHeading) -- so
-    // the three answer identically. See LayoutMetrics::sectionGap.
+    // the three answer identically. See LayoutMetrics::boxContentMargin.
     float contentGapY() const;
     float contentGapCells() const;   // the same seam, unscaled cells (height budgets)
     float panelGapCells() const;     // the junction gap term alone, resolved (theme → built-in)
@@ -409,9 +405,9 @@ public:
     std::vector<int> getAvailableTextureVariants() const;
 
     // IS THERE ANY ARTWORK FOR THIS PANEL TO SHOW -- across BOTH sources a HUD can
-    // draw one from. A pack HUD (gamepad, pit board) has no texture base name and
-    // reads its art from mxbmrp3_data/gamepads|pitboards; every other HUD reads a
-    // numbered variant out of textures/. The mandatory-artwork enforcement is the
+    // draw one from. A pack HUD (gamepad, pit board, speedo, tacho) has no texture
+    // base name and reads its art from mxbmrp3_data/gamepads|pitboards|gauges; every
+    // other HUD reads a numbered variant out of textures/. The mandatory-artwork enforcement is the
     // caller that needs them answered together; asking only the second silently
     // exempts the pack HUDs from it.
     bool hasBackgroundArtwork() const;
@@ -663,8 +659,8 @@ protected:
     //
     // addBackgroundQuad() is what arms m_bgRectValid and m_contentCardEmitted, so a
     // HUD that calls it conditionally would otherwise leave the PREVIOUS rebuild's
-    // rect visible to emitContentCard(). NoticesHud is the one such
-    // caller (its panel exists only when captioned).
+    // rect visible to emitContentCard(). RadarHud (radar off) and
+    // DeckHud (art = panel) are the callers.
     void invalidatePanelRect() {
         m_bgRectValid = false;
         m_bgQuadFirst = -1;
@@ -678,20 +674,14 @@ protected:
     // entry points and they have to agree: addBackgroundQuad() arms this state for a
     // new rebuild, and invalidatePanelRect() drops it for a rebuild that draws no
     // panel at all. A field reset by only one of them is not cosmetic:
-    // finalizeThemedFill() and finishContentSections() both WRITE quads by a
-    // remembered index, so a stale one points into whatever occupies that index now
-    // and rewrites it -- a stale m_fillFirst on NoticesHud (the one HUD that calls
-    // addBackgroundQuad conditionally) erases the slab and takes the whole panel with
-    // it, and m_lastSectionIndex is the same trap for any sectioned HUD that skips
-    // its background.
+    // finalizeThemedFill() WRITES quads by a remembered index, so a stale one
+    // points into whatever occupies that index now and rewrites it -- a stale
+    // m_fillFirst on RadarHud (radar off, so no addBackgroundQuad) stretches a
+    // proximity arrow across the old panel.
     void resetPanelDerivedState() {
         m_contentCardEmitted = false;   // arm the body card for this rebuild
-        m_bandValid = false;
         m_wholeCardValid = false;
         m_sectionCards.clear();
-        m_sectionCount = 0;
-        m_sectionCardIndex = -1;
-        m_lastSectionIndex = -1;
         m_bodyCardValid = false;
     }
 
@@ -702,7 +692,7 @@ protected:
     // both draw downward from it), while addIcon's y is its CENTRE -- and eleven call
     // sites place row icons at `rowY + lineHeightNormal * 0.5f`. Without this, text
     // sits at the top of its row while everything beside it sits in the middle, and
-    // all the leading falls below the glyph -- invisible at the shipped ~1.9px,
+    // all the leading falls below the glyph -- invisible at the shipped ~2.2px,
     // obvious once uiLineHeight is raised.
     //
     // ONE RULE, NO TIER LOOKUP: four of the five tiers pair EQUAL fontSize and row
@@ -721,8 +711,8 @@ protected:
     }
 
     void addBackgroundQuad(float x, float y, float width, float height, float frameTop = 0.0f);
-    // Active panel theme, or nullptr when themes are off/unknown/superseded by a
-    // background texture. See the definition for why each of those wins.
+    // Active panel theme; the null theme (never nullptr) when themes are off/unknown/
+    // superseded by a background texture. See the definition for why each of those wins.
     const ThemeAsset* activeTheme() const;
     // The uncached lookup activeTheme() memoises. Call activeTheme(), not this.
     const ThemeAsset* resolveActiveTheme() const;
@@ -791,9 +781,9 @@ public:
 
     // THE BAND'S BOX, and the only place its height is spelled.
     //
-    // A BORDER BOX, like the body card: its own edge slice, then title.padding-y, then
+    // A BORDER BOX, like the body card: its own edge slice, then `[title] padding`, then
     // the glyph, then the same back. Without the border term the box is shorter than
-    // two of its own corners past a [card] size of ~1.6, so NineSlice::clampedBorder
+    // two of its own corners past a border of ~1.6, so NineSlice::clampedBorder
     // scales them down -- the header's border stops thickening while the body card's
     // keeps going, and the caption drifts off centre as the clamp eats the border under
     // it.
@@ -901,7 +891,7 @@ public:
     // unfinished: emitting the card inserts 9 quads immediately after the title, and
     // a HUD that indexes m_quads by a HARDCODED position rather than one recorded at
     // build time reads the wrong quad afterwards (a themed background is 9 quads, not
-    // 1 -- GearWidget records its gear circle's index as m_circleQuadIndex for this
+    // 1 -- SessionHud records its first icon's index as m_firstIconQuad for this
     // reason).
     // Set in the constructor by every widget and by SettingsHud; the default is the
     // table/graph HUDs, which are the majority.
@@ -910,42 +900,17 @@ public:
     bool m_contentCardEmitted = false;   // per-rebuild; armed by addBackgroundQuad
 
     // SECTIONS instead of one card, for a HUD whose content is more than one block:
-    // Performance's Frame Rate and CPU Time graphs, Session Charts' per-chart panels.
+    // Performance's Frame Rate, Plugin Time and Memory, Session Charts' per-chart panels.
     // One whole-body card round both of them says they are one thing, and they are
     // not -- which is the same reason the settings panel gives each block its own
     // card rather than one card round the tab.
     //
     // Set this AND m_bContentCard: the pair still means "this HUD's content is
     // carded" (so rows clear the card's border and full-row bands inset past it),
-    // and this says the HUD emits the cards itself via beginContentSection().
+    // and this says the cards are per section: one per PanelWant::sectionH, drawn
+    // by addPlanBackground (the settings panel lays out its own).
     bool m_bContentSections = false;
 
-    // A body SECTION card, wrapping ONE block of content and the heading that opens
-    // it. Reserve-then-rewrite, because a section's height is only known once it
-    // ends: begin() pushes nine zero-size slices so the card lands BEHIND the content
-    // (quads draw in emission order), end() sizes them.
-    //
-    // The same protocol the settings panel's section cards use, and for the same
-    // reason -- there is no way to size a card round content that has not been laid
-    // out yet, and drawing it afterwards puts it on top of the rows it should sit
-    // behind.
-    //
-    // x/y/width are PRE-offset, like every other add* helper. Pass the heading's own
-    // row as `y`: the card then contains its heading, which is the whole point.
-    void beginContentSection(float x, float y, float width);
-    void endContentSection(float bottomY);
-    // Closes the last section AND stretches it to the body's bottom edge, so a
-    // sectioned HUD's outermost card edges land exactly where a single whole-body
-    // card's would. Call once, at the end of rebuildRenderData().
-    void finishContentSections(float bottomY);
-    float sectionCardPaddingY() const;
-    // The top edge the CURRENT section's card will actually get. NOT the y passed to
-    // beginContentSection: the FIRST section's top is pulled up to the body's top, so
-    // a caller centring one tall glyph has to centre it in the CARD or the glyph sits
-    // low by however far those two differ. A HUD whose section opens with a heading
-    // never notices (the heading hugs the top either way); one whose section IS a
-    // single centred value does.
-    float sectionCardTop() const;
     // THE ADVANCE BETWEEN TWO SECTIONS is the plan's to spend: PanelBox::layoutPanel
     // spends the seam (the facing margins plus the junction gap) and ceils the PANEL
     // once instead of every boundary, so there is nothing for a caller to reserve by
@@ -992,18 +957,8 @@ public:
     // are only all known once the HUD has finished building. The strips are RESERVED
     // next to the frame's own quads, so rewriting them later cannot change draw order.
     void finalizeThemedFill();
-    // The band's rect, recorded by the band emitter for the sweep above. Post-offset.
-    //
-    // ALL FOUR EDGES, including the horizontal pair: a band does not necessarily sit
-    // on the frame's inner boundary (panelSurfaceInsetX() can be overridden), and a
-    // reader that substitutes the frame's centre slice for the band's edges cuts the
-    // fill under a strip the band does not actually reach, removing the panel's own
-    // fill from beside its header. Two readers (finalizeThemedFill and
-    // MXBMRP3_Test_HudFillCut); both take these.
-    float m_bandLeft = 0.0f, m_bandRight = 0.0f;
-    float m_bandTop = 0.0f, m_bandBottom = 0.0f;
-    bool m_bandValid = false;
-    // The whole-body card's, when the HUD draws one instead of sections. Post-offset.
+    // The whole-body card's rect for the sweep above, when the HUD draws one
+    // instead of sections. Post-offset.
     float m_wholeCardTop = 0.0f, m_wholeCardBottom = 0.0f;
     bool m_wholeCardValid = false;
     // THE POOL IS USUALLY JUST THE CENTRE SLICE, so a themed panel costs no extra quads.
@@ -1013,7 +968,7 @@ public:
     // per seam between its cards -- and only that shape pays for extra quads.
     //
     // Reserving six for everything would cost 5 zero-area quads on every themed HUD to
-    // solve a case only three HUDs have. If the rects ever outrun the pool (or the covers outrun
+    // solve a case only five HUDs have. If the rects ever outrun the pool (or the covers outrun
     // cutFill's cap) the WHOLE centre comes back as one strip: stacking under every card,
     // a uniform tone error, where running out mid-sweep would leave a HOLE straight
     // through to the game.
@@ -1284,7 +1239,7 @@ public:
     // border-y resolves to. See the definition.
     float cardBorderX() const;
     float cardBorderY() const;
-    // The same, at `[card] band-size` -- equal to the card pair unless a theme sets
+    // The same, at `[title] border` -- equal to the card pair unless a theme sets
     // that key. Band geometry asks these; card geometry asks the pair above.
     float titleBorderX() const;
     float titleBorderY() const;
@@ -1319,12 +1274,12 @@ public:
 
     // LAYOUT-SPACE LEFT FOR A CENTRE-ANCHORED ELEMENT: one whose stored offsetX
     // means "where my CENTRE sits" (default 0.5) rather than "where my left edge
-    // sits" like every other element. Gap Bar, Notices, Timing and Version are
-    // the four -- they live mid-screen, so a width change from scale, from the
+    // sits" like every other element. Gap Bar, Notices, Timing, Radar and Spotter
+    // are the five -- they live mid-screen, so a width change from scale, from the
     // bar-width setting or from content must grow them symmetrically about the
     // stored centre instead of walking one edge out. Calling THIS is what
-    // declares the convention, and each of the four also stores 0.5 as its
-    // default offsetX; settings v7 shifts an older Notices/Timing offset, which
+    // declares the convention (the Radar apart, each also stores 0.5 as its
+    // default offsetX); settings v7 shifts an older Notices/Timing offset, which
     // meant a left edge, onto the new meaning.
     //
     // DELIBERATELY UNSNAPPED, and that is the whole point: snapping the left edge
@@ -1356,7 +1311,7 @@ public:
     // A BIG VALUE'S ROW -- what Position / Lap / Time / Clock give their one XL number
     // -- is a NORMAL row, not one sized for the glyph CELL: the normalized .fnt digits
     // ink ~63% of their cell, so an XL value's visible height is about 0.025 where a
-    // cell-sized row would reserve 0.047, and the widget would stand two rows tall to
+    // cell-sized row would reserve 0.044, and the widget would stand two rows tall to
     // show one row of ink. The value is placed by centring its INK in the row
     // (bigValueTextY) rather than its cell -- the same distinction the gear digit needs.
     // The reserved title row, or nothing when the caption is off -- the form every
@@ -1367,13 +1322,13 @@ public:
     // the bare ROW (`m_bShowTitle ? dim.lineHeightLarge : 0.0f`): that looks safe --
     // "lineHeightLarge already exceeds the band, so the panel over-reserves rather
     // than clips" -- only while a BODY CARD is drawn. Without one the Large tier needs
-    // 5 cells and the bare row is 4 -- a 12.67px shortfall at 1080p, so the first
+    // 5 cells and the bare row is 4 -- an 11.88px shortfall at 1080p, so the first
     // content row starts inside the bottom of its own title band.
     //
     // And the config that produces it is a theme's DEFAULT, not an exotic one:
     // ThemeAsset::titleBand defaults true while contentCard defaults FALSE, so any theme
     // that ships card slices and does not explicitly write `[card] hud-content = 1` gets
-    // a band with no card -- exactly the case that clips. All three SHIPPED themes do
+    // a band with no card -- exactly the case that clips. All eight SHIPPED themes do
     // write it, so nothing looks wrong on them and the grid sweep cannot see it.
     //
     // titleRowHeight() reserves a plain `rowHeight` for a caption the theme draws no
@@ -1407,8 +1362,8 @@ public:
     // that second term is what pushes content clear of the frame's edge slices. Any
     // other spelling silently opts out of it: dim.lineHeightNormal is EQUAL unthemed
     // -- a row is two cells and so is the padding -- so it reads as a harmless
-    // synonym, and diverges by 12.67px per side under the shipped themes and 50.69px
-    // under Debug, putting rows inside the frame. check_hud_helpers.sh rule 11 is
+    // synonym, and diverges once a theme's borders outgrow the base padding,
+    // putting rows inside the frame. check_hud_helpers.sh rule 11 is
     // what stops that synonym.
     //
     // Panels whose height is NOT composed this way keep computing their own and are
@@ -1430,10 +1385,10 @@ public:
     // NOT THE CARD'S INTERIOR (frameBorderY + cardBorderY, a raw sum) at the top: with
     // panelHeight() spending paddingV at the bottom -- that same sum with its shortfall
     // CEILED to a whole cell -- the bottom inset exceeds the top by the ceil remainder
-    // and content sits high in its card. At [frame] 2 the gap runs 6.3px at [card] 1,
-    // 8.4 at 2, 10.6 at 3 -- and then 0.0 at 4, because a card border is 0.833 of a
-    // row-cell per unit while the ceil only ever adds whole ones, so they realign every
-    // third step: a sawtooth, invisible from any one panel.
+    // and content sits high in its card. The gap grows with each border step and then
+    // drops to 0, because a border cell is 0.889 of a row-cell while the ceil only ever
+    // adds whole ones, so they realign every ninth: a sawtooth, invisible from any one
+    // panel.
     //
     // SAFE BECAUSE paddingV >= frameBorderY + cardBorderY ALWAYS, and it is always a whole
     // number of cells -- both verified across every frame x card combination in 0..6, not
@@ -1545,7 +1500,7 @@ public:
     float planTitleNoteWidth(const ScaledDimensions& dim, const char* text) const;
     // The y addPlanTitle hands addString for the caption — band-centred with the
     // row-centring compensation, or the bare row top. Exposed for layout fast
-    // paths that repositionString the caption without re-emitting it.
+    // paths that move the caption without re-emitting it.
     float planTitleY(const PanelPlan& p) const;
     // The resolved [button] box terms at this HUD's scale, for a panel laying
     // out its own NON-UNIFORM button row (the settings footer: differing
@@ -1587,9 +1542,8 @@ public:
     // not with the cursor, so a flow-based floor is systematically short for tabs
     // with many sections and the panel changes height as you switch tabs.
     //
-    // Deliberately NOT by exposing resolvePanelSpec: that is documented as the only
-    // reader of the theme's box terms, and a caller summing those terms itself is a
-    // second spelling of them.
+    // Deliberately NOT by exposing resolvePanelSpec: a caller summing the theme's box
+    // terms itself is a second spelling of them.
     float planBodyHeight(const ScaledDimensions& dim, const PanelWant& want) const;
     // ==== end box-model plan ================================
 protected:
@@ -1662,13 +1616,13 @@ protected:
 
     // A DEFAULT POSITION, stated in grid cells.
     //
-    // A decimal default -- setPosition(0.0055f, 0.30507f) -- is a whole number of
+    // A decimal default -- setPosition(0.0055f, 0.286f) -- is a whole number of
     // cells wearing a decimal costume (one cellW, twenty-six cellH), and it is the
     // grid written down twice: uiFontSize moves the lattice, and a frozen decimal
     // stays where it was, so a user who resizes the UI gets defaults that no longer
     // land on the grid every panel snaps to. Stating them in cells makes them follow,
     // and makes the number readable -- "one cell in, twenty-six down" instead of
-    // 0.30507f.
+    // 0.286f.
     //
     // layoutDefaults(), not layout(): a default position is not a themed quantity, and
     // these are called from resetToDefaults() where there is no theme context anyway.
@@ -1693,7 +1647,7 @@ protected:
     // Section headings
     // ========================================================================
     // A SECTION HEADING opens one block of a panel's content: the session line above
-    // the standings table, "Frame Rate" and "CPU Time" on the performance graphs,
+    // the standings table, "Frame Rate" and "Plugin Time" on the performance graphs,
     // each chart's name on Session Charts, the server line on Session.
     //
     // THE SAME CONCEPT the settings panel calls a section heading, and deliberately
@@ -1712,7 +1666,7 @@ protected:
     // ONE STYLE, defined here rather than at each call site, so a heading cannot be
     // drawn at an h1's size and read as the title.
     //
-    // A heading belongs INSIDE the card it opens. See beginContentSection().
+    // A heading belongs INSIDE the card it opens. See PanelWant::sectionH.
     void addSectionHeading(const char* text, float x, float y, const ScaledDimensions& dim,
                            int justify = PluginConstants::Justify::LEFT) {
         addString(text, x, y, justify, getFont(FontCategory::TITLE),
@@ -1903,8 +1857,7 @@ public:
     //
     // A HUD's caption is a LABEL on a small panel that sits in a corner, and labels
     // read left. The settings menu is a page: it is centred on screen, it is the only
-    // thing you are looking at, and its heading is a heading. Same reason its title
-    // uses the Large tier when nothing else does.
+    // thing you are looking at, and its heading is a heading.
     //
     // Applies only to a caption WITHOUT a title icon, which is every caller there
     // will be: an icon is an identity marker for a panel you pick out of a cluttered
@@ -1968,13 +1921,6 @@ public:
     float m_bgRectX = 0.0f, m_bgRectY = 0.0f, m_bgRectW = 0.0f, m_bgRectH = 0.0f, m_bgFrameTop = 0.0f;
     bool m_bgRectValid = false;
 
-    // The section card in flight: where its nine reserved slices start, its left
-    // edge, width and top. -1 when no section is open.
-    int m_sectionCardIndex = -1;
-    float m_sectionX = 0.0f, m_sectionW = 0.0f, m_sectionTop = 0.0f;
-    int m_sectionCount = 0;              // sections opened this rebuild
-    int m_lastSectionIndex = -1;         // the card finishContentSections() stretches
-    float m_lastSectionTop = 0.0f;
     std::vector<SectionCardSpan> m_sectionCards;   // see sectionCardSpans()
     // Where a single whole-body card WOULD have sat, recorded even when the HUD draws
     // sections instead -- see emitContentCard(). Pre-offset.
@@ -2057,8 +2003,8 @@ private:
     // Shared emitter for both slice sets; useCard picks the quieter card set.
     void emitThemedSlices(const ThemeAsset& theme, float x, float y,
                           float width, float height, int firstIndex, bool useCard);
-    // BAND is INNER's sprites at `[card] band-size` rather than `[card] size` -- one
-    // art set, two scales. It is a member of this enum and not a bool beside it so
+    // BAND is the theme's title_* art (else INNER's sprites) at `[title] border`
+    // rather than `[content] border`. It is a member of this enum and not a bool beside it so
     // that every emit names its set once, at the call, and cannot pick the box from
     // one and the corner from the other.
     enum class SliceSet { OUTER, INNER, BAND, BUTTON };
@@ -2067,9 +2013,9 @@ private:
                             SliceSet set, unsigned long colorOverride);
 
     // The eleven theme terms + switches for THIS panel, resolved: a set box key
-    // wins, else the legacy scalar/sentinel chain (frameBorder, cardBorder,
-    // titleBorder(), buttonBorder, panelPadding*Override, sectionGap). The ONLY
-    // reader of ThemeAsset's box terms.
+    // wins, else a border falls back to its legacy scalar (frameBorder, cardBorder,
+    // titleBorder(), buttonBorder) and an air term to the [Advanced] built-in
+    // (LayoutMetrics box*).
     PanelBox::Spec resolvePanelSpec(const ScaledDimensions& dim,
                                     const PanelWant& want) const;
 

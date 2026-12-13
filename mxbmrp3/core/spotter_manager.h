@@ -104,7 +104,7 @@ public:
     // ---- event intake (game thread) ----------------------------------------
     // Called from PluginData::addEventLogEntry for every detected race event.
     // Gates on enabled + category toggle, composes the phrase, records it in
-    // the cue log and queues the audio. Cheap when disabled: one atomic load.
+    // the cue log and queues the audio. Cheap when disabled: two plain bool tests.
     // focusedRaceNum is the rider the callouts are ABOUT ("you" phrasing):
     // the spectate target when spectating, else the player — the tap site
     // resolves it so this stays decoupled from PluginData.
@@ -169,9 +169,9 @@ public:
     void onSpectateTarget(int raceNum);
 
     // The Spotter Cue hotkey: speak whatever the pack defines as
-    // `hotkey_triggered`. Nothing is built in, so this is silent until
-    // somebody writes that line — which also makes it the on-demand way to
-    // hear a template you are editing.
+    // `hotkey_triggered`. The shipped pack writes a status line for it; a pack
+    // can rewrite or mute it — which also makes it the on-demand way to hear
+    // a template you are editing.
     void speakHotkeyCue();
 
     // Called from the classification handler on the gate-drop edge PluginData
@@ -214,8 +214,9 @@ public:
     // resolution point for a pending behind-gap report (spotter_pace.h).
     void onRaceSplit(int raceNum, int lapNum, int splitIndex, int splitTimeMs);
 
-    // Proximity/hazard cue tuning (clamped). Lateral is on the settings tab —
-    // it is the one a player feels; the rest stay [Spotter] INI keys.
+    // Proximity/hazard cue tuning (clamped). The four trigger distances are on
+    // the settings tab; the release thresholds and cooldowns stay [Spotter] INI
+    // keys.
     void setBehindOnMeters(float m);
     void setClearMeters(float m);
     void setAlongsideOnMeters(float m);
@@ -232,7 +233,7 @@ public:
     // How far up you must be at the last split before the on_pace_* cues fire.
     // Without a floor they go off on most laps of any decent run, which is the
     // difference between a spotter and a metronome. INI-only, like the
-    // proximity distances above.
+    // proximity cooldowns above.
     void setOnPaceMarginMs(int ms) {
         m_onPaceMarginMs = std::clamp(ms, 0, 10000);
     }
@@ -278,15 +279,14 @@ public:
     // machinery (same long-lived-member lifetime contract as HUD pointers).
     //
     // NO enabledPtr()/subtitlesPtr(), and not merely because nothing called
-    // them: writing those two through a raw pointer would SKIP setEnabled() and
-    // setSubtitlesEnabled(), which is where the audio settings are republished
-    // to the worker and the pack is (re)loaded. The three below are plain values
-    // the publish step reads afterwards; the two masters are not. The tab drives
-    // them through the setters.
+    // them: writing those two through a raw pointer would SKIP setEnabled(),
+    // which is what asks the worker for the installed voices on turn-on. The
+    // three below are plain values the publish step reads afterwards; the two
+    // masters are not. The tab drives them through the setters.
     uint32_t* categoryMaskPtr() { return &m_categoryMask; }
     int* volumePtr() { return &m_volume; }
     float* speedPtr() { return &m_speed; }
-    // The proximity gate's three distances, for the settings steppers.
+    // The proximity gate's four distances, for the settings steppers.
     // Stepped in place like the others; each setter's clamp is the same range
     // its stepper enforces, so a hand-edited INI and a click agree.
     //
@@ -343,6 +343,13 @@ public:
     void onLanguageChanged();
     // The language whose spotter.ini is in effect, "" = English.
     const std::string& getSpokenLanguage() const { return m_spokenLanguage; }
+    // [Spotter] spoken_language=: menus (false, the default) follows the menus,
+    // english (true) keeps the spotter on the shipped English lines whatever the menus are in --
+    // subtitles too, and on "System default" an English Windows voice when
+    // one is installed (publishTtsVoice). Nothing to do under a selected
+    // voice pack, which is English already. Pinned by spotter_language_test.cpp.
+    void setSpeakEnglish(bool on);
+    bool isSpeakEnglish() const { return m_speakEnglish; }
 
     // ---- TTS voice ([Spotter] tts_voice=; game thread) ---------------------
     // Which Windows voice speaks when no pack is selected (or a cue falls
@@ -426,16 +433,6 @@ private:
     void enqueue(SpotterCue cue);
     void workerThread();
 
-    // Shared emission path for event cues and detector cues: pack phrase
-    // override / explicit mute / mix / wav resolution, cue log, then audio.
-    // riderNum/timeComposed/timeTenths/penaltySecs are the numeric
-    // placeholder values the chunk mixer needs (-1 = no value; a mix
-    // needing one falls back — except {penalty_seconds}, optional by design).
-    // `vars` carries only what the EVENT knows (rider, time, secs, laps);
-    // emitCue fills the ambient half — your position, gaps, the clock — from
-    // PluginData so every variable works in every cue (spotter_vars.h). The
-    // numeric trailer is the wav mixer's, which can only stitch values it has
-    // number chunks for and so takes them as numbers rather than words.
     // The Tricks category's gate: on, and not in a race session
     // (spotter_manager_tricks.cpp says why).
     bool tricksAllowed() const;
@@ -453,6 +450,16 @@ private:
     // Start the worker if it is not running. Game thread, m_mutex held.
     void startWorkerLocked() MXB_REQUIRES(m_mutex);
 
+    // Shared emission path for event cues and detector cues: pack phrase
+    // override / explicit mute / mix / wav resolution, cue log, then audio.
+    // riderNum/timeComposed/timeTenths/penaltySecs are the numeric
+    // placeholder values the chunk mixer needs (-1 = no value; a mix
+    // needing one falls back — except {penalty_seconds}, optional by design).
+    // `vars` carries only what the EVENT knows (rider, time, secs, laps);
+    // emitCue fills the ambient half — your position, gaps, the clock — from
+    // PluginData so every variable works in every cue (spotter_vars.h). The
+    // numeric trailer is the wav mixer's, which can only stitch values it has
+    // number chunks for and so takes them as numbers rather than words.
     void emitCue(const char* key,
                  SpotterPhrase::Category cat, SpotterVars::Vars vars,
                  int sessionTimeMs, int riderNum = -1, int timeComposed = -1,
@@ -535,6 +542,7 @@ private:
     // The menu language the pack was last loaded for, which may have no
     // spotter.ini (then m_spokenLanguage stays ""). onLanguageChanged compares it.
     std::string m_languageLoadedFor;  // mt-plain: game thread only
+    bool m_speakEnglish = false;  // mt-plain: game thread only; see setSpeakEnglish
     SpotterCuePack::Pack m_pack;
     std::string m_packDir;  // mt-plain: game thread only; each cue carries its own copy (mixDir)
     // Proximity/hazard detector state + tuning (game thread only).
@@ -584,11 +592,6 @@ private:
 
     // Emit the gap half of a pace report ("Ahead, two point one, gaining.").
     void emitGapCue(const SpotterPace::Gap& gap, int sessionTimeMs);
-    // Variant-pick RNG (xorshift32; game thread only). Seeded non-zero —
-    // xorshift's one fixed point is 0.
-    // The last resolved pace report either side, so {trend_ahead} /
-    // {gained_on_ahead} can be read by ANY cue rather than only the gap cue that
-    // produced them. Game thread only, like the tracker they come from.
     // Previous cumulative split on the focused rider's current lap, so a
     // SECTOR time can be recovered from the game's cumulative ones. Reset by
     // the lap number changing rather than by a lap event, so a mid-lap join
@@ -597,8 +600,6 @@ private:
     int m_lastSplitRider = -1;  // mt-plain: game thread only
     int m_lastSplitCumMs = 0;  // mt-plain: game thread only
 
-    // Fuel warnings are once-per-session downward edges; re-armed on a green
-    // flag with the other once-per-session state.
     int m_sessionState = 0;   // mt-plain: game thread only; see onSessionState
 
     // The lap crossing's report, measured then, spoken once the
@@ -692,10 +693,6 @@ private:
     // render path.
     void flushPendingFastestLap();
 
-    // The fuel warning's edge, so it fires on the way down and once each.
-    // Written by onRaceLapCompleted (a game callback) and reset by the
-    // session-started cue on the same thread; the speech worker never sees
-    // them.
     // Your penalties this session, as the spotter has announced them. The
     // standings column is authoritative but a beat behind the penalty cue that
     // needs it — see the Penalty branch in onRaceEvent. Game thread only.
@@ -704,14 +701,20 @@ private:
     // standings column still holds the pre-revision figure in that window,
     // and max()ing against it resurrects a total the game just took back.
     bool m_penaltyColumnStale = false;  // mt-plain: game thread only
+    // Fuel warnings are once-per-session downward edges; re-armed on a green
+    // flag with the other once-per-session state.
+    // The fuel warning's edge, so it fires on the way down and once each.
+    // Written by onRaceLapCompleted (a game callback) and reset by the
+    // session-started cue on the same thread; the speech worker never sees
+    // them.
     bool m_fuelLowSaid = false;       // mt-plain: game thread only
     bool m_fuelCriticalSaid = false;  // mt-plain: game thread only
 
     // The lap-quality ladder that keeps "New personal best" and "Fastest lap"
     // from both reading out the same time. Holds the TIME of the lap that
     // already had its cue, not just that one did, so the suppression cannot
-    // reach a different lap. Armed by onPersonalBest, read by the FastestLap
-    // intake, cleared by onRaceLapCompleted.
+    // reach a different lap. Armed by onPersonalBest / onSessionBest, read by
+    // the FastestLap intake, cleared by onRaceLapCompleted.
     int m_higherLapCueTimeMs = -1;  // mt-plain: game thread only
 
     // True when the subject's best lap is their opening lap — a gate start or
@@ -730,9 +733,14 @@ private:
     int m_lastReportedPos = 0;  // mt-plain: game thread only
     int m_lastReportedPosNum = -1;  // mt-plain: game thread only
 
+    // The last resolved pace report either side, so {trend_ahead} /
+    // {gained_on_ahead} can be read by ANY cue rather than only the gap cue that
+    // produced them. Game thread only, like the tracker they come from.
     SpotterPace::Gap m_lastAhead;
     SpotterPace::Gap m_lastBehind;
 
+    // Variant-pick RNG (xorshift32; game thread only). Seeded non-zero —
+    // xorshift's one fixed point is 0.
     uint32_t m_rngState = 0x9E3779B9u;  // mt-plain: game thread only
     // Every category on except Tricks (bit 5), the one for-fun switch that
     // ships off: it talks through a whole freeride. An INI written before the

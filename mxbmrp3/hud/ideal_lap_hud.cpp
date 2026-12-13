@@ -270,13 +270,14 @@ void IdealLapHud::rebuildRenderData() {
     addRow(showSectors, "S2", idealS2, s2ForGap, prevBestS2);
 
     // S3: Show ideal S3, gap = current S3 vs ideal S3
-    // Note: S3 is never "crossed" in currentLap - lap completes and currentLap is cleared
-    // So S3 gap column always shows placeholder (actual S3 gap visible in last lap row)
+    // Note: S3's gap is not shown live (3-sector games never cross it before the line;
+    // 4-sector games do, via split3, but it is not wired here), so the S3 gap column
+    // always shows placeholder (actual S3 gap visible in last lap row)
     addRow(showSectors, "S3", idealS3, -1, prevBestS3);
 
 #if GAME_SECTOR_COUNT >= 4
     // S4: Show ideal S4 (4-sector games like GP Bikes only)
-    // Like S3, S4 is never "crossed" before lap completion
+    // S4 is never "crossed" before lap completion
     addRow(showSectors, "S4", idealS4, -1, prevBestS4);
 #endif
 

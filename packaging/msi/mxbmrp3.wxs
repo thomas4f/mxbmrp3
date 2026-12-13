@@ -44,8 +44,8 @@
     <!-- Overwrite every file, whatever its version ("a"; the rest is the
          default "omus"). The plugin's .dlo is versioned, and the file-version
          rules would KEEP a newer one found in place (over an NSIS or zip
-         install of a later release) while mxbmrp3_data is replaced: a plugin
-         beside another release's data. Pinned by test_msi.ps1 case 4. -->
+         install of a later release) while mxbmrp3_data.pkz is replaced: a
+         plugin beside another release's data. Pinned by test_msi.ps1 case 4. -->
     <Property Id="REINSTALLMODE" Value="amus" />
 
     <!-- PUBLIC PROPERTIES (msiexec /i mxbmrp3-Setup.msi NAME=value):

@@ -143,4 +143,60 @@ inline bool isSameOrigin(const std::string& origin, const std::string& host) {
     return origin == "http://" + host;
 }
 
+// A request path the static handler may look up under the web root. Refused:
+// climbing out (".."), Windows separators and stream names ('\\', ':'), a NUL,
+// any segment ending in '.' or ' ' - Windows trims both off a file name, so
+// "/index.html." would otherwise reach index.html under a name nothing before
+// the handler matched (the rule httplib's own mount applied since 0.64) - and
+// any segment naming a Windows device (CON, PRN, AUX, NUL, COM0-9, LPT0-9,
+// with or without an extension), which opens the device, not a file.
+inline bool isWindowsDeviceName(const std::string& segment) {
+    const size_t dot = segment.find('.');
+    std::string base = segment.substr(0, dot);
+    while (!base.empty() && base.back() == ' ') base.pop_back();
+    for (char& c : base) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (base == "CON" || base == "PRN" || base == "AUX" || base == "NUL") return true;
+    return base.size() == 4 && (base.compare(0, 3, "COM") == 0 || base.compare(0, 3, "LPT") == 0) &&
+           base[3] >= '0' && base[3] <= '9';
+}
+
+inline bool isServableWebPath(const std::string& path) {
+    if (path.find("..") != std::string::npos || path.find('\\') != std::string::npos ||
+        path.find(':') != std::string::npos || path.find('\0') != std::string::npos) {
+        return false;
+    }
+    size_t start = 0;
+    for (size_t i = 0; i < path.size(); ++i) {
+        const bool segmentEnd = i + 1 == path.size() || path[i + 1] == '/';
+        if (path[i] == '/') {
+            start = i + 1;
+            continue;
+        }
+        if (!segmentEnd) continue;
+        if (path[i] == '.' || path[i] == ' ') return false;
+        if (isWindowsDeviceName(path.substr(start, i + 1 - start))) return false;
+    }
+    return true;
+}
+
+// The Content-Type of a static overlay file, by extension. The text types carry
+// charset=utf-8 so browsers do not fall back to Latin-1 and mangle non-ASCII
+// characters; the rest are the types httplib's mount point used to send.
+inline const char* contentTypeFor(const std::string& path) {
+    const size_t dot = path.find_last_of('.');
+    std::string ext = dot == std::string::npos ? std::string() : path.substr(dot + 1);
+    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (ext == "html") return "text/html; charset=utf-8";
+    if (ext == "css") return "text/css; charset=utf-8";
+    if (ext == "js") return "application/javascript; charset=utf-8";
+    if (ext == "json") return "application/json; charset=utf-8";
+    if (ext == "svg") return "image/svg+xml; charset=utf-8";
+    if (ext == "png") return "image/png";
+    if (ext == "ttf") return "font/ttf";
+    if (ext == "woff2") return "font/woff2";
+    if (ext == "ico") return "image/x-icon";
+    if (ext == "txt") return "text/plain; charset=utf-8";
+    return "application/octet-stream";
+}
+
 }  // namespace http_server_detail

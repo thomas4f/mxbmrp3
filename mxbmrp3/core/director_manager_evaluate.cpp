@@ -340,6 +340,7 @@ DirectorManager::StoryScores DirectorManager::scoreRaceStories(
     return out;
 }
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void DirectorManager::evaluate() {
     PluginData& pd = PluginData::getInstance();
 

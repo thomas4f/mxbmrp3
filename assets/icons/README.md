@@ -3,7 +3,7 @@
 Editable **source** SVGs for the in-game icon set. These are built into the
 shipped `mxbmrp3_data/icons/*.tga` files by [`tools/icon_gen.py`](../../tools/icon_gen.py).
 
-Sources only - the installer ships `mxbmrp3_data\icons\*.tga`, never these SVGs.
+Sources only - the data pack (`mxbmrp3_data.pkz`) ships `mxbmrp3_data/icons/*.tga`, never these SVGs.
 Only the SVG's alpha **shape** is used; the generator repaints it a flat tint
 (white by default, so the in-game ColorConfig tint shows through), so the fill
 colour inside the SVG doesn't matter.

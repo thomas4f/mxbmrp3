@@ -155,6 +155,137 @@ void PerformanceHud::rebuildRenderData() {
     // Get debug metrics from PluginData
     const auto& metrics = PluginData::getInstance().getDebugMetrics();
 
+    recordSample(metrics);
+
+    // Apply scale to all dimensions
+    auto dims = getScaledDimensions();
+
+    // Calculate dimensions (the plan owns the panel box below)
+    int widthChars = getBackgroundWidthChars();
+    float graphHeight = static_cast<float>(m_graphRows) * dims.lineHeightNormal;
+
+    // Determine if we show graphs and/or values based on display mode
+    bool showGraphs = (m_displayMode == DISPLAY_GRAPHS || m_displayMode == DISPLAY_BOTH);
+    bool showValues = (m_displayMode == DISPLAY_VALUES || m_displayMode == DISPLAY_BOTH);
+
+    // Calculate per-section content heights
+    // Each section's height = max(graph height, legend height for that section)
+    // When both FPS and plugin time are enabled, sections stack vertically with a gap
+    bool hasFps = (m_enabledElements & ELEM_FPS) != 0;
+    bool hasCpu = (m_enabledElements & ELEM_CPU) != 0;
+    bool hasMemory = (m_enabledElements & ELEM_MEMORY) != 0;
+    if (hasMemory) pollMemory();
+
+    float fpsSectionH = 0.0f;
+    if (hasFps) {
+        float fpsLegendH = showValues ? (4 * dims.lineHeightNormal) : 0.0f;
+        fpsSectionH = showGraphs ? (std::max)(graphHeight, fpsLegendH) : fpsLegendH;
+    }
+
+    float cpuSectionH = 0.0f;
+    if (hasCpu) {
+        float cpuLegendH = showValues ? (4 * dims.lineHeightNormal) : 0.0f;
+        cpuSectionH = showGraphs ? (std::max)(graphHeight, cpuLegendH) : cpuLegendH;
+    }
+
+    // The Memory section is a table whatever the display mode: a header row
+    // when numbers show, then one row per figure.
+    float memSectionH = static_cast<float>(MEMORY_ROWS + (showValues ? 1 : 0)) * dims.lineHeightNormal;
+
+    // BOX-MODEL: one sibling section card per enabled block (heading + chart),
+    // the seam between them the sum of the facing [content] margins — the
+    // engine's rule, replacing the beginContentSection/sectionGapY dance.
+    float subHeadH = dims.lineHeightNormal;
+    const char* title = PluginThread::getInstance().enabled()
+        ? TR("Performance (threaded)") : TR("Performance");
+    PanelWant want;
+    want.contentW = PluginUtils::calculateMonospaceTextWidth(widthChars, dims.fontSize);
+    if (hasFps) want.sectionH.push_back(subHeadH + fpsSectionH);
+    if (hasCpu) want.sectionH.push_back(subHeadH + cpuSectionH);
+    if (hasMemory) want.sectionH.push_back(subHeadH + memSectionH);
+    want.captionW = planTitleWidth(dims, title, TitleTier::Large);
+    want.tier = TitleTier::Large;
+    PanelPlan& plan = planPanel(dims, want);
+    float backgroundWidth = plan.width();
+
+    setBounds(START_X, START_Y, START_X + backgroundWidth, START_Y + plan.height());
+    addPlanBackground(plan, START_X, START_Y);
+
+    float contentStartX = plan.contentX();
+    float currentY = plan.contentY(0);
+
+    // Title. In plugin-thread mode the plugin-time figure is the WORKER's build time, not the
+    // game-thread cost (which is ~0) — flag it so a >100% frame-budget reading reads as
+    // "off-thread build exceeds a frame", not "the game is stalled".
+    addPlanTitle(plan, title,
+                 this->getColor(ColorSlot::PRIMARY));
+
+    // Side-by-side layout: graph on left (33 chars), gap (1 char), legend on right (9 chars)
+    float graphWidth = PluginUtils::calculateMonospaceTextWidth(GRAPH_WIDTH_CHARS, dims.fontSize);
+    float gapWidth = PluginUtils::calculateMonospaceTextWidth(1, dims.fontSize);
+    // Position legend: if showing graphs, place after graph + gap; otherwise start at left edge
+    float legendStartX = showGraphs ? (contentStartX + graphWidth + gapWidth) : contentStartX;
+
+    float pointSpacing = graphWidth / (GRAPH_HISTORY_SIZE - 1);
+    float lineThickness = stripChartLineThickness();  // Line thickness for graph rendering
+
+    // Resolve the palette ONCE per rebuild, not once per segment. Both strip charts
+    // pick one of these three per point, and this panel draws 238 points a frame --
+    // the lookup is not free: an unpinned slot walks BaseHud's override array, then
+    // ColorConfig, then UiConfig's theme name, then the theme memo's string compare.
+    // Every one of those answers the same thing for the whole rebuild. The legend
+    // colours are hoisted for the same reason (eight uses each per section).
+    // This is what TelemetryHud has always done -- it passes one resolved colour into
+    // addStripChartHistoryLine -- and is most of why it drew MORE quads for less time.
+    const unsigned long colGood = this->getColor(ColorSlot::POSITIVE);
+    const unsigned long colWarn = this->getColor(ColorSlot::WARNING);
+    const unsigned long colBad = this->getColor(ColorSlot::NEGATIVE);
+    const unsigned long colLabel = this->getColor(ColorSlot::TERTIARY);
+    const unsigned long colValue = this->getColor(ColorSlot::SECONDARY);
+    const int fontValue = this->getFont(FontCategory::DIGITS);
+    const SectionLayout layout{ contentStartX, legendStartX, graphWidth, gapWidth, graphHeight, pointSpacing,
+                                lineThickness, colGood, colWarn, colBad, colLabel, colValue, fontValue,
+                                showGraphs, showValues };
+
+    // FPS Section: its OWN card, opened at the heading so the card contains the
+    // heading it belongs to, then graph on left + legend on right.
+    if (hasFps) {
+        addSectionHeading(TR("Frame Rate"), contentStartX, currentY, dims);
+        currentY += subHeadH;
+    }
+    float legendY = currentY;  // Track legend Y position separately
+    if (m_enabledElements & ELEM_FPS) legendY = drawFpsSection(layout, currentY, legendY, metrics.currentFps, dims);
+
+    // Advance past FPS section: graph may extend below legend text
+    if (hasFps && showGraphs) {
+        float fpsGraphBottom = currentY + graphHeight;
+        if (fpsGraphBottom > legendY) legendY = fpsGraphBottom;
+    }
+    // Plugin Time section: its own sibling card — its content starts at the
+    // plan's second section (or the first when FPS is off); the seam is the plan's.
+    if (hasCpu) {
+        currentY = plan.contentY(hasFps ? 1 : 0);
+        addSectionHeading(TR("Plugin Time"), contentStartX, currentY, dims);
+        currentY += subHeadH;
+        legendY = currentY;
+    } else {
+        currentY = legendY;
+    }
+    if (m_enabledElements & ELEM_CPU) drawPluginTimeSection(layout, currentY, legendY, metrics.pluginTimeMs, dims);
+
+    if (hasMemory) {
+        currentY = plan.contentY((hasFps ? 1 : 0) + (hasCpu ? 1 : 0));
+        addSectionHeading(TR("Memory"), contentStartX, currentY, dims);
+        currentY += subHeadH;
+        drawMemorySection(layout, want.contentW, currentY, dims);
+    }
+
+    // Nothing to close: the plan sized and drew every section card up front.
+}
+
+// One frame's FPS and plugin-time sample into the history, with the running
+// sums, average and min/max kept incrementally.
+void PerformanceHud::recordSample(const DebugMetrics& metrics) {
     // PERFORMANCE OPTIMIZATION: incremental statistics instead of rescanning 120 samples every frame
     // O(1) best case, O(120) only when the min/max value is replaced
 
@@ -228,399 +359,330 @@ void PerformanceHud::rebuildRenderData() {
 
     // Advance to next index
     m_historyIndex = (m_historyIndex + 1) % GRAPH_HISTORY_SIZE;
+}
 
-    // Apply scale to all dimensions
-    auto dims = getScaledDimensions();
+// The Frame Rate section's graph and legend; returns where the legend ended.
+float PerformanceHud::drawFpsSection(const SectionLayout& l, float currentY, float legendY, float currentFps,
+                                     const ScaledDimensions& dims) {
+    const float contentStartX = l.contentStartX;
+    const float legendStartX = l.legendStartX;
+    const float graphWidth = l.graphWidth;
+    const float graphHeight = l.graphHeight;
+    const float pointSpacing = l.pointSpacing;
+    const float lineThickness = l.lineThickness;
+    const unsigned long colGood = l.colGood;
+    const unsigned long colWarn = l.colWarn;
+    const unsigned long colBad = l.colBad;
+    const unsigned long colLabel = l.colLabel;
+    const unsigned long colValue = l.colValue;
+    const int fontValue = l.fontValue;
+    const bool showGraphs = l.showGraphs;
+    const bool showValues = l.showValues;
+    // FPS Graph - only render if graphs are shown
+    if (showGraphs) {
+        // FPS grid lines (0-MAX_FPS_DISPLAY range, at 0%/50%/100%) + axis
+        // labels (top / middle / bottom) — the shared strip-chart frame.
+        char fpsTopBuf[12], fpsMidBuf[12];
+        snprintf(fpsTopBuf, sizeof(fpsTopBuf), "%.0f FPS", MAX_FPS_DISPLAY);
+        snprintf(fpsMidBuf, sizeof(fpsMidBuf), "%.0f FPS", MAX_FPS_DISPLAY * 0.5f);
+        addStripChartFrame(contentStartX, currentY, graphWidth, graphHeight,
+                           fpsTopBuf, fpsMidBuf, "0 FPS", dims);
 
-    // Calculate dimensions (the plan owns the panel box below)
-    int widthChars = getBackgroundWidthChars();
-    float graphHeight = static_cast<float>(m_graphRows) * dims.lineHeightNormal;
+        // Render FPS graph (continuous line segments)
+        ChartRun run;   // a straight stretch draws as one quad (addChartSegment)
+        for (int i = 0; i < GRAPH_HISTORY_SIZE - 1; ++i) {
+            int histIdx1 = (m_historyIndex + i) % GRAPH_HISTORY_SIZE;
+            int histIdx2 = (m_historyIndex + i + 1) % GRAPH_HISTORY_SIZE;
+            float fps1 = m_fpsHistory[histIdx1];
+            float fps2 = m_fpsHistory[histIdx2];
 
-    // Determine if we show graphs and/or values based on display mode
-    bool showGraphs = (m_displayMode == DISPLAY_GRAPHS || m_displayMode == DISPLAY_BOTH);
-    bool showValues = (m_displayMode == DISPLAY_VALUES || m_displayMode == DISPLAY_BOTH);
+            if (fps1 > 0 && fps2 > 0) {
+                float normalizedValue1 = fps1 / MAX_FPS_DISPLAY;
+                float normalizedValue2 = fps2 / MAX_FPS_DISPLAY;
+                if (normalizedValue1 > 1.0f) normalizedValue1 = 1.0f;
+                if (normalizedValue2 > 1.0f) normalizedValue2 = 1.0f;
 
-    // Calculate per-section content heights
-    // Each section's height = max(graph height, legend height for that section)
-    // When both FPS and plugin time are enabled, sections stack vertically with a gap
-    bool hasFps = (m_enabledElements & ELEM_FPS) != 0;
-    bool hasCpu = (m_enabledElements & ELEM_CPU) != 0;
-    bool hasMemory = (m_enabledElements & ELEM_MEMORY) != 0;
-    if (hasMemory) pollMemory();
+                float x1 = contentStartX + i * pointSpacing;
+                float y1 = currentY + graphHeight - (normalizedValue1 * graphHeight);
+                float x2 = contentStartX + (i + 1) * pointSpacing;
+                float y2 = currentY + graphHeight - (normalizedValue2 * graphHeight);
 
-    float fpsSectionH = 0.0f;
-    if (hasFps) {
-        float fpsLegendH = showValues ? (4 * dims.lineHeightNormal) : 0.0f;
-        fpsSectionH = showGraphs ? (std::max)(graphHeight, fpsLegendH) : fpsLegendH;
+                // Use color from the first point for consistency
+                unsigned long color;
+                if (fps1 >= 60.0f) {
+                    color = colGood;      // Green: good performance
+                } else if (fps1 >= 30.0f) {
+                    color = colWarn;      // Yellow: caution
+                } else {
+                    color = colBad;       // Red: bad performance
+                }
+
+                addChartSegment(run, x1, y1, x2, y2, color, lineThickness);
+            }
+        }
     }
 
-    float cpuSectionH = 0.0f;
-    if (hasCpu) {
-        float cpuLegendH = showValues ? (4 * dims.lineHeightNormal) : 0.0f;
-        cpuSectionH = showGraphs ? (std::max)(graphHeight, cpuLegendH) : cpuLegendH;
+    // FPS Legend (vertical format on right side)
+    if (showValues) {
+        // Format (9 chars wide):
+        // FPS xxx
+        // Max xxx
+        // Avg xxx
+        // Min xxx
+        char buffer[16];
+        float valueX = legendStartX + PluginUtils::calculateMonospaceTextWidth(4, dims.fontSize);  // After "XXX "
+
+        // FPS current value
+        addLabel(TR("FPS"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
+        snprintf(buffer, sizeof(buffer), "%4d", (int)currentFps);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            fontValue, colValue, dims.fontSize);
+        legendY += dims.lineHeightNormal;
+
+        // Max
+        addLabel(TR("Max"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
+        snprintf(buffer, sizeof(buffer), "%4d", (int)m_fpsMax);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            fontValue, colValue, dims.fontSize);
+        legendY += dims.lineHeightNormal;
+
+        // Avg
+        addLabel(TR("Avg"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
+        snprintf(buffer, sizeof(buffer), "%4d", (int)m_fpsAvg);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            fontValue, colValue, dims.fontSize);
+        legendY += dims.lineHeightNormal;
+
+        // Min
+        addLabel(TR("Min"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
+        snprintf(buffer, sizeof(buffer), "%4d", (int)m_fpsMin);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            fontValue, colValue, dims.fontSize);
+        legendY += dims.lineHeightNormal;
+    }
+    return legendY;
+}
+
+// The Plugin Time section's graph and legend.
+void PerformanceHud::drawPluginTimeSection(const SectionLayout& l, float currentY, float legendY,
+                                           float pluginTimeMs, const ScaledDimensions& dims) {
+    const float contentStartX = l.contentStartX;
+    const float legendStartX = l.legendStartX;
+    const float graphWidth = l.graphWidth;
+    const float graphHeight = l.graphHeight;
+    const float pointSpacing = l.pointSpacing;
+    const float lineThickness = l.lineThickness;
+    const unsigned long colGood = l.colGood;
+    const unsigned long colWarn = l.colWarn;
+    const unsigned long colBad = l.colBad;
+    const unsigned long colLabel = l.colLabel;
+    const unsigned long colValue = l.colValue;
+    const int fontValue = l.fontValue;
+    const bool showGraphs = l.showGraphs;
+    const bool showValues = l.showValues;
+    // Plugin Time graph - only render if graphs are shown
+    // Ceiling is the 480fps frame budget -- see MAX_PLUGIN_TIME_MS.
+    if (showGraphs) {
+        // Plugin Time grid lines (0-MAX_PLUGIN_TIME_MS range, at 0%/50%/100%)
+        // + ms axis labels (top / middle / bottom) — the shared strip-chart frame.
+        char msTopBuf[12], msMidBuf[12];
+        snprintf(msTopBuf, sizeof(msTopBuf), "%.1f ms", MAX_PLUGIN_TIME_MS);
+        snprintf(msMidBuf, sizeof(msMidBuf), "%.1f ms", MAX_PLUGIN_TIME_MS * 0.5f);
+        addStripChartFrame(contentStartX, currentY, graphWidth, graphHeight,
+                           msTopBuf, msMidBuf, "0.0 ms", dims);
+
+        // Render Plugin Time graph (continuous line segments, 0-MAX_PLUGIN_TIME_MS, the 480fps frame budget)
+        ChartRun run;   // a straight stretch draws as one quad (addChartSegment)
+        for (int i = 0; i < GRAPH_HISTORY_SIZE - 1; ++i) {
+            int histIdx1 = (m_historyIndex + i) % GRAPH_HISTORY_SIZE;
+            int histIdx2 = (m_historyIndex + i + 1) % GRAPH_HISTORY_SIZE;
+            float pluginTimeMs1 = m_pluginTimeHistory[histIdx1];
+            float pluginTimeMs2 = m_pluginTimeHistory[histIdx2];
+
+            if (pluginTimeMs1 > 0 && pluginTimeMs2 > 0) {
+                // Normalize to 0-MAX_PLUGIN_TIME_MS
+                float normalizedValue1 = pluginTimeMs1 / MAX_PLUGIN_TIME_MS;
+                float normalizedValue2 = pluginTimeMs2 / MAX_PLUGIN_TIME_MS;
+                if (normalizedValue1 > 1.0f) normalizedValue1 = 1.0f;
+                if (normalizedValue2 > 1.0f) normalizedValue2 = 1.0f;
+
+                float x1 = contentStartX + i * pointSpacing;
+                float y1 = currentY + graphHeight - (normalizedValue1 * graphHeight);
+                float x2 = contentStartX + (i + 1) * pointSpacing;
+                float y2 = currentY + graphHeight - (normalizedValue2 * graphHeight);
+
+                // Use color from the first point for consistency
+                unsigned long color;
+                if (pluginTimeMs1 < MAX_PLUGIN_TIME_MS * PLUGIN_TIME_WARN_FRAC) {
+                    color = colGood;      // under half the frame budget
+                } else if (pluginTimeMs1 < MAX_PLUGIN_TIME_MS * PLUGIN_TIME_BAD_FRAC) {
+                    color = colWarn;      // half to three quarters
+                } else {
+                    color = colBad;       // over three quarters of budget
+                }
+
+                addChartSegment(run, x1, y1, x2, y2, color, lineThickness);
+            }
+        }
     }
 
-    // The Memory section is a table whatever the display mode: a header row
-    // when numbers show, then one row per figure.
-    float memSectionH = static_cast<float>(MEMORY_ROWS + (showValues ? 1 : 0)) * dims.lineHeightNormal;
+    // Plugin Time legend (vertical format on right side)
+    if (showValues) {
+        // Format (9 chars wide):
+        // Now y.yy
+        // Max y.yy
+        // Avg y.yy
+        // Min y.yy
+        char buffer[16];
+        float valueX = legendStartX + PluginUtils::calculateMonospaceTextWidth(4, dims.fontSize);  // After "XXX "
 
-    // BOX-MODEL: one sibling section card per enabled block (heading + chart),
-    // the seam between them the sum of the facing [content] margins — the
-    // engine's rule, replacing the beginContentSection/sectionGapY dance.
-    float subHeadH = dims.lineHeightNormal;
-    const char* title = PluginThread::getInstance().enabled()
-        ? TR("Performance (threaded)") : TR("Performance");
-    PanelWant want;
-    want.contentW = PluginUtils::calculateMonospaceTextWidth(widthChars, dims.fontSize);
-    if (hasFps) want.sectionH.push_back(subHeadH + fpsSectionH);
-    if (hasCpu) want.sectionH.push_back(subHeadH + cpuSectionH);
-    if (hasMemory) want.sectionH.push_back(subHeadH + memSectionH);
-    want.captionW = planTitleWidth(dims, title, TitleTier::Large);
-    want.tier = TitleTier::Large;
-    PanelPlan& plan = planPanel(dims, want);
-    float backgroundWidth = plan.width();
+        // Current value. "Now", not a repeat of the metric name: the
+        // heading above already says WHAT is measured, so the four rows can
+        // all be statistics (Now/Max/Avg/Min) instead of one metric name
+        // followed by three statistics.
+        addLabel(TR("Now"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
+        snprintf(buffer, sizeof(buffer), "%5.2f", pluginTimeMs);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            fontValue, colValue, dims.fontSize);
+        legendY += dims.lineHeightNormal;
 
-    setBounds(START_X, START_Y, START_X + backgroundWidth, START_Y + plan.height());
-    addPlanBackground(plan, START_X, START_Y);
+        // Max
+        addLabel(TR("Max"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
+        snprintf(buffer, sizeof(buffer), "%5.2f", m_pluginTimeMsMax);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            fontValue, colValue, dims.fontSize);
+        legendY += dims.lineHeightNormal;
 
-    float contentStartX = plan.contentX();
-    float currentY = plan.contentY(0);
+        // Avg
+        addLabel(TR("Avg"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
+        snprintf(buffer, sizeof(buffer), "%5.2f", m_pluginTimeMsAvg);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            fontValue, colValue, dims.fontSize);
+        legendY += dims.lineHeightNormal;
 
-    // Title. In plugin-thread mode the plugin-time figure is the WORKER's build time, not the
-    // game-thread cost (which is ~0) — flag it so a >100% frame-budget reading reads as
-    // "off-thread build exceeds a frame", not "the game is stalled".
-    addPlanTitle(plan, title,
-                 this->getColor(ColorSlot::PRIMARY));
-
-    // Side-by-side layout: graph on left (36 chars), gap (1 char), legend on right (9 chars)
-    float graphWidth = PluginUtils::calculateMonospaceTextWidth(GRAPH_WIDTH_CHARS, dims.fontSize);
-    float gapWidth = PluginUtils::calculateMonospaceTextWidth(1, dims.fontSize);
-    // Position legend: if showing graphs, place after graph + gap; otherwise start at left edge
-    float legendStartX = showGraphs ? (contentStartX + graphWidth + gapWidth) : contentStartX;
-
-    float pointSpacing = graphWidth / (GRAPH_HISTORY_SIZE - 1);
-    float lineThickness = stripChartLineThickness();  // Line thickness for graph rendering
-
-    // Resolve the palette ONCE per rebuild, not once per segment. Both strip charts
-    // pick one of these three per point, and this panel draws 238 points a frame --
-    // the lookup is not free: an unpinned slot walks BaseHud's override array, then
-    // ColorConfig, then UiConfig's theme name, then the theme memo's string compare.
-    // Every one of those answers the same thing for the whole rebuild. The legend
-    // colours are hoisted for the same reason (eight uses each per section).
-    // This is what TelemetryHud has always done -- it passes one resolved colour into
-    // addStripChartHistoryLine -- and is most of why it drew MORE quads for less time.
-    const unsigned long colGood = this->getColor(ColorSlot::POSITIVE);
-    const unsigned long colWarn = this->getColor(ColorSlot::WARNING);
-    const unsigned long colBad = this->getColor(ColorSlot::NEGATIVE);
-    const unsigned long colLabel = this->getColor(ColorSlot::TERTIARY);
-    const unsigned long colValue = this->getColor(ColorSlot::SECONDARY);
-    const int fontValue = this->getFont(FontCategory::DIGITS);
-
-    // FPS Section: its OWN card, opened at the heading so the card contains the
-    // heading it belongs to, then graph on left + legend on right.
-    if (hasFps) {
-        addSectionHeading(TR("Frame Rate"), contentStartX, currentY, dims);
-        currentY += subHeadH;
+        // Min
+        addLabel(TR("Min"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
+        snprintf(buffer, sizeof(buffer), "%5.2f", m_pluginTimeMsMin);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            fontValue, colValue, dims.fontSize);
     }
-    float legendY = currentY;  // Track legend Y position separately
-    if (m_enabledElements & ELEM_FPS) {
-        // FPS Graph - only render if graphs are shown
-        if (showGraphs) {
-            // FPS grid lines (0-MAX_FPS_DISPLAY range, at 0%/50%/100%) + axis
-            // labels (top / middle / bottom) — the shared strip-chart frame.
-            char fpsTopBuf[12], fpsMidBuf[12];
-            snprintf(fpsTopBuf, sizeof(fpsTopBuf), "%.0f FPS", MAX_FPS_DISPLAY);
-            snprintf(fpsMidBuf, sizeof(fpsMidBuf), "%.0f FPS", MAX_FPS_DISPLAY * 0.5f);
-            addStripChartFrame(contentStartX, currentY, graphWidth, graphHeight,
-                               fpsTopBuf, fpsMidBuf, "0 FPS", dims);
+}
 
-            // Render FPS graph (continuous line segments)
+// The Memory section, its own sibling card after the others: one row per
+// figure MemoryWatch samples. Each row is a label, a trend line over the
+// last ten minutes scaled to that row's OWN range (a 30 MB heap and a 3 GB
+// game cannot share an axis, and what the line is for is its shape: flat,
+// a step, or a climb), then Now and Max since launch - Max beside Now is
+// what says whether it grew over the session, which ten minutes cannot.
+// The plugin's rows are in the primary colour and the game's in the
+// secondary, so ours and the game's are told apart at a glance. A row
+// with no figure (the game's graphics memory before Windows 10) keeps its
+// label and stays blank.
+void PerformanceHud::drawMemorySection(const SectionLayout& l, float contentW, float currentY,
+                                       const ScaledDimensions& dims) {
+    const float contentStartX = l.contentStartX;
+    const float gapWidth = l.gapWidth;
+    const float lineThickness = l.lineThickness;
+    const unsigned long colGood = l.colGood;
+    const unsigned long colWarn = l.colWarn;
+    const unsigned long colBad = l.colBad;
+    const unsigned long colLabel = l.colLabel;
+    const unsigned long colValue = l.colValue;
+    const int fontValue = l.fontValue;
+    const bool showGraphs = l.showGraphs;
+    const bool showValues = l.showValues;
+
+    const double cardMB = MemoryWatch::cardVideoMB();
+    const float vramCeilingGB = cardMB > 0.0 ? static_cast<float>(cardMB / 1024.0)
+                                             : GAME_VRAM_FALLBACK_CEILING_GB;
+    struct Row {
+        const char* label;
+        const std::array<float, GRAPH_HISTORY_SIZE>* history;
+        float ceiling;              // in the row's unit; picks the line's colour
+        MemoryWatch::Reading reading;
+        double mbPerUnit;
+        const char* unit;
+        bool ours;
+    };
+    const Row rows[MEMORY_ROWS] = {
+        { TR("Plugin RAM"), &m_pluginMemHistory, PLUGIN_MEMORY_CEILING_MB, MemoryWatch::plugin(), 1.0, "MB", true },
+        { TR("Game RAM"), &m_gameMemHistory, m_gameMemCeilingGB, MemoryWatch::game(), 1024.0, "GB", false },
+        { TR("Plugin VRAM"), &m_pluginVramHistory, PLUGIN_VRAM_CEILING_MB, MemoryWatch::pluginVideo(), 1.0, "MB", true },
+        { TR("Game VRAM"), &m_gameVramHistory, vramCeilingGB, MemoryWatch::gameVideo(), 1024.0, "GB", false },
+    };
+
+    // Columns, right to left: Max, Now (a value and its unit, "730.3 MB"),
+    // then the trend line in what is left after the label.
+    const float contentRightX = contentStartX + contentW;
+    const float valueW = PluginUtils::calculateMonospaceTextWidth(MEMORY_VALUE_CHARS, dims.fontSize);
+    const float labelW = PluginUtils::calculateMonospaceTextWidth(MEMORY_LABEL_CHARS, dims.fontSize);
+    const float maxRightX = contentRightX;
+    const float nowRightX = contentRightX - valueW - gapWidth;
+    const float trendX = contentStartX + labelW + gapWidth;
+    const float trendRightX = showValues ? (nowRightX - valueW - gapWidth) : contentRightX;
+    const float trendW = trendRightX - trendX;
+    const float trendH = dims.lineHeightNormal * MEMORY_TREND_HEIGHT_FRAC;
+    const float trendStep = trendW / (GRAPH_HISTORY_SIZE - 1);
+    const unsigned long colOurs = this->getColor(ColorSlot::PRIMARY);
+
+    if (showValues) {
+        addLabel(TR("Now"), nowRightX, currentY, Justify::RIGHT, colLabel, dims);
+        addLabel(TR("Max"), maxRightX, currentY, Justify::RIGHT, colLabel, dims);
+        currentY += dims.lineHeightNormal;
+    }
+
+    for (const Row& row : rows) {
+        addLabel(row.label, contentStartX, currentY, Justify::LEFT, row.ours ? colOurs : colLabel, dims);
+
+        if (showGraphs && trendW > 0.0f) {
+            // The row's own range over the window; a flat history sits mid-row.
+            float lo = 0.0f, hi = 0.0f;
+            for (float v : *row.history) {
+                if (v <= 0.0f) continue;
+                if (hi == 0.0f || v > hi) hi = v;
+                if (lo == 0.0f || v < lo) lo = v;
+            }
+            // Never zoom in past a twentieth of the figure itself, or a
+            // heap idling within a few KB would draw as a mountain range.
+            const float minSpan = hi * MEMORY_TREND_MIN_SPAN_FRAC;
+            if (hi - lo < minSpan) {
+                const float mid = (hi + lo) * 0.5f;
+                lo = mid - minSpan * 0.5f;
+                hi = mid + minSpan * 0.5f;
+            }
+            const float span = hi - lo;
+            const float top = currentY + (dims.lineHeightNormal - trendH) * 0.5f;
+            const float nowUnits = static_cast<float>(row.reading.now / row.mbPerUnit);
+            const unsigned long color =
+                nowUnits < row.ceiling * MEMORY_WARN_FRAC ? colGood
+                : nowUnits < row.ceiling * MEMORY_BAD_FRAC ? colWarn : colBad;
             ChartRun run;   // a straight stretch draws as one quad (addChartSegment)
             for (int i = 0; i < GRAPH_HISTORY_SIZE - 1; ++i) {
-                int histIdx1 = (m_historyIndex + i) % GRAPH_HISTORY_SIZE;
-                int histIdx2 = (m_historyIndex + i + 1) % GRAPH_HISTORY_SIZE;
-                float fps1 = m_fpsHistory[histIdx1];
-                float fps2 = m_fpsHistory[histIdx2];
-
-                if (fps1 > 0 && fps2 > 0) {
-                    float normalizedValue1 = fps1 / MAX_FPS_DISPLAY;
-                    float normalizedValue2 = fps2 / MAX_FPS_DISPLAY;
-                    if (normalizedValue1 > 1.0f) normalizedValue1 = 1.0f;
-                    if (normalizedValue2 > 1.0f) normalizedValue2 = 1.0f;
-
-                    float x1 = contentStartX + i * pointSpacing;
-                    float y1 = currentY + graphHeight - (normalizedValue1 * graphHeight);
-                    float x2 = contentStartX + (i + 1) * pointSpacing;
-                    float y2 = currentY + graphHeight - (normalizedValue2 * graphHeight);
-
-                    // Use color from the first point for consistency
-                    unsigned long color;
-                    if (fps1 >= 60.0f) {
-                        color = colGood;      // Green: good performance
-                    } else if (fps1 >= 30.0f) {
-                        color = colWarn;      // Yellow: caution
-                    } else {
-                        color = colBad;       // Red: bad performance
-                    }
-
-                    addChartSegment(run, x1, y1, x2, y2, color, lineThickness);
-                }
+                const float v1 = (*row.history)[(m_memIndex + i) % GRAPH_HISTORY_SIZE];
+                const float v2 = (*row.history)[(m_memIndex + i + 1) % GRAPH_HISTORY_SIZE];
+                if (v1 <= 0.0f || v2 <= 0.0f) continue;
+                const float n1 = span > 0.0f ? (v1 - lo) / span : 0.5f;
+                const float n2 = span > 0.0f ? (v2 - lo) / span : 0.5f;
+                addChartSegment(run, trendX + i * trendStep, top + trendH - n1 * trendH,
+                                trendX + (i + 1) * trendStep, top + trendH - n2 * trendH,
+                                color, lineThickness);
             }
         }
 
-        // FPS Legend (vertical format on right side)
-        if (showValues) {
-            // Format (12 chars wide):
-            // FPS xxx
-            // Max xxx
-            // Avg xxx
-            // Min xxx
-            char buffer[16];
-            float valueX = legendStartX + PluginUtils::calculateMonospaceTextWidth(4, dims.fontSize);  // After "XXX "
-
-            // FPS current value
-            addLabel(TR("FPS"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
-            snprintf(buffer, sizeof(buffer), "%4d", (int)metrics.currentFps);
-            addString(buffer, valueX, legendY, Justify::LEFT,
-                fontValue, colValue, dims.fontSize);
-            legendY += dims.lineHeightNormal;
-
-            // Max
-            addLabel(TR("Max"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
-            snprintf(buffer, sizeof(buffer), "%4d", (int)m_fpsMax);
-            addString(buffer, valueX, legendY, Justify::LEFT,
-                fontValue, colValue, dims.fontSize);
-            legendY += dims.lineHeightNormal;
-
-            // Avg
-            addLabel(TR("Avg"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
-            snprintf(buffer, sizeof(buffer), "%4d", (int)m_fpsAvg);
-            addString(buffer, valueX, legendY, Justify::LEFT,
-                fontValue, colValue, dims.fontSize);
-            legendY += dims.lineHeightNormal;
-
-            // Min
-            addLabel(TR("Min"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
-            snprintf(buffer, sizeof(buffer), "%4d", (int)m_fpsMin);
-            addString(buffer, valueX, legendY, Justify::LEFT,
-                fontValue, colValue, dims.fontSize);
-            legendY += dims.lineHeightNormal;
+        if (showValues && row.reading.now > 0.0) {
+            // "999.9 MB" fills the column; from 1000 up the decimal goes.
+            char buffer[24];
+            const double nowUnits = row.reading.now / row.mbPerUnit;
+            const double maxUnits = row.reading.max / row.mbPerUnit;
+            snprintf(buffer, sizeof(buffer), "%.*f %s", nowUnits < 999.95 ? 1 : 0, nowUnits, row.unit);
+            addString(buffer, nowRightX, currentY, Justify::RIGHT, fontValue,
+                      row.ours ? colOurs : colValue, dims.fontSize);
+            snprintf(buffer, sizeof(buffer), "%.*f %s", maxUnits < 999.95 ? 1 : 0, maxUnits, row.unit);
+            addString(buffer, maxRightX, currentY, Justify::RIGHT, fontValue,
+                      row.ours ? colOurs : colValue, dims.fontSize);
         }
+        currentY += dims.lineHeightNormal;
     }
-
-    // Advance past FPS section: graph may extend below legend text
-    if (hasFps && showGraphs) {
-        float fpsGraphBottom = currentY + graphHeight;
-        if (fpsGraphBottom > legendY) legendY = fpsGraphBottom;
-    }
-    // Plugin Time section: its own sibling card — its content starts at the
-    // plan's second section (or the first when FPS is off); the seam is the plan's.
-    if (hasCpu) {
-        currentY = plan.contentY(hasFps ? 1 : 0);
-        addSectionHeading(TR("Plugin Time"), contentStartX, currentY, dims);
-        currentY += subHeadH;
-        legendY = currentY;
-    } else {
-        currentY = legendY;
-    }
-    if (m_enabledElements & ELEM_CPU) {
-        // Plugin Time graph - only render if graphs are shown
-        // Ceiling is the 480fps frame budget -- see MAX_PLUGIN_TIME_MS.
-        if (showGraphs) {
-            // Plugin Time grid lines (0-MAX_PLUGIN_TIME_MS range, at 0%/50%/100%)
-            // + ms axis labels (top / middle / bottom) — the shared strip-chart frame.
-            char msTopBuf[12], msMidBuf[12];
-            snprintf(msTopBuf, sizeof(msTopBuf), "%.1f ms", MAX_PLUGIN_TIME_MS);
-            snprintf(msMidBuf, sizeof(msMidBuf), "%.1f ms", MAX_PLUGIN_TIME_MS * 0.5f);
-            addStripChartFrame(contentStartX, currentY, graphWidth, graphHeight,
-                               msTopBuf, msMidBuf, "0.0 ms", dims);
-
-            // Render Plugin Time graph (continuous line segments, 0-4ms range)
-            ChartRun run;   // a straight stretch draws as one quad (addChartSegment)
-            for (int i = 0; i < GRAPH_HISTORY_SIZE - 1; ++i) {
-                int histIdx1 = (m_historyIndex + i) % GRAPH_HISTORY_SIZE;
-                int histIdx2 = (m_historyIndex + i + 1) % GRAPH_HISTORY_SIZE;
-                float pluginTimeMs1 = m_pluginTimeHistory[histIdx1];
-                float pluginTimeMs2 = m_pluginTimeHistory[histIdx2];
-
-                if (pluginTimeMs1 > 0 && pluginTimeMs2 > 0) {
-                    // Normalize to 0-4ms range
-                    float normalizedValue1 = pluginTimeMs1 / MAX_PLUGIN_TIME_MS;
-                    float normalizedValue2 = pluginTimeMs2 / MAX_PLUGIN_TIME_MS;
-                    if (normalizedValue1 > 1.0f) normalizedValue1 = 1.0f;
-                    if (normalizedValue2 > 1.0f) normalizedValue2 = 1.0f;
-
-                    float x1 = contentStartX + i * pointSpacing;
-                    float y1 = currentY + graphHeight - (normalizedValue1 * graphHeight);
-                    float x2 = contentStartX + (i + 1) * pointSpacing;
-                    float y2 = currentY + graphHeight - (normalizedValue2 * graphHeight);
-
-                    // Use color from the first point for consistency
-                    unsigned long color;
-                    if (pluginTimeMs1 < MAX_PLUGIN_TIME_MS * PLUGIN_TIME_WARN_FRAC) {
-                        color = colGood;      // under half the frame budget
-                    } else if (pluginTimeMs1 < MAX_PLUGIN_TIME_MS * PLUGIN_TIME_BAD_FRAC) {
-                        color = colWarn;      // half to three quarters
-                    } else {
-                        color = colBad;       // over three quarters of budget
-                    }
-
-                    addChartSegment(run, x1, y1, x2, y2, color, lineThickness);
-                }
-            }
-        }
-
-        // Plugin Time legend (vertical format on right side)
-        if (showValues) {
-            // Format (12 chars wide):
-            // Now y.yy
-            // Max y.yy
-            // Avg y.yy
-            // Min y.yy
-            char buffer[16];
-            float valueX = legendStartX + PluginUtils::calculateMonospaceTextWidth(4, dims.fontSize);  // After "XXX "
-
-            // Current value. "Now", not a repeat of the metric name: the
-            // heading above already says WHAT is measured, so the four rows can
-            // all be statistics (Now/Max/Avg/Min) instead of one metric name
-            // followed by three statistics.
-            addLabel(TR("Now"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
-            snprintf(buffer, sizeof(buffer), "%5.2f", metrics.pluginTimeMs);
-            addString(buffer, valueX, legendY, Justify::LEFT,
-                fontValue, colValue, dims.fontSize);
-            legendY += dims.lineHeightNormal;
-
-            // Max
-            addLabel(TR("Max"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
-            snprintf(buffer, sizeof(buffer), "%5.2f", m_pluginTimeMsMax);
-            addString(buffer, valueX, legendY, Justify::LEFT,
-                fontValue, colValue, dims.fontSize);
-            legendY += dims.lineHeightNormal;
-
-            // Avg
-            addLabel(TR("Avg"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
-            snprintf(buffer, sizeof(buffer), "%5.2f", m_pluginTimeMsAvg);
-            addString(buffer, valueX, legendY, Justify::LEFT,
-                fontValue, colValue, dims.fontSize);
-            legendY += dims.lineHeightNormal;
-
-            // Min
-            addLabel(TR("Min"), legendStartX, legendY, Justify::LEFT, colLabel, dims);
-            snprintf(buffer, sizeof(buffer), "%5.2f", m_pluginTimeMsMin);
-            addString(buffer, valueX, legendY, Justify::LEFT,
-                fontValue, colValue, dims.fontSize);
-        }
-    }
-
-    // The Memory section, its own sibling card after the others: one row per
-    // figure MemoryWatch samples. Each row is a label, a trend line over the
-    // last ten minutes scaled to that row's OWN range (a 30 MB heap and a 3 GB
-    // game cannot share an axis, and what the line is for is its shape: flat,
-    // a step, or a climb), then Now and Max since launch - Max beside Now is
-    // what says whether it grew over the session, which ten minutes cannot.
-    // The plugin's rows are in the primary colour and the game's in the
-    // secondary, so ours and the game's are told apart at a glance. A row
-    // with no figure (the game's graphics memory before Windows 10) keeps its
-    // label and stays blank.
-    if (hasMemory) {
-        currentY = plan.contentY((hasFps ? 1 : 0) + (hasCpu ? 1 : 0));
-        addSectionHeading(TR("Memory"), contentStartX, currentY, dims);
-        currentY += subHeadH;
-
-        const double cardMB = MemoryWatch::cardVideoMB();
-        const float vramCeilingGB = cardMB > 0.0 ? static_cast<float>(cardMB / 1024.0)
-                                                 : GAME_VRAM_FALLBACK_CEILING_GB;
-        struct Row {
-            const char* label;
-            const std::array<float, GRAPH_HISTORY_SIZE>* history;
-            float ceiling;              // in the row's unit; picks the line's colour
-            MemoryWatch::Reading reading;
-            double mbPerUnit;
-            const char* unit;
-            bool ours;
-        };
-        const Row rows[MEMORY_ROWS] = {
-            { TR("Plugin RAM"), &m_pluginMemHistory, PLUGIN_MEMORY_CEILING_MB, MemoryWatch::plugin(), 1.0, "MB", true },
-            { TR("Game RAM"), &m_gameMemHistory, m_gameMemCeilingGB, MemoryWatch::game(), 1024.0, "GB", false },
-            { TR("Plugin VRAM"), &m_pluginVramHistory, PLUGIN_VRAM_CEILING_MB, MemoryWatch::pluginVideo(), 1.0, "MB", true },
-            { TR("Game VRAM"), &m_gameVramHistory, vramCeilingGB, MemoryWatch::gameVideo(), 1024.0, "GB", false },
-        };
-
-        // Columns, right to left: Max, Now (a value and its unit, "730.3 MB"),
-        // then the trend line in what is left after the label.
-        const float contentRightX = contentStartX + want.contentW;
-        const float valueW = PluginUtils::calculateMonospaceTextWidth(MEMORY_VALUE_CHARS, dims.fontSize);
-        const float labelW = PluginUtils::calculateMonospaceTextWidth(MEMORY_LABEL_CHARS, dims.fontSize);
-        const float maxRightX = contentRightX;
-        const float nowRightX = contentRightX - valueW - gapWidth;
-        const float trendX = contentStartX + labelW + gapWidth;
-        const float trendRightX = showValues ? (nowRightX - valueW - gapWidth) : contentRightX;
-        const float trendW = trendRightX - trendX;
-        const float trendH = dims.lineHeightNormal * MEMORY_TREND_HEIGHT_FRAC;
-        const float trendStep = trendW / (GRAPH_HISTORY_SIZE - 1);
-        const unsigned long colOurs = this->getColor(ColorSlot::PRIMARY);
-
-        if (showValues) {
-            addLabel(TR("Now"), nowRightX, currentY, Justify::RIGHT, colLabel, dims);
-            addLabel(TR("Max"), maxRightX, currentY, Justify::RIGHT, colLabel, dims);
-            currentY += dims.lineHeightNormal;
-        }
-
-        for (const Row& row : rows) {
-            addLabel(row.label, contentStartX, currentY, Justify::LEFT, row.ours ? colOurs : colLabel, dims);
-
-            if (showGraphs && trendW > 0.0f) {
-                // The row's own range over the window; a flat history sits mid-row.
-                float lo = 0.0f, hi = 0.0f;
-                for (float v : *row.history) {
-                    if (v <= 0.0f) continue;
-                    if (hi == 0.0f || v > hi) hi = v;
-                    if (lo == 0.0f || v < lo) lo = v;
-                }
-                // Never zoom in past a twentieth of the figure itself, or a
-                // heap idling within a few KB would draw as a mountain range.
-                const float minSpan = hi * MEMORY_TREND_MIN_SPAN_FRAC;
-                if (hi - lo < minSpan) {
-                    const float mid = (hi + lo) * 0.5f;
-                    lo = mid - minSpan * 0.5f;
-                    hi = mid + minSpan * 0.5f;
-                }
-                const float span = hi - lo;
-                const float top = currentY + (dims.lineHeightNormal - trendH) * 0.5f;
-                const float nowUnits = static_cast<float>(row.reading.now / row.mbPerUnit);
-                const unsigned long color =
-                    nowUnits < row.ceiling * MEMORY_WARN_FRAC ? colGood
-                    : nowUnits < row.ceiling * MEMORY_BAD_FRAC ? colWarn : colBad;
-                ChartRun run;   // a straight stretch draws as one quad (addChartSegment)
-                for (int i = 0; i < GRAPH_HISTORY_SIZE - 1; ++i) {
-                    const float v1 = (*row.history)[(m_memIndex + i) % GRAPH_HISTORY_SIZE];
-                    const float v2 = (*row.history)[(m_memIndex + i + 1) % GRAPH_HISTORY_SIZE];
-                    if (v1 <= 0.0f || v2 <= 0.0f) continue;
-                    const float n1 = span > 0.0f ? (v1 - lo) / span : 0.5f;
-                    const float n2 = span > 0.0f ? (v2 - lo) / span : 0.5f;
-                    addChartSegment(run, trendX + i * trendStep, top + trendH - n1 * trendH,
-                                    trendX + (i + 1) * trendStep, top + trendH - n2 * trendH,
-                                    color, lineThickness);
-                }
-            }
-
-            if (showValues && row.reading.now > 0.0) {
-                // "999.9 MB" fills the column; from 1000 up the decimal goes.
-                char buffer[24];
-                const double nowUnits = row.reading.now / row.mbPerUnit;
-                const double maxUnits = row.reading.max / row.mbPerUnit;
-                snprintf(buffer, sizeof(buffer), "%.*f %s", nowUnits < 999.95 ? 1 : 0, nowUnits, row.unit);
-                addString(buffer, nowRightX, currentY, Justify::RIGHT, fontValue,
-                          row.ours ? colOurs : colValue, dims.fontSize);
-                snprintf(buffer, sizeof(buffer), "%.*f %s", maxUnits < 999.95 ? 1 : 0, maxUnits, row.unit);
-                addString(buffer, maxRightX, currentY, Justify::RIGHT, fontValue,
-                          row.ours ? colOurs : colValue, dims.fontSize);
-            }
-            currentY += dims.lineHeightNormal;
-        }
-    }
-
-    // Nothing to close: the plan sized and drew every section card up front.
 }
 
 void PerformanceHud::recalculateFpsMinMax() {

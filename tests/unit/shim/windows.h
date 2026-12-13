@@ -26,7 +26,11 @@
 
 // Opaque handles. The settings/HUD headers store and pass these; they never
 // dereference them, so void* is a faithful stand-in.
-using HWND      = void*;
+// HWND matches the real header's STRICT shape, because input_manager.h
+// forward-declares it that way to stay off <windows.h>; two typedefs of the
+// same type are legal, void* and HWND__* are not.
+struct HWND__;
+typedef HWND__* HWND;
 using HMODULE   = void*;
 using HANDLE    = void*;
 using HINSTANCE = void*;

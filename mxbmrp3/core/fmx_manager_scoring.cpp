@@ -143,8 +143,6 @@ void FmxManager::completeTrick() {
         totalTricks, totalScore, chainMultiplier, m_score.sessionScore);
     FMX_LOG("FMX: ============== CHAIN END ==============");
 
-    // Note: individual trick callbacks already fired via addTrickToChain()
-
     // Start chain-end animation (success) — copy chain before clearing so the
     // HUD can linger the completed chain in green for the animation duration,
     // mirroring the red linger that already happens on failure.
@@ -251,7 +249,7 @@ void FmxManager::failTrick(bool crashed) {
 
 void FmxManager::bankAndContinue(const Unified::TelemetryData& telemetry) {
     // Bank the current trick and immediately start a new one
-    // Used when transitioning domains (ground → air) with a good trick
+    // Used when transitioning domains (ground → air, air → ground) with a good trick
     bool firstInChain = (m_score.chainCount == 0);
 
     addTrickToChain();
@@ -270,15 +268,15 @@ void FmxManager::bankAndContinue(const Unified::TelemetryData& telemetry) {
     initializeNewTrick(telemetry);
 
     // Set initial airborne state for the new trick. hasBeenAirborne is set
-    // directly (bypassing the AIRBORNE_DEBOUNCE_TIME accumulator) because the
-    // caller has already confirmed sustained airborne — bankAndContinue is
-    // only invoked from updateTrickDetection right after justConfirmedAirborne
-    // fires, which itself only fires after the debounce timer crossed its
-    // threshold. So by the time we get here, the rider has already been
-    // airborne for the full debounce duration and the new trick is a
-    // continuation of confirmed flight, not a fresh airborne event that needs
-    // re-debouncing. Don't add a new caller path without re-evaluating this
-    // invariant.
+    // directly (bypassing the AIRBORNE_DEBOUNCE_TIME accumulator) because both
+    // callers in updateTrickDetection have already debounced the transition:
+    //  - Ground→Air, right after justConfirmedAirborne fires: the rider has
+    //    been airborne for the full debounce, so the new trick continues
+    //    confirmed flight (airborne is true here).
+    //  - Air→Ground, after a one-wheel landing posture held for
+    //    GROUND_DEBOUNCE_TIME: isAirborne() is false, so the new ground trick
+    //    correctly starts with hasBeenAirborne false.
+    // Don't add a new caller path without re-evaluating this.
     bool airborne = m_groundState.isAirborne();
     m_activeTrick.isCurrentlyAirborne = airborne;
     m_activeTrick.hasBeenAirborne = airborne;

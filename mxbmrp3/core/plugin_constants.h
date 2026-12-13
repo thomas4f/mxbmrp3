@@ -40,9 +40,10 @@ namespace PluginConstants {
     #define MXBMRP3_STRINGIFY(x) MXBMRP3_STRINGIFY2(x)
 
     // Anonymous usage analytics (Aptabase). Privacy-friendly, opt-out (toggle in
-    // Settings > General > Integrations). A single "app_started" beacon is sent
-    // per launch carrying only a random install UUID + plugin/game version and
-    // enabled-feature flags — no personal data. While the key equals the
+    // Settings > General > Integrations). "app_started" is sent every launch,
+    // plus session_end / crash / a sampled set of custom events (see
+    // analytics_manager.cpp), carrying a random install UUID + plugin/game
+    // version and enabled-feature flags — no personal data. While the key equals the
     // placeholder, no network request is ever made.
     constexpr const char* ANALYTICS_APP_KEY_PLACEHOLDER = "A-US-0000000000";
 #ifdef MXBMRP3_APTABASE_KEY
@@ -388,7 +389,7 @@ namespace PluginConstants {
         // not just the most recent laps. ~100 laps x 50 riders x ~28 B is trivial.
         constexpr int MAX_LAP_LOG_STORAGE = 100;
         constexpr int MAX_EVENT_LOG_CAPACITY = 100; // Maximum events stored in event log ring buffer
-        // HUD-specific limits (MAX_STANDINGS_ENTRIES, FRAME_HISTORY_SIZE, GRAPH_HISTORY_SIZE)
+        // HUD-specific limits (FRAME_HISTORY_SIZE, GRAPH_HISTORY_SIZE)
         // live in their respective HUD/handler files
     }
 
@@ -396,8 +397,7 @@ namespace PluginConstants {
     namespace HudDimensions {
         // Standard HUD widths
         constexpr int STANDARD_HUD_WIDTH = 40;      // Full width for HUDs with stats/values
-        // GRAPH_ONLY_WIDTH lives in performance_hud.h (HUD-specific)
-        // The SETTINGS_* constants live in settings_hud.h (settings-specific)
+        // SETTINGS_CONTROL_COLUMN lives in hud/settings/settings_layout.h (settings-specific)
     }
 
     // Settings Validation Ranges
@@ -422,8 +422,6 @@ namespace PluginConstants {
         constexpr int MAX_DISPLAY_ROWS = 100;
         constexpr int MIN_DISPLAY_LAPS = 1;
         constexpr int MAX_DISPLAY_LAPS = 30;
-
-        // Map-specific limits (MIN/MAX/DEFAULT_TRACK_LINE_WIDTH) live in map_hud.h
     }
 
     // GAP_UPDATE_THRESHOLD_MS lives in PluginData (private static constexpr)
@@ -573,8 +571,8 @@ namespace PluginConstants {
     // IMPORTANT: Sprite indices are dynamically assigned by AssetManager.
     // Textures and icons are discovered from mxbmrp3_data/ subdirectories:
     //   - fonts/    -> Font files (.fnt)
-    //   - textures/ -> HUD/widget textures with variants (e.g., standings_hud_1.tga)
-    //   - icons/    -> Rider icon sprites (e.g., trophy-solid-full.tga)
+    //   - textures/ -> HUD/widget textures with variants (e.g., radar_hud_1.tga)
+    //   - icons/    -> Rider icon sprites (e.g., trophy.tga)
     //
     // To get texture indices, use:
     //   AssetManager::getInstance().getSpriteIndex("texture_name", variant)
@@ -586,10 +584,6 @@ namespace PluginConstants {
     namespace SpriteIndex {
         // SOLID_COLOR is always 0 - means "no texture, use quad color directly"
         constexpr int SOLID_COLOR = 0;
-
-        // Rider icon count - icons are discovered dynamically from icons/ directory
-        // This is used for UI cycling through available shapes (must match the actual count)
-        constexpr int RIDER_ICON_COUNT = 51;
 
         // Helper to get first icon sprite index at runtime
         // Use: AssetManager::getInstance().getFirstIconSpriteIndex()

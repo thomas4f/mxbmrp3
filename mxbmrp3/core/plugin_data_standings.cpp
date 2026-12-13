@@ -381,14 +381,6 @@ int PluginData::getLeaderLapsToGo() const {
     return toGo < 1 ? 1 : toGo;
 }
 
-void PluginData::setClassificationOrder(const std::vector<int>& order) {
-    m_classificationOrder = order;
-    m_bPositionCacheDirty = true;  // Mark position cache dirty when classification changes
-    m_bFilteredOrderDirty = true;
-    // Note: We don't notify HudManager here because this is called as part of
-    // the standings update, which already triggers a notification
-}
-
 int PluginData::getPositionForRaceNum(int raceNum) const {
     // Rebuild cache if dirty (only happens when classification changes)
     if (m_bPositionCacheDirty) {

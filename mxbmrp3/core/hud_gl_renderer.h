@@ -6,7 +6,7 @@
 // backends and batches it through the shared core/render_batch.h, so all three
 // agree by construction rather than by vigilance.
 //
-// WHY IT EXISTS: see plans/gl_in_context_renderer.md. The short version is that
+// WHY IT EXISTS: see ARCHITECTURE.md §13a. The short version is that
 // every problem the window-based overlay renderer fought - DWM promoting the
 // game off the composition path, z-order, taskbar, focus, capture hooks - only
 // exists because the HUD is in a second window. Drawing in the game's own

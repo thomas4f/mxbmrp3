@@ -47,14 +47,15 @@ void Handlers::handleRaceSplit(Unified::RaceSplitData* psRaceSplit) {
     DEBUG_INFO_F("[RACE SPLIT] raceNum=%d, lap=%d, splitIdx=%d, splitTime=%d (%.3fs), session=%d",
         raceNum, lapNum, splitIndex, splitTime, splitTime / 1000.0f, psRaceSplit->session);
 
-    // Validate split index (expected range: 0-2 for split1, split2, finish)
+    // Validate split index (expected range: 0-2 for split 1, split 2, and GP Bikes' split 3)
     if (splitIndex < 0 || splitIndex > 2) {
         DEBUG_WARN_F("RaceSplit: Invalid split index %d (expected 0-2), raceNum=%d", splitIndex, raceNum);
         return;
     }
 
     // Update current lap split data (used by IdealLapHud for real-time tracking)
-    // splitIndex is 0-indexed (0 = split 1, 1 = split 2, 2 = split 3/finish line)
+    // splitIndex is 0-indexed (0 = split 1, 1 = split 2, 2 = split 3 on GP Bikes;
+    // the finish line arrives as RaceLap, not as a split)
     data.updateCurrentLapSplit(raceNum, lapNum, splitIndex, splitTime);
     // A timing point: the gap between this rider and the display rider is held
     // as it stands (the gap column's value when it is not live)

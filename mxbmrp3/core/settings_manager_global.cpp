@@ -5,10 +5,11 @@
 // applier), the writeGlobalSettings() / applyGlobalLine() dispatchers over it, and
 // the [General], [Updates], [Advanced], [Display], [Colors], [Fonts] and
 // [Fingerprint] pairs. The subsystem sections' pairs ([Rumble], [HelmetOverlay],
-// [Spotter], [Director], [Achievements], [Recorder], [Hotkeys]) live in
+// [Spotter], [Director], [Achievements], [Recorder], [Hotkeys], [Messages]) live in
 // settings_manager_global_features.cpp, the stream-chat ones in
-// settings_manager_stream_chat.cpp. settings_manager.cpp owns per-HUD
-// capture/apply/serialize and load.
+// settings_manager_stream_chat.cpp. Per-HUD capture/apply is
+// settings_hud_profiles.cpp, serialize settings_manager_save.cpp, and the load
+// settings_manager.cpp.
 // ============================================================================
 #include "settings_manager.h"
 #include "settings_manager_internal.h"

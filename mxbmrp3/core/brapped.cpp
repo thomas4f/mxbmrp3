@@ -172,6 +172,7 @@ int pageYear(int year, int month, const std::map<int, YearStart>& starts) {
     return year;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 Summary summarize(const Inputs& in) {
     Summary s;
     s.year = in.year;

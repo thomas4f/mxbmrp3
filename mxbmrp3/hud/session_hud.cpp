@@ -106,8 +106,8 @@ void SessionHud::update() {
     // invalidate this fingerprint - only the 1<->>1 boundary matters, so a bool suffices.
     bool multiRider = pluginData.getRaceEntries().size() > 1;
 
-    // Check if any session data changed (session type/index is rendered in the
-    // StandingsHud title, not here, so it's not part of the dirty check).
+    // Check if any session data changed (session type/index is not fingerprinted
+    // here: a change arrives as SessionData, which dirties this HUD - handlesDataType).
     if (sessionState != m_cachedSessionState ||
         sessionLength != m_cachedSessionLength || sessionNumLaps != m_cachedSessionNumLaps ||
         serverType != m_cachedServerType || multiRider != m_cachedMultiRider ||
@@ -157,7 +157,7 @@ void SessionHud::rebuildLayout() {
     plan.x0 = startX; plan.y0 = startY;
 
     // Individual row heights for positioning (must match rebuildRenderData — the
-    // server row is the extra-large headline at the top).
+    // server row is the section-heading row at the top).
     float serverHeight = (m_enabledRows & ROW_SERVER) ? sectionHeadingRowHeight(dim) : 0.0f;
     float formatHeight = (m_enabledRows & ROW_FORMAT) ? dim.lineHeightNormal : 0.0f;
     float trackHeight = (m_enabledRows & ROW_TRACK) ? dim.lineHeightNormal : 0.0f;
@@ -178,7 +178,7 @@ void SessionHud::rebuildLayout() {
         ? (dim.fontSize * ICON_SIZE_FACTOR) / UI_ASPECT_RATIO + iconTextGap
         : 0.0f;
 
-    // Helper lambda to reposition an icon quad (indices 1+ are icons, 0 is background)
+    // Helper lambda to reposition an icon quad (quadIndex counts from m_firstIconQuad)
     auto repositionIconQuad = [&](size_t quadIndex, float x, float y) {
         if (!m_bShowIcons) return;  // Skip if icons disabled
         if (quadIndex >= m_quads.size()) return;
@@ -209,7 +209,7 @@ void SessionHud::rebuildLayout() {
         stringIndex++;
     }
 
-    // Server headline (extra-large font, no icon)
+    // Server section-heading row (no icon)
     if (m_enabledRows & ROW_SERVER) {
         if (positionString(stringIndex, contentStartX, currentY)) {
             stringIndex++;
@@ -236,7 +236,7 @@ void SessionHud::rebuildLayout() {
         currentY += formatHeight;
     }
 
-    // Weather row (conditions + temperature, with icon) - after track
+    // Weather row (conditions + temperature, with icon) - after format
     if ((m_enabledRows & ROW_WEATHER) && sessionData.conditions >= 0) {
         repositionIconQuad(iconQuadIndex++, contentStartX, currentY);
         if (positionString(stringIndex, contentStartX + textOffset, currentY)) {
@@ -361,7 +361,7 @@ void SessionHud::rebuildRenderData() {
         addIconQuad(contentStartX, currentY, iconTrack);
         const bool hasTrack = sessionData.trackName[0] != '\0';
         const char* trackName = hasTrack ? sessionData.trackName : Placeholders::GENERIC;
-        // Shared ellipsis truncation (ellipsis folded into the budget).
+        // Shared truncation (plain cut, no ellipsis).
         std::string trackFit = PluginUtils::fitText(trackName, MAX_DISPLAY_CHARS);
         // Placeholder MUTED, as in every other panel.
         addString(trackFit.c_str(), contentStartX + textOffset, currentY, Justify::LEFT,
@@ -383,7 +383,7 @@ void SessionHud::rebuildRenderData() {
         currentY += formatHeight;
     }
 
-    // Weather row (conditions + temperatures, with icon) - after track
+    // Weather row (conditions + temperatures, with icon) - after format
     if ((m_enabledRows & ROW_WEATHER) && sessionData.conditions >= 0) {
         addIconQuad(contentStartX, currentY, iconWeather);
 
@@ -435,7 +435,7 @@ bool SessionHud::formatLine(char* out, size_t size) {
 void SessionHud::weatherLine(char* out, size_t size) {
     const SessionData& sessionData = PluginData::getInstance().getSessionData();
     const char* conditionsStr = I18n::trCached(PluginUtils::getConditionsString(sessionData.conditions));
-    // Note: -1.0f is the sentinel for "no data" in plugin_data.h
+    // Note: -1.0f is the sentinel for "no data" in plugin_data_types.h
     const UiConfig& ui = UiConfig::getInstance();
     const char unitChar = (ui.getTemperatureUnit() == TemperatureUnit::FAHRENHEIT) ? 'F' : 'C';
     const bool hasAirTemp = (sessionData.airTemperature != -1.0f);

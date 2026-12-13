@@ -32,7 +32,7 @@ namespace GamepadLayout {
 // ---- The metrics this controller layout was authored against (cbbd1a2) ----
 // Normalized screen units and ratios, at scale 1.
 constexpr int kFrameChars = 43;        // frame width, in characters of the authored font
-constexpr float kPadChars = 2.0f;      // [panel] padding-x at authoring, in cells (== chars)
+constexpr float kPadChars = 2.0f;      // [panel] padding at authoring, in cells (== chars)
 constexpr float kCharRatio = 0.275f;   // font.char-width at authoring
 constexpr float kLineRatio = 1.11f;    // row pitch / font size (0.0222 / 0.0200)
 constexpr float kFontSize = 0.0200f;   // [Advanced] uiFontSize at authoring
@@ -59,7 +59,7 @@ inline float unitScale(float em) {
 //
 // This is per-pad DATA, not shared layout: an Xbox pad and a DualShock put their
 // sticks, d-pad and menu buttons in materially different places, and essentially
-// every field below differs between the two shipped packs. That is the whole
+// every field below differs between the two shipped pad shapes. That is the whole
 // reason a pad is a PACK (art + ini) rather than a texture variant -- the picture
 // alone was never enough to place anything on it.
 //
@@ -189,7 +189,7 @@ inline bool applyPadGeometryIni(PadGeometry& g, const char* key, float value) {
         if (!same) continue;
         // isfinite without <cmath>: NaN is the only value unequal to itself, and the
         // infinities are the only finite-comparison failures. Keeping this header
-        // include-free is what lets AssetManager hold a PadGeometry without pulling
+        // free of HUD-layer includes is what lets AssetManager hold a PadGeometry without pulling
         // the HUD layer in behind it.
         if (value != value || value > 3.4e38f || value < -3.4e38f) return true;
         if (e.positive && !(value > 0.0f)) return true;

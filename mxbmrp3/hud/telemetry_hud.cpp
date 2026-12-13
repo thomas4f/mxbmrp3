@@ -1,6 +1,6 @@
 // ============================================================================
 // hud/telemetry_hud.cpp
-// Displays real-time bike telemetry inputs (throttle, brakes, clutch, steering)
+// Displays real-time bike telemetry inputs (throttle, brakes, clutch, RPM, suspension, gear)
 // ============================================================================
 #include "telemetry_hud.h"
 #include "../core/i18n.h"
@@ -23,8 +23,8 @@ TelemetryHud::TelemetryHud() {
     // Body card: this HUD is a table of rows, which is exactly what a themed
     // body card is for. Opt-in -- see BaseHud::m_bContentCard.
     m_bContentCard = true;
-    m_quads.reserve(1000);   // 1 bg + 4 grid + 4 inputs × 199 line segments = ~1000 quads max
-    m_strings.reserve(9);    // Title + up to 4 × (label + value) in duotone = 1 + 8 = 9
+    m_quads.reserve(1000);   // 8 lines × 199 segments = ~1600 worst case; 1000 covers the default four
+    m_strings.reserve(9);    // Hint for the default four: title + 3 axis labels + up to 8 × (label + value) worst case
 
     // Set texture base name for dynamic texture discovery
     setTextureBaseName("telemetry_hud");
@@ -142,7 +142,7 @@ void TelemetryHud::rebuildRenderData() {
     addPlanTitle(plan, TR("Telemetry"),
                  this->getColor(ColorSlot::PRIMARY));
 
-    // Side-by-side layout: graph on left (36 chars), gap (1 char), legend on right (9 chars)
+    // Side-by-side layout: graph on left (GRAPH_WIDTH_CHARS), gap (1 char), legend on right (LEGEND_WIDTH_CHARS)
     float graphWidth = PluginUtils::calculateMonospaceTextWidth(GRAPH_WIDTH_CHARS, dims.fontSize);
     float gapWidth = PluginUtils::calculateMonospaceTextWidth(1, dims.fontSize);
     // Position legend: if showing graphs, place after graph + gap; otherwise start at left edge
@@ -288,6 +288,7 @@ void TelemetryHud::rebuildRenderData() {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void TelemetryHud::addCombinedInputGraph(const HistoryBuffers& history, const BikeTelemetryData& bikeTelemetry,
                                                 float x, float y, float width, float height, bool hasFullTelemetry) {
     const auto dims = getScaledDimensions();

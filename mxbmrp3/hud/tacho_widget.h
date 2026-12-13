@@ -1,6 +1,6 @@
 // ============================================================================
 // hud/tacho_widget.h
-// Tacho widget - displays rotating needle (0-15000 RPM) with dial background
+// Tacho widget - displays rotating needle with dial background
 // ============================================================================
 #pragma once
 

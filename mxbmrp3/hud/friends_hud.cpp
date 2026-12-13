@@ -94,6 +94,7 @@ void FriendsHud::rebuildLayout() {
     rebuildRenderData();
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void FriendsHud::rebuildRenderData() {
     clearStrings();
     m_quads.clear();

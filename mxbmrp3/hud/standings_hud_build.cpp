@@ -481,7 +481,7 @@ void StandingsHud::formatEntryLapColumns(DisplayEntry& entry, size_t entryIdx) c
 }
 
 void StandingsHud::applyNameMode() {
-    // Apply name mode: truncate names for SHORT, calculate long width for LONG
+    // Apply name mode: truncate names for SHORT, cut to the static width for LONG
     if (m_nameMode == NameMode::SHORT) {
         for (auto& entry : m_displayEntries) {
             if (!entry.isPlaceholder && static_cast<int>(strlen(entry.name)) > m_shortNameChars) {
@@ -490,7 +490,7 @@ void StandingsHud::applyNameMode() {
         }
     } else if (m_nameMode == NameMode::LONG) {
         // Static column width (m_longNameChars); names beyond it get the shared
-        // ellipsis truncation. No longest-name scan, so the table doesn't reflow
+        // plain cut (fitText). No longest-name scan, so the table doesn't reflow
         // as riders join/leave. SHORT mode above stays a deliberate hard cut.
         // Cut in place: no per-row std::string on the rebuild path.
         for (auto& entry : m_displayEntries) {
@@ -620,8 +620,8 @@ void StandingsHud::addPlayerOrHoverHighlight(const DisplayEntry& entry, int rowI
             highlightColor = this->getColor(ColorSlot::ACCENT);
         }
         // The index is taken BEFORE emitting: the slide animation repositions
-        // this band by index every frame (see StandingsHud::update), which is
-        // also why addRowHighlight stays one quad.
+        // this band by index every frame (see rebuildLayout, which moves the
+        // whole span through repositionRowHighlight).
         // THE CONTENT COLUMN -- plan.rowBandX/W, the one owner every row
         // highlight in the plugin spans. See there for why it is the rows
         // box and not the card's interior.

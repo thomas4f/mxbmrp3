@@ -183,8 +183,22 @@ TEST_CASE("teardown: DLL unload WITHOUT Shutdown() (auto-save backstop) is clean
         host.skipShutdownOnDestroy();
     }  // <-- ~PluginHost -> FreeLibrary -> static dtors -> ~HudManager backstop
 
-    // Reached only if the wine process survived the DLL unload.
-    CHECK(true);
+    // HTML-UI's menu-time look is a thread timer, armed at Startup when HTML-UI
+    // is not loaded (as here); a timer surviving this unload would dispatch into
+    // unmapped code the next time the game thread pumps its messages. Count its
+    // messages rather than dispatch them: DispatchMessage swallows a fault in a
+    // timer callback. (Sensitivity: without the timer's guard in
+    // html_ui_bridge.cpp this counts 3.) Here, not in html_ui_test, because this
+    // case waits for the workers to park: unloading straight after Startup races
+    // spinThenDetach's grace under CPU load.
+    int timerMessages = 0;
+    const DWORD until = GetTickCount() + 1500;
+    MSG msg;
+    while (GetTickCount() < until) {
+        while (PeekMessageA(&msg, nullptr, WM_TIMER, WM_TIMER, PM_REMOVE)) ++timerMessages;
+        Sleep(20);
+    }
+    CHECK(timerMessages == 0);
 }
 
 // ============================================================================

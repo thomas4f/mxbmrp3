@@ -125,8 +125,8 @@ void SettingsManager::app_WheelieWidget(HudManager& hudManager, const SettingsMa
 #endif
 
 #if GAME_HAS_RIDER_STANCE
-// The Stance widget has nothing of its own to serialize: position, scale,
-// opacity and visibility.
+// Stance: the base settings (position, scale, opacity, visibility) plus its
+// mode and icon (by name).
 void SettingsManager::cap_StanceWidget(const HudManager& hudManager, SettingsManager::ProfileCache& cache, const char* name) {
         const StanceWidget* hud = hudManager.getStanceWidget();
         if (!hud) return;

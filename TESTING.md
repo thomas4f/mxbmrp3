@@ -90,7 +90,7 @@ enforcement. A `--self-test` flag, where a script has one, is its own gate.
 - `check_thread_safety.sh` - no raw `std::mutex`/`lock_guard`/`unique_lock` outside `core/thread_safety.h` (the analysis cannot see them)
 - `check_mt_flags.sh` - a plain value member (bool, number, string, time point) of a class owning a `std::thread` is `std::atomic`, `MXB_GUARDED_BY`, or carries `mt-plain:` (`mt-plain-block:` for a run); `--self-test` is gate `mt-flags-selftest`
 - `check_banned_constructs.sh` - no `throw` of our own, no `strcpy`/`strcat`/`sprintf`, no `printf` in plugin source (test-build-only code exempt, `// banned-ok:`); `--self-test` is gate `banned-constructs-selftest`
-- `check_clang_tidy.sh` - clang-tidy with only the checks in `mxbmrp3/.clang-tidy`, today `bugprone-use-after-move`, plus clang `-Wthread-safety` over annotated mutexes (see `core/thread_safety.h`) on the same parse; slow, minutes
+- `check_clang_tidy.sh` - clang-tidy with only the checks in `mxbmrp3/.clang-tidy`, today use-after-move and function size/complexity, plus clang `-Wthread-safety` over annotated mutexes (see `core/thread_safety.h`) on the same parse; slow, minutes
 - `check_change_consumers.sh` - every `X::onDataChanged` carries a `// change-gate:` annotation
 - `check_test_hook_placement.sh` - `MXBMRP3_Test_*` lives only in `core/test_hooks*.cpp`, the files excluded from every shipping target
 - `check_thread_join.sh` - every first-party `std::thread` member names its joiner on the `Shutdown()` chain (`// joined-by:`), and a HUD-owned worker's joiner runs in `HudManager::clear()` before the HUD pointers are nulled
@@ -264,6 +264,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_cursor_idle.cpp` - `core/cursor_idle.h`
 - `test_text_edit.cpp` - `core/text_edit.h`
 - `test_settings_find.cpp` - `hud/settings/settings_find.h`
+- `test_settings_outline.cpp` - `hud/settings/settings_outline.h`: row ids, HTML-UI JSON
 - `test_i18n.cpp` - `core/i18n.h`: .po, TR(), pseudo-locale, shipped packs
 - `test_hotkey_names.cpp` / `test_slider_control.cpp` - hotkey names fit; slider mapping
 - `test_system_messages.cpp` - `core/system_messages.h`: the toast queue and which startup message is owed
@@ -273,7 +274,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_analytics_remote_config.cpp` - the remote sampling cost lever (`parseFullSample`/`shouldSendFull`): fails open to full, deterministic 0.0/1.0 endpoints
 - `test_analytics_endpoint.cpp` - App-Key → Aptabase ingest-region routing (unknown/self-hosted → "" = no send)
 - `test_analytics_redact.cpp` - the install id is stripped from a logged request body.
-- `test_log_scrub.cpp`, `test_module_census.cpp`, `test_os_label.cpp`, `test_memory_watch.cpp` - no user folder, modules, OS, memory
+- `test_log_scrub.cpp`, `test_module_census.cpp`, `test_os_label.cpp`, `test_memory_watch.cpp`, `test_window_watch.cpp` - no user folder, modules, OS, memory, window
 - `test_analytics_identity.cpp` - recovering the install id and counters from a damaged analytics file (`core/analytics_identity.h`): whole values only, garbage refused, a whole file reads as through the parser.
 - `test_analytics_theme.cpp` - the `panel_theme` label (none/shipped/custom/missing) **and** the drift guard: a shipped theme missing from `kShippedThemes` fails here
 - `test_director_airtime.cpp` - the director's airtime helpers: the lull round-robin (`pickNextAirtimeNum`, keyed on race number) and the dead-air floor (`pickBaselineSubject`), so "Max shot = Off" never means dead air
@@ -356,6 +357,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_spotter_mix.cpp` - the spotter's wav chunk mixer (`core/spotter_mix.h`): `parseWav` is a trust boundary, so malformed chunks must reject whole (`unit-asan` gives the bounds checks teeth).
 - `test_rider_stance.cpp` - `Adapter::readRiderStance`: a short payload or unknown value is -1, not seated.
 - `test_install_prefs.cpp` - Setup's analytics opt-out and language handover (`core/install_prefs.h`).
+- `test_data_pack.cpp` - `core/data_pack.h`: loose beats packed; cleanup removes only shipped bytes.
 - `test_pack_ini_path.cpp` - the pack-ini resolution rule (`core/pack_ini_path.h`) with the filesystem replaced by a set of paths.
 - `test_pack_types.cpp` - censuses `AssetManager::PACK_TYPES` (the one table both user-asset copies walk) against the shipped `mxbmrp3_data/`.
 - `test_spotter_pack_census.cpp` - walks the SHIPPED pack (`mxbmrp3_data/spotters/default/spotter.ini`) against the two published namespaces, in both directions.
@@ -487,6 +489,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `render_probe_test.cpp` | the **render probe emits the primitive it claims to**, and an out-of-range pin falls back to cycling. |
 | `about_tab_test.cpp` | **About opens from the footer, not a tab**; **Updates tag follows the available version**; **5 clicks: Breakout** |
 | `whats_new_test.cpp` | the **"New" markers on settings tabs and rows appear, dismiss by their own rule, and stay dismissed**. |
+| `html_ui_test.cpp` | via a stand-in HTML-UI: **every page's rows have unique ids**; a change is **the menu's own click** |
 | `ink_legibility_test.cpp` | **a caption drawn on a coloured slab clears the plugin's own luma threshold**, on the Notices slabs and the Gap Bar's figure over its fill. |
 | `drop_shadow_test.cpp` | the **settings panel emits no shadow strings**, as behaviour, not a stored preference. |
 | `director_test.cpp` | auto-director **battle detection** splits two close groups at the gap break; director advisory inert by default |
@@ -604,12 +607,12 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `http_robust_test.cpp` | slow-loris / partial / malformed clients don't wedge the server or stall the game-thread snapshot |
 | `http_sse_test.cpp` | the **streaming path**: `/api/events` initial frame, a pushed change, and a prompt shutdown with a client attached |
 | `http_gating_test.cpp` | `onDataChanged`'s two change classes (frequent types gated on clients, rare transitions always rebuilt) and the build-side coalescing window |
-| `replay_test.cpp` | the tape read/dispatch machinery: a `TapeWriter`-synthesized tape round-trips through `replayTape()` (no game needed) |
-| `recorder_test.cpp` | the **in-plugin recorder** end-to-end: disabled (default) writes nothing; enabled, a known synthetic stream produces a well-formed `MXBHREC` tape that replays back to the same standings |
+| `replay_test.cpp` | the tape read/dispatch machinery: a `TapeWriter`-synthesized tape round-trips through `replayTape()` |
+| `recorder_test.cpp` | the **in-plugin recorder** end-to-end: disabled (default) writes nothing; enabled, a known synthetic stream produces a valid `MXBHREC` tape that replays back to the same standings |
 | `replay_golden_test.cpp` | **real-data golden master** (solo): replays a real 1-lap MXB Club capture, asserts the reconstructed result |
-| `replay_golden_multi_test.cpp` | **real-data golden master** (24-rider Farm14 race): the whole pipeline at once - winner, time gaps, fastest-lap chip on a non-winner, a real penalty, a lapped rider, DSQ/DNS/retired |
+| `replay_golden_multi_test.cpp` | **real-data golden master** (24-rider Farm14 race): the whole pipeline - winner, time gaps, fastest-lap chip on a non-winner, a real penalty, a lapped rider, DSQ/DNS/retired |
 | `teardown_test.cpp` | shutdown/unload **under load** (HTTP/SSE live + the 24-rider tape), plus unload **without** Shutdown |
-| `spotter_test.cpp` | the spotter cue pipeline through the real callbacks: race events -> enable/category gates -> composed text in the cue log (audio is not asserted: Wine has no SAPI voice) |
+| `spotter_test.cpp` | the spotter cue pipeline through the real callbacks: race events -> enable/category gates -> composed text in the cue log (audio unasserted: Wine has no SAPI voice) |
 | `log_scrub_test.cpp`, `environment_report_test.cpp`, `memory_watch_test.cpp`, `plugin_heap_test.cpp` | log: no user folder; PC, modules, memory |
 | `source_notice_test.cpp` | the .dlo carries the plain-ASCII source notice, and the log repeats it |
 | `twitch_chat_test.cpp` | **Stream chat**, Twitch side: rendering, wrap, moderation, filters, role icons, `[StreamChat]` |
@@ -630,7 +633,6 @@ TEST_CASE("my scenario") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\myscenario\\");  // clean per-test save dir
-    REQUIRE(host.startHttp());                             // start the web server via test hook
 
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -643,7 +645,7 @@ TEST_CASE("my scenario") {
         { .num = 22, .best = 91000, .laps = 5, .gap = 1500 },
     });
 
-    auto d = host.state();          // parsed /api/state (nlohmann::json)
+    auto d = host.snapshot();       // the /api/state JSON, no server (nlohmann::json)
     REQUIRE(d.is_object());
     checkStandings(d, {
         { 1, 10, "Alice", "Leader", "1:30.000" },
@@ -758,6 +760,7 @@ script:
 | `run_perf_ledger.sh` | exact | busy synthetic tape, virtual clock; counters vs `perf_ledger_baseline.txt` |
 | `run_tape_bench.sh` | real-data | replays a `.tape.gz` (Farm14 default) through `tape_bench_driver`, all HUDs on, then `tools/benchmark_report.py`: the per-HUD **render footprint** (`default` vs `max`) |
 | `run_soak.sh` | leak | Farm14 6x, all HUDs on: memory flat |
+| `run_game_smoke.sh` | smoke | `game-smoke`: one practice session each on the GP Bikes and KRP DLLs |
 | `run_installer_test.sh` | outcome | builds `packaging/mxbmrp3.nsi` with makensis, drives `Setup.exe` + the uninstaller headless under Wine, asserts the install/uninstall/registry/data-wipe mechanics (see below) |
 
 These use `loader.cpp` (a bare, assertion-free host that just loads + runs the
@@ -766,11 +769,9 @@ not a single asserted outcome.
 
 ### Installer mechanics (`run_installer_test.sh`)
 
-It tests the **packaging**, not the plugin: it asserts the
-on-disk + registry outcomes (files laid down, `mxbmrp3_data` tree, Add/Remove keys, per-game path keys, the
-`/FRESH=1` and `/UDATA=1` savepath-data wipes, partial-uninstall repoint, full
-key removal, and that the HKLM write-probe leaves no stray key). It needs only
-`makensis` + `wine`.
+It tests the **packaging**, not the plugin: on-disk + registry outcomes (DLO +
+pack, Add/Remove and per-game path keys, the `/FRESH=1` and `/UDATA=1` wipes,
+partial-uninstall repoint, full key removal, no stray write-probe key).
 
 It drives the installer's **`/ELEVATED` command-line path** (the process the
 on-demand elevation relaunch spawns), because that child takes the whole game
@@ -974,6 +975,6 @@ gated by `MXBMRP3_TEST_BUILD` / `_MSC_VER`, so the shipping build is byte-for-by
 unchanged). Manual in-game testing on Windows stays the final check for input and
 anything the headless build can't exercise - rendering is no longer on that list
 (Layer 6 above), though the game's own GPU path is, and so is the plugin's own
-D3D11 backend: `core/hud_gpu_renderer.*`'s batching and present code needs a real
-device and display (its header states the gap), so manual in-game testing is its
+D3D11 backend: `core/hud_gpu_renderer.*`'s batching and present code has no
+asserted headless test (its header states the gap), so manual in-game testing is its
 gate; any failure falls back to the software path, which Layer 6 covers.

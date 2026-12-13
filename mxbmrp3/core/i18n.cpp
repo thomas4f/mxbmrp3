@@ -7,6 +7,7 @@
 // ============================================================================
 #include "i18n.h"
 #include "asset_manager.h"
+#include "data_pack.h"
 #include "hud_manager.h"
 #include "spotter_manager.h"
 #include "layout_config.h"
@@ -17,9 +18,7 @@
 
 #include <algorithm>
 #include <cstring>
-#include <fstream>
 #include <memory>
-#include <sstream>
 
 namespace I18n {
 
@@ -55,13 +54,10 @@ PackIdentity readIdentity(const std::string& folder) {
     return id;
 }
 
+// Through the data pack: the shipped packs live in it, and a pack synced from
+// the player's Documents folder (or a loose override) is read first.
 bool readFile(const std::string& path, std::string& out) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    out = ss.str();
-    return true;
+    return DataPack::readFile(path, out);
 }
 
 std::vector<LanguageInfo> s_languages;
@@ -106,21 +102,17 @@ void listPacks() {
     s_listed = true;
     std::string pot;
     s_limits = readFile(packRoot() + "template.pot", pot) ? parseLimits(pot) : std::unordered_map<std::string, int>();
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA((packRoot() + "*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return;
-    do {
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-        if (fd.cFileName[0] == '.') continue;
+    for (const DataPack::Entry& e : DataPack::list(packRoot())) {
+        if (!e.isDir) continue;
+        if (e.name[0] == '.') continue;
         LanguageInfo info;
-        info.folder = fd.cFileName;
+        info.folder = e.name;
         const PackIdentity id = readIdentity(info.folder);
         const std::string shown = ChatText::utf8ToCp1252(id.name);
         info.displayName = shown.empty() ? info.folder : shown;
         info.pseudo = id.pseudo;
         s_languages.push_back(std::move(info));
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
+    }
     std::sort(s_languages.begin(), s_languages.end(),
               [](const LanguageInfo& a, const LanguageInfo& b) { return a.folder < b.folder; });
 }

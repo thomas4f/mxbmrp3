@@ -21,7 +21,7 @@
 //
 // So the sweep drives itself: each step applies its own probe configuration, waits
 // out a warm-up, samples frame time for a fixed slice of wall-clock, and moves on.
-// Nineteen steps land inside a minute, seconds apart, in one scene -- which is a
+// Twenty-seven steps land in about a minute, seconds apart, in one scene -- which is a
 // far better-controlled comparison than a human with an INI file can produce, and
 // cannot be half-performed.
 //
@@ -57,7 +57,7 @@ public:
     // the ones this frame draws with.
     void tick();
 
-    // Progress for the on-screen status line: "step 7/19 - sprite pinned, N=1000".
+    // Progress for the on-screen status line: "step 7/27 - sprite pinned, N=1000".
     // Empty when not running.
     const std::string& statusLine() const { return m_status; }
 

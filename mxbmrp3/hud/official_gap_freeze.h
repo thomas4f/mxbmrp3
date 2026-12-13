@@ -1,10 +1,10 @@
 // ============================================================================
 // hud/official_gap_freeze.h
-// The freeze the Gap Bar, the Lap Log's gap row and the Timing panel's Gap section
-// share: after each split and the line, hold the OFFICIAL gap (the game's own
+// The freeze the Gap Bar, the Lap Log's gap row, the Timing panel's Gap section,
+// the Dash and the Deck share: after each split and the line, hold the OFFICIAL gap (the game's own
 // split/lap time against the reference lap's) on screen for a while before going
 // back to the live reading. shownGap() is the one place that choice is made, so
-// the three cannot print different numbers for the same moment.
+// they cannot print different numbers for the same moment.
 //
 // AGAINST THE HUD'S OWN REFERENCE. Each HUD reads its live gap against the lap
 // its Reference setting names (PbGapTracker::Ref), so the held gap is measured

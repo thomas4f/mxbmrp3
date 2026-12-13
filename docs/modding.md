@@ -1,6 +1,12 @@
 # Modding
 
-Textures, packs, fonts, icons, language packs and the web overlay files. Everything here goes in your Documents plugin folder, which the [README](../README.md#modding) explains. Spotter voices are a pack type too, and have their own guide: [Spotter voice packs](spotter.md).
+Textures, packs, fonts, icons, language packs and the web overlay files. Spotter voices are a pack type too, and have their own guide: [Spotter voice packs](spotter.md).
+
+Put your files in `Documents\PiBoSo\[Game]\mxbmrp3\`, never in the install folder (`[Game]\plugins\`): the plugin copies them from Documents on every start, so they survive updates and win over the files it ships. Updates and uninstall clear `plugins\mxbmrp3_data\`, so a file you edit there is lost. The web overlay's `custom.css` goes there too - you create that one yourself.
+
+Fonts, textures and icons are loose files in their own subfolders. Themes, gamepad packs, pit boards, gauges, spotter voices and languages are **packs** - a folder holding that pack's art or audio plus a `<type>.ini` describing it (`theme.ini`, `gamepad.ini`, `pitboard.ini`, `gauge.ini`, `spotter.ini`, `language.ini` - a fixed name, so copying a pack and renaming the folder is the whole job). Every pack's ini opens with the same `[pack]` section, and `base = <pack>` layers yours over a shipped one so a reskin is one or two files. Both kinds sync to the plugin on startup, and your choice is stored by **folder** name, so adding or removing other packs never reassigns it.
+
+The files the plugin ships are inside `plugins\mxbmrp3_data.pkz`, a plain zip: open it with 7-Zip (or copy it and rename the copy to `.zip`) to take one as a starting point.
 
 ## Where custom assets go
 
@@ -54,7 +60,7 @@ Bring a `.tga` too and it replaces that one slice, leaving the other twenty-six 
 
 **A title bar is nine more slices.** By default the caption sits in a band inside the frame, drawn with the card art. Add `title_*.tga` (the same nine names as the card's, `title_center.tga`, `title_corner_tl.tga` and so on) to give that band its own art, and set `placement = frame` under `[title]` to move it into the frame's own top edge, a window title bar. Modern and Retro ship that way, and their `theme.ini` comments explain each `[title]` key.
 
-**Slanted ends are two more pictures.** `frame_slant_left.tga` and `frame_slant_right.tga` are the frame's two ends leaning, for the Slanted decks' cards: each is drawn as tall as the card and as wide as its own shape, with the frame's top, centre and bottom stretched between, so one pair fits every card. Without them the Slanted decks draw their own pictures (as with no theme). Every shipped theme has them; they sit at the bottom of each theme's master, `assets/themes/<theme>.png`, and `tools/themeslice` cuts them with the rest. For decks that lean the other way (Lean \\) it also writes each leaning picture flipped, as `<name>_mirror.tga`: the game cannot flip a picture as it draws it. Each left end is also written turned half round, as `<name>_turned.tga`, which the plugin draws turned back: the game reads a picture's right edge as if it wrapped into its left edge, and drawn as is, the left end's clear outer side shows as a thin line down its inner edge. A theme with the ends but not their mirrors draws those decks' cards in the layout's own pictures.
+**Slanted ends are two more pictures.** `frame_slant_left.tga` and `frame_slant_right.tga` are the frame's two ends leaning, for the leaning (Lean / and Lean \\) decks' cards: each is drawn as tall as the card and as wide as its own shape, with the frame's top, centre and bottom stretched between, so one pair fits every card. Without them the leaning decks draw their own pictures (as with no theme). Every shipped theme has them; they sit at the bottom of each theme's master, `assets/themes/<theme>.png`, and `tools/themeslice` cuts them with the rest. For decks that lean the other way (Lean \\) it also writes each leaning picture flipped, as `<name>_mirror.tga`: the game cannot flip a picture as it draws it. Each left end is also written turned half round, as `<name>_turned.tga`, which the plugin draws turned back: the game reads a picture's right edge as if it wrapped into its left edge, and drawn as is, the left end's clear outer side shows as a thin line down its inner edge. A theme with the ends but not their mirrors draws those decks' cards in the layout's own pictures.
 
 ## Custom Textures
 

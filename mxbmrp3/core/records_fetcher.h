@@ -20,8 +20,8 @@
 //    throw in a std::thread calls std::terminate() and kills the host game.
 //
 // Gating: GAME_HAS_RECORDS_PROVIDER (MX Bikes only) is a REGISTRATION/USE gate,
-// exactly like RecordsHud itself — this TU compiles for every game (the vcxproj
-// and the cross-build include it unconditionally, and RecordsHud, which is also
+// exactly like RecordsHud itself — this TU compiles for every game (CMake globs it
+// for every target, and RecordsHud, which is also
 // compiled everywhere, links against it), but only RecordsHud ever instantiates
 // it, and RecordsHud is only registered in HudManager under the flag.
 // ============================================================================

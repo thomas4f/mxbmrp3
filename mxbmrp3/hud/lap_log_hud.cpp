@@ -503,8 +503,9 @@ void LapLogHud::addGapRow(const LapColumnX& cx, float currentY, const ScaledDime
     char gapStr[32];
     unsigned long gapColor = this->getColor(ColorSlot::MUTED);
 
-    // Against the lap this HUD's own Reference setting names: session
-    // PB, all-time PB or last lap (the Gap Bar has its own). Just after a
+    // Against the lap this HUD's own Reference setting names: session PB,
+    // all-time PB, last lap or server best, or General's default (the Gap
+    // Bar has its own). Just after a
     // split or the line, the official gap the freeze holds instead.
     int gap = 0;
     if (m_gapFreeze.shownGap(gapReference(), &gap)) {

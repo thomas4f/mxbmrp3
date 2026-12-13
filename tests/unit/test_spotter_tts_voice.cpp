@@ -165,3 +165,20 @@ TEST_CASE("forLanguage: a translated spotter finds a voice for its language") {
     CHECK(forLanguage({ "Odd Voice" }, { "" }, "sv") == "");
     CHECK(forLanguage(names, locales, "") == "");
 }
+
+TEST_CASE("defaultLanguage: which language the System default voice is matched to") {
+    // A translated spotter: its own language, whatever the switch says.
+    CHECK(defaultLanguage("sv", false, "sv") == "sv");
+    // Kept on English under Swedish menus: an English voice, so the English
+    // lines are not read by Windows' Swedish default.
+    CHECK(defaultLanguage("", true, "sv") == "en");
+    // English menus, or menus whose language has no spotter lines and no
+    // switch: Windows' default voice, as before the switch existed.
+    CHECK(defaultLanguage("", true, "") == "");
+    CHECK(defaultLanguage("", false, "sv") == "");
+    CHECK(defaultLanguage("", false, "") == "");
+    // The pick itself, end to end.
+    const std::vector<std::string> names = { "Microsoft Bengt", "Microsoft David Desktop" };
+    const std::vector<std::string> locales = { "sv-SE", "en-US" };
+    CHECK(forLanguage(names, locales, defaultLanguage("", true, "sv")) == "Microsoft David Desktop");
+}

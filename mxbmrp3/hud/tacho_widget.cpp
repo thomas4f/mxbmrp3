@@ -1,6 +1,6 @@
 // ============================================================================
 // hud/tacho_widget.cpp
-// Tacho widget - displays rotating needle (0-15000 RPM) with dial background
+// Tacho widget - displays a rotating needle over the pack's dial face (range and sweep from the gauges pack)
 // ============================================================================
 #include "tacho_widget.h"
 #include "default_slots.h"

@@ -708,7 +708,7 @@ void PluginData::clear() {
 
     // Reset the lap timer AND the grid-start gate-drop watch it drives (isInGridStartGrace keys
     // on m_awaitingGateDrop, so a stale watch surviving clear() would suppress wrong-way/hazards).
-    // resetAllLapTimers() clears all three in one place, matching the reset-in-clear() discipline.
+    // resetAllLapTimers() clears them in one place, matching the reset-in-clear() discipline.
     resetAllLapTimers();
 
     // Clear the live gap trails

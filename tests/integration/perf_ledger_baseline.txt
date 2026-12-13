@@ -73,8 +73,8 @@ all replay.strings_max 1968
 all replay.glyphs 286003150
 all replay.sprite_switches 4686867
 all replay.engine_us_per_frame 3518.3
-all replay.draw_allocs 196876
-all replay.draw_alloc_bytes 92537949
+all replay.draw_allocs 196877
+all replay.draw_alloc_bytes 92538349
 all replay.draw_alloc_frames 2825
 all replay.draw_allocs_max 618
 all idle.frames 1201
@@ -122,9 +122,9 @@ all cb.RunStop.alloc_bytes 90747
 all cb.RunTelemetry.calls 29600
 all cb.RunTelemetry.allocs 22384
 all cb.RunTelemetry.alloc_bytes 12730498
-all heap.net_live_bytes 3238614
+all heap.net_live_bytes 3239014
 all http.snapshot_builds 2160
-all frame_hash 7f206fbcfdffa388
+all frame_hash 4f7a9ba521a7e8f6
 all HUD helmet_overlay rebuilds=37322 quads=0 strings=0
 all HUD impact_vignette rebuilds=0 quads=0 strings=0
 all HUD standings_hud rebuilds=10051 quads=150 strings=452

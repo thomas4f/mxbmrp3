@@ -259,7 +259,7 @@ public:
     // setTextureVariant(), which resolves the sprite through
     // AssetManager::getSpriteIndex(m_textureBaseName, variant). Setting the stem
     // out here would land after that, and a HUD whose artwork is mandatory
-    // (m_textureRequired -- Radar, Speedo, Tacho, Pitboard, Gamepad) would resolve
+    // (m_textureRequired -- Radar, Speedo, Tacho, Pitboard, Gamepad, Prestige) would resolve
     // its dial against an empty name. Restating it here would be a duplicate
     // declaration with nothing checking the two agreed.
     template <typename T>

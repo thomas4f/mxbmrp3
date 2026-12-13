@@ -23,6 +23,10 @@
 # (move + member read in the same statement). Tidy is the maintained version of
 # it and is strictly wider: it sees through aliases, loops and later uses too.
 #
+# readability-function-size / -cognitive-complexity cap functions at 300 lines
+# and complexity 100 (mxbmrp3/.clang-tidy says why those numbers); a function
+# over either is split, not exempted.
+#
 # ADDING A CHECK: add it to Checks AND WarningsAsErrors in mxbmrp3/.clang-tidy
 # (game/ is header-only, reached through the TUs via HeaderFilterRegex). Suppress a reviewed false positive with
 # `// NOLINT(<check>): <reason>` on the line.
@@ -73,7 +77,7 @@ int main() { return 0; }' | clang++ -std=c++17 -fsyntax-only ${TARGET} -x c++ - 
     exit 3
 fi
 
-FLAGS="-std=c++17 ${TARGET} -Wno-everything -Wthread-safety -Werror=thread-safety -DNOMINMAX -DNDEBUG -DGAME_MXBIKES -DMXBMRP3_ALLOW_NO_ANALYTICS -DMXB_REPO_DATA_DIR=\"\\\"${SRC}/../mxbmrp3_data\\\"\" -I${HERE}/shim -I${SRC}"
+FLAGS="-std=c++17 ${TARGET} -Wno-everything -Wthread-safety -Werror=thread-safety -DNOMINMAX -DWIN32_LEAN_AND_MEAN -DNDEBUG -DGAME_MXBIKES -DMXBMRP3_ALLOW_NO_ANALYTICS -DMXB_REPO_DATA_DIR=\"\\\"${SRC}/../mxbmrp3_data\\\"\" -I${HERE}/shim -I${SRC}"
 TIDY_ARGS="--quiet --config-file=${CONFIG}"
 
 mapfile -t SHARED < <(cd "${SRC}" && find core handlers hud diagnostics -name '*.cpp' | grep -v discord_manager | sort)

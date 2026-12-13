@@ -44,8 +44,8 @@ void PluginData::updateSpeedometer(float speedometer, int gear, int rpm, float f
     // The player's own bike only: a spectated rider's fuel is not theirs
     if (getDisplayRaceNum() == getPlayerRaceNum()) m_fuel.sample(fuel);
 
-    // OPTIMIZATION: Only add to history buffers if TelemetryHud is visible
-    // This saves ~200 deque operations/second at 100Hz physics rate
+    // OPTIMIZATION: Only add to history buffers while something draws the history
+    // (isTelemetryHistoryNeeded)
     if (HudManager::getInstance().isTelemetryHistoryNeeded()) {
         // Add RPM to history (normalize to 0-1 range using the rev range top, clamp to non-negative)
         // Safety: Only normalize if the range is known to avoid division by zero
@@ -162,7 +162,7 @@ void PluginData::updateSuspensionLength(float frontLength, float rearLength) {
         rearCompression = std::max(0.0f, std::min(1.0f, rearCompression));  // Clamp to 0-1
     }
 
-    // OPTIMIZATION: Only add to history buffers if TelemetryHud is visible
+    // OPTIMIZATION: Only add to history buffers while something draws the history
     if (HudManager::getInstance().isTelemetryHistoryNeeded()) {
         m_historyBuffers.addSample(m_historyBuffers.frontSusp, frontCompression);
         m_historyBuffers.addSample(m_historyBuffers.rearSusp, rearCompression);
@@ -180,7 +180,7 @@ void PluginData::updateInputTelemetry(float steer, float throttle, float frontBr
     m_inputTelemetry.rearBrake = rearBrake;
     m_inputTelemetry.clutch = clutch;
 
-    // OPTIMIZATION: Only add to history buffers if TelemetryHud is visible
+    // OPTIMIZATION: Only add to history buffers while something draws the history
     if (HudManager::getInstance().isTelemetryHistoryNeeded()) {
         m_historyBuffers.addSample(m_historyBuffers.throttle, throttle);
         m_historyBuffers.addSample(m_historyBuffers.frontBrake, frontBrake);
@@ -204,7 +204,7 @@ void PluginData::updateRaceVehicleTelemetry(float speedometer, int gear, int rpm
     m_inputTelemetry.throttle = throttle;
     m_inputTelemetry.frontBrake = frontBrake;
 
-    // OPTIMIZATION: Only add to history buffers if TelemetryHud is visible
+    // OPTIMIZATION: Only add to history buffers while something draws the history
     // Only add to history for data that's actually available in SPluginsRaceVehicleData_t
     // Other buffers (rearBrake, clutch, steer, fuel, suspension) are not updated
     if (HudManager::getInstance().isTelemetryHistoryNeeded()) {

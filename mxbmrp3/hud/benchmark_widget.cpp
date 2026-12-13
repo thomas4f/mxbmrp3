@@ -62,15 +62,13 @@ bool BenchmarkWidget::handlesDataType(DataChangeType dataType) const {
 // widget enabled on the companion window collects nothing and renders empty
 // tables forever.
 //
-// Driven per frame rather than from the setters on purpose: any-surface visibility
-// also changes when the COMPANION WINDOW itself opens or closes, and no setter runs
-// then.
+// Driven per frame as well as from setVisible(): any-surface visibility also changes
+// when the COMPANION WINDOW itself opens or closes, and no setter runs then.
 //
-// It does NOT see every transition: it sees every transition A FRAME LATER, and a
-// caller that toggles and then tears down without drawing gets none of them --
-// bench_driver does exactly that (Benchmark(0) then Shutdown()), so
-// MXBMRP3_Test_BenchmarkWidget calls this directly. Any caller needing the edge
-// applied synchronously must do the same.
+// setVisible() applies the edge SYNCHRONOUSLY (BaseHud::onVisibilityChanged calls
+// this), which a caller that toggles and then tears down without drawing depends on:
+// bench_driver does exactly that (Benchmark(0) then Shutdown()) through
+// MXBMRP3_Test_BenchmarkWidget.
 void BenchmarkWidget::syncCollectionState() {
     const bool visibleNow = isVisibleAnySurface();
     auto& bm = PluginData::getInstance().getBenchmarkMetrics();

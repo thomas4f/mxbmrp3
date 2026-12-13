@@ -2,8 +2,9 @@
 // core/analytics_manager.h
 // Privacy-friendly anonymous usage analytics (Aptabase).
 //
-// Fires a single fire-and-forget "app_started" beacon per game launch from a
-// background thread, then exits. No personal data is collected: the only
+// Fires a fire-and-forget "app_started" beacon per game launch from a
+// background thread; a fully-sampled launch also queues session-end, feature
+// and pending-crash events. No personal data is collected: the only
 // identifier is a locally-generated random install UUID (stored in
 // mxbmrp3_analytics.json) used to distinguish unique installs from active ones.
 //

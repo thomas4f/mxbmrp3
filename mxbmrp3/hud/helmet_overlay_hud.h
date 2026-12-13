@@ -34,7 +34,7 @@
 // corner against centripetal load. Vibration always pushes UP on bumps.
 //
 // Texture authoring contract: helmet TGAs should be authored at screen size
-// with ~10% bleed on all sides recommended. The overlay translates and
+// with ~15% bleed on all sides recommended. The overlay translates and
 // rotates the quads within a small envelope (max ~15 deg tilt, ~8%
 // vibration). Bleed covers gaps from translation and rotation corners.
 //
@@ -117,7 +117,7 @@ public:
     // Public for settings access (config-style fields, same pattern as RumbleHud/LeanWidget)
     bool m_helmetEnabled = true;
 
-    // Visor/tint mode: 0=Off, 1=Visor (tint behind helmet), 2=Goggles (tint in front)
+    // Visor/tint mode: 0=Off, 1=Goggles (tint in front), 2=Visor (tint behind helmet)
     static constexpr int VISOR_OFF = 0;
     static constexpr int GOGGLES_MODE = 1;
     static constexpr int VISOR_MODE = 2;

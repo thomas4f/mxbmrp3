@@ -137,7 +137,7 @@ void PluginData::updateSegmentTimer(float trackPos) {
     m_segmentHasPrev = true;
 
     const int segCount = s.segmentCount();
-    // Need at least one segment (two points) and a previous sample to compare.
+    // Need at least one segment and a previous sample to compare.
     if (!hadPrev || segCount < 1) {
         return;
     }
@@ -242,7 +242,7 @@ void PluginData::updateSegmentTimer(float trackPos) {
         if (s.runningSeg >= 0 && (c.idx == s.runningSeg + 1 || (singleLoop && c.idx == 0))) {
             completeRun(crossWall);  // completes runningSeg, sets it to -1
         }
-        if (c.idx < segCount) {  // segment c.idx exists (c.idx in [0, N-2])
+        if (c.idx < segCount) {  // segment c.idx exists (c.idx < segmentCount())
             s.runningSeg = c.idx;
             s.runStart = crossWall;
             // Maintain the cumulative run: crossing point 0 (re)anchors it at the

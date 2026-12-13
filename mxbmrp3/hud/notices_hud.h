@@ -1,7 +1,8 @@
 // ============================================================================
 // hud/notices_hud.h
 // Notices HUD - displays warnings and PB notifications
-// Shows centered notices above the timing HUD area
+// Shows centered notices at the top centre, the spot under the Dash it shares
+// with Timing and the Gap Bar (center_stack.h)
 // ============================================================================
 #pragma once
 

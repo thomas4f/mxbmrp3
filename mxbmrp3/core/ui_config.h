@@ -182,7 +182,7 @@ public:
     // Grid overlay (INI-only, debug/alignment aid): draw the HUD snap grid across the
     // whole screen so you can see where each HUD's edges land. Off by default. Every
     // Nth line (majorEvery, default 10) is drawn thicker in the "major" color; the rest
-    // in the "minor" color. Colors are 0xAARRGGBB (same format as dropShadowColor).
+    // in the "minor" color. Colors are 0xAABBGGRR (the game's ABGR, as dropShadowColor).
     bool getGridOverlay() const { return m_bGridOverlay; }
     void setGridOverlay(bool enabled) { m_bGridOverlay = enabled; }
     int getGridOverlayMajorEvery() const { return m_gridOverlayMajorEvery; }
@@ -361,7 +361,7 @@ private:
     float m_fCursorActivationThreshold = 0.015f;  // Mouse travel from rest before cursor appears (~29px horiz on 1080p)
     bool m_bTitleIcons = true;       // HUD title identity icons enabled by default
     std::atomic<bool> m_bPluginThread{ false };  // Experimental plugin worker thread (INI-only, off by default; live-toggle via reconcileEnabled)
-    std::atomic<bool> m_bGlInGame{ false };          // EXPERIMENTAL in-context GL renderer (INI-only, off by default)
+    std::atomic<bool> m_bGlInGame{ false };          // EXPERIMENTAL in-context GL renderer (General > Direct GL, off by default)
     std::atomic<int>  m_renderProbeQuads{ 0 };       // DEBUG: extra synthetic quads/frame for engine render-cost measurement (INI-only, off by default)
     std::atomic<bool> m_renderProbeFullscreen{ false };  // DEBUG: probe quads full-screen (fill-rate) vs tiny (submit cost)
     std::atomic<int>  m_renderProbeType{ 0 };        // DEBUG: 0=fill quad, 1=sprite quad, 2=text string
@@ -373,7 +373,7 @@ private:
     bool m_bGridOverlay = false;                       // Off by default
     int m_gridOverlayMajorEvery = 10;                  // Emphasize every 10th line
     unsigned long m_ulGridOverlayColor = 0x22FFFFFF;   // Minor lines (subtle white)
-    unsigned long m_ulGridOverlayMajorColor = 0x9933CCFF;  // Major lines (light blue)
+    unsigned long m_ulGridOverlayMajorColor = 0x9933CCFF;  // Major lines (amber; 0xAABBGGRR, as the INI note says)
 
     // Drop shadow settings
     bool m_bDropShadow = DROP_SHADOW_DEFAULT;        // On (shipping builds); each shadowed string is a second draw

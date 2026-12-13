@@ -186,7 +186,6 @@ void RadarHud::renderRiderSprite(float radarX, float radarY, float yaw, unsigned
 
     // Determine effective shape (use override if provided, otherwise use global setting)
     // shapeOverride uses TrackedRidersManager values: 1-N for all rider icons
-    // m_riderShape uses RadarHud values: 0-9 for the 10 selectable icons
     const int iconCount = static_cast<int>(AssetManager::getInstance().getIconCount());
     // Use override shape if provided, otherwise use the configured rider shape
     int effectiveShape;
@@ -286,6 +285,9 @@ void RadarHud::rebuildRenderData() {
     m_quads.clear();
     clearStrings();
     m_sectorSprite = AssetManager::getInstance().getSpriteIndex("radar_sector", 1);
+    // The running order, polled once per rebuild: labels and colours below read
+    // RunningOrder::placeOf, so the whole radar reads one order
+    PluginData::getInstance().getRunningOrder().poll();
 
     // Calculate dimensions
     auto dim = getScaledDimensions();
@@ -329,7 +331,7 @@ void RadarHud::rebuildRenderData() {
         // This path never reaches addBackgroundQuad, which is what ARMS the panel rect
         // and the fill strips. Without clearing them, finalizeThemedFill re-cuts using
         // last rebuild's indices -- which then hold proximity arrows -- and stretches one
-        // across the old panel. NoticesHud is the other such caller.
+        // across the old panel. DeckHud is the other such caller.
         invalidatePanelRect();
         renderProximityArrows(pf.localPlayer, pf.playerX, pf.playerZ, pf.cosYaw, pf.sinYaw, gradient);
         return;
@@ -380,7 +382,7 @@ void RadarHud::rebuildRenderData() {
         return;
     }
 
-    // Render other riders first (player rendered last to appear on top)
+    // Render the other riders (the player is the dial's centre and is not drawn)
     addRiderMarkers(pf, centerX, centerY, radarRadius);
 
     // Render proximity arrows at screen edges (independent of radar position)
@@ -637,7 +639,7 @@ void RadarHud::addRiderMarkers(const PlayerFrame& pf, float centerX, float cente
         while (relativeYaw > 180.0f) relativeYaw -= 360.0f;
         while (relativeYaw < -180.0f) relativeYaw += 360.0f;
 
-        int trackedShape = -1;  // -1 = use global shape, 1-3 = tracked rider's shape
+        int trackedShape = -1;  // -1 = use global shape, 1..N = tracked rider's shape
         unsigned long riderColor = resolveRiderColor(pos, entry, displayRaceNum, trackFadeOpacity, trackedShape);
 
 
@@ -668,7 +670,7 @@ void RadarHud::addRiderMarkers(const PlayerFrame& pf, float centerX, float cente
                          centerX, centerY, radarRadius, trackedShape);
 
         // Render label with matching fade opacity
-        int position = pluginData.getDisplayPositionForRaceNum(pos.raceNum);
+        int position = PluginData::getInstance().getRunningOrder().placeOf(pos.raceNum);
         renderRiderLabel(radarX, radarY, pos.raceNum, position,
                         centerX, centerY, radarRadius, trackFadeOpacity);
     }
@@ -714,8 +716,9 @@ unsigned long RadarHud::resolveRiderColor(const Unified::TrackPositionData& pos,
         if (pluginData.isRaceSession()) {
             const StandingsData* playerStanding = pluginData.getStanding(displayRaceNum);
             const StandingsData* riderStanding = pluginData.getStanding(pos.raceNum);
-            int playerPosition = pluginData.getDisplayPositionForRaceNum(displayRaceNum);
-            int riderPosition = pluginData.getDisplayPositionForRaceNum(pos.raceNum);
+            const RunningOrder& running = PluginData::getInstance().getRunningOrder();
+            int playerPosition = running.placeOf(displayRaceNum);
+            int riderPosition = running.placeOf(pos.raceNum);
             int playerLaps = playerStanding ? playerStanding->numLaps : 0;
             int riderLaps = riderStanding ? riderStanding->numLaps : 0;
 
@@ -913,8 +916,9 @@ void RadarHud::renderProximityArrows(const Unified::TrackPositionData* localPlay
             // Position-based coloring - only meaningful in race sessions
             unsigned long baseColor;
             if (pluginData.isRaceSession()) {
-                int playerPosition = pluginData.getDisplayPositionForRaceNum(displayRaceNum);
-                int riderPosition = pluginData.getDisplayPositionForRaceNum(pos.raceNum);
+                const RunningOrder& running = PluginData::getInstance().getRunningOrder();
+                int playerPosition = running.placeOf(displayRaceNum);
+                int riderPosition = running.placeOf(pos.raceNum);
                 const StandingsData* playerStanding = pluginData.getStanding(displayRaceNum);
                 const StandingsData* riderStanding = pluginData.getStanding(pos.raceNum);
                 int playerLaps = playerStanding ? playerStanding->numLaps : 0;

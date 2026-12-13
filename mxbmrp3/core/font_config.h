@@ -1,7 +1,7 @@
 // ============================================================================
 // core/font_config.h
 // User-configurable font categories for HUD elements
-// Maps semantic font categories (Title, Normal, Bold, etc.) to discovered fonts
+// Maps semantic font categories (Title, Normal, Strong, etc.) to discovered fonts
 // ============================================================================
 #pragma once
 
@@ -10,7 +10,7 @@
 
 // Font category identifiers for semantic font usage
 enum class FontCategory {
-    TITLE = 0,        // Used for HUD titles (default: EnterSansman)
+    TITLE = 0,        // Used for HUD titles (default: EnterSansman-Italic)
     NORMAL,           // Used for normal text (default: RobotoMono-Regular)
     STRONG,           // Used for emphasis/important text (default: RobotoMono-Bold)
     DIGITS,           // Used for numeric displays (default: RobotoMono-Regular)
@@ -92,8 +92,8 @@ private:
     //
     // That scan's own comment argued a map would buy nothing because "m_fonts is a
     // handful of entries". True at the six fonts that shipped with 1.28; the font
-    // set is EIGHTEEN now, so every string a HUD draws pays three times the compares
-    // it used to, and a widget drawing one number cost 6us to rebuild.
+    // set is several times that now, so every string a HUD draws pays that many more
+    // compares than it used to, and a widget drawing one number cost 6us to rebuild.
     //
     // Keyed on the theme generation (covers discovery, a config reload and a change
     // of selected theme) AND the resolved name, which is what changes when the user

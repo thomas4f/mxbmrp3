@@ -7,7 +7,7 @@
 // Outclassed (an MX2 bike finished ahead of you).
 // Pure, over a flat array in classification order, so the unit suite pins
 // it without a game (tests/unit/test_achievement_feeds.cpp);
-// race_finish_extras.cpp builds the array from PluginData.
+// stats_manager_feeds.cpp builds the array from PluginData.
 // ============================================================================
 #pragma once
 

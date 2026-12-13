@@ -79,13 +79,13 @@ public:
     int snapshotCount() const { return m_hudSnapshotCount; }
 
     // Drives bm.active from isVisibleAnySurface() and fires the show/hide edges.
-    // See the definition for why this is per-frame rather than in setVisible().
+    // See the definition for why this runs per frame as well as from setVisible().
     //
-    // PUBLIC because the collection switch is no longer synchronous with setVisible():
-    // a caller that toggles the widget and immediately tears down (the headless bench
-    // driver does exactly this -- Benchmark(0) then Shutdown(), no Draw between) would
-    // otherwise never reach the falling edge and never get its report. Callers that
-    // need the transition applied NOW call this; in game the next Draw does it.
+    // setVisible() reaches it synchronously through onVisibilityChanged() below, so a
+    // caller that toggles the widget and immediately tears down (the headless bench
+    // driver does exactly this -- Benchmark(0) then Shutdown(), no Draw between) still
+    // gets the falling edge and its report. A companion-window open/close has no
+    // setter; the next Draw applies that one.
     void syncCollectionState();
     void onVisibilityChanged() override { syncCollectionState(); }
 

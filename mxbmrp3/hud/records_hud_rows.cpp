@@ -215,7 +215,7 @@ void RecordsHud::addPaginatedRecords(RowCursor& cur, const std::vector<RecordEnt
 
 // A single record row.
 // isPlayerRow: add highlight background, skip position column
-// sector1/2/3/4: -1 if not available (CBR or player PB)
+// sector1/2/3/4: -1 if not available (CBR, or a PB stored without sectors)
 void RecordsHud::addRecordRow(RowCursor& cur, int position, const char* rider, const char* bike, int laptime,
                               int sector1, int sector2, int sector3, int sector4, const char* date, bool isPlayerRow) {
     const PanelPlan& plan = cur.plan;

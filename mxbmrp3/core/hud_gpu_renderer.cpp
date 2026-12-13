@@ -354,8 +354,8 @@ Renderer::Impl::CachedFont* Renderer::Impl::font(const std::string& base,
     cf.font = hudassets::decodeFnt(hudsw::readFile(hudassets::fntPath(root, base)));
     if (cf.font.ok) {
         // WITH ITS MIP CHAIN - the glyph atlas is the one texture here that is
-        // always heavily minified (135px shipped cell, ~20px HUD text), so a
-        // single level means the sampler reads 4 texels of a ~49-texel footprint
+        // always heavily minified (90px shipped cell, ~20px HUD text), so a
+        // single level means the sampler reads 4 texels of a ~20-texel footprint
         // and loses the partial-coverage texels that make a stroke's edge. The
         // sampler is already MIN_MAG_MIP_LINEAR, so supplying the levels is the
         // whole change. See FntFont::mips; the levels are built once at decode

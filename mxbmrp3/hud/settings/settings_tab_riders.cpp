@@ -12,6 +12,8 @@
 #include "../../core/asset_manager.h"
 #include "../../core/color_config.h"
 #include <algorithm>
+#include <cstdio>
+#include <string>
 
 using namespace PluginConstants;
 
@@ -67,6 +69,8 @@ BaseHud* SettingsHud::renderTabRiders(SettingsLayoutContext& ctx) {
     constexpr int SERVER_PLAYERS_ROWS = 8;
     constexpr int TRACKED_PER_ROW = 2;   // two: room for a whole name after the dropdowns
     constexpr int TRACKED_ROWS = 13;
+
+    SettingsOutline::State& outline = ctx.parent->m_outline;
 
     // Cell widths share the row span (the scrollbars sit in the panel's padding).
     ctx.addSectionHeading(TR("Server Players"), TR("(click to track/untrack)"));
@@ -132,6 +136,7 @@ BaseHud* SettingsHud::renderTabRiders(SettingsLayoutContext& ctx) {
                 Fonts::getNormal(), textColor, gridFontSize);
 
             // Click region to add/remove tracking
+            const int region = static_cast<int>(ctx.parent->m_clickRegions.size());
             if (isTracked) {
                 ctx.parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
                     cellX, rowY, serverCellWidth, cellHeight,
@@ -142,6 +147,14 @@ BaseHud* SettingsHud::renderTabRiders(SettingsLayoutContext& ctx) {
                     cellX, rowY, serverCellWidth, cellHeight,
                     SettingsHud::ClickRegion::RIDER_ADD, std::string(player->name)
                 ));
+            }
+            // On an outside page (settings_outline.h): "#12 Name", ticked while tracked.
+            char shown[48];
+            snprintf(shown, sizeof(shown), "#%d %s", player->raceNum, player->name);
+            const int item = outline.row(shown, isTracked ? TR("On") : TR("Off"), nullptr, true, region, region);
+            if (item >= 0) {
+                outline.items[static_cast<size_t>(item)].idBase = std::string("player.") + player->name;
+                outline.toggle(item, isTracked);
             }
         }
         ctx.currentY += cellHeight;
@@ -223,6 +236,16 @@ BaseHud* SettingsHud::renderTabRiders(SettingsLayoutContext& ctx) {
                     [riderName](int v) { TrackedRidersManager::getInstance().setTrackedRiderShape(riderName, v); },
                     nullptr, /*allowOff=*/false));
 
+                // On an outside page: "<name> - Color", "<name> - Shape", "<name> - Remove".
+                if (outline.recording) {
+                    outline.cellRow = riderName;
+                    outline.cellRowEnglish = "tracked." + riderName;
+                    outline.cellColumn = TR("Color");
+                    ctx.outlineDropdown(colorIdx, nullptr);
+                    outline.cellColumn = TR("Shape");
+                    ctx.outlineDropdown(shapeIdx, nullptr);
+                }
+
                 const float boxW = gridCharWidth * SWATCH_BOX_CHARS;
                 const float swatchH = cellHeight * 0.5f;
                 ctx.addDropdownBox(x, rowY, boxW, colorIdx, true, "riders.color");
@@ -257,7 +280,20 @@ BaseHud* SettingsHud::renderTabRiders(SettingsLayoutContext& ctx) {
             ctx.parent->addString(truncName, x, rowY, Justify::LEFT,
                 Fonts::getNormal(), colors.getSecondary(), gridFontSize);
 
-            // Remove "x" only shown on hover, a space after the name
+            // Remove "x" only shown on hover, a space after the name (and always
+            // there for an outside page, which has no hover)
+            if (outline.recording) {
+                outline.cellColumn = TR("Remove");
+                outline.button(TR("Remove"), nullptr, true, static_cast<int>(ctx.parent->m_clickRegions.size()));
+                SettingsOutline::Item& remove = outline.items.back();
+                remove.label = riderName + " - " + TR("Remove");
+                remove.idBase = "tracked." + riderName + ".remove";
+                ctx.parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
+                    0.0f, 0.0f, 0.0f, 0.0f, SettingsHud::ClickRegion::RIDER_REMOVE, riderName));
+                outline.cellRow.clear();
+                outline.cellRowEnglish.clear();
+                outline.cellColumn = nullptr;
+            }
             if (isHovered) {
                 const int shownChars = std::min(static_cast<int>(riderName.size()), trackedNameChars);
                 float removeX = x + gridCharWidth * static_cast<float>(shownChars + 1);

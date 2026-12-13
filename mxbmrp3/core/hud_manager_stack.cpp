@@ -8,8 +8,8 @@
 // panels in it too. What only Direct GL and the companion window can add is
 // the back HUD's TEXT going under the front panel (core/render_layers.h).
 //
-// The settings menu, its button and the pointer (registered last) and the
-// Direct GL confirmation prompt draw above every other HUD and never move:
+// The settings menu, its button and the pointer (registered last), the Breakout
+// game and the Direct GL confirmation prompt draw above every other HUD and never move:
 // nothing a user drags may cover them. A HUD that cannot be dragged
 // (the helmet, the vignette) keeps its registration place, so full-screen
 // effects stay under everything.

@@ -2,6 +2,7 @@
 // core/companion_window.cpp  — see companion_window.h
 // ============================================================================
 #include "companion_window.h"
+#include <windows.h>
 #include "stats_manager.h"
 #include "thread_detach_grace.h"
 #include "ui_viewport.h"
@@ -352,9 +353,10 @@ void CompanionWindow::threadMain() {
 
     hudsw::Renderer renderer;
     hudsw::Image img;
-    // GPU backend: tried once per window life (a changed [Advanced] hwAccel takes
-    // effect on the next open), abandoned for the software path above on ANY
-    // failure — so the worst case is exactly the software-rendered companion.
+    // GPU backend: tried once per window life (turning [Advanced] hwAccel off
+    // takes effect on the next open; turning it on, immediately if not yet
+    // tried), abandoned for the software path above on ANY failure — so the
+    // worst case is exactly the software-rendered companion.
     hudgpu::Renderer gpu;
     bool gpuTried = false, gpuOn = false;
 

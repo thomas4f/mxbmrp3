@@ -3,22 +3,24 @@
 The plugin can render its HUD in a **standalone OS window** outside the game, so
 you can drag the HUD to a second monitor. It is not a network mirror: the window
 lives inside the plugin and reads its live render primitives directly from memory,
-drawing them with a software rasterizer (no GPU, no OpenGL).
+drawing them with D3D11 (`[Advanced] hwAccel`, on by default) or, when that is off
+or fails to start, a software rasterizer.
 
 The feature is in the plugin:
 
-- `mxbmrp3/core/hud_sw_renderer.{h,cpp}` - a pure-C++ software rasterizer for the
+- `mxbmrp3/core/hud_gpu_renderer.{h,cpp}` - the D3D11 backend, tried first.
+- `mxbmrp3/core/hud_sw_renderer.{h,cpp}` - the fallback: a pure-C++ software rasterizer for the
   plugin's `SPluginQuad_t`/`SPluginString_t` (scanline quad fills, TGA sprites/icons,
   and text drawn from the game's own pre-rasterized bitmap fonts `fonts/*.fnt` -
   the exact glyph atlas the game samples, so it's pixel-faithful and allocation-free
-  per frame; a stb_truetype `.ttf` path is kept as a fallback). No windowing dependency.
+  per frame). No windowing dependency.
 - `mxbmrp3/core/companion_window.{h,cpp}` - a Win32 window on its own thread. The
   game thread publishes each frame's primitives via `submit()` under a mutex; the
   window thread renders the latest snapshot on its own cadence (live even in menus)
-  and presents via `StretchDIBits`. Works natively on Windows and under Proton/Wine.
+  and presents it (the software path via `StretchDIBits`). Works natively on Windows and under Proton/Wine.
 
-Control it at runtime from the **Appearance** settings tab (Display section): the
-**HUD Display** cycler switches between **In-game**, **Companion** (window only - the
+Control it at runtime from the **Appearance** settings tab (under **Companion window**): the
+**HUD display** cycler switches between **In-game**, **Companion** (window only - the
 in-game HUD is hidden), and **Both**. It's persisted as a `[Display]` setting:
 
 ```ini
@@ -28,10 +30,11 @@ companionWindowX=200 ; window rect (full window, screen coords); restored on ope
 companionWindowY=120 ; W<=0 => open at the default 980x560, system-placed. A saved
 companionWindowW=980 ; rect that no longer intersects any monitor (e.g. a screen was
 companionWindowH=560 ; unplugged) is ignored and the window falls back to default.
+companionWindowMax=0 ; 1 = reopen maximized
 ```
 
-The window's size/position are remembered as you move and resize it (normal state
-only - minimized/maximized aren't persisted) and restored next time it opens.
+The window's size/position are remembered as you move and resize it (the normal-state
+rect plus whether it was maximized; minimized isn't persisted) and restored next time it opens.
 
 ## Demo / test
 
@@ -74,7 +77,7 @@ Requires the headless toolchain (mingw-w64 posix + wine64) plus Xvfb + ImageMagi
 ## Notes
 
 - Assets are read from `plugins/mxbmrp3_data` relative to the game (bitmap fonts
-  from `fonts/*.fnt`, the `.ttf` fallback from `web/fonts/*.ttf`, sprites from `textures/`
+  from `fonts/*.fnt`, sprites from `textures/`
   and `icons/`) - the same files the game ships. `companion_demo.sh` stages them next
   to the DLL for the headless run.
 - Text is drawn from the game's `.fnt` bitmap fonts. The PiBoSo `.fnt` layout: 4-byte
@@ -102,15 +105,8 @@ Requires the headless toolchain (mingw-w64 posix + wine64) plus Xvfb + ImageMagi
 
 Tracked so they aren't forgotten:
 
-- **Input targets the game window, not this one.** The plugin polls the OS cursor
-  (`GetCursorPos`) and maps it into the *game* window's client rect (`input_manager.cpp`).
-  So the settings UI in the companion window responds to the cursor, but when the game
-  is also open the mapping is the game's, not this window's. Refinement: retarget the
-  cursor mapping to the focused/companion window's rect so clicks are unambiguous with
-  both open. (Fine today when the companion window is the only surface - e.g. the
-  replay tool with no game running.)
 - **Companion mode hides the in-game HUD - including the Toggles strip.** In
-  `HUD Display = Companion` the in-game HUD is suppressed except while the settings
+  `HUD display = Companion` the in-game HUD is suppressed except while the settings
   menu is open, so to switch back you reopen settings with the settings hotkey.
   Could keep the strip visible in that mode.
 - **Asset root is cwd-relative.** `plugins/mxbmrp3_data` resolves relative to the
@@ -118,17 +114,13 @@ Tracked so they aren't forgotten:
   wherever the in-game HUD does. A host launched from a different cwd needs the
   game-root `cd` (`mxbmrp3_replay --window` does this). Could harden by anchoring the root
   to the DLL's own directory via `GetModuleFileName`.
-- **No CI coverage.** The harness helpers the demo uses (`trackCenterline`/
-  `TrackSegmentRow`, `showSettings`, `companionWindow`) are exercised only by
-  `companion_demo.sh`, which CI doesn't run. Worth a headless lifecycle test
-  (enable → assert the thread opens/closes cleanly) to keep that path green.
 - **Headless capture of the replay-tool path.** Under Wine + Xvfb the window opens
   (`CompanionWindow: opened` in the log) but doesn't map to the X root for the
   `mxbmrp3_replay` path specifically - a Wine window-mapping quirk; `companion_demo`
   (identical code) maps fine. So that path can't be headless-screenshotted here; it
   maps normally on real Windows/Proton.
 - **Closing the window falls back to In-game.** The window's X button switches
-  `HUD Display` to **In-game** (persisted, via `consumeUserClosed()` reconciled on the
+  `HUD display` to **In-game** (persisted, via `consumeUserClosed()` reconciled on the
   game thread) so the HUD reappears in the game rather than vanishing - Companion mode
-  otherwise suppresses the in-game HUD. Re-open it from the Appearance tab's HUD Display
+  otherwise suppresses the in-game HUD. Re-open it from the Appearance tab's HUD display
   cycler.

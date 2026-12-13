@@ -4,6 +4,7 @@
 #include "thread_safety.h"
 #include "../diagnostics/logger.h"
 #include "../diagnostics/memory_watch.h"
+#include "../diagnostics/window_watch.h"
 
 #include <windows.h>
 
@@ -236,6 +237,12 @@ void runWorker(Worker& w) {
             // takes the loader lock the unload-without-Shutdown path is holding.
             try {
                 MemoryWatch::tick();
+            } catch (...) {}
+            // How the game's window sits on its monitor, logged when it changes
+            // (window_watch.h). Here for the same reason: an alt-tab can park the
+            // game thread, and this tick still runs.
+            try {
+                WindowWatch::tick();
             } catch (...) {}
         }
         // On this thread, not in a destructor: what the sampling holds are COM objects.

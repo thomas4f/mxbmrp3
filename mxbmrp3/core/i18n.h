@@ -22,7 +22,7 @@
 // change the generation moves and each site re-resolves ONCE, on its next call.
 // The slot is constant-initialised, so there is no static-init guard either.
 //
-// RULES (convention, reviewed; see the PR series in design/i18n.md):
+// RULES (convention, reviewed):
 //   - Game thread only. A background worker passes data or an enum and the
 //     text is resolved where it is drawn.
 //   - Only literals: xgettext (tools/i18n/pot.sh) reads TR's argument from the

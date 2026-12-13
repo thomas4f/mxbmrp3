@@ -593,7 +593,7 @@ inline const char* cueKeyFor(EventLogType type, bool focused) {
 // sections and malformed lines are skipped, values may be empty (an explicit
 // mute), inline comments are NOT supported in values (phrases legitimately
 // contain anything). Never throws.
-inline Pack parse(const std::string& text) {
+inline Pack parse(const std::string& text) {  // NOLINT(readability-function-cognitive-complexity): predates the cap; split it, never grow it
     Pack pack;
     std::vector<std::string>& rejected = pack.rejectedMixes;
     bool inCues = false;

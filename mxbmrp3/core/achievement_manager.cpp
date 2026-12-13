@@ -77,7 +77,7 @@ void AchievementManager::onStatsLoaded() {
     // was raised (Director's Cut 10 -> 500, Brick Breaker 100 -> 5,000, and the
     // rest) would have had a player's real tally inflated to the new bar on the
     // next load, permanently, and the usage survey reads those tallies. A tier
-    // once earned is kept by restore() being raise-only; the count beside it is
+    // once earned is kept by evaluate() being raise-only; the count beside it is
     // what the player has actually done, and it catches up or it does not.
     const Granted granted = evaluate(/*toastEach=*/false);
     if (granted.rows <= 0) return;
@@ -237,10 +237,10 @@ double AchievementManager::completionPercentAt(int metal) const {
 
 // TWO PASSES, AND THE ORDER IS THE POINT: a Sweep's value is read off the other
 // rows' tiers (completionPercentAt), so every row it counts has to have been
-// evaluated before it. Catalogue order nearly does that and not quite - four
+// evaluated before it. Catalogue order nearly does that and not quite -
 // counted rows sit after the Completion block - which left the Sweeps one
 // evaluation behind, and with them the Prestige gate: finish the ladder on one
-// of those four and the Platinum Sweep waited for whatever moved a number next.
+// of those and the Platinum Sweep waited for whatever moved a number next.
 // A filter rather than a re-order, because an array order nobody may change is
 // not a thing a reader can see.
 AchievementManager::Granted AchievementManager::evaluate(bool toastEach) {

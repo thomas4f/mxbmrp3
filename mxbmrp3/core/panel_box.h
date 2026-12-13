@@ -282,6 +282,7 @@ struct Geom {
     bool overTopY = false, overX = false;
 };
 
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 inline Geom layoutPanel(const Spec& spec) {
     const double unit = spec.unit;
     const auto sides = [unit](const Sides& raw) {

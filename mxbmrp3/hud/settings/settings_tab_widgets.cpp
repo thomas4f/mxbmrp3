@@ -90,11 +90,11 @@ constexpr int PAGE_COUNT = 2;
 // visibility because the pointer must stay drawable to appear in the menu; and
 // it has no opacity.
 //
-// The Title column is greyed on Speedo, Tacho, Gamepad, Pointer and Settings,
-// and that is the WIDGET's statement, not this list's: each sets
+// The Title column is greyed on Speedo, Tacho, Gamepad, Prestige, Pointer and
+// Toggles, and that is the WIDGET's statement, not this list's: each sets
 // m_titleSupported = false because a TEXTURE is its panel, so a band would land
-// on the artwork rather than above it -- or, for the last three, because a
-// cursor and a button have nothing to caption. A bool per row could offer a
+// on the artwork rather than above it -- or, for the last two, because a
+// cursor and a button strip have nothing to caption. A bool per row could offer a
 // toggle the widget does not honour. Compass is the one gauge that BUILDS a
 // title (through the caption path), so it keeps the column.
 //

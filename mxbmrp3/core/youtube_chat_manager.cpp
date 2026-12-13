@@ -271,6 +271,7 @@ void YouTubeChatManager::workerMain() {
     m_workerFinished.store(true, std::memory_order_release);
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 YouTubeChat::SessionEnd YouTubeChatManager::runSession(const std::string& channel, uint32_t generation,
                                                        bool& connected) {
     const WinHttpHandle hSession(WinHttpOpen(USER_AGENT, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,

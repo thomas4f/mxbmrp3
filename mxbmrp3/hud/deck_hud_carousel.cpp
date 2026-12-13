@@ -34,6 +34,10 @@ constexpr float DOT_GAP = 0.25f;
 constexpr float DOT_LEAD = 0.55f;
 // The name may take this much of the deck's width; past it, it is cut
 constexpr float NAME_ROOM = 0.9f;
+// The name's size tier, the same for every deck the carousel shows (the
+// main-figure tier, deck_layout.h): taken from each deck's largest text, it
+// jumped between three sizes as the carousel stepped
+constexpr float NAME_TIER = 1.5f;
 
 int countOn(uint32_t on) {
     int n = 0;
@@ -260,10 +264,10 @@ void DeckHud::finishCarousel(const Deck& deck) {
                 m_strings[k].m_ulColor = Motion::scaleAlpha(m_strings[k].m_ulColor, content);
         }
     }
-    // The name, in the title face at the deck's largest size, centred on the
-    // deck's first box (its body), shrunk to fit it
+    // The name, in the title face at one size for every deck, centred on the
+    // deck's first box (its body), cut to fit it
     if (in * share > 0.0f && m_carName[0]) {
-        float l = 0.0f, t = 0.0f, r = deck.width, b = deck.height, size = 0.0f;
+        float l = 0.0f, t = 0.0f, r = deck.width, b = deck.height;
         const Box& body = deck.boxes[0];
         if (deck.boxCount > 0 && body.present && !body.row) {
             l = std::min(body.quad[0], body.quad[2]);
@@ -271,11 +275,8 @@ void DeckHud::finishCarousel(const Deck& deck) {
             t = std::min(body.quad[1], body.quad[7]);
             b = std::max(body.quad[3], body.quad[5]);
         }
-        for (int i = 0; i < deck.textCount; ++i) {
-            if (deck.texts[i].present && !deck.texts[i].row) size = std::max(size, deck.texts[i].size);
-        }
         const int font = getFont(FontCategory::TITLE);
-        const float fs = ly(size);
+        const float fs = ly(NAME_TIER * TEXT_PX);
         const float room = lx((r - l) * NAME_ROOM);
         // Cut like any deck text, at its size (deck_layout.h's `fit`)
         char name[sizeof(m_carName)];

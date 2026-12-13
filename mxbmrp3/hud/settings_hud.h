@@ -2,13 +2,14 @@
 // hud/settings_hud.h
 // Settings interface for configuring which columns/rows are visible in HUDs
 // ============================================================================
-// file-budget: 1499 one class definition; its implementation is already split across settings_hud_*.cpp
+// file-budget: 1509 one class definition; its implementation is already split across settings_hud_*.cpp
 #pragma once
 
 #include "base_hud.h"
 #include "../core/layout_metrics.h"
 #include "settings/settings_controls.h"
 #include "settings/settings_find.h"
+#include "settings/settings_outline.h"
 #include "settings/scroll_view.h"
 #include <variant>
 #include <string>
@@ -148,7 +149,10 @@ public:
     // or nullptr for a tab that has none (General, Appearance, About...). What
     // HudManager previews each frame, so a HUD that would otherwise be empty can
     // still be dragged into place. See BaseHud::isPreviewing.
-    BaseHud* activeTabHud() const;
+    BaseHud* activeTabHud() const { return tabHud(m_activeTab); }
+    BaseHud* previewTarget() const;   // activeTabHud() while open, else HTML-UI's preview page's
+    // MX Bikes HTML-UI's pages (settings_hud_html_ui.cpp): the description to publish, or "".
+    std::string htmlUiDescribe(bool withItems); std::string htmlUiHandle(const char* eventJson);
 
     // Open settings panel directly to Updates tab
     void showUpdatesTab();
@@ -202,12 +206,6 @@ public:
             RESET_ALL_CHECKBOX,        // Radio-style checkbox for Reset All Profiles
             HUD_TOGGLE,                // Toggle entire HUD visibility
             TITLE_TOGGLE,              // Toggle HUD title
-            // GamepadWidget only: its background is a PACK (art + geometry), not a
-            // variant of a shared texture, so its Texture column cycles pack names.
-            // PitboardHud only, same reasoning: its background is a board PACK.
-            // TachoWidget and SpeedoWidget, same reasoning again: the dial FACE is a
-            // pack (art plus the range and sweep that place the needle on it), and
-            // each widget carries its own selection so a set can be mixed.
             LAP_LOG_GAP_ROW_TOGGLE,    // Toggle gap row display (LapLogHud)
             LAP_LOG_HEADERS_TOGGLE,    // Toggle column-header row (LapLogHud)
             FRIENDS_HEADERS_TOGGLE,    // Toggle column-header row (FriendsHud)
@@ -274,7 +272,6 @@ public:
             RUMBLE_EFFECT_PROFILE_TOGGLE, // Toggle effect profile (global vs per-bike)
             RUMBLE_SUSP_SPLIT_TOGGLE,  // Toggle front/rear split for Bumps
             RUMBLE_LOCKUP_SPLIT_TOGGLE,  // Toggle front/rear split for Lockup
-            RUMBLE_HUD_TOGGLE,         // Toggle RumbleHud visibility
             // Helmet Overlay settings
             HELMET_OVERLAY_TOGGLE,     // Master toggle: enable helmet overlay
             HELMET_HELMET_TOGGLE,      // Toggle helmet section on/off
@@ -931,7 +928,9 @@ private:
     TabMeasure measureTab(int tabId, const ScaledDimensions& dim,
                           float labelX, float controlX, float rightColumnX,
                           float contentAreaStartX, float contentAreaWidth,
-                          float panelContentRightX);
+                          float panelContentRightX, bool keep = false);   // keep: regions stay, see discardBuild
+    void discardBuild();   // a measure pass's strings, quads, regions and descriptors gone
+    void walkTab(int tabId, const ScaledDimensions& dim, bool keep);   // at the Find index's columns
     // WHAT THE MEASUREMENT DEPENDS ON. Every tab's height is a row COUNT times
     // lineHeightNormal, so only the row metrics and the theme's box terms can move
     // it -- and a theme's generation counter covers discovery and a change of
@@ -961,7 +960,7 @@ public:
     // Drop the measurement. Called from show(), for the one input the key cannot
     // see: LIVE DATA moved while the menu was closed (the Riders tab lists session
     // entries, the Updates tab follows the downloader). The stale window this leaves
-    // open while the menu IS open is the documented trade at measureTallestContentRows.
+    // open while the menu IS open is the documented trade at measureTallestBodyH.
     void invalidateTallestTab() { m_tallestContentRows = -1.0f; }
 private:
 
@@ -979,12 +978,8 @@ private:
     int m_testWhatsNewBands = 0;
 #endif
 
-    // Tab-bar build, split out of rebuildRenderData(); see their definitions in
-    // settings_hud_render.cpp.
-    // Distance from the panel's TOP EDGE to where tab content begins -- the title
-    // and the air around it. See the definition for why it is one function.
-    // A settings card's interior pad per end, in CELLS: the panel's own base
-    // (settingsSectionPadding) plus the resolved [content] padding side — the
+    // A settings card's interior pad per end, in CELLS: the card's border plus
+    // the resolved [content] padding side (the box term alone) — the
     // same term a plan panel's card spends between its edge and its rows, so
     // [Advanced] contentPadding / a theme's [content] padding reach these
     // cards too. The composition applies only while a themed card is drawn
@@ -1005,7 +1000,7 @@ private:
     // margin = 2` spreads the settings sections apart while every card still runs
     // flush to the panel's surface line. Not gated on hasThemedCard(): margin is
     // AIR, and only the border reads as zero unthemed (the same split
-    // cardBorderOverhangX makes).
+    // cardBorderX/Y make).
     // The caption's box height, band or not -- see titleAdvance for why the two
     // differ by the band's border and by nothing else.
     // THE PANEL'S OWN PAD and the caption block's, resolved from the box terms
@@ -1155,7 +1150,7 @@ private:
 
     // Per-tab custom reset bodies (referenced by s_tabRegistry rows; the simple
     // "reset this HUD's section" tabs use TabDescriptor::resetHud instead).
-    // Implemented in settings_hud_input.cpp next to resetCurrentTab().
+    // Implemented in settings_hud_reset.cpp next to resetCurrentTab().
     void resetTabGeneral();
     void resetTabAppearance();
     void resetTabStandingsExtra();   // DNS filter (global, outside the HUD snapshot)
@@ -1269,6 +1264,10 @@ private:
     enum class TextField : uint8_t { NONE, TWITCH_CHANNEL, YOUTUBE_CHANNEL, FIND };
     TextField m_textField = TextField::NONE;
     SettingsFind::State m_find;   // the Find box: index, query, hits (settings_hud_find.cpp)
+    SettingsOutline::State m_outline; SettingsOutline::HtmlUiView m_htmlUi;   // settings_hud_html_ui.cpp
+    void outlineTab(int tabId); void restoreAfterOutline(); int htmlUiShownTab() const; void htmlUiApply(
+        const std::string& type, int tab, const std::string& id, const nlohmann::json& ev);   // one set/step/press
+    BaseHud* tabHud(int tabId) const;   // activeTabHud() for any tab
     void buildFindIndex(const ScaledDimensions& dim); void openFind(); void closeFind();
     void buildFindField(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& mainCol); void buildBrappedButton(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& sideCol);
     std::string m_shownCaptureText;  // the text field at its last rebuild (rebuilt only on an edit)

@@ -19,10 +19,6 @@
 // ============================================================================
 // file-budget: 1150 one cap_/app_ pair per HUD section; grows a HUD at a time by design
 #include "settings_hud_registry.h"
-// profile-level operations built on them (switch, copy-to-all, and the reset
-// family). settings_manager.cpp keeps global-section serialization, the file
-// serialize/build helpers, and save/load orchestration.
-// ============================================================================
 #include "settings_manager.h"
 #include <algorithm>   // std::clamp (graphRows)
 #include "settings_keys.h"

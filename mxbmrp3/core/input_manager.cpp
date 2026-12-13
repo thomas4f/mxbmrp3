@@ -3,6 +3,7 @@
 // Manages keyboard, mouse, and XInput controller input state
 // ============================================================================
 #include "input_manager.h"
+#include <windows.h>
 #include "ui_viewport.h"
 #include "cursor_idle.h"
 #include "../diagnostics/logger.h"
@@ -14,6 +15,7 @@ static_assert(static_cast<float>(UiViewport::kAspectW) / UiViewport::kAspectH
                   == PluginConstants::UI_ASPECT_RATIO,
               "UiViewport's integer aspect must match PluginConstants::UI_ASPECT_RATIO");
 #include "../diagnostics/timer.h"
+#include "../diagnostics/window_watch.h"
 #include "../core/hud_manager.h"
 #include "../core/ui_config.h"
 #include "../core/companion_window.h"
@@ -239,6 +241,7 @@ void InputManager::updateCursorEnabled() {
                 // or if we don't have a valid window yet
                 if ((w >= 640 && h >= 480) || !m_gameWindow || !IsWindow(m_gameWindow)) {
                     m_gameWindow = foreground;
+                    WindowWatch::setGameWindow(foreground);
                     DEBUG_INFO_F("Game window updated: HWND=%p, size=%dx%d",
                                  static_cast<void*>(foreground), w, h);
                 }
@@ -294,7 +297,8 @@ HWND InputManager::surfaceWindowUnderCursor(HWND fallback) const {
         }
     }
     // Cursor isn't over a window of ours (e.g. between monitors, or over another app
-    // while we still hold focus): keep the foreground window, which is already ours.
+    // while we still hold focus): return the caller's fallback (the foreground window
+    // when it is ours, else null).
     return fallback;
 }
 
@@ -435,6 +439,7 @@ void InputManager::refreshWindowInformation() {
 
     // Update cached window information
     m_gameWindow = gameWindow;
+    WindowWatch::setGameWindow(gameWindow);   // for the log's "Game window" line
     m_windowWidth = width;
     m_windowHeight = height;
 

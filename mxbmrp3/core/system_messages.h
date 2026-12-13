@@ -11,7 +11,7 @@
 //   STARTUP MESSAGES -- the ones that wait for the player: a broken install,
 //   an update available, "Updated to 1.33" and the welcome on a fresh install.
 //   Shown by the Dash as a notice on its card (DashHud::followNotices), even
-//   switched off (DashHud::borrows); this class only decides WHICH are
+//   switched off (DashHud::followBorrowed); this class only decides WHICH are
 //   owed and remembers which were answered, in the [Messages] INI section.
 //
 // THE RULE FOR A TOAST: post one only when the result is not already visible.
@@ -129,8 +129,8 @@ public:
     // and any notice about one shown as the plugin loads reads as the plugin
     // owning it. The crash handler still saves its report for support to ask for.
     void onStartup(bool freshInstall, const char* currentLine);
-    // The startup update check found a release the player has not skipped. From
-    // the UpdateChecker worker, hence the atomic.
+    // The startup update check found a newer release. From the UpdateChecker
+    // worker, hence the atomic.
     void offerUpdate() { m_owesUpdate = true; }
 
     // The install is missing its fonts or icons (HudManager::buildInstallWarning):
@@ -146,8 +146,7 @@ public:
     // The release line "Updated to" names: the one onStartup was given.
     const char* updatedLine() const { return m_currentLine.c_str(); }
     // The player answered `s` (a Dash step, or the settings menu opened):
-    // recorded for good. The update's answer is only for this session; the
-    // caller skips the version when that is what the answer meant.
+    // recorded for good. The update's answer is only for this session.
     void resolveStartup(Startup s);
     // `s` timed out unanswered. "Updated to" is told once, so it is recorded
     // anyway; the welcome and the update come back at the next launch.

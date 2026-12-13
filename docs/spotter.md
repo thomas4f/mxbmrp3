@@ -22,7 +22,7 @@ Out of the box the callouts are read by Windows text-to-speech, using whichever 
 
 **On Linux (Proton)**, text-to-speech needs Valve's free **Proton Voice Files** from Steam, and Proton may not find them by itself: if the subtitles show but you hear nothing, point it at them with the Steam launch option `PROTON_VOICE_FILES="/path/to/Proton Voice Files" %command%`, using the folder Steam installed them to under `steamapps/common`. Keep the quotes: the folder name has spaces.
 
-Voice packs with *recorded* audio are a separate download - tens of megabytes that most installs never need. Once extracted into `spotters\` under your [Documents plugin folder](../README.md#modding) they appear under **Voice pack**.
+Voice packs with *recorded* audio are a separate download - tens of megabytes that most installs never need. Once extracted into `spotters\` under your [Documents plugin folder](modding.md) they appear under **Voice pack**.
 
 Cycling either one plays a sample line, so you pick by ear rather than by name. It's the same line every time, on purpose - it's a comparison - and it's built to expose what actually differs between voices: a rider number and a lap time, both stitched together from that voice's number clips, which is where packs sound most unlike each other.
 
@@ -44,7 +44,7 @@ With **TTS voice** on the system default, the spotter picks an installed Windows
 
 ## Tuning
 
-The Spotter tab carries the distances that decide when a proximity call fires, including how far behind counts as behind. If a call still comes too early or too often for your taste, the rest - the repeat timings and cooldowns behind the proximity and hazard calls - are in the `[Spotter]` section of the [INI file](../README.md#advanced-settings).
+The Spotter tab carries the distances that decide when a proximity call fires, including how far behind counts as behind. If a call still comes too early or too often for your taste, the rest - the repeat timings and cooldowns behind the proximity and hazard calls - are in the `[Spotter]` section of the [INI file](settings.md#advanced-settings).
 
 ## Writing a voice pack
 
@@ -52,7 +52,7 @@ A spotter voice is a **pack**: a folder holding a `spotter.ini` that names every
 
 **The shipped `default` pack is the spotter's vocabulary**, not a set of overrides on something built into the plugin - there is nothing behind it. Comment a row out of it and that callout stops happening. Any other pack you pick **layers over** it: what your pack defines wins, what it leaves out is answered from `default`, so a recorded voice covering twenty callouts still speaks the rest in the shipped words. `key =` with an empty value is how a pack mutes a callout outright instead of inheriting it.
 
-**Text only.** This is what ships - `spotters\default\spotter.ini`, every line the spotter says, read by Windows text-to-speech. Rewording a callout, muting one, or adding alternates needs no audio tools at all: copy the folder, rename it, edit, and pick it in Settings > Spotter. It's grouped under the same headings as the Callouts switches there - **General**, **Timing**, **Opponents**, **Proximity**, **Hazards**, **Tricks**, **Achievements** - so silencing a whole group is a switch, not an edit; editing is for the finer cut.
+**Text only.** This is what ships - `spotters\default\spotter.ini`, every line the spotter says, read by Windows text-to-speech. Rewording a callout, muting one, or adding alternates needs no audio tools at all: copy the folder out of `plugins\mxbmrp3_data.pkz` (a plain zip, see [Modding](modding.md)) into `spotters\` in your Documents plugin folder, rename it, edit, and pick it in Settings > Spotter. It's grouped under the same headings as the Callouts switches there - **General**, **Timing**, **Opponents**, **Proximity**, **Hazards**, **Tricks**, **Achievements** - so silencing a whole group is a switch, not an edit; editing is for the finer cut.
 
 **Recorded.** The packs with real audio (the separate download above) add `_wav` and `_mix` rows pointing at their clips:
 

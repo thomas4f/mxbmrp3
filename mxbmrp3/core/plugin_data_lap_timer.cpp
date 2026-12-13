@@ -105,7 +105,8 @@ void PluginData::setLapTimerAnchor(int raceNum, int accumulatedTime, int lapNum,
         return;
     }
 
-    // Note: sectorIndex == 2 (lap complete) is handled by resetLapTimerForNewLap
+    // Note: index 2 is GP Bikes' split 3 (re-anchors, sector unchanged); the lap
+    // end is resetLapTimerForNewLap
     m_displayLapTimer.onOfficialSplit(accumulatedTime, lapNum, sectorIndex);
 
     DEBUG_INFO_F("LapTimer: Anchor set, time=%d ms, lap=%d, sector=%d",

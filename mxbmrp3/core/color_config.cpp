@@ -213,7 +213,7 @@ const char* ColorConfig::getSlotName(ColorSlot slot) {
 }
 
 unsigned long ColorConfig::getDefaultColor(ColorSlot slot) {
-    // Default values match the original TextColors and SemanticColors
+    // Factory default for each slot
     switch (slot) {
         case ColorSlot::PRIMARY:    return ColorPalette::WHITE;       // #ffffff
         case ColorSlot::SECONDARY:  return ColorPalette::LIGHT_GRAY;  // #bebebe

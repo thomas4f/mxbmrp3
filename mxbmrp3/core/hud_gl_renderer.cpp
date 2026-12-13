@@ -220,7 +220,7 @@ struct Renderer::Impl {
     // visible hitch on the game thread: the first glInGame frame, every art
     // reload, and - since abandoning the caches is what a context change forces
     // - every RESOLUTION CHANGE. Spreading the work costs a few frames in which
-    // a not-yet-loaded sprite is skipped (invisible at 460 fps) and removes the
+    // a not-yet-loaded sprite is skipped (invisible at 480 fps) and removes the
     // stall entirely. The other backends decode on their own window threads;
     // this one cannot, because a GL context belongs to the thread that has it.
     static constexpr int kMaxDecodesPerFrame = 4;
@@ -584,6 +584,7 @@ bool Renderer::hasTexture(const std::string& renderName) const {
     return it != m_impl->texs.end() && it->second.ok;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 bool Renderer::render(const hudsw::Frame& frame, int w, int h,
                       float vx, float vy, float vw, float vh, const Warm* warm) {
     if (!ok() || w <= 0 || h <= 0) return false;
@@ -613,11 +614,6 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
         }
     } resolver(im);
 
-    // Consume a pending art reload HERE: the game thread, with the context
-    // current, which is the only place glDeleteTextures is legal. Doing it at
-    // the request site would either race the render or have to abandon the
-    // names, and abandoning them leaks one set per reload - which an author
-    // iterating on a theme does dozens of times in a sitting.
     // CONTEXT LOSS. A resolution change destroys the game's GL context and makes
     // a fresh one; every texture name we hold belonged to the dead one. After a
     // resolution change the HUD comes back as white blocks, because a stale
@@ -673,6 +669,11 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
         im.ctx = nowCtx;
     }
 
+    // Consume a pending art reload HERE: the game thread, with the context
+    // current, which is the only place glDeleteTextures is legal. Doing it at
+    // the request site would either race the render or have to abandon the
+    // names, and abandoning them leaks one set per reload - which an author
+    // iterating on a theme does dozens of times in a sitting.
     if (im.artReload.exchange(false, std::memory_order_relaxed)) {
         for (auto& kv : im.texs)
             if (kv.second.id) g.DeleteTextures(1, &kv.second.id);
@@ -733,7 +734,7 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
     // All of it is inside the two pushes above - ACTIVE_TEXTURE belongs to
     // GL_TEXTURE_BIT and CLIENT_ACTIVE_TEXTURE to GL_CLIENT_VERTEX_ARRAY_BIT -
     // so it is ours to set and the pops put it back.
-    // Read for the LOG, not to restore from - both pops above are verified to
+    // Read for the LOG, not to restore from - both pushes above are verified to
     // have taken, so putting these back is theirs. What the game leaves here is
     // the single most useful thing a field report can carry about this backend,
     // and it costs two queries a frame.
@@ -878,8 +879,7 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
         // later MX Bikes - may hand us a multisampled buffer. Do not read its
         // presence as evidence the map ribbon is antialiased; it is not.
         // Smoothing those quads needs geometry we emit ourselves (a full-alpha
-        // core plus fading edge strips), which is costed in
-        // plans/gl_in_context_renderer.md.
+        // core plus fading edge strips), which is not built.
         g.Enable(GL_MULTISAMPLE);
         g.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);   // dithers glyph coverage into holes
         g.Disable(GL_SAMPLE_ALPHA_TO_ONE);
@@ -917,6 +917,15 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
     // below already rely on. If it somehow cannot be resolved, we decline.
     GLint prevProgram = 0;
     void (WINAPI* useProgram)(GLuint) = nullptr;
+    // Everything pushed above, undone: the restore's tail, and a declined
+    // frame's. Left on the stack, the three matrix pushes leak into the game's.
+    const auto popState = [&g]() {
+        g.MatrixMode(GL_MODELVIEW);  g.PopMatrix();
+        g.MatrixMode(GL_PROJECTION); g.PopMatrix();
+        g.MatrixMode(GL_TEXTURE);    g.PopMatrix();
+        g.PopClientAttrib();
+        g.PopAttrib();
+    };
     if (im.version >= 20) {
         g.GetIntegerv(GL_CURRENT_PROGRAM, &prevProgram);
         if (prevProgram != 0) {
@@ -931,14 +940,7 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
                                "could not be resolved - declining to draw so the engine "
                                "keeps the HUD rather than rendering it through their shader");
                 }
-                // The three matrix pushes above are ours too; left on the
-                // stack here they leak into the game's matrices, which only a
-                // game binding a program would ever see.
-                g.MatrixMode(GL_MODELVIEW);  g.PopMatrix();
-                g.MatrixMode(GL_PROJECTION); g.PopMatrix();
-                g.MatrixMode(GL_TEXTURE);    g.PopMatrix();
-                g.PopClientAttrib();
-                g.PopAttrib();
+                popState();
                 return false;
             }
             useProgram(0);
@@ -961,7 +963,8 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
     if (prevArray || prevVao) {
         // Only reached when the game actually left one bound, so the extension
         // lookup is not on the common path and its absence is not fatal - we
-        // simply cannot draw this frame, and say so.
+        // simply cannot draw this frame, and say so: the caller logs im.error
+        // once and falls back to engine drawing (HudManager's fail latch).
         auto gpa = reinterpret_cast<PROC (WINAPI*)(LPCSTR)>(
             reinterpret_cast<void*>(GetProcAddress(im.lib, "wglGetProcAddress")));
         if (gpa) {
@@ -970,8 +973,15 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
             bindVao = reinterpret_cast<decltype(bindVao)>(
                 reinterpret_cast<void*>(gpa("glBindVertexArray")));
         }
-        if (prevArray && bindBuffer) bindBuffer(GL_ARRAY_BUFFER, 0);
-        if (prevVao && bindVao) bindVao(0);
+        if ((prevArray && !bindBuffer) || (prevVao && !bindVao)) {
+            im.error = "the game left a vertex buffer or array bound and "
+                       "glBindBuffer/glBindVertexArray could not be resolved";
+            if (prevProgram && useProgram) useProgram(static_cast<GLuint>(prevProgram));
+            popState();
+            return false;
+        }
+        if (prevArray) bindBuffer(GL_ARRAY_BUFFER, 0);
+        if (prevVao) bindVao(0);
     }
 
     // ---- draw -------------------------------------------------------------
@@ -1000,11 +1010,7 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
     if (prevVao && bindVao) bindVao(static_cast<GLuint>(prevVao));
     if (prevArray && bindBuffer) bindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(prevArray));
     if (prevProgram && useProgram) useProgram(static_cast<GLuint>(prevProgram));
-    g.MatrixMode(GL_MODELVIEW);  g.PopMatrix();
-    g.MatrixMode(GL_PROJECTION); g.PopMatrix();
-    g.MatrixMode(GL_TEXTURE);    g.PopMatrix();
-    g.PopClientAttrib();
-    g.PopAttrib();
+    popState();
 
     // A GL error means we may have left the context in a state we do not
     // understand, so it latches the backend off rather than being retried.

@@ -157,7 +157,7 @@ private:
     // SSE connection tracking
     std::atomic<int> m_sseConnections{0};
     std::atomic<uint32_t> m_sseConnectsTotal{0};
-    static constexpr int MAX_SSE_CONNECTIONS = 3;  // Reserve 1 thread for REST
+    static constexpr int MAX_SSE_CONNECTIONS = 3;  // Pool is 8 threads; the rest stay free for REST
 
     // Client-activity gate for snapshot builds: while nobody is consuming the
     // JSON (no SSE client connected, no /api/state poll in the last few

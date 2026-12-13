@@ -140,13 +140,13 @@ public:
     // Called by handlers when splits are received
     void setLapTimerAnchor(int raceNum, int accumulatedTime, int lapNum, int sectorIndex);
 
-    // Anchor the display rider's lap timer at the green flag of a standing (grid) start, so the
+    // Anchor the display rider's lap timer at the gate drop of a standing (grid) start, so the
     // live time counts from the race start THROUGH the grid->S/F run and matches the official
     // splits (which accumulate from the start). Without this the timer would only anchor at the
     // first S/F crossing and then jump forward by the grid->S/F time when the first official
     // split arrives. Sets the grid-start grace so the first S/F crossing doesn't reset it.
-    // No-op for a non-display rider. Called on the PRE_START->IN_PROGRESS transition (races and
-    // grid qualifying); pit-start sessions never reach that transition.
+    // No-op for a non-display rider. Called on the gate drop (detectGateDrop; races and
+    // grid qualifying); pit-start sessions never reach it.
     void startLapTimerAtRaceStart(int raceNum);
 
     // Reset timer on new lap (called when lap completes). lapValid is the game's
@@ -168,7 +168,7 @@ public:
     // Gate-drop detection for the standing (grid) start lap-timer anchor, driven by the
     // RaceClassification's own sessionState. The PRE_START->IN_PROGRESS RaceSessionState flip is
     // NOT the race start: through the (variable) gate hold that follows, the CLASSIFICATION stream
-    // reports state=Complete(0x20); the moment the gate actually DROPS it flips to IN_PROGRESS
+    // reports state=FINISHED(0x20); the moment the gate actually DROPS it flips to IN_PROGRESS
     // (0x10). That discrete flip is the true race start (it coincides with the race clock starting)
     // and, unlike a clock-magnitude test, works for pure-lap races too.
     //
@@ -227,7 +227,7 @@ public:
     bool isLapTimerValid(int raceNum) const;
 
     // Test-only: whether the display rider's timer is in the grid-start grace window (anchored
-    // at the green flag, first lap not yet complete). Exposed for the grid-start regression.
+    // at the gate drop, first lap not yet complete). Exposed for the grid-start regression.
     bool isLapTimerAnchoredFromRaceStart() const { return m_displayLapTimer.anchoredFromRaceStart; }
 
     // Get current lap number being timed
@@ -265,8 +265,8 @@ public:
     }
     const StandingsData* getStanding(int raceNum) const;  // Per-rider (nullable)
 
-    // Classification order (preserves the game's official race position order)
-    void setClassificationOrder(const std::vector<int>& order);
+    // Classification order (preserves the game's official race position order);
+    // batchUpdateStandings() builds it.
     const std::vector<int>& getClassificationOrder() const { return m_classificationOrder; }
 
     // True once every rider the classification still counts as RACING carries a
@@ -647,7 +647,7 @@ public:
     void testForceLiveGap(int gapMs, bool valid);
 
     // ========================================================================
-    // Timed Notice Flags (set by RaceLapHandler, consumed by NoticesHud)
+    // Timed Notice Flags (set by handleRaceLap, consumed by NoticeTracker)
     // ========================================================================
     // Each with the lap that set it and the best it beat (PbNoticeLap).
     void notifySessionPB(int lapMs, int prevMs)  { m_newSessionPB = true; m_sessionPBTime = std::chrono::steady_clock::now(); m_sessionPBLap = { lapMs, prevMs }; }
@@ -767,7 +767,7 @@ public:
     const SegmentTimerData& getSegmentTimer() const { return m_segment; }
     void resetSegmentTimer();
 
-    // Segment notice (transient, consumed by NoticesHud like the other timed notices)
+    // Segment notice (transient, consumed by NoticeTracker like the other timed notices)
     bool hasSegmentNotice() const  { return m_segmentNotice != SegmentNoticeKind::None; }
     SegmentNoticeKind getSegmentNoticeKind() const  { return m_segmentNotice; }
     // 1-based ordinal of the POINT the notice refers to (the one just added/removed), so
@@ -997,8 +997,8 @@ private:
     int m_forcedLiveGapMs = 0;
     bool m_forcedLiveGapValid = false;
 
-    // Timed notice flags (set by RaceLapHandler, consumed by NoticesHud)
-    // Uses steady_clock timestamps so NoticesHud can show timed notices.
+    // Timed notice flags (set by handleRaceLap, consumed by NoticeTracker)
+    // Uses steady_clock timestamps so NoticeTracker can show timed notices.
     // Invariant: the bool flag and time_point are always set together in notify*().
     // The time_points default to epoch, but that's safe because the bool flag gates
     // access — isTimedNoticeActive() is only called when the flag is true.

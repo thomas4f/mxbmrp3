@@ -643,7 +643,7 @@ msgstr ""
 msgid "Best lap time"
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Best sectors combined"
 msgstr ""
 
@@ -852,6 +852,7 @@ msgstr ""
 msgid "Check MXBMRP3 Settings > Stream Chat"
 msgstr ""
 
+#. max 56 characters
 msgid "Check Now"
 msgstr ""
 
@@ -867,7 +868,6 @@ msgctxt "tooltip"
 msgid "Check for updates when the game starts."
 msgstr ""
 
-#. max 60 characters
 msgid "Checking for updates..."
 msgstr ""
 
@@ -982,6 +982,9 @@ msgid "Collect %s penalties"
 msgstr ""
 
 msgid "Collector"
+msgstr ""
+
+msgid "Color"
 msgstr ""
 
 msgctxt "tooltip"
@@ -1145,6 +1148,7 @@ msgstr ""
 msgid "Copy profile to"
 msgstr ""
 
+#. max 60 characters
 msgid "Could not check for updates."
 msgstr ""
 
@@ -1391,7 +1395,7 @@ msgstr ""
 msgid "Delta"
 msgstr ""
 
-#. max 15 characters
+#. max 13 characters
 msgid "Delta Trace"
 msgstr ""
 
@@ -1756,7 +1760,7 @@ msgstr ""
 msgid "Feather Touch"
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Feed of race events"
 msgstr ""
 
@@ -1951,7 +1955,7 @@ msgstr ""
 msgid "Frame Rate"
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Frame rate and plugin time"
 msgstr ""
 
@@ -1985,6 +1989,9 @@ msgid "Front"
 msgstr ""
 
 msgid "Front Runner"
+msgstr ""
+
+msgid "Front and rear"
 msgstr ""
 
 #. max 23 characters
@@ -2074,6 +2081,10 @@ msgid "Gap Chart"
 msgstr ""
 
 msgid "Gap Jumper"
+msgstr ""
+
+#. max 42 characters
+msgid "Gap across the whole lap"
 msgstr ""
 
 msgctxt "tooltip"
@@ -2485,7 +2496,7 @@ msgid "In Progress"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
 msgstr ""
 
 msgid "In someone's roost"
@@ -2703,6 +2714,7 @@ msgstr ""
 msgid "Land an oppo"
 msgstr ""
 
+#. max 23 characters
 msgid "Language"
 msgstr ""
 
@@ -2799,7 +2811,7 @@ msgstr ""
 msgid "Laps to show"
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Laps, crashes, top speed"
 msgstr ""
 
@@ -3484,9 +3496,6 @@ msgstr ""
 msgid "Online"
 msgstr ""
 
-msgid "Online lap records"
-msgstr ""
-
 msgid "Only %1 of riders get there."
 msgstr ""
 
@@ -3709,7 +3718,7 @@ msgstr ""
 msgid "Perfect Race"
 msgstr ""
 
-#. max 12 characters
+#. max 13 characters
 msgid "Performance"
 msgstr ""
 
@@ -3837,7 +3846,7 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Position and gap charts"
 msgstr ""
 
@@ -4236,6 +4245,9 @@ msgstr ""
 msgid "Reload the config %s times"
 msgstr ""
 
+msgid "Remove"
+msgstr ""
+
 msgctxt "tooltip"
 msgid "Remove the last segment boundary. With none left, the Timing HUD shows normal split/lap timing."
 msgstr ""
@@ -4382,7 +4394,7 @@ msgstr ""
 msgid "Riders"
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Riders around you"
 msgstr ""
 
@@ -4543,6 +4555,9 @@ msgid "ST"
 msgstr ""
 
 msgid "STANDINGS"
+msgstr ""
+
+msgid "Same as menus"
 msgstr ""
 
 msgid "Sandbagger"
@@ -5748,6 +5763,10 @@ msgid "The key under Esc opens settings"
 msgstr ""
 
 msgctxt "tooltip"
+msgid "The language of spoken callouts and subtitles. A voice pack is always English."
+msgstr ""
+
+msgctxt "tooltip"
 msgid "The lap Gap Bar, Lap Log, Delta Trace, Timing and the map's Lap delta compare against when set to Default."
 msgstr ""
 
@@ -5842,7 +5861,7 @@ msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Throttle, brake, suspension"
 msgstr ""
 
@@ -6114,7 +6133,7 @@ msgstr ""
 msgid "Track width"
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Track, server and players"
 msgstr ""
 
@@ -6144,7 +6163,7 @@ msgstr ""
 msgid "Trick mix"
 msgstr ""
 
-#. max 43 characters
+#. max 42 characters
 msgid "Trick scoring and combos"
 msgstr ""
 

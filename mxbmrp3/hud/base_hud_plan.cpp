@@ -22,11 +22,9 @@
 // terms into a spec and emit the existing quad machinery at the plan's numbers.
 
 // The eleven theme terms + switches for THIS panel, resolved. A set box key
-// wins; an absent one falls back to the legacy scalar chain, so a theme written
-// in either vocabulary produces one spec. The fallbacks reproduce the model
-// page's "reset to shipped" defaults: title margin 0, title padding
-// [title] padding-y on all sides, content margin = half the visible gap (the
-// seam is the SUM of two facing margins), content padding 0, button air 0.5.
+// wins; an absent BORDER falls back to its legacy scalar (frameBorder,
+// cardBorder, titleBorder(), buttonBorder), an absent air term to the
+// [Advanced] built-in (LayoutMetrics box*).
 PanelBox::Spec BaseHud::resolvePanelSpec(const ScaledDimensions& dim,
                                          const PanelWant& want) const {
     const ThemeAsset* th = activeTheme();
@@ -253,7 +251,8 @@ void BaseHud::addPlanBackground(PanelPlan& p, float x, float y,
     m_fillReserve = 5 * (covers + 1);
     addBackgroundQuad(x, y, p.width(), p.height(), p.H(p.g.frameTop));
     const ThemeAsset* theme = activeTheme();
-    // The band: the same nine card sprites at the BAND's scale, at the plan's
+    // The band: title art when the theme has it, else the nine card sprites, at
+    // the BAND's scale, at the plan's
     // box. Recorded as a card COVER with its real rect — unlike the legacy
     // band record, which assumed a band spanning the frame's full inner width;
     // this band sits inside the panel's padding, so a full-width cover would

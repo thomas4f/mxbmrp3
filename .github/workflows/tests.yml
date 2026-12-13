@@ -232,6 +232,8 @@ jobs:
 
       - name: Theme slicer (mxbmrp3_themeslice) round trip
         run: python3 ./tools/themeslice/themeslice.py --selftest
+      - name: Data pack builder (tools/datapack/pack.py) self-test
+        run: python3 ./tools/datapack/pack.py --selftest
 
       # The usage-survey report generator (Aptabase export -> usage_survey/REPORT.md)
       # ships a synthetic-data self-test covering install_id dedup, coverage,
@@ -580,6 +582,12 @@ jobs:
 
       - name: Fuzz DLL-boundary callbacks (adversarial sizes/counts must not crash)
         run: ./tests/integration/run_fuzz_callbacks.sh
+
+      # The only RUN of GP Bikes and KRP: every step above drives the MX Bikes
+      # DLL. Builds each game's test DLL and drives one practice session through
+      # its own export table (game_smoke.cpp's header has what it asserts).
+      - name: GP Bikes + KRP smoke (each game's DLL loads, runs, unloads)
+        run: ./tests/integration/run_game_smoke.sh
 
       # MUST NOT run concurrently with anything on this runner. It asserts avg and both
       # p99s against the 2.08ms (480fps) frame budget, so a competing process is not noise

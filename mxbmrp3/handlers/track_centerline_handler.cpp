@@ -25,7 +25,7 @@ void Handlers::handleTrackCenterline(int iNumSegments, Unified::TrackSegment* pa
     //   [0] = start/finish line (meters along centerline)
     //   [1] = split 1
     //   [2] = split 2
-    //   [3] = holeshot (MX Bikes only; other games may not populate)
+    //   [3] = holeshot on MX Bikes, split 3 on GP Bikes
     // Values <= 0 or > track length are treated as "not available".
     const float* raceData = static_cast<const float*>(pRaceData);
 

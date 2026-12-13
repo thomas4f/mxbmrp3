@@ -5,12 +5,17 @@
 // ============================================================================
 #include "layout_config.h"
 
-#include <fstream>
+#include "data_pack.h"
+
+#include <sstream>
 #include <string>
 
 bool layoutForEachIniPairRaw(const std::string& path, LayoutIniRawPairFn apply, void* ctx) {
-    std::ifstream f(path);
-    if (!f) return false;
+    // Through the data pack: a shipped theme/pack ini lives in it, and a loose
+    // copy synced from the player's own folder still wins.
+    std::string text;
+    if (!DataPack::readFile(path, text)) return false;
+    std::istringstream f(text);
 
     // The key handed to `apply` is "section.property", so property names can be short
     // and repeat across sections (`size` means one thing under [frame] and another

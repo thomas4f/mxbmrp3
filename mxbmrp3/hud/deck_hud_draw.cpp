@@ -266,6 +266,7 @@ void DeckHud::drawDeck(const Deck& deck) {
                  ClipMarks::Rect{ lx(0.0f), ly(top), lx(right), ly(bottom) });
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void DeckHud::drawPass(const Deck& deck, bool rows) {
     const float bgOpacity = std::clamp(m_fBackgroundOpacity, 0.0f, 1.0f);
     const AssetManager& assets = AssetManager::getInstance();
@@ -710,6 +711,7 @@ void DeckHud::addSlantFrame(const ThemeAsset& theme, float x, float y, float w, 
     addRectPx(r, y, x + w, y + h, color, theme.slantRightSprite[back]);
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void DeckHud::drawMeter(const MeterEl& el, const DeckMeter::Data& d) {
     using DeckMeter::State;
     const float dimShare = std::clamp(el.dimOpacity, 0.0f, 1.0f);

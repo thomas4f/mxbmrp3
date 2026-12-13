@@ -1,6 +1,6 @@
 // ============================================================================
 // core/profile_manager.cpp
-// Manages per-event-type settings profiles (Practice, Race, Spectate)
+// Manages per-event-type settings profiles (Practice, Qualify, Race, Spectate)
 // ============================================================================
 #include "profile_manager.h"
 #include "i18n_mark.h"

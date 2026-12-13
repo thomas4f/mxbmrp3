@@ -102,6 +102,23 @@ TEST_CASE("widgets tab: one list, every widget reachable by scrolling, the most-
     host.shutdown();
 }
 
+// HudManager::inGroup's Widgets list is kept by hand, apart from the tab's rows,
+// and has dropped rows twice: Crash and Prestige, then GP Bikes' Tyre Temp and
+// ECU -- each sat through a master toggle that took every other widget off
+// screen. The tab's own rows are the oracle, so a row added there is held to
+// the group the day it lands. Interface (Toggles, Pointer) is chrome and stays
+// out. This suite loads the MX Bikes DLL, so a row another game alone has is
+// compared only when that game's build runs this test; Prestige is unlocked
+// here so its row has a HUD to compare.
+TEST_CASE("widgets tab: every gauge row is in the Widgets master group, Interface is not") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\widgets_tab_group\\");
+    host.setPrestige(1);
+    CHECK(host.widgetRowsOutsideGroup() == "widgets.toggles,widgets.pointer");
+    host.shutdown();
+}
+
 // Pointer Off leaves the settings menu to its hotkey (nothing to click it open
 // with while racing), so the row's tooltip is a WARNING: it draws in the slot
 // the Spotter tab's Beta notice uses, where every other row's draws Muted.

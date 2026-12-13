@@ -4,8 +4,7 @@
 //
 // The spotter is a global manager like the Director, so this tab drives
 // SpotterManager::getInstance() directly and returns nullptr (no backing
-// HUD). The subtitle widget's appearance rows lead, matching the Director
-// tab's shape (its status widget leads there too).
+// HUD). The subtitle widget's appearance rows come before the voice settings.
 //
 // Category checkboxes ride the generic CHECKBOX region on the manager's
 // mask; volume and speed are data-driven stepped controls writing the
@@ -98,6 +97,7 @@ bool SettingsHud::handleClickTabSpotter(const ClickRegion& region) {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 BaseHud* SettingsHud::renderTabSpotter(SettingsLayoutContext& ctx) {
     ctx.addTabTooltip("spotter");
 
@@ -159,9 +159,8 @@ BaseHud* SettingsHud::renderTabSpotter(SettingsLayoutContext& ctx) {
     // with nothing connecting them to the tag. One slot for the whole idea, so the
     // tag and the paragraph it expands read as the same statement.
     //
-    // The heading carries NO hint: a hint lands at SECTION_HINT_COLUMN (16), a column
-    // chosen for hints that annotate a wide table ("(click to track/untrack)"), so
-    // beside a 4-letter word it reads as a caption floating in the middle of nowhere.
+    // The heading carries NO hint: a hint is appended to the heading string
+    // (addSectionHeading), which a four-letter heading does not need.
     ctx.addSectionHeading(TR("Beta"));
     ctx.addTextRow(TR("This is a demonstration, not a finished spotter."),
                    ColorConfig::getInstance().getWarning());
@@ -245,8 +244,22 @@ BaseHud* SettingsHud::renderTabSpotter(SettingsLayoutContext& ctx) {
     ctx.addCycleControl(TR("Voice pack"), spotter.getPackDisplayName().c_str(), pack,
         nullptr, true, packName == "default", "spotter.pack");
 
+    // Language: follow the menus, or stay on the shipped English lines. Two
+    // entries, since the plugin holds one translation at a time. Off under a
+    // selected voice pack, which speaks its own (English) words either way,
+    // and live while audio is off: it sets the subtitle text too.
+    SettingsHud::CycleControl language;
+    language.count = 2;
+    language.get = []() { return SpotterManager::getInstance().isSpeakEnglish() ? 1 : 0; };
+    language.set = [](int i) { SpotterManager::getInstance().setSpeakEnglish(i == 1); };
+    language.nameOf = [](int i) { return std::string(i == 1 ? TR("English") : TR("Same as menus")); };
+    language.postStep = []() { SpotterManager::getInstance().previewVoice(); };
+    language.repeat = false;   // a step reloads the lines and plays a preview
+    ctx.addCycleControl(TR("Language"), spotter.isSpeakEnglish() ? TR("English") : TR("Same as menus"),
+        language, nullptr, packName == "default", !spotter.isSpeakEnglish(), "spotter.language");
+
     // TTS voice: which Windows voice speaks the text-to-speech cues. Enabled
-    // whenever spoken audio is — NOT only on the None (TTS) pack: a pack
+    // whenever spoken audio is — NOT only on the default (TTS) pack: a pack
     // that doesn't cover a cue falls back down the ladder to TTS, so the
     // voice is audible with a pack selected too. The list is empty where
     // SAPI isn't (every Wine prefix), which "System default" reads correctly.
@@ -391,7 +404,7 @@ BaseHud* SettingsHud::renderTabSpotter(SettingsLayoutContext& ctx) {
     // is nowhere near, and without this width the proximity calls, measured
     // along the racing line only, would announce them anyway.
     // Same units, same kind of control — this one is the WIDTH of the gate,
-    // where the two above are its length.
+    // where the three above are its length.
     snprintf(buf, sizeof(buf), "%.0fm", spotter.hazardConfig().lateralMeters);
     {
         auto sc = SettingsHud::SteppedControl::fixedFloat(

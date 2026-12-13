@@ -131,16 +131,14 @@ void GForceWidget::rebuildRenderData() {
     float startY = 0.0f;
 
     // Standard small-widget footprint (3 content rows × GFORCE_WIDTH chars), same as
-    // LeanWidget/FuelWidget. The donut may extend into the vertical padding region
-    // (still inside the background quad).
+    // LeanWidget/FuelWidget.
     //
     // Donut dimensions are a FRACTION OF THE GAUGE AREA. They used to be absolute
     // normalized lengths pinned to the FMX rotation-arc constants -- 0.035 and 0.006,
     // scaled only by the HUD's own scale setting -- so raising [font] size grew this
     // widget's PANEL (rows * line-height) and left the donut exactly the size it was.
     // The widget appeared to ignore the one knob advertised as moving the whole UI.
-    // The ratios reproduce the shipped donut to within a pixel at the default font
-    // (gauge area 0.0704; 0.0704 * 0.5 = 0.0352 against the old 0.035).
+    // The ring's outer edge is the gauge area (widget_constants.h).
     constexpr int GAUGE_ROWS = 3;
 
     float contentWidth = PluginUtils::calculateMonospaceTextWidth(WidgetDimensions::GFORCE_WIDTH, dim.fontSize);
@@ -330,7 +328,7 @@ void GForceWidget::rebuildRenderData() {
     // recorded peak this stint. DIGITS at the SMALL size, matching TyreTempWidget's
     // readout rather than LeanWidget's: both of these sit INSIDE a gauge whose
     // geometry they must not crowd, where Lean's value has a row to itself.
-    // Spectate / data-invalid handling mirrors LeanWidget's steer value (lean_widget.cpp:589):
+    // Spectate / data-invalid handling mirrors LeanWidget's steer value row:
     //   - spectate/replay → "N/A" in MUTED
     //   - on track but telemetry invalid → "-" in MUTED
     //   - otherwise → value in normal color (SECONDARY for both rows)

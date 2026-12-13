@@ -218,7 +218,7 @@ private:
 
     // Column width constants (in character counts)
     // Each width = content chars + 1 gap (matches pattern used by other HUDs)
-    // Total default (POS+RIDER+BIKE+LAPTIME): 4+13+18+9 = 44 chars. The LAST column
+    // Total default (POS+RIDER+BIKE+LAPTIME): 4+13+17+9 = 43 chars. The LAST column
     // keeps its gap too -- that gap is its right clearance inside the panel, and
     // dropping it is what made the lap time end flush with the row highlight. See
     // rebuildRenderData.

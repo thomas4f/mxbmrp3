@@ -9,7 +9,7 @@
 // Global manager tab, like Spotter/Director: drives AchievementManager
 // directly and returns nullptr (no backing HUD).
 //
-// TWO ROWS PER ENTRY, PAGED, ONE ANCHOR EACH. The marker icon spans BOTH rows
+// TWO ROWS PER ENTRY, ONE ANCHOR EACH. The marker icon spans BOTH rows
 // (the Steam card's shape): it is what makes two lines read as one entry, and
 // the first cut drew it on the title row alone, which left every entry looking
 // like two unrelated lines. Row 1 is identity -- title, and the tier earned at
@@ -111,6 +111,7 @@ bool SettingsHud::handleClickTabAchievements(const ClickRegion& region) {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 BaseHud* SettingsHud::renderTabAchievements(SettingsLayoutContext& ctx) {
     ctx.addTabTooltip("achievements");
 
@@ -395,7 +396,7 @@ BaseHud* SettingsHud::renderTabAchievements(SettingsLayoutContext& ctx) {
     // === THE LIST: every group in a card of its own, scrolling as one ===
     // As tall as a page of the old pager was with its heading and buttons
     // (the heading, ENTRIES_PER_PAGE entries, the junction and the pager row),
-    // so the panel this tab sets the height of keeps its size. The groups' own
+    // so the tab keeps the height it had (the tallest tab sets the panel's). The groups' own
     // names head the cards, so the list needs no heading of its own.
     ctx.beginUntitledSection();
     const float listTop = ctx.currentY;

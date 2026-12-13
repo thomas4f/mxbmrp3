@@ -7,7 +7,7 @@
 // the gamepad pad used to be texture-based HUDs with a `textureVariant` cycle;
 // they are packs now, and declare no texture stem because their artwork comes
 // from the selected pack. An INI written by the older build still carries
-// `textureVariant=1` for both -- and applyBaseSettings walks a section's keys in
+// `textureVariant=1` for both -- and applyBaseHudSettings walks a section's keys in
 // map (alphabetical) order, so `showBackgroundTexture=1` was applied first and
 // `textureVariant=1` immediately after. That landed in setTextureVariant's
 // no-stem arm, which assumes a HUD that FORGOT to declare a stem and switches

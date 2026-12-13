@@ -204,7 +204,7 @@ bool DiscordManager::connect() {
         if (pipe != INVALID_HANDLE_VALUE) {
             m_pipe = pipe;
 
-            // Set pipe to message mode
+            // Set pipe to byte read mode
             DWORD mode = PIPE_READMODE_BYTE;
             SetNamedPipeHandleState(pipe, &mode, nullptr, nullptr);
 

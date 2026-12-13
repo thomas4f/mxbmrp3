@@ -299,7 +299,7 @@ struct LayoutMetrics {
     int settingsLabelColumn = 2;
     int settingsControlColumn = 28;      // settings.control-column
     // There is no settings.rows, not even as a floor. The panel MEASURES its tallest
-    // tab (SettingsHud::measureTallestContentRows) and is that tall on every tab, so
+    // tab (SettingsHud::measureTallestBodyH) and is that tall on every tab, so
     // the buttons never move and no number has to be re-established by a sweep. A
     // row count could not follow a theme in any case: `[content] padding` is paid
     // per section, so air in an ini would come out of the budget and the panel

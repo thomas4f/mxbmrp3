@@ -32,7 +32,7 @@ public:
     // Row visibility (configurable via INI)
     uint32_t m_enabledRows = ROW_DEFAULT;
 
-    // Show L/M/R section labels and F/R wheel labels (INI-only, default ON)
+    // Show L/M/R section labels (INI-only, default ON)
     bool m_bShowLabels = true;
 
     // Temperature thresholds (configurable via INI)

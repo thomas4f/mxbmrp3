@@ -17,7 +17,7 @@ which deletes a folder tree.
 | `mxbmrp3.wxs` | The package: properties, upgrade rules, the NSIS takeover |
 | `game.wxi` | Everything per game, included once for each of the three |
 | `ui.wxs`, `game_row.wxi`, `game_next.wxi` | The wizard pages |
-| `gen_payload.py` | Staging tree → `payload.wxs` (whole `mxbmrp3_data` per game) |
+| `gen_payload.py` | Staging tree → `payload.wxs` (the `.dlo` + `mxbmrp3_data.pkz` per game) |
 | `gen_wxl.py` | `packaging/lang/*.nsh` → one `.wxl` per language: one set of strings for both installers |
 | `build_msi.ps1` | Builds the ten language variants and folds them into one `.msi` |
 | `ca/` | The folder check, a native DLL (MSVC, static CRT), built by `build_msi.ps1` |
@@ -32,12 +32,12 @@ Release.
 - Finds MX Bikes, GP Bikes and Kart Racing Pro (Steam's uninstall key, then
   Program Files), one box and plugins folder with Browse per game; a picked
   game folder gets `\plugins` appended.
-- Privacy page, same text and default; `install_prefs.ini` written with the
+- Privacy page, same text and default; `mxbmrp3_install.ini` written with the
   same contract (`core/install_prefs.h`): language always, `analyticsOptOut=1`
   only on opt-out, the stamp, and the file rewritten whole.
 - Existing installation page: Upgrade (keep data) or Fresh install (delete
   `Documents\PiBoSo\<game>\mxbmrp3` first, after a confirmation page).
-- Uninstall removes the plugin and `mxbmrp3_data` whole; deleting the
+- Uninstall removes the plugin, its data pack and a loose `mxbmrp3_data` whole; deleting the
   player's settings and data is a separate, confirmed choice, offered only
   when that folder exists. One game can be removed and the others kept.
 - The ten languages, from the same string files. The uninstaller speaks the
@@ -76,8 +76,6 @@ so going back from the MSI to Setup.exe means uninstalling the MSI first
   per game). A folder not named `plugins` gets `\plugins` appended first.
 - **Per-user NSIS entries** (HKCU, an NSIS install that needed no admin) are
   removed from the hive of whoever runs the MSI, as NSIS itself does.
-- **Also installs `mxbmrp3_data\README.txt`**, the folder's "do not edit"
-  note, which the zip ships and NSIS leaves out.
 - WixUI's standard artwork, and WixUI's own maintenance welcome and
   Change/Remove pages.
 

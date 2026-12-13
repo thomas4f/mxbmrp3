@@ -37,7 +37,7 @@ constexpr MoreBlurb kBlurbs[] = {
     { "performance",    N_("Frame rate and plugin time") },
     { "stats",          N_("Laps, crashes, top speed") },
     { "telemetry",      N_("Throttle, brake, suspension") },
-    { "records",        N_("Online lap records") },
+    { "delta_trace",    N_("Gap across the whole lap") },
     { "fmx",            N_("Trick scoring and combos") },
     { "event_log",      N_("Feed of race events") },
     { "session_charts", N_("Position and gap charts") },
@@ -53,7 +53,7 @@ const char* blurbFor(const char* tooltipId) {
 
 // Columns, in characters from the row's label column.
 constexpr int NAME_COL   = 4;    // after the icon cell (the sidebar's checkbox width)
-constexpr int BLURB_COL  = 17;   // "Performance" is the longest name, 11
+constexpr int BLURB_COL  = 18;   // "Performance" and "Delta Trace" are the longest names, 11; a pack's may be 13
 
 }  // namespace
 

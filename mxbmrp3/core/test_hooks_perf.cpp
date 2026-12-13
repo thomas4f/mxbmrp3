@@ -48,6 +48,7 @@
 #include "../diagnostics/plugin_heap.h"
 #include "../diagnostics/system_info.h"
 #include "../diagnostics/video_memory.h"
+#include "../diagnostics/window_watch.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -438,6 +439,12 @@ __declspec(dllexport) int MXBMRP3_Test_MemorySampleReal() {
     MemoryWatch::sample(s);
     VideoMemory::releaseGame();
     return video.ok ? 1 : 0;
+}
+
+// The log's "Game window" line for a window of the test's own, read and logged
+// as the worker's tick does for the game's (the worker is off in the harness).
+__declspec(dllexport) void MXBMRP3_Test_WindowWatch(void* hwnd) {
+    WindowWatch::check(hwnd);
 }
 
 // The plugin's graphics-memory count, per owner (VideoMemory::Owner's order)

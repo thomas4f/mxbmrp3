@@ -7,7 +7,7 @@
 // EVALUATION IS EVENT-DRIVEN, NEVER PER FRAME. StatsManager calls onStatsChanged()
 // at the points where a lifetime number moves -- a lap, a race finish, a penalty,
 // a crash edge, the ~100 m odometer mark -- and the hotkey path calls
-// onConfigReloaded(). Each evaluation is ~32 threshold compares over numbers
+// onConfigReloaded(). Each evaluation is one threshold compare per catalogue row over numbers
 // StatsManager already caches; nothing here allocates on the game thread after
 // load except the toast text, which is formatted once per unlock.
 //
@@ -134,7 +134,7 @@ public:
     // how a headless test stands a ladder one row short of finished; the row left
     // out then has to arrive through the real evaluation, which is the part worth
     // testing. Writes state and evaluates nothing. Never in a shipping build -
-    // mxbmrp3/CMakeLists.txt drops core/test_hooks.cpp, its only caller.
+    // mxbmrp3/CMakeLists.txt drops core/test_hooks_achievements.cpp, its only caller.
     void testForceTiers(int tier, const char* exceptId);
 #endif
     // Earned rows that are NOT in the listed total -- the tab's "(+n)". See
@@ -200,7 +200,7 @@ private:
     // completion_floor.h for what is counted and what is deliberately not.
     double completionPercentAt(int metal) const;
     // Walk the available rows; award newly reached tiers. Every row, every time:
-    // ~32 compares over numbers StatsManager already caches, cheaper than
+    // a few compares each over numbers StatsManager already caches, cheaper than
     // keeping a per-call-site "which metrics moved" mask correct forever.
     struct Granted {
         int tiers = 0;               // tier steps awarded (a row can take several at once)

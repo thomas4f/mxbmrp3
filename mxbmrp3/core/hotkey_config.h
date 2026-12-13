@@ -241,6 +241,18 @@ inline const char* getControllerButtonName(ControllerButton button) {
     }
 }
 
+// Every button a binding can take, in the order a capture looks for a press
+// (HotkeyManager::updateCapture) and the Hotkeys page lists them.
+inline constexpr ControllerButton BINDABLE_BUTTONS[] = {
+    ControllerButton::DPAD_UP, ControllerButton::DPAD_DOWN,
+    ControllerButton::DPAD_LEFT, ControllerButton::DPAD_RIGHT,
+    ControllerButton::START, ControllerButton::BACK,
+    ControllerButton::LEFT_THUMB, ControllerButton::RIGHT_THUMB,
+    ControllerButton::LEFT_SHOULDER, ControllerButton::RIGHT_SHOULDER,
+    ControllerButton::BUTTON_A, ControllerButton::BUTTON_B,
+    ControllerButton::BUTTON_X, ControllerButton::BUTTON_Y
+};
+
 // ============================================================================
 // Keyboard Key Binding
 // ============================================================================

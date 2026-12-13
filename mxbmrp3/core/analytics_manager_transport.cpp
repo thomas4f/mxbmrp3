@@ -51,7 +51,7 @@
 void AnalyticsManager::postBeacon(std::wstring host, std::string body) {
     // Thread entry. Exception barrier: an uncaught throw in a std::thread calls
     // std::terminate() and kills the host game. Sends the Aptabase app_started
-    // POST (when configured), then the GoatCounter headcount GET — the two are
+    // POST (when configured), then the GoatCounter headcount POST — the two are
     // independent so a failure of one never blocks the other.
     try {
         if (m_shutdownRequested) return;

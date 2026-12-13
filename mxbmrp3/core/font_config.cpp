@@ -53,7 +53,7 @@ int FontConfig::getFont(FontCategory category) const {
     // directly is how the whole precedence gets bypassed one call site at a time.
     //
     // const char*, NOT a std::string: this is called at every addString during a
-    // rebuild (318 call sites) against a 2.08ms budget, and four of the six shipped
+    // rebuild (318 call sites) against a 2.08ms budget, and most shipped
     // font names are past the 15-char SSO limit, so binding the result to a
     // std::string heap-allocated on every one of them.
     const char* fontName = getFontName(category);

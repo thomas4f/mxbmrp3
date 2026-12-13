@@ -225,14 +225,36 @@ bool UpdateDownloader::backupExistingFiles(const std::string& pluginDir, const s
         DEBUG_INFO_F("UpdateDownloader: Moved %s to backup", GAME_DLO_NAME);
     }
 
-    // Move the data directory
+    // Move the data pack (the game and the plugin read it per file and never hold
+    // it open, so it moves while the game runs, like the DLO).
+    std::string packSrc = pluginDir + MXB_DATA_DIR_NAME ".pkz";
+    std::string packDst = backupDir + MXB_DATA_DIR_NAME ".pkz";
+    attrs = GetFileAttributesA(packSrc.c_str());
+    if (attrs != INVALID_FILE_ATTRIBUTES) {
+        if (!moveFileWithRetry(packSrc, packDst)) {
+            DEBUG_WARN_F("UpdateDownloader: Failed to move the data pack to backup (error %lu)", GetLastError());
+            if (!moveFileWithRetry(dloDst, dloSrc)) {
+                DEBUG_WARN_F("UpdateDownloader: CRITICAL - Failed to restore %s (error %lu) - DO NOT delete backup!",
+                    GAME_DLO_NAME, GetLastError());
+            }
+            return false;
+        }
+        DEBUG_INFO("UpdateDownloader: Moved the data pack to backup");
+    }
+
+    // Move the loose data directory: what an older version installed there, and
+    // the copies of the player's own files (synced back from Documents at the
+    // next start).
     std::string dataSrc = pluginDir + MXB_DATA_DIR_NAME;  // No trailing backslash for MoveFile
     std::string dataDst = backupDir + MXB_DATA_DIR_NAME;
     attrs = GetFileAttributesA(dataSrc.c_str());
     if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
         if (!moveFileWithRetry(dataSrc, dataDst)) {
             DEBUG_WARN_F("UpdateDownloader: Failed to move mxbmrp3_data/ to backup (error %lu)", GetLastError());
-            // Try to restore the .dlo we already moved
+            // Try to restore the pack and the .dlo we already moved
+            if (GetFileAttributesA(packDst.c_str()) != INVALID_FILE_ATTRIBUTES && !moveFileWithRetry(packDst, packSrc)) {
+                DEBUG_WARN_F("UpdateDownloader: Failed to restore the data pack (error %lu) - backup kept", GetLastError());
+            }
             if (moveFileWithRetry(dloDst, dloSrc)) {
                 DEBUG_INFO_F("UpdateDownloader: Restored %s after failed data backup", GAME_DLO_NAME);
             } else {
@@ -276,6 +298,19 @@ bool UpdateDownloader::restoreFromBackup(const std::string& pluginDir, const std
         } else {
             DEBUG_WARN_F("UpdateDownloader: CRITICAL - Failed to restore %s (error %lu) - backup kept",
                          GAME_DLO_NAME, GetLastError());
+            restoredOk = false;
+        }
+    }
+
+    // Move the data pack back from backup
+    std::string packSrc = backupDir + MXB_DATA_DIR_NAME ".pkz";
+    std::string packDst = pluginDir + MXB_DATA_DIR_NAME ".pkz";
+    if (GetFileAttributesA(packSrc.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        DeleteFileA(packDst.c_str());
+        if (moveFileWithRetry(packSrc, packDst)) {
+            DEBUG_INFO("UpdateDownloader: Restored the data pack");
+        } else {
+            DEBUG_WARN_F("UpdateDownloader: Failed to restore the data pack (error %lu)", GetLastError());
             restoredOk = false;
         }
     }
@@ -346,13 +381,15 @@ bool UpdateDownloader::verifyExtractedFiles(const std::string& pluginDir,
 
 // Check if a file should be skipped during extraction
 static bool shouldSkipFile(const std::string& filename) {
-    // Skip the manual-install guide - not needed at runtime. LICENSE and
-    // THIRD_PARTY_LICENSES.md are NOT skipped: the installers put them in
-    // mxbmrp3_data (where mapToInstallPath sends them), and the OFL fonts'
-    // and the gamepad art's licences ask for those notices to travel with
-    // every copy, so an update must keep them current.
+    // Skip the manual-install guide - not needed at runtime - and the two
+    // licence notices at the zip's root: the OFL fonts' and the gamepad art's
+    // licences ask for them to travel with every copy, and they do, INSIDE the
+    // data pack beside the files they cover (tools/datapack/pack.py). The root
+    // copies are for a person reading the zip.
     if (filename == "README.md" ||
-        filename == "README.txt") {
+        filename == "README.txt" ||
+        filename == "LICENSE" ||
+        filename == "THIRD_PARTY_LICENSES.md") {
         return true;
     }
 
@@ -371,10 +408,13 @@ static bool shouldSkipFile(const std::string& filename) {
 }
 
 std::string UpdateDownloader::mapToInstallPath(const std::string& zipFilename) const {
-    // .dlo files go directly to plugin directory
+    // .dlo files and the data pack go directly to the plugin directory.
     // Everything else goes under mxbmrp3_data/ subdirectory
     if (zipFilename.size() >= 4 &&
         zipFilename.substr(zipFilename.size() - 4) == ".dlo") {
+        return zipFilename;
+    }
+    if (zipFilename == MXB_DATA_DIR_NAME ".pkz") {
         return zipFilename;
     }
 

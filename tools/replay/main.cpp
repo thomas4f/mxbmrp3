@@ -389,7 +389,7 @@ static bool ensureWebServerEnabled(const std::string& baseDir) {
     return true;
 }
 
-// Ensure "[General] displayTarget=COMPANION" in <baseDir>\mxbmrp3\mxbmrp3_settings.ini,
+// Ensure "[Display] displayTarget=COMPANION" in <baseDir>\mxbmrp3\mxbmrp3_settings.ini,
 // preserving every other line (mirrors ensureWebServerEnabled). Companion = the HUD
 // shows in the standalone window; there's no game view in the replay tool anyway.
 // Creates the folder/file/section if missing. Idempotent. baseDir is the save dir.
@@ -406,7 +406,7 @@ static bool ensureCompanionEnabled(const std::string& baseDir) {
     }
 
     std::string out;
-    bool wroteKey = false, haveGeneral = false;
+    bool wroteKey = false, haveDisplay = false;
     size_t i = 0;
     while (true) {
         size_t e = content.find('\n', i);
@@ -414,7 +414,7 @@ static bool ensureCompanionEnabled(const std::string& baseDir) {
         std::string line = content.substr(i, (last ? content.size() : e) - i);
         size_t a = line.find_first_not_of(" \t\r");
         std::string t = (a == std::string::npos) ? std::string() : line.substr(a);
-        if (t.rfind("[General]", 0) == 0) haveGeneral = true;
+        if (t.rfind("[Display]", 0) == 0) haveDisplay = true;
         size_t eq = t.find('=');
         std::string key = (eq == std::string::npos) ? t : t.substr(0, eq);
         size_t z = key.find_last_not_of(" \t\r");
@@ -426,13 +426,13 @@ static bool ensureCompanionEnabled(const std::string& baseDir) {
         i = e + 1;
     }
     if (!wroteKey) {
-        if (haveGeneral) {
-            size_t pos = out.find("[General]");
+        if (haveDisplay) {
+            size_t pos = out.find("[Display]");
             size_t nl = out.find('\n', pos);
             if (nl == std::string::npos) out += "\ndisplayTarget=COMPANION";
             else out.insert(nl, "\ndisplayTarget=COMPANION");
         } else {
-            out = "[General]\ndisplayTarget=COMPANION\n" + out;
+            out = "[Display]\ndisplayTarget=COMPANION\n" + out;
         }
     }
 

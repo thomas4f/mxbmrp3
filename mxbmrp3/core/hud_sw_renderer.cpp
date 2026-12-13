@@ -2,6 +2,7 @@
 // core/hud_sw_renderer.cpp  — see hud_sw_renderer.h
 // ============================================================================
 #include "hud_sw_renderer.h"
+#include "data_pack.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,12 +12,12 @@
 namespace hudsw {
 
 // Both renderers' asset readers feed the hudassets decoders
-// (render_asset_decode.h — the formats live there); this keeps the I/O.
+// (render_asset_decode.h — the formats live there); this keeps the I/O, through
+// the data pack so Direct GL and the Companion read what the game reads.
 std::vector<uint8_t> readFile(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return {};
-    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)),
-                                std::istreambuf_iterator<char>());
+    std::vector<uint8_t> bytes;
+    DataPack::readFile(path, bytes);
+    return bytes;
 }
 
 namespace {
@@ -202,8 +203,8 @@ void Renderer::drawStringFnt(Image& im, const SPluginString_t& s, hudassets::Fnt
     float top = im.mapY(s.m_afPos[1]);
     Color col = abgr(s.m_ulColor);
 
-    // One output pixel covers 1/scale level-0 texels. The shipped 135px cell
-    // against ~20px HUD text puts this near 7, i.e. mip level ~2-3.
+    // One output pixel covers 1/scale level-0 texels. The shipped 90px cell
+    // against ~20px HUD text puts this near 4.5, i.e. mip level ~2.
     int mipLo = 0, mipHi = 0; float mipT = 0.0f;
     pickMip(f, scale > 0.0f ? 1.0f / scale : 1.0f, mipLo, mipHi, mipT);
     const hudassets::MipLevel* mLo = f.mips.empty() ? nullptr : &f.mips[mipLo];

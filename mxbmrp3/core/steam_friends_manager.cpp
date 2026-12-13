@@ -223,9 +223,8 @@ SteamFriendsManager::~SteamFriendsManager() {
 }
 
 void SteamFriendsManager::initialize() {
-    // Default on (Steam rich presence is expected for a Steam game): hooks and
-    // broadcasts on first run unless the user has turned the integration off.
-    // setEnabled() (the General toggle, or a saved "off") gates everything below.
+    // Default OFF (opt-in): returns here until the General toggle or a saved
+    // steamFriends=1 calls setEnabled(true), which gates everything below.
     if (!m_enabled) {
         return;
     }

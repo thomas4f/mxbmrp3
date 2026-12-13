@@ -47,7 +47,8 @@ mxbmrp3/
 │       ├── logger.*            # Debug logging to file
 │       └── timer.h             # Performance measurement
 ├── mxbmrp3_data/               # Runtime assets and packs, discovered by AssetManager;
-│                               #   web/ is the overlay HttpServer serves
+│                               #   web/ is the overlay HttpServer serves. Ships packed
+│                               #   as mxbmrp3_data.pkz (tools/datapack/pack.py)
 ├── tests/                      # All automated tests; layout and layers in TESTING.md
 ├── tools/                      # Dev tools, each documented in its own header/README
 ├── assets/                     # Source art (helmet .pdn, icon .svg)
@@ -229,7 +230,7 @@ the index, not a second copy.
 | Extracted | What it is | Unit test |
 |---|---|---|
 | `core/blue_flag_detect.h` | blue-flag/lapping pairwise proximity pass | `test_blue_flag_detect.cpp` |
-| `core/proximity_tuning.h` | the seven INI-only blue-flag/hazard knobs, each clamp beside its field | - |
+| `core/proximity_tuning.h` | the eight INI-only blue-flag/hazard knobs, each clamp beside its field | - |
 | `core/battle_groups.h` | battle-group partitioning, shared by the director and the overlay panel | `test_battle_groups.cpp` |
 | `core/lap_timer.h` | the display rider's live lap-timer state machine | `test_lap_timer.cpp` |
 | `core/live_gap_engine.h` | the live rider-to-rider gap core | `test_live_gap_engine.cpp` |
@@ -458,7 +459,7 @@ A standalone, in-process OS window that renders the plugin's own HUD **outside**
 
 **Threading:** the game thread calls `submit()` once per `Draw` with a cheap POD copy of the current frame under a mutex; a dedicated **window thread** owns the Win32 message loop and renders the latest snapshot on its own cadence, so the window stays live **in menus**, when the game issues no `Draw` calls. Focus (it never takes it), cursor hiding, geometry persistence and the close-button fallback to In-game are handled in `companion_window.cpp` and commented there.
 
-**Per-surface decoupling (the "two settings menus" model):** each HUD carries an *optional second instance* of its on/off + position (`base_hud.h`), which falls back to the game values until the first companion-side edit snapshots them. `HudManager::collectSurface(companion)` builds the companion frame as a **second pass** gated on `CompanionWindow::isEnabled()`, and `InputManager::getActiveSurface()` picks which surface the settings menu or a drag edits. Everything else - colours, fonts, sizes, columns - stays shared (one profile). The four places a new per-surface setting must be wired are AGENTS.md's *Maintenance Invariants*.
+**Per-surface decoupling (the "two settings menus" model):** each HUD carries an *optional second instance* of its on/off + position (`base_hud.h`), which falls back to the game values until the first companion-side edit snapshots them. `HudManager::collectSurface(companion)` builds the companion frame as a **second pass** gated on `CompanionWindow::isEnabled()`, and `InputManager::getActiveSurface()` picks which surface the settings menu or a drag edits. Everything else - colours, fonts, sizes, columns - stays shared (one profile). The four places a new per-surface setting must be wired are listed in `companion_decouple_test.cpp`'s header.
 
 **Feature gating:** runtime only (the `[Display]` target: In-game / Companion / Both). Wired to analytics as `feat_companion`.
 
@@ -533,6 +534,10 @@ The English stays in the code and is the key: `TR("...")` (`TRC(ctx, "...")` for
 
 **Not translated:** the web overlay (`EventText` keeps the English for the JSON), spotter voice lines (the cue pack's own text), Discord, and anything stored or matched (INI values, pack names, ids). Pinned by `test_i18n.cpp`.
 
+### 19. MXB-UI pages (`core/html_ui_bridge.*`, `hud/settings_hud_html_ui.cpp`)
+
+Optional, attach-only: when the game loaded MXB-UI (another author's plugin), the tabs also show as pages of its Plugins menu. MXBMRP3 never loads it (`GetModuleHandle`, never `LoadLibrary`). The layout helpers record each tab's rows (`settings_outline.h`), and a change is the menu's own click (or drag); bindings, channels and Riders record themselves. Pinned by `html_ui_test.cpp`.
+
 ## The HUD System
 
 ### BaseHud (`hud/base_hud.*`)
@@ -577,7 +582,7 @@ Abstract base class that all HUDs inherit from. Provides:
 - `TimingHud` - Split time comparison popup (center display)
 - `GapBarHud` - Live gap visualization bar with ghost position marker
 - `DeltaTraceHud` - The gap to a reference lap across the whole lap, green where gained and red where lost, with peaks
-- `DashHud` - One compact card stepping through fourteen pages (Timing, Fuel, Gap Bar, Event Log...), each drawn from the data and settings of the HUD it comes from; a notice takes it over until it clears
+- `DashHud` - One compact card stepping through fifteen pages (Timing, Fuel, Gap Bar, Event Log...), each drawn from the data and settings of the HUD it comes from; a notice takes it over until it clears
 - `SettingsHud` - Interactive settings menu UI
 - `GlConfirmHud` - The "can you still read this?" prompt after Direct GL is switched on, drawn by Direct GL itself; no answer reverts it
 - `BreakoutHud` - The hidden Breakout easter egg, started by five clicks on the settings footer's About button; drawn only while the game runs, high score persisted via StatsManager
@@ -615,7 +620,7 @@ Abstract base class that all HUDs inherit from. Provides:
 - `FuelWidget` - Fuel calculator with consumption tracking
 - `TyreTempWidget` - Front and rear tyre tread temperatures (GP Bikes only)
 - `EcuWidget` - Electronic rider aids: engine map, traction control, engine braking, anti-wheeling (GP Bikes only)
-- `GamepadWidget` - Controller visualization with button/stick/trigger display. A pad ships as a **pack** (`gamepads/<name>/` = 17 `.tga` + `gamepad.ini`), selected by name; `hud/gamepad_geometry.h` covers its sizing
+- `GamepadWidget` - Controller visualization with button/stick/trigger display. A pad ships as a **pack** (`gamepads/<name>/` = art + `gamepad.ini`), selected by name; `hud/gamepad_geometry.h` covers its sizing
 - `CompassWidget` - Bike heading dial (classic north-up needle, or modern rotating card with numeric readout)
 - `SpotterWidget` - The latest spotter callout as on-screen text (subtitles)
 - `AchievementWidget` - The toast card: achievements earned and the plugin's own messages, whichever `ToastFeed` has up; shown as well as on the deck that carries them, while it is on
@@ -743,7 +748,7 @@ offsetY=0.6882
 ```
 
 Settings are saved:
-- On plugin shutdown (and on change, when Auto-Save is enabled)
+- On plugin shutdown (and on leaving the track, when Auto-Save is on)
 - File location: `{game_save_path}/mxbmrp3/mxbmrp3_settings.ini`
 
 **Parse robustness.** Every value-parsing site in `loadSettings()` is exception-guarded, because hand-editing the INI is supported (AGENTS.md *DO*). `parseColorHex` stays a thin wrapper, so the guard belongs at each call site, wrapping the whole section's branch.
@@ -758,7 +763,7 @@ Settings fall into two kinds, persisted differently:
   profiles (`ProfileType`: Practice, Qualify, Race, Spectate) that auto-switch with the
   session type.
 - **Global** (single value, not per-profile) - `[General]`, `[Updates]`, `[Advanced]`,
-  `[Display]`, `[Colors]`, `[Fonts]`, `[Rumble]`, `[HelmetOverlay]`, `[Hotkeys]`. These are
+  `[Display]`, `[Colors]`, `[Fonts]`, `[Rumble]`, `[HelmetOverlay]`, `[Hotkeys]`, among others (`globalSectionRegistry()`). These are
   owned by singletons (UiConfig, ColorConfig, UpdateChecker, etc.), not by a profile.
 
 #### Per-HUD serializer registry (one list for capture / apply / serialize)
@@ -840,8 +845,6 @@ mxbmrp3/hud/settings/
 | `addWidgetRow(name, hud, ...)` | Table row for Widgets tab |
 | `addSpacing(factor)` | Vertical spacing |
 
-**Control Width Standardization**: All controls use `VALUE_WIDTH = 10` to ensure vertical alignment - users can toggle settings by moving the mouse vertically without horizontal adjustment.
-
 #### Tooltip System
 
 Tooltips provide contextual help when hovering over controls. Strings are
@@ -864,7 +867,7 @@ The plugin uses a dynamic asset discovery system that scans subdirectories at st
 
 ### AssetManager (`core/asset_manager.*`)
 
-Discovers and registers assets from `plugins/mxbmrp3_data/` subdirectories:
+Discovers and registers assets from `mxbmrp3_data` subdirectories, read through `core/data_pack.h` (the shipped `mxbmrp3_data.pkz`; loose files win):
 
 | Directory | File Type | Purpose |
 |-----------|-----------|---------|
@@ -900,7 +903,8 @@ The authoritative category set and defaults live in the `FontCategory` enum + `F
 ### ColorConfig (`core/color_config.*`)
 
 User-configurable color palette with semantic slots:
-- `PRIMARY`, `SECONDARY` - Main UI colors
+- `PRIMARY`, `SECONDARY`, `TERTIARY`, `MUTED` - Text colors
+- `BACKGROUND` - Panel background
 - `POSITIVE`, `NEGATIVE`, `WARNING`, `NEUTRAL` - Status indicators
 - `ACCENT` - Highlights
 
@@ -985,7 +989,7 @@ This is crucial for performance since `Draw()` is called every frame.
 
 **The visibility/dirty flags are atomic** (`m_bVisible`, `m_bDataDirty`, `m_bLayoutDirty`; `setDataDirty()` writes both dirty flags), because background workers mark HUDs dirty - `RecordsFetcher` flags RecordsHud and TimingHud, the update callbacks reach `SystemMessages::offerUpdate` and `SettingsHud::setDataDirty`. The rule is AGENTS.md's cross-thread-flags invariant.
 
-**Second-level render caches key on their inputs.** Where a rebuild is dominated by sub-geometry that rarely changes, cache it keyed on everything that affects its output. MapHud's `renderTrack()` is the model: its ribbons are cached under `TrackRibbonKey` (screen quads) and `WorldRibbonKey` (world points), documented at the structs in `map_hud.h`; a new input missing from its key serves stale geometry (AGENTS.md invariant, `map_render_test.cpp`).
+**Second-level render caches key on their inputs.** Where a rebuild is dominated by sub-geometry that rarely changes, cache it keyed on everything that affects its output. MapHud's `renderTrack()` is the model: its ribbons are cached under `TrackRibbonKey` (screen quads) and `WorldRibbonKey` (world points), documented at the structs in `map_hud.h`; a new input missing from its key serves stale geometry (`map_render_test.cpp`).
 
 #### Standard Pattern (Most HUDs)
 
@@ -1128,9 +1132,9 @@ set), and `[title] placement = frame` makes the band the frame's top, a title ba
 
 NINE files per set (center + four corners + four edges); `ThemeAsset` says why.
 
-**Sprite order** (`discoverThemes()` vs `setupDefaultResources()`) is the
-*Theme sprite order* invariant in AGENTS.md, which names its startup check
-and test; the asset packs removed the class by walking one shared `kStems` table.
+**Sprite order** (`discoverThemes()` vs `setupDefaultResources()`) is checked
+at startup by `HudManager::verifySpriteRegistrationOrder` and pinned by
+`sprite_order_test.cpp`; the asset packs removed the class by walking one shared `kStems` table.
 
 **Title bands and body cards** are new geometry rather than frame decoration - a band
 behind the caption, a card behind the content, both spanning the panel's inner width
@@ -1178,7 +1182,7 @@ DEBUG_INFO_F("Received %d riders", count);
 DEBUG_WARN("Something unexpected");
 ```
 
-Logs go to `{save_path}/mxbmrp3/mxbmrp3.log`
+Logs go to `{save_path}/mxbmrp3/mxbmrp3_log.txt`
 
 ### Performance Timing
 
@@ -1362,8 +1366,8 @@ Runtime paths, which are the part you genuinely can't find by looking:
 | Settings, stats, rumble profiles, log | `{save_path}/mxbmrp3/` |
 | Crash dumps | `{save_path}/mxbmrp3/crashes/` |
 | Callback tapes (recorder) | `{save_path}/mxbmrp3/tapes/` |
-| Shipped assets | `{game_path}/plugins/mxbmrp3_data/{fonts,textures,icons,themes,gamepads,pitboards,spotters,web}/` |
-| User asset overrides (synced on launch) | `{save_path}/mxbmrp3/` + the same subfolders |
+| Shipped assets | `{game_path}/plugins/mxbmrp3_data.pkz` (entries `mxbmrp3_data/{fonts,textures,icons,themes,...}/`) |
+| User asset overrides (synced on launch into a loose `plugins/mxbmrp3_data/`) | `{save_path}/mxbmrp3/` + the same subfolders |
 | Build output | `build/<GAME>-<Config>/`, e.g. `build/MXB-Release/` |
 
 ## Quick Reference: Adding Features

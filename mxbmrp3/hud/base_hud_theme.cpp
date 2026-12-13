@@ -64,7 +64,8 @@ void BaseHud::positionTitleIcon() {
     finalizeTitleIcon(titleX, m_strings[m_titleStringIndex].m_afPos[1]);
 }
 
-// Resolve the active panel theme, or nullptr when themes are off/unavailable.
+// Resolve the active panel theme -- the null theme (ThemeAsset::nullTheme()), never
+// nullptr, when themes are off/unavailable.
 // Themes are a GLOBAL appearance choice (UiConfig), like fonts and colours -- not
 // a per-HUD setting -- so this is the single place the decision is made.
 //
@@ -140,8 +141,8 @@ void BaseHud::emitThemedSlices(const ThemeAsset& theme, float x, float y,
 void BaseHud::emitThemedSliceSet(const ThemeAsset& theme, float x, float y,
                                  float width, float height, int firstIndex,
                                  SliceSet set, unsigned long colorOverride) {
-    // BAND draws the card sprites at the band's corner size -- one art set, two scales
-    // (ThemeAsset::titleBorder). Only the `cells` line below tells them apart.
+    // BAND draws the theme's title_* art when it has it, else the card sprites, at the
+    // band's corner size (ThemeAsset::titleBorder) -- the `cells` and useTitle lines below.
     const bool useCard  = (set == SliceSet::INNER) || (set == SliceSet::BAND);
     const bool useButton = (set == SliceSet::BUTTON);
     // Cells -> the normalized-Y corner size NineSlice::build wants. The SAME
@@ -223,8 +224,8 @@ void BaseHud::addBackgroundQuad(float x, float y, float width, float height, flo
     // path (updateBackgroundQuadPosition) can rewrite exactly these quads -- it
     // used to assume the background was m_quads[0] alone, which a themed panel
     // would leave stretching only its centre slice.
-    // Remember the panel rect for the title band, which is emitted later from
-    // the caption path and has to span the same width. Stored POST-offset because
+    // Remember the panel rect for the title band, which addPlanBackground
+    // emits next (addThemedTitleBand) and has to span the same width. Stored POST-offset because
     // the band emitter fed emitThemedSlices directly rather than going through the
     // offset-applying public helper.
     m_bgRectX = x; m_bgRectY = y; m_bgRectW = width; m_bgRectH = height;
@@ -372,15 +373,15 @@ void BaseHud::finalizeThemedFill() {
     NineSlice::FillRect centre;
     if (!themedCentreRect(centre.l, centre.t, centre.r, centre.b)) return;
 
-    // What covers it. The band and the whole-body card span the panel's inner width,
-    // so they take the centre's own x extents; inner cards carry their real rects
+    // What covers it. The whole-body card spans the panel's inner width, so it
+    // takes the centre's own x extents; inner cards (the title band among them:
+    // addThemedTitleBand records its own) carry their real rects
     // (pre-offset -- they go through the public add* helpers), which is what lets the
     // settings panel's two card columns cut correctly instead of stacking on the fill.
     NineSlice::FillRect covers[35];
     constexpr int coverCap = static_cast<int>(sizeof(covers) / sizeof(covers[0]));
     int nCov = 0;
     bool truncated = false;
-    if (m_bandValid) covers[nCov++] = { m_bandLeft, m_bandTop, m_bandRight, m_bandBottom };
     if (m_wholeCardValid)
         covers[nCov++] = { centre.l, m_wholeCardTop, centre.r, m_wholeCardBottom };
     for (const SectionCardSpan& sp : m_sectionCards) {
@@ -424,7 +425,7 @@ void BaseHud::finalizeThemedFill() {
 
     // CONSUMED. This function WRITES quads by index, so it must run only against the
     // background that armed it -- addBackgroundQuad. A HUD that skips that call on some
-    // rebuild (NoticesHud does, when its title is off) would otherwise be re-cut using
+    // rebuild (RadarHud does, with the radar off) would otherwise be re-cut using
     // last rebuild's indices, which now belong to something else. invalidatePanelRect
     // covers the HUD that remembers to call it; this covers the one that does not.
     m_fillFirst = -1;

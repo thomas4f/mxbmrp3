@@ -453,8 +453,10 @@ struct Adapter {
     // Map MX Bikes' raw session integer to canonical Unified::Session.
     // Note: the in-game wire format keeps the historical 0..7 numbering
     // (Practice=1, PreQualify=2, QualifyPractice=3, Qualify=4, Warmup=5,
-    // Race1=6, Race2=7) even though the API doc has been updated to claim a
-    // shifted 0..6 layout. We trust the wire (verified in-game) over the doc.
+    // Race1=6, Race2=7), which is also what the vendored mxb_api.h documents.
+    // An API doc revision other than the vendored one has claimed a
+    // shifted 0..6 layout without qualify practice; the wire (verified
+    // in-game) did not change.
     // Straight Rhythm (eventType==4) reuses indices 2..5 with different meaning.
     static Unified::Session toCanonicalSession(int rawSession, int rawEventType) {
         if (rawEventType == 4) {  // Straight Rhythm

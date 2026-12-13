@@ -3,6 +3,7 @@
 // Main entry point and coordinator for all plugin lifecycle events
 // ============================================================================
 #include "plugin_manager.h"
+#include "html_ui_bridge.h"
 #include "plugin_constants.h"
 #include "plugin_data.h"
 #include "plugin_utils.h"
@@ -178,6 +179,9 @@ void PluginManager::initialize(const char* savePath) {
     InputManager::getInstance().initialize();
     HotkeyManager::getInstance().initialize();
     HudManager::getInstance().initialize();   // loads settings (sets the [Recorder] enabled flag)
+    // MX Bikes HTML-UI's Settings > Plugins page, if the game already loaded it
+    // (never loaded from here); EventInit looks again for a later load.
+    HtmlUiBridge::attach();
 #if GAME_HAS_RECORDER
     // Hidden dev tool: if [Recorder] enabled=1, open a fresh session tape now —
     // before any EventInit/telemetry/race callbacks arrive — and record Startup.
@@ -194,8 +198,8 @@ void PluginManager::initialize(const char* savePath) {
     MediaManager::getInstance().initialize();
 
 #if GAME_HAS_STEAM_FRIENDS
-    // Experimental Steam friends probe (game thread only, no background thread).
-    // Hooks the game's already-loaded steam_api64.dll; safe no-op if absent.
+    // Steam friends: hooks the game's already-loaded steam_api64.dll (safe no-op
+    // if absent); the periodic friend scan runs on its own worker.
     SteamFriendsManager::getInstance().initialize();
 #endif
 
@@ -231,8 +235,10 @@ void PluginManager::initialize(const char* savePath) {
         // during initialize() above. Currently HttpServer + DiscordManager
         // + AnalyticsManager (its beacon + custom-event-worker threads, both
         // joined by AnalyticsManager::shutdown()) + the AtomicFileWriter
-        // disk writer.
-        // UpdateChecker/UpdateDownloader/RecordsHud start their threads
+        // disk writer + UpdateChecker (the startup check: HudManager::
+        // initialize() -> SettingsManager::loadSettings() ->
+        // checkForUpdates(), whenever update checks are on).
+        // UpdateDownloader/RecordsHud start their threads
         // later via user action, and the Twitch and YouTube chat workers on
         // the first Draw that finds their chat enabled, so they're not relevant here. If you add
         // another initialize() call that spawns a thread, add its
@@ -251,6 +257,9 @@ void PluginManager::initialize(const char* savePath) {
 #if GAME_HAS_HTTP_SERVER
         try { HttpServer::getInstance().shutdown(); } catch (...) {}
 #endif
+        // Closes the in-flight request's handles, joins the worker and drops
+        // its completion callback; a no-op when no check was started.
+        try { UpdateChecker::getInstance().shutdown(); } catch (...) {}
 #if GAME_HAS_DISCORD
         try { DiscordManager::getInstance().shutdown(); } catch (...) {}
 #endif
@@ -272,6 +281,8 @@ void PluginManager::shutdown() {
     if (m_bShutdown) return;
     m_bShutdown = true;
     DEBUG_INFO("PluginManager shutdown");
+    // First: HTML-UI must not call into the settings while they are torn down.
+    HtmlUiBridge::detach();
     // Overlays opened mid-session (an overlay's hotkey) load after the first
     // frame's module list; name them while the log is still open.
     EnvironmentReport::logLateModules();
@@ -342,8 +353,8 @@ void PluginManager::shutdown() {
     StatsManager::getInstance().exploration().observeSettings(HudManager::getInstance());
     StatsManager::getInstance().save();   // the PB gap traces flush with the stats
 
-    // Shutdown HUD manager (its own settings save on the way out is synchronous) — the
-    // backstop that persists any deferred settings changes not yet flushed on leave-track.
+    // Shutdown HUD manager — the backstop that persists any deferred settings
+    // changes not yet flushed on leave-track.
     HudManager::getInstance().shutdown();
 
     // Out of the game window before anything else can unload (core/mouse_wheel.h)
@@ -435,6 +446,7 @@ void PluginManager::handleEventInit(Unified::VehicleEventData* psEventData) {
     SCOPED_TIMER_THRESHOLD("Plugin::handleEventInit", 100);
     DEBUG_INFO("=== Event Init ===");
 
+    HtmlUiBridge::attach();   // the game may have loaded HTML-UI after this plugin
     Handlers::handleEventInit(psEventData);
 }
 

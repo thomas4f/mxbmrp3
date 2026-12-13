@@ -1,0 +1,55 @@
+# ============================================================================
+# MSVC compile check, on demand.
+#
+# Every gate in tests.yml compiles with gcc or clang (the mingw cross-build,
+# clang-tidy, the game-config syntax pass), so a break that only MSVC sees
+# reached the release run first: a Windows SDK macro clash (#925's `small`),
+# MSVC-only warnings such as C4456/C4458 under /WX, a header that only the
+# MSVC include order hides. This builds every game's plugin with the shipping
+# compiler and flags, Debug and Release, without packaging, signing or keys,
+# so it can run on any branch before a merge or a release close.
+#
+# No schedule and no PR trigger: Windows minutes are metered on the private
+# repo. On the public mirror the same workflow runs for free.
+#
+# Release builds without the analytics keys, which plugin_constants.h refuses
+# unless MXBMRP3_ALLOW_NO_ANALYTICS is defined; MSVC's CL environment variable
+# adds it to every compile without touching the project's own flags.
+# ============================================================================
+name: msvc-check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msvc-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The 4th version component is `git rev-list --count HEAD`
+          # (cmake/stamp_version.cmake); a shallow clone would stamp 1.
+          fetch-depth: 0
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57  # v3.0.0
+
+      - name: Build MXB + GPB + KRP (${{ matrix.config }})
+        shell: pwsh
+        env:
+          CL: /DMXBMRP3_ALLOW_NO_ANALYTICS
+        run: |
+          cmake -S . -B build/msvc -G "Visual Studio 17 2022" -A x64
+          cmake --build build/msvc --config ${{ matrix.config }} -- /m /v:minimal

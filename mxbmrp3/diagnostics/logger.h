@@ -16,7 +16,6 @@
 // ============================================================================
 #pragma once
 
-#include <windows.h>
 #include <string>
 #include <mutex>
 #include "../core/thread_safety.h"
@@ -104,7 +103,9 @@ private:
     // out. LOCK ORDER: m_fileMutex before m_mutex, never the reverse -- a flush
     // holds the file lock while it takes the line lock to swap the buffers.
     Mutex m_fileMutex;
-    HANDLE m_file MXB_GUARDED_BY(m_fileMutex);   // nullptr while not open
+    // A Win32 HANDLE (void*), so this header need not pull <windows.h> into the
+    // hundreds of TUs that log; logger.cpp includes it.
+    void* m_file MXB_GUARDED_BY(m_fileMutex);   // nullptr while not open
     std::string m_logFilePath MXB_GUARDED_BY(m_fileMutex);
     std::string m_writing MXB_GUARDED_BY(m_fileMutex);
 

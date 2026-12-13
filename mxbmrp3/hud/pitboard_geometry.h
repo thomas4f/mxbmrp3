@@ -116,7 +116,7 @@ inline bool applyBoardGeometryIni(BoardGeometry& g, const char* key, float value
         if (!same) continue;
         // isfinite without <cmath>: NaN is the only value unequal to itself, and
         // the infinities are the only finite-comparison failures. Keeping this
-        // header include-free is what lets AssetManager hold a BoardGeometry
+        // header free of HUD-layer includes is what lets AssetManager hold a BoardGeometry
         // without pulling the HUD layer in behind it.
         if (value != value || value > 3.4e38f || value < -3.4e38f) return true;
         g.*(e.field) = value;

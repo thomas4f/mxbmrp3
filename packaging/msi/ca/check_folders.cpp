@@ -126,7 +126,8 @@ extern "C" UINT __stdcall CheckGameFolders(MSIHANDLE h) {
 }
 
 // An upgrade skips the Privacy page, so an analytics opt-out an earlier Setup
-// left in a game's install_prefs.ini (core/install_prefs.h) must survive this
+// left in a game's mxbmrp3_install.ini (core/install_prefs.h) - or, from Setup
+// up to 1.37, its mxbmrp3_data\install_prefs.ini - must survive this
 // install rewriting the file, as the .exe Setup keeps it. For each game with an
 // earlier install (as G_PREV finds its plugins folder) whose file says
 // analyticsOptOut=1, sets G_KEEPOPTOUT=1 and G_STAMP to that line's OLD stamp:
@@ -151,7 +152,12 @@ extern "C" UINT __stdcall ReadEarlierOptOut(MSIHANDLE h) {
         if (!path[0]) continue;
         const size_t n = wcslen(path);
         if (path[n - 1] != L'\\') append(path, _countof(path), L"\\");
-        append(path, _countof(path), L"mxbmrp3_data\\install_prefs.ini");
+        const size_t base = wcslen(path);
+        append(path, _countof(path), L"mxbmrp3_install.ini");
+        if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
+            path[base] = L'\0';
+            append(path, _countof(path), L"mxbmrp3_data\\install_prefs.ini");
+        }
         wchar_t optOut[8] = {};
         GetPrivateProfileStringW(L"Install", L"analyticsOptOut", L"", optOut, _countof(optOut), path);
         if (wcscmp(optOut, L"1") != 0) continue;

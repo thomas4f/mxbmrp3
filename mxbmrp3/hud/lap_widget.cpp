@@ -1,7 +1,7 @@
 // ============================================================================
 // hud/lap_widget.cpp
-// Lap widget - displays current lap in minimal format (e.g., "L2/5" or "L2")
-// Shows "Lx/y" for lap-only sessions, "Lx" for time-based or time+laps sessions
+// Lap widget - displays current lap in minimal format (e.g., "2/5" or "2")
+// Shows "x/y" for lap-only sessions, "x" for time-based or time+laps sessions
 // ============================================================================
 #include "lap_widget.h"
 #include "../core/i18n.h"
@@ -125,7 +125,7 @@ void LapWidget::rebuildRenderData() {
     PanelWant want;
     want.contentW = PluginUtils::calculateMonospaceTextWidth(
         WidgetDimensions::STANDARD_WIDTH, dim.fontSize);
-    want.sectionH = { bigValueRowHeight(dim) };  // Value (2 lines)
+    want.sectionH = { bigValueRowHeight(dim) };  // Value (one normal row; the XL glyph is ink-centred in it)
     want.captionW = planTitleWidth(dim, TR("Lap"));
     PanelPlan& p = planPanel(dim, want);
     const float backgroundWidth = p.width();
@@ -164,7 +164,7 @@ void LapWidget::rebuildRenderData() {
         snprintf(lapValueBuffer, sizeof(lapValueBuffer), "%d", currentLap);
     }
 
-    // Add lap value (extra large font - spans 2 lines)
+    // Add lap value (extra large font, ink-centred in one normal row)
     addString(lapValueBuffer, contentStartX, bigValueTextY(currentY, dim), Justify::LEFT,
         this->getFont(FontCategory::TITLE), valueColor, dim.fontSizeExtraLarge);
 

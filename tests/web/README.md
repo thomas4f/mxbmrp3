@@ -60,6 +60,7 @@ Each spec's header says what it pins:
   roster names, session + clock, no uncaught JS errors), the race-phase `Leader`
   gap, and the bottom-slot panels/battle lifecycle.
 - `overlay_snapshot.spec.js` - the committed real-plugin snapshot through `render()`.
+- `brapped.spec.js` - the Brapped page (`mxbmrp3_data/brapped`), opened over `file://`.
 - `assets.spec.js` - every `index.html`/`style.css`/`sw.js` reference resolves and
   the overlay scripts load in the same order everywhere.
 - `custom_css.spec.js` - the `custom.css` override contract.
@@ -75,9 +76,9 @@ Each spec's header says what it pins:
 
 ## Notes / gotchas
 
-- **Don't put these under `mxbmrp3_data/web/`** - that folder is synced to the
-  user's Documents on game start, so test files there would ship. Hence the
-  separate top-level `tests/web/`.
+- **Don't put these under `mxbmrp3_data/web/`** - `tools/datapack/pack.py` packs
+  every file under `mxbmrp3_data/` into the shipped `mxbmrp3_data.pkz`, so test
+  files there would ship. Hence the separate top-level `tests/web/`.
 - Rows use a **stable DOM order + `translateY`** for smooth position-change
   animation, so DOM order ≠ visual order; assertions sort by on-screen Y and
   find the leader by its position value. Tests freeze CSS transitions first so a

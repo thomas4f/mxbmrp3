@@ -9,8 +9,8 @@
 //   - GAME_WRS       (World Racing Series - cars)
 //   - GAME_KRP       (Kart Racing Pro - karts)
 //
-// Example Visual Studio project configuration:
-//   <PreprocessorDefinitions>GAME_MXBIKES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+// Each plugin target defines its own, in mxbmrp3/CMakeLists.txt:
+//   mxb_add_plugin(mxbmrp3 GAME_MXBIKES mxb_api.cpp)
 // ============================================================================
 #pragma once
 
@@ -148,7 +148,8 @@
     #define GAME_HAS_TYRE_TEMP 0
 #endif
 
-// Penalty clear/change (GP Bikes, WRS, KRP)
+// Penalty clear/change (GP Bikes, WRS). KRP's API sends penalties but no
+// clear/change (krp_api.h m_iCommunication); the flag is still 1 for it.
 #if defined(GAME_GPBIKES) || defined(GAME_WRS) || defined(GAME_KRP)
     #define GAME_HAS_PENALTY_MANAGEMENT 1
 #else
@@ -207,6 +208,14 @@
     #define GAME_HAS_RECORDS_PROVIDER 1
 #else
     #define GAME_HAS_RECORDS_PROVIDER 0
+#endif
+
+// MX Bikes HTML-UI's Settings > Plugins page (core/html_ui_bridge.h): a third-
+// party plugin for MX Bikes only. Connected to only when the game already loaded it.
+#if defined(GAME_MXBIKES)
+    #define GAME_HAS_HTML_UI 1
+#else
+    #define GAME_HAS_HTML_UI 0
 #endif
 
 // Callback-tape recorder (writes the raw PiBoSo callback stream to a .tape for

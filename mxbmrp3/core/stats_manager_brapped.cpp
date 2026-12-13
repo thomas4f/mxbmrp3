@@ -8,6 +8,7 @@
 // ============================================================================
 #include "stats_manager.h"
 #include "achievement_manager.h"
+#include "data_pack.h"
 #include "achievements.h"
 #include "achievement_text.h"
 #include "i18n.h"
@@ -19,21 +20,17 @@
 
 #include <cmath>
 #include <fstream>
-#include <sstream>
 
 namespace {
 
 constexpr const char* kTemplateDir = "plugins\\" MXB_DATA_DIR_NAME "\\brapped\\";
 constexpr const char* kFontDir = "plugins\\" MXB_DATA_DIR_NAME "\\web\\fonts\\";
 
+// The template and the overlay fonts ship inside the data pack (a loose copy
+// still wins), so they are read through it.
 bool readFile(const std::string& path, std::string& out) {
     try {
-        std::ifstream f(path, std::ios::binary);
-        if (!f.is_open()) return false;
-        std::ostringstream ss;
-        ss << f.rdbuf();
-        out = ss.str();
-        return !out.empty();
+        return DataPack::readFile(path, out) && !out.empty();
     } catch (const std::exception&) {
         return false;
     }

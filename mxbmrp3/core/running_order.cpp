@@ -18,10 +18,14 @@ bool RunningOrder::watched() const {
 }
 
 int RunningOrder::positionOf(int raceNum) {
-    if (!watched()) return PluginData::getInstance().getDisplayPositionForRaceNum(raceNum);
-    const std::vector<int>& order = get();
-    const auto it = std::find(order.begin(), order.end(), raceNum);
-    return it == order.end() ? -1 : static_cast<int>(it - order.begin()) + 1;
+    poll();
+    return placeOf(raceNum);
+}
+
+int RunningOrder::placeOf(int raceNum) const {
+    if (!m_active) return PluginData::getInstance().getDisplayPositionForRaceNum(raceNum);
+    const auto it = m_places.find(raceNum);
+    return it != m_places.end() ? it->second : -1;
 }
 
 // Races in progress only; anywhere else the tracker forgets its passes, so one
@@ -75,9 +79,15 @@ const std::vector<int>& RunningOrder::get() {
         now.time_since_epoch()).count();
     m_next.reserve(official.size());
     m_tracker.update(m_riders, nowMs, m_next);
-    if (!m_active || m_next != m_rows) ++m_revision;
+    const bool moved = !m_active || m_next != m_rows;
     m_rows.swap(m_next);
     m_active = true;
+    if (moved) {
+        ++m_revision;
+        m_places.clear();
+        m_places.reserve(m_rows.size());
+        for (size_t i = 0; i < m_rows.size(); ++i) m_places[m_rows[i]] = static_cast<int>(i) + 1;
+    }
     return m_rows;
 }
 

@@ -212,6 +212,7 @@ public:
         m_wnMarkerCount    = sym<int(*)()>("MXBMRP3_Test_WhatsNewMarkerCount");
         m_wnMarkerResolves = sym<int(*)(int)>("MXBMRP3_Test_WhatsNewMarkerResolves");
         m_wnBandsMatch = sym<int(*)(int)>("MXBMRP3_Test_WhatsNewBandsMatch");
+        m_htmlUiAttach = sym<void(*)(const void*)>("MXBMRP3_Test_HtmlUiAttach");
         m_wnMarkerName     = sym<void(*)(int, char*, int)>("MXBMRP3_Test_WhatsNewMarkerName");
         m_wnMarkerInGroup  = sym<int(*)(int)>("MXBMRP3_Test_WhatsNewMarkerInGroup");
         m_wnSerialize      = sym<void(*)(char*, int)>("MXBMRP3_Test_WhatsNewSerialize");
@@ -248,6 +249,7 @@ public:
         m_settingsUntipped = sym<int(*)(char*,int)>("MXBMRP3_Test_SettingsUntippedRows");
         m_settingsFind = sym<int(*)(const char*,char*,int)>("MXBMRP3_Test_SettingsFind");
         m_setLanguage = sym<void(*)(const char*)>("MXBMRP3_Test_SetLanguage");
+        m_spotEnglish = sym<void(*)(int)>("MXBMRP3_Test_SpotterSpeakEnglish");
         m_setSystemRegion = sym<void(*)(const char*)>("MXBMRP3_Test_SetSystemRegion");
         m_settingsListNames = sym<int(*)(char*,int)>("MXBMRP3_Test_SettingsListNames");
         m_settingsTextRoom = sym<int(*)(char*,int)>("MXBMRP3_Test_SettingsTextRoom");
@@ -359,6 +361,7 @@ public:
         m_settingsClosingArrows = sym<int(*)(int*,int*)>("MXBMRP3_Test_SettingsClosingArrowRightX");
         m_setHudTitle       = sym<int(*)(const char*,int)>("MXBMRP3_Test_SetHudTitle");
         m_updateSetAvailable = sym<void(*)(const char*)>("MXBMRP3_Test_UpdateSetAvailable");
+        m_updateStatus = sym<int(*)()>("MXBMRP3_Test_UpdateStatus");
         m_showAllHuds       = sym<void(*)(int)>("MXBMRP3_Test_ShowAllHuds");
         m_effColor          = sym<unsigned long(*)(int)>("MXBMRP3_Test_EffectiveColor");
         m_colorOverridden   = sym<int(*)(int)>("MXBMRP3_Test_ColorOverridden");
@@ -516,6 +519,7 @@ public:
         m_chatRowSprites = sym<int(*)(int,int*,int*)>("MXBMRP3_Test_ChatRowSprites");
         m_texSprite = sym<int(*)(const char*)>("MXBMRP3_Test_TextureSprite");
         m_setMasterEnabled  = sym<void(*)(int, int)>("MXBMRP3_Test_SetMasterEnabled");
+        m_widgetRowsOutside = sym<int(*)(char*, int)>("MXBMRP3_Test_WidgetRowsOutsideGroup");
         m_crashTally        = sym<int(*)(int)>("MXBMRP3_Test_CrashTally");
         m_recParse          = sym<int(*)(int, const char*)>("MXBMRP3_Test_RecordsParse");
         m_recCount          = sym<int(*)()>("MXBMRP3_Test_RecordsCount");
@@ -1336,6 +1340,12 @@ public:
         spotterInstallPack(m_shippedPackText.c_str());
         pinBaseVariant();
     }
+    // The Spotter tab's Language row; see MXBMRP3_Test_SpotterSpeakEnglish.
+    bool spotterSpeakEnglish(bool on) {
+        if (!m_spotEnglish) return false;
+        m_spotEnglish(on ? 1 : 0);
+        return true;
+    }
     // The settings menu's voice preview; see MXBMRP3_Test_SpotterPreview.
     void spotterPreview(bool ttsOnly = false) { if (m_spotPrev) m_spotPrev(ttsOnly ? 1 : 0); }
     // The Spotter Cue hotkey. See MXBMRP3_Test_SpotterHotkey.
@@ -1689,6 +1699,10 @@ public:
     }
     // Replace the dismissed set, as a settings file's whatsNewSeen would.
     bool hasWhatsNewDeserialize() const { return m_wnDeserialize != nullptr; }
+    // A fake HTML-UI: `api` is an HtmlUiBridge::Api-shaped table the test keeps
+    // alive; nullptr unregisters (html_ui_test).
+    bool hasHtmlUi() const { return m_htmlUiAttach != nullptr; }
+    void htmlUiAttach(const void* api) { if (m_htmlUiAttach) m_htmlUiAttach(api); }
     void whatsNewDeserialize(const char* csv) { if (m_wnDeserialize) m_wnDeserialize(csv); }
     // The footer's About button, one click, through the real dispatch path.
     bool hasAbout() const { return m_clickAbout && m_updateTagLive; }
@@ -2816,6 +2830,14 @@ public:
         if (m_setMasterEnabled) m_setMasterEnabled(static_cast<int>(group), on ? 1 : 0);
     }
 
+    // The Widgets tab's rows the Widgets master switch does not hold, as
+    // comma-separated tooltip ids; "?" = no hook or no room.
+    std::string widgetRowsOutsideGroup() {
+        char buf[512] = "";
+        if (!m_widgetRowsOutside || m_widgetRowsOutside(buf, sizeof(buf)) < 0) return "?";
+        return buf;
+    }
+
     // The crash widget's streaming tally. crashTallyReset() goes through the
     // widget's own resetCounter(), the entry point the button and hotkey share.
     bool hasCrashTally() const { return m_crashTally != nullptr; }
@@ -3071,6 +3093,9 @@ public:
     void updateSetAvailable(const char* latest) {
         if (m_updateSetAvailable) m_updateSetAvailable(latest);
     }
+    // The update checker's status as UpdateChecker::Status (0 = IDLE, never
+    // checked); -1 when the hook is missing.
+    int updateStatus() { return m_updateStatus ? m_updateStatus() : -1; }
 
     // An asymmetric [content] border on the installed synthetic theme -- the shape a
     // uniform border cannot make, and the one that tells a panel centring in the
@@ -4109,6 +4134,7 @@ private:
     int  (*m_wnMarkerCount)() = nullptr;
     int  (*m_wnMarkerResolves)(int) = nullptr;
     int  (*m_wnBandsMatch)(int) = nullptr;
+    void (*m_htmlUiAttach)(const void*) = nullptr;
     void (*m_wnMarkerName)(int, char*, int) = nullptr;
     int  (*m_wnMarkerInGroup)(int) = nullptr;
     void (*m_wnSerialize)(char*, int) = nullptr;
@@ -4150,6 +4176,7 @@ private:
     int         (*m_settingsUntipped)(char*,int) = nullptr;
     int         (*m_settingsFind)(const char*,char*,int) = nullptr;
     void        (*m_setLanguage)(const char*) = nullptr;
+    void        (*m_spotEnglish)(int) = nullptr;
     void        (*m_setSystemRegion)(const char*) = nullptr;
     int         (*m_settingsListNames)(char*,int) = nullptr;
     int         (*m_settingsFindLanding)(char*,int) = nullptr;
@@ -4254,6 +4281,7 @@ private:
     int         (*m_liveGapToPb)(int*) = nullptr;
     int         (*m_liveGapRef)(int,int*) = nullptr;
     void        (*m_updateSetAvailable)(const char*) = nullptr;
+    int         (*m_updateStatus)() = nullptr;
     void        (*m_showAllHuds)(int) = nullptr;
     unsigned long (*m_effColor)(int) = nullptr;
     int         (*m_colorOverridden)(int) = nullptr;
@@ -4413,6 +4441,7 @@ private:
     int         (*m_chatRowSprites)(int, int*, int*) = nullptr;
     int         (*m_texSprite)(const char*) = nullptr;
     void        (*m_setMasterEnabled)(int, int) = nullptr;
+    int         (*m_widgetRowsOutside)(char*, int) = nullptr;
     int         (*m_crashTally)(int) = nullptr;
     int         (*m_steamStartWorker)() = nullptr;
     void        (*m_steamSetEnabled)(int) = nullptr;

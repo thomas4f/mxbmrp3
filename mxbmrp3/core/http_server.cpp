@@ -27,6 +27,7 @@
 #endif
 
 #include "http_server.h"
+#include "data_pack.h"
 #include "http_server_internal.h"
 #include "plugin_data.h"
 #include "plugin_constants.h"
@@ -141,8 +142,8 @@ void HttpServer::stop() {
 
     // Stop the httplib server (thread-safe, causes listen() to return).
     // Safe to read m_server here: stop() calls m_server->stop() which
-    // unblocks listen(), and only after join() below does serverThread
-    // reset m_server — so m_server can't be nulled while we dereference.
+    // unblocks listen(), and m_server is reset only by this thread, after
+    // the join below — so m_server can't be nulled while we dereference.
     if (m_server) {
         m_server->stop();
     }
@@ -329,27 +330,25 @@ void HttpServer::serverThread() {
     // Exception barrier: an uncaught throw inside a std::thread calls
     // std::terminate() and kills the host game process. httplib catches
     // most exceptions inside request handlers, but the setup code below
-    // (file I/O, mount_point, etc.) and the chunked SSE provider can
+    // (file I/O, route registration, etc.) and the chunked SSE provider can
     // still escape, so wrap the whole thread body.
     try {
 
-        // /sw.js and /custom.css need custom serving (version substitution and
-        // no-cache headers), but both files also exist under the static mount,
-        // and httplib's routing() runs handle_file_request() (the mount) BEFORE
-        // dispatching Get() handlers — a plain Get() registration for a mounted
-        // file is dead code regardless of registration order. The pre-routing
-        // handler is the one hook that runs before the mount, so these two
-        // paths are intercepted there.
+        // The pre-routing handler serves ALL static files (there is no httplib
+        // mount: the overlay lives in the data pack, loose copy first). /sw.js
+        // and /custom.css are special-cased inside it because they need custom
+        // serving (version substitution and no-cache headers).
         //
         // GET /sw.js - service worker, with PLUGIN_VERSION substituted into the
         // cache name so a plugin update automatically invalidates cached overlay
-        // assets in the browser. Note: this bypasses the AssetManager
-        // user-override path — sw.js is intentionally not user-customizable so
-        // version substitution always runs against the bundled copy.
+        // assets in the browser. Read like any other web file (a loose copy
+        // synced from Documents wins over the pack); the substitution runs on
+        // whichever copy is served.
         //
         // GET /custom.css - user style overrides, served with no-cache so edits
         // show up on the next browser reload without waiting for HTTP cache
-        // expiry (the static mount would serve it with heuristic freshness).
+        // expiry (the generic branch sets no cache headers, leaving freshness
+        // to the browser's heuristics).
         // The service worker also bypasses caching for this path (see sw.js).
         //
         // Every request first passes the Host and Origin checks (see
@@ -368,14 +367,11 @@ void HttpServer::serverThread() {
                 return httplib::Server::HandlerResponse::Unhandled;
             }
             if (req.path == "/sw.js") {
-                std::string path = m_webRoot + "/sw.js";
-                std::ifstream f(path, std::ios::binary);
-                if (!f) {
+                std::string body;
+                if (!DataPack::readFile(m_webRoot + "\\sw.js", body)) {
                     res.status = 404;
                     return httplib::Server::HandlerResponse::Handled;
                 }
-                std::string body((std::istreambuf_iterator<char>(f)),
-                                 std::istreambuf_iterator<char>());
                 const std::string placeholder = "__PLUGIN_VERSION__";
                 const size_t versionLen = std::strlen(PLUGIN_VERSION);
                 size_t pos = 0;
@@ -391,54 +387,42 @@ void HttpServer::serverThread() {
                 return httplib::Server::HandlerResponse::Handled;
             }
             if (req.path == "/custom.css") {
-                std::string path = m_webRoot + "/custom.css";
-                std::ifstream f(path, std::ios::binary);
-                if (!f) {
+                std::string body;
+                if (!DataPack::readFile(m_webRoot + "\\custom.css", body)) {
                     res.status = 404;
                     return httplib::Server::HandlerResponse::Handled;
                 }
-                std::string body((std::istreambuf_iterator<char>(f)),
-                                 std::istreambuf_iterator<char>());
                 res.set_header("Cache-Control", "no-cache");
                 res.set_content(body, "text/css; charset=utf-8");
                 return httplib::Server::HandlerResponse::Handled;
             }
+            // Every other static file. The overlay ships inside the data pack,
+            // which httplib's mount point (it reads the disk itself) cannot see,
+            // so the files are served from here: a loose copy first (a player's
+            // own, synced from Documents), else the pack. A miss falls through to
+            // the API routes and httplib's 404.
+            if (req.path.compare(0, 5, "/api/") != 0) {
+                std::string rel = req.path;
+                if (rel.empty() || rel.back() == '/') rel += "index.html";
+                if (!http_server_detail::isServableWebPath(rel)) {
+                    res.status = 404;
+                    return httplib::Server::HandlerResponse::Handled;
+                }
+                std::string body;
+                if (DataPack::readFile(m_webRoot + rel, body)) {
+                    res.set_content(body, http_server_detail::contentTypeFor(rel));
+                    return httplib::Server::HandlerResponse::Handled;
+                }
+            }
             return httplib::Server::HandlerResponse::Unhandled;
         });
 
-        // Mount static files from web directory
-        if (!m_webRoot.empty()) {
-            // Override default mime types to include charset=utf-8 so browsers
-            // don't fall back to Latin-1 and mangle non-ASCII chars (em dashes,
-            // etc.) in our text assets.
-            m_server->set_file_extension_and_mimetype_mapping("html", "text/html; charset=utf-8");
-            m_server->set_file_extension_and_mimetype_mapping("css", "text/css; charset=utf-8");
-            m_server->set_file_extension_and_mimetype_mapping("js", "application/javascript; charset=utf-8");
-            m_server->set_file_extension_and_mimetype_mapping("json", "application/json; charset=utf-8");
-            m_server->set_file_extension_and_mimetype_mapping("svg", "image/svg+xml; charset=utf-8");
-
-            auto ret = m_server->set_mount_point("/", m_webRoot);
-            if (!ret) {
-                DEBUG_INFO_F("HttpServer WARNING: web root not found: %s", m_webRoot.c_str());
-            }
-        }
-
         // GET /api/logos - list PNG files in the logos/ subdirectory
         m_server->Get("/api/logos", [this](const httplib::Request&, httplib::Response& res) {
-            std::string logosDir = m_webRoot + "\\logos";
-            std::string searchPath = logosDir + "\\*.png";
-
             // Collect filenames first so we can sort for consistent order
             std::vector<std::string> files;
-            WIN32_FIND_DATAA findData;
-            HANDLE hFind = FindFirstFileA(searchPath.c_str(), &findData);
-            if (hFind != INVALID_HANDLE_VALUE) {
-                do {
-                    if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-                        files.emplace_back(findData.cFileName);
-                    }
-                } while (FindNextFileA(hFind, &findData));
-                FindClose(hFind);
+            for (const DataPack::Entry& e : DataPack::list(m_webRoot + "\\logos", "*.png")) {
+                if (!e.isDir) files.emplace_back(e.name);
             }
             std::sort(files.begin(), files.end());
 

@@ -43,7 +43,7 @@ public:
     // Display mode - when to show the pitboard
     enum DisplayMode : uint8_t {
         MODE_ALWAYS = 0,  // Always visible
-        MODE_PIT    = 1,  // Show when passing pit area (80% track position)
+        MODE_PIT    = 1,  // Show when passing pit area (75-95% track position)
         MODE_SPLITS = 2,  // Show for m_freezeDurationMs when passing splits or s/f
         MODE_COUNT  = 3   // Number of display modes
     };
@@ -60,9 +60,6 @@ public:
         GAP_COUNT        = 7   // Number of gap modes
     };
 
-    // Per-texture layout configuration
-    // Stored in .ini as [PitboardHud_Layout_N] sections
-    // Offsets are fractions of background width/height (0.0 = no offset)
     // THE SELECTED BOARD, BY NAME (see AssetManager's PitboardAsset). Not by
     // texture-variant index: an index into discovery order reassigns every user's
     // choice when a pack is added or renamed. An unknown name degrades to the

@@ -54,8 +54,12 @@
 
 namespace InstallPrefs {
 
-// Where Setup leaves the file, relative to the game folder (the plugin's cwd).
-constexpr const char* kPath = "plugins\\" MXB_DATA_DIR_NAME "\\install_prefs.ini";
+// Where Setup leaves the file, relative to the game folder (the plugin's cwd):
+// beside the DLO and the data pack. It used to sit inside mxbmrp3_data\, which
+// kept that folder alive on every installed PC; the shipped data is one .pkz now
+// (data_pack.h), and DataPack::housekeeping removes the old copy. Setup rewrites
+// this file on every install, so nothing is carried over from the old place.
+constexpr const char* kPath = "plugins\\mxbmrp3_install.ini";
 
 struct Prefs {
     bool optOut = false;     // analyticsOptOut=1 was present

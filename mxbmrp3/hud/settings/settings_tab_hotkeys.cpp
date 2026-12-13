@@ -10,6 +10,8 @@
 #include "../../core/color_config.h"
 #include "../../game/game_config.h"
 #include <cstring>
+#include <string>
+#include <vector>
 
 using namespace PluginConstants;
 
@@ -85,6 +87,57 @@ static const char* compactButtonName(ControllerButton button) {
         case ControllerButton::DPAD_RIGHT: return TR("Right");
         default: return getControllerButtonName(button);
     }
+}
+
+// A binding's two fields as an outside page offers them (settings_outline.h):
+// the keyboard key, stored as a capture stores it (the page sends one key, no
+// modifiers), and the pad button as a list, None clearing it as a right-click
+// does. Each has the binding's own id, "<tooltip id>.keyboard" / ".gamepad".
+static void outlineBinding(SettingsOutline::State& outline, HotkeyAction action, const HotkeyBinding& binding,
+                           const char* tooltipId) {
+    if (!outline.recording) return;
+    const std::string name = I18n::tr(getActionDisplayName(action));
+    const std::string idBase = tooltipId ? tooltipId : std::string("hotkeys.") + getActionConfigName(action);
+    const auto place = [&](int index, const char* part) {
+        if (index < 0) return;
+        SettingsOutline::Item& it = outline.items[static_cast<size_t>(index)];
+        it.tooltipId = idBase;
+        it.idBase = part;
+        it.cell = true;
+    };
+    char keyStr[32];
+    formatKeyBinding(binding.keyboard, keyStr, sizeof(keyStr));
+    place(outline.custom(SettingsOutline::Kind::Key, (name + " (" + TR("Keyboard") + ")").c_str(),
+        binding.hasKeyboard() ? keyStr : "", nullptr, true,
+        [action](const nlohmann::json& ev) {
+            const auto vk = ev.find("vk");
+            if (vk == ev.end() || !vk->is_number_integer()) return;
+            const int code = vk->get<int>();
+            if (code <= 0 || code > 255 || isKeyBlacklisted(static_cast<uint8_t>(code))) return;
+            HotkeyManager::getInstance().setKeyboardBinding(action, KeyBinding(static_cast<uint8_t>(code)));
+        }), "keyboard");
+
+    constexpr int BUTTONS = static_cast<int>(sizeof(BINDABLE_BUTTONS) / sizeof(BINDABLE_BUTTONS[0]));
+    std::vector<std::string> options;
+    options.reserve(BUTTONS + 1);
+    options.push_back(getControllerButtonName(ControllerButton::NONE));
+    int current = 0;
+    for (int i = 0; i < BUTTONS; ++i) {
+        options.push_back(getControllerButtonName(BINDABLE_BUTTONS[i]));
+        if (BINDABLE_BUTTONS[i] == binding.controller) current = i + 1;
+    }
+    const int pad = outline.custom(SettingsOutline::Kind::Choice, (name + " (" + TR("Gamepad") + ")").c_str(),
+        nullptr, nullptr, true,
+        [action](const nlohmann::json& ev) {
+            const auto value = ev.find("value");
+            if (value == ev.end() || !value->is_number_integer()) return;
+            const int pick = value->get<int>();
+            HotkeyManager& hotkeys = HotkeyManager::getInstance();
+            if (pick == 0) hotkeys.clearControllerBinding(action);
+            else if (pick > 0 && pick <= BUTTONS) hotkeys.setControllerBinding(action, BINDABLE_BUTTONS[pick - 1]);
+        });
+    place(pad, "gamepad");
+    outline.choice(pad, -1, current, std::move(options));
 }
 
 // Static member function of SettingsHud
@@ -241,6 +294,7 @@ BaseHud* SettingsHud::renderTabHotkeys(SettingsLayoutContext& ctx) {
             ctrlX, ctx.currentY, charWidth * (ctrlFieldWidth + 1), ctx.lineHeightNormal,
             SettingsHud::ClickRegion::HOTKEY_CONTROLLER_BIND, action
         ));
+        outlineBinding(ctx.parent->m_outline, action, binding, tooltipId);
 
         ctx.endRow();
     };

@@ -250,9 +250,9 @@ private:
     static constexpr float START_X = 0.0f;
     static constexpr float START_Y = 0.0f;
     static constexpr int GRAPH_WIDTH_CHARS = 43;   // match Telemetry/Performance outer width (33+1+9)
-    // Every chart is 10 rows tall, so a single-chart HUD is title(2) + subheading(1)
+    // At the default 10 rows a single-chart HUD is title(2) + subheading(1)
     // + 10 + padding(2) = 15 rows (matching the StandingsHud default), and the HUD
-    // grows taller as charts are added (each adds a subheading + 10 rows). Multi-chart
+    // grows taller as charts are added (each adds a subheading + its rows). Multi-chart
     // stacks can exceed the screen — position/scale is left to the user.
     // Graph HEIGHT, in text rows -- a user setting, not a constant. This is the knob
     // that makes the panel shrink and grow the way Standings' "Rows to show" does;

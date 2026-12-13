@@ -696,7 +696,7 @@ private:
     void recomputeGlobalTotals() const;
 
     // Distinct track/bike counts. Separate flag from m_globalTotalsDirty: that one
-    // flips on every gear shift, and these only change when a KEY appears or goes.
+    // flips whenever a total needs the full recompute, and these only change when a KEY appears or goes.
     mutable int m_cachedDistinctTracks = 0;
     mutable int m_cachedDistinctBikes = 0;
     mutable int m_cachedDistinctBikeClasses = 0;

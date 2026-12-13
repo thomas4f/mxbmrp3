@@ -204,8 +204,7 @@ void CompassWidget::rebuildRenderData() {
     float displayYaw = m_hasHeading ? m_smoothedYaw : 0.0f;
 
     // Cardinal labels ON THE RIM: their outer edge is the dial's, so they mark it
-    // the way a bezel's engraving does and cannot leave the gauge area. (0.35 is
-    // about half a cap's ink at the small size.) Classic style: the dial is fixed
+    // the way a bezel's engraving does and cannot leave the gauge area. Classic style: the dial is fixed
     // (N stays at top), so a label sits at its true bearing. Modern style: the whole
     // card rotates, so a bearing b sits at screen angle (b - heading) and the faced
     // direction lands at the top under the fixed index.
@@ -250,8 +249,7 @@ void CompassWidget::rebuildRenderData() {
         // the bezel bearing b sits at screen angle b, so the red half points to the
         // player's heading (screen angle = heading) and the white half is the tail.
         // Face north -> red points up at N; turn right -> red swings right toward E. The
-        // ring stays put (no spinning letters), and with the labels in the padding the
-        // needle reaches near the inner edge. The two halves meet exactly at the pivot
+        // ring stays put (no spinning letters). The two halves meet exactly at the pivot
         // (no overlap, no hub needed).
         // Up to the letters and no further: they are the rim now.
         float needleLength = labelRadius - dim.fontSizeSmall * 0.5f;
@@ -311,8 +309,8 @@ void CompassWidget::resetToDefaults() {
     setScale(1.0f);
     m_style = Style::Classic;
     // Bottom gauge row (evenly spaced, pitch 0.0715, same y). G-Force is the leftmost
-    // all-game gauge at 0.5995 (Bars/Lean/Fuel sit to its right); the compass takes the
-    // next free slot to G-Force's left.
+    // all-game gauge at cell 96, 0.528 (Bars/Lean/Fuel sit to its right); the compass takes
+    // the next free slot to G-Force's left.
     setPosition(cellsX(83), cellsY(74));
     m_targetYaw = 0.0f;
     m_smoothedYaw = 0.0f;

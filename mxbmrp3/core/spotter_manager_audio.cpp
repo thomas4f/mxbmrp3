@@ -7,6 +7,7 @@
 // ============================================================================
 // file-budget: 1150 the SAPI guards, voice plumbing and worker thread are one safety story
 #include "spotter_manager.h"
+#include "data_pack.h"
 
 #include "spotter_mix.h"
 #include "spotter_tts_voice.h"
@@ -82,9 +83,7 @@ std::string wideToUtf8(const wchar_t* wide) {
 //   reg query "HKLM\SOFTWARE\Microsoft\Speech\Voices\Tokens" /s /f Ryan
 //   End of search: 0 match(es) found.
 //
-// so no walk could ever have found it. The walk stays as the fallback for the
-// case this cannot serve — COM refusing to initialise — and because it is what
-// answers on a machine with no SAPI at all (every Wine prefix).
+// so no registry walk could ever have found it.
 //
 // ON THE WORKER, never the game thread: it runs once per session, when the
 // worker answers SpotterManager::requestTtsVoices(). COM is scoped to this call
@@ -98,7 +97,7 @@ std::vector<std::pair<std::string, std::string>> enumerateTtsVoicesViaSapi() {
     if (FAILED(coHr) && coHr != RPC_E_CHANGED_MODE) return voices;
     const bool ownsCom = SUCCEEDED(coHr);
 
-    // Both categories, for the same reason the walk reads both hives.
+    // Both categories: classic SAPI voices and the OneCore ones are separate.
     for (const wchar_t* category : { SPCAT_VOICES,
                                      L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft"
                                      L"\\Speech_OneCore\\Voices" }) {
@@ -114,8 +113,7 @@ std::vector<std::pair<std::string, std::string>> enumerateTtsVoicesViaSapi() {
             ISpObjectToken* token = nullptr;
             while (tokens->Next(1, &token, nullptr) == S_OK && token) {
                 // The token's DEFAULT string value is its display name — the
-                // same string the registry walk reads, so the two agree and a
-                // stored name resolves either way.
+                // string a stored voice name is matched against.
                 WCHAR* desc = nullptr;
                 if (SUCCEEDED(token->GetStringValue(nullptr, &desc)) && desc) {
                     const std::string name = wideToUtf8(desc);
@@ -161,9 +159,6 @@ std::vector<std::pair<std::string, std::string>> enumerateTtsVoicesViaSapi() {
     return voices;
 }
 
-// The token for a voice DISPLAY NAME, or null. Caller releases; COM must
-// already be live on this thread, which it is — the only caller is the audio
-// worker, after its own CoInitializeEx.
 // How long the speak loop blocks per poll before re-checking for shutdown or an
 // interrupt, and how long it waits for a PURGED engine to actually fall idle. The
 // poll is a responsiveness knob; the drain is a correctness one -- see its use.
@@ -289,6 +284,9 @@ static std::set<std::string>& faultedVoices() {
     return s;
 }
 
+// The token for a voice DISPLAY NAME, or null. Caller releases; COM must
+// already be live on this thread, which it is — the only caller is the audio
+// worker, after its own CoInitializeEx.
 ISpObjectToken* findVoiceToken(const std::string& displayName) {
     if (displayName.empty()) return nullptr;
     for (const wchar_t* category : { SPCAT_VOICES,
@@ -490,6 +488,7 @@ void SpotterManager::shutdown() {
     m_activeMixBuffer.clear();
 }
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void SpotterManager::workerThread() {
     // Top-level guard: an uncaught throw in a std::thread body calls
     // std::terminate() and takes the game down.
@@ -558,17 +557,10 @@ void SpotterManager::workerThread() {
         // Whole-file read with the same 10MB sanity bound the chunk loader
         // uses: a cue wav is a second or two of PCM, anything larger is a
         // corrupt pack rather than a callout.
+        // Through the data pack, like every other read of shipped data.
         auto readFileBytes = [](const std::string& path) {
             std::vector<uint8_t> bytes;
-            std::ifstream f(path, std::ios::binary);
-            if (!f.is_open()) return bytes;
-            f.seekg(0, std::ios::end);
-            const std::streamoff len = f.tellg();
-            if (len > 0 && len <= 10 * 1024 * 1024) {
-                bytes.resize(static_cast<size_t>(len));
-                f.seekg(0);
-                f.read(reinterpret_cast<char*>(bytes.data()), len);
-            }
+            if (!DataPack::readFile(path, bytes) || bytes.size() > 10 * 1024 * 1024) bytes.clear();
             return bytes;
         };
 
@@ -590,8 +582,8 @@ void SpotterManager::workerThread() {
             }
             if (!pVoice) return;
 
-            // Voice selection: SetVoice with the token whose registry key the
-            // game thread resolved. Applied only when it CHANGES — creating a
+            // Voice selection: SetVoice with the token the worker finds for the
+            // published display name. Applied only when it CHANGES — creating a
             // token object per utterance would be COM work on the audio path
             // for a setting that moves when somebody clicks an arrow.
             std::string voiceName;
@@ -609,8 +601,8 @@ void SpotterManager::workerThread() {
                 // AND THE RETRY IS BOUNDED, which is what the old latch was
                 // really buying: findVoiceToken walks both SAPI categories, so
                 // retrying per utterance would be a real cost against a voice
-                // that can never load. It cannot be -- setTtsVoice() checks the
-                // name against a live enumeration at the click and publishes an
+                // that can never load. It cannot be -- publishTtsVoice() checks the
+                // name against the session's voice list and publishes an
                 // EMPTY string when the voice is not installed, so a name that
                 // reaches here exists. Only a transient can fail, and a
                 // transient is the case worth retrying.

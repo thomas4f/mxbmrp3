@@ -15,8 +15,8 @@
 //      red→green for the retry: a single-shot MoveFile would have failed at B's
 //      first attempt and lost the user their install.
 //
-// Another case pins that an update installs the licence notices beside the
-// data, current, and leaves the manual-install README.txt out.
+// Another case pins that an update installs the data pack beside the DLO and
+// unpacks none of the zip's loose docs (the licences ride inside the pack).
 //
 // A third case pins that clearing the old backup removes a folder link (junction
 // or directory symlink) itself and leaves what it points to alone. A fourth pins
@@ -31,6 +31,14 @@
 // the verify that counts it, while the near-instant Backup shows no percentage. Download's
 // counter goes through the same setStepProgress() but needs WinHTTP, so no
 // headless test reaches it.
+//
+// The last two cases pin the STARTUP CHECK. It sat at the tail of
+// loadSettingsImpl, which returns early when there is no settings file -- the
+// first launch of every new install -- so that launch never checked and the
+// Updates tab read "Update check pending..." all session (1.36.2, 1.37.0). It now
+// runs from the loadSettings wrapper, beside applyInstallPrefs(), which had the
+// same trap. The test build never fetches (update_checker.cpp), so a started
+// check fails at once: IDLE means "never started".
 //
 // Self-contained doctest; see run_tests.sh.
 // ============================================================================
@@ -136,13 +144,15 @@ TEST_CASE("updater: install survives a locked/in-use target with rollback + retr
     host.shutdown();
 }
 
-// The release ZIP carries LICENSE and THIRD_PARTY_LICENSES.md at its root;
-// the installers put them in mxbmrp3_data. The OFL fonts' and the gamepad
-// art's licences ask for those notices to travel with every copy, so an
-// update installs them there too, current; the manual-install README.txt it
-// leaves out. Fails if the updater skips the notices (it did before 1.37,
-// leaving an updated install with the old ones, or none).
-TEST_CASE("updater: an update brings the licence notices along") {
+// The release ZIP carries the DLO and mxbmrp3_data.pkz at its root, plus
+// LICENSE, THIRD_PARTY_LICENSES.md and README.txt for manual installs. The
+// licence notices travel INSIDE the pack (tools/datapack/pack.py), beside the
+// fonts and art they cover, so an update installs the pack beside the DLO and
+// unpacks none of the loose docs. The old pack and the old loose data folder go
+// to the backup, so a failed update can put both back. Fails if the pack lands
+// inside mxbmrp3_data\ (where the game never looks, as the 1.37 updater put it)
+// or the docs come out loose.
+TEST_CASE("updater: an update installs the data pack beside the DLO") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\updater_notices\\");
@@ -151,10 +161,12 @@ TEST_CASE("updater: an update brings the licence notices along") {
     mkdirW("Z:\\tmp\\mxbmrp3-tests\\updater_notices\\");
     mkdirW(dir);
     ini::writeFile(join(dir, DLO), "ORIG-DLO");
+    ini::writeFile(dir + "mxbmrp3_data.pkz", "OLD-PACK");
     mkdirW(dir + "mxbmrp3_data");
     ini::writeFile(dir + "mxbmrp3_data\\LICENSE", "OLD-LICENSE");
     const std::string zip = zipw::build({
         { DLO,                       "NEWDLO-v2" },
+        { "mxbmrp3_data.pkz",        "NEW-PACK" },
         { "LICENSE",                 "NEW-LICENSE" },
         { "THIRD_PARTY_LICENSES.md", "NEW-NOTICES" },
         { "README.txt",              "INSTALL-GUIDE" },
@@ -164,10 +176,15 @@ TEST_CASE("updater: an update brings the licence notices along") {
     REQUIRE_MESSAGE(r != -1, "MXBMRP3_Test_ExtractAndInstall not exported");
     INFO("err: " << err);
     CHECK(r == 1);
-    CHECK(ini::readFile(dir + "mxbmrp3_data\\LICENSE") == "NEW-LICENSE");
-    CHECK(ini::readFile(dir + "mxbmrp3_data\\THIRD_PARTY_LICENSES.md") == "NEW-NOTICES");
-    CHECK_FALSE(exists(dir + "mxbmrp3_data\\README.txt"));
+    CHECK(ini::readFile(join(dir, DLO)) == "NEWDLO-v2");
+    CHECK(ini::readFile(dir + "mxbmrp3_data.pkz") == "NEW-PACK");
+    CHECK_FALSE(exists(dir + "mxbmrp3_data\\mxbmrp3_data.pkz"));
+    CHECK_FALSE(exists(dir + "mxbmrp3_data\\LICENSE"));
+    CHECK_FALSE(exists(dir + "LICENSE"));
+    CHECK_FALSE(exists(dir + "THIRD_PARTY_LICENSES.md"));
     CHECK_FALSE(exists(dir + "README.txt"));
+    CHECK(ini::readFile(dir + "mxbmrp3_update_backup\\mxbmrp3_data.pkz") == "OLD-PACK");
+    CHECK(ini::readFile(dir + "mxbmrp3_update_backup\\mxbmrp3_data\\LICENSE") == "OLD-LICENSE");
     host.shutdown();
 }
 
@@ -322,4 +339,37 @@ TEST_CASE("updater: startup removes only its own .dlo.old") {
     }
     DeleteFileA(theirs.c_str());
     DeleteFileA(ours.c_str());
+}
+
+// --- the startup update check ---------------------------------------------
+namespace {
+
+constexpr int kIdle = 0;   // UpdateChecker::Status::IDLE
+const char* kSave = "Z:\\tmp\\mxbmrp3-tests\\updater\\";
+
+void removeSettingsFile() {
+    DeleteFileA((std::string(kSave) + "mxbmrp3\\mxbmrp3_settings.ini").c_str());
+}
+}  // namespace
+
+TEST_CASE("startup update check: a fresh install checks on its first launch") {
+    removeSettingsFile();
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.startup(kSave) >= 0);
+    REQUIRE_MESSAGE(host.updateStatus() >= 0, "MXBMRP3_Test_UpdateStatus not exported (test build?)");
+    CHECK_MESSAGE(host.updateStatus() != kIdle,
+                  "no settings file and no update check started: the Updates tab "
+                  "would read 'Update check pending...' for the whole session");
+    host.shutdown();
+}
+
+TEST_CASE("startup update check: switched off, a launch does not check") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(kSave, "[Settings]\nversion=12\n\n[Updates]\nupdateMode=off\n");
+    REQUIRE(host.startup(kSave) >= 0);
+    CHECK(host.updateStatus() == kIdle);
+    host.shutdown();
+    removeSettingsFile();
 }

@@ -87,6 +87,7 @@ if(NOT MXBMRP3_TEST_BUILD)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_impact_vignette.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_glow.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_whats_new.cpp)
+    list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_html_ui.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_updater.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_messages.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_tooltips.cpp)
@@ -115,6 +116,32 @@ add_custom_target(mxbmrp3_stamp_version ALL
     COMMENT "Stamping version_build.g.h from the git commit count"
     VERBATIM)
 
+# --- the data pack ------------------------------------------------------------
+# build\mxbmrp3_data.pkz: mxbmrp3_data\ as the one stored zip a release ships
+# (tools/datapack/pack.py, ~2 s). MSVC only: it is what you copy into the game
+# beside the .dlo, and what the deploy step below copies with it. Re-run on every
+# build, like the version stamp, so it never lags the data folder.
+if(MSVC)
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        set(MXB_DATA_PACK ${CMAKE_SOURCE_DIR}/build/mxbmrp3_data.pkz)
+        # Then into every game whose <GAME>_PLUGIN_PATH is set, here rather
+        # than in a DLL's POST_BUILD, which is skipped when the DLL is up to
+        # date (cmake/copy_to_plugin_path.cmake).
+        add_custom_target(mxbmrp3_data_pack ALL
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/datapack/pack.py
+                    --repo ${CMAKE_SOURCE_DIR} --out ${MXB_DATA_PACK}
+            COMMAND ${CMAKE_COMMAND} -DPACK=${MXB_DATA_PACK}
+                    -DVAR=MXB_PLUGIN_PATH,GPB_PLUGIN_PATH,KRP_PLUGIN_PATH
+                    -P ${CMAKE_SOURCE_DIR}/cmake/copy_to_plugin_path.cmake
+            COMMENT "Packing mxbmrp3_data into build/mxbmrp3_data.pkz"
+            VERBATIM)
+    else()
+        message(WARNING "Python 3 not found: build/mxbmrp3_data.pkz will not be built "
+                        "(the game then reads only a loose plugins\\mxbmrp3_data folder)")
+    endif()
+endif()
+
 # --- one target per game ----------------------------------------------------
 # NAME       — target and output basename (mxbmrp3.dlo, mxbmrp3_gpb.dlo, ...)
 # GAME_DEF   — the compile-time game selector from game/game_config.h
@@ -132,7 +159,11 @@ function(mxb_add_plugin NAME GAME_DEF API_TU)
         CXX_STANDARD_REQUIRED ON)
 
     target_include_directories(${NAME} PRIVATE ${MXB_SRC})
-    target_compile_definitions(${NAME} PRIVATE ${GAME_DEF} NOMINMAX)
+    # WIN32_LEAN_AND_MEAN keeps the RPC/OLE/shell headers out of every TU that
+    # sees <windows.h>: rpcndr.h #defines `small` and `hyper`, and windows.h is
+    # reached from shared headers, so a local named `small` broke only the MSVC
+    # build (the 1.37 release run). A TU that needs COM includes its own header.
+    target_compile_definitions(${NAME} PRIVATE ${GAME_DEF} NOMINMAX WIN32_LEAN_AND_MEAN)
 
     if(MSVC)
         # /MT (static CRT) is LOAD-BEARING, not a default: it is what makes
@@ -260,6 +291,11 @@ function(mxb_add_plugin NAME GAME_DEF API_TU)
         # why the direct translation cannot work.
         # Per game: <MXB|GPB|KRP>_PLUGIN_PATH. One shared variable meant a full
         # build dropped all three plugins into whichever game's folder it named.
+        # The pack deploys itself (mxbmrp3_data_pack above), so it goes even
+        # when this DLL is up to date.
+        if(TARGET mxbmrp3_data_pack)
+            add_dependencies(${NAME} mxbmrp3_data_pack)
+        endif()
         add_custom_command(TARGET ${NAME} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -DDLL=$<TARGET_FILE:${NAME}>
                     -DVAR=${_g}_PLUGIN_PATH
@@ -331,26 +367,37 @@ function(mxb_add_plugin NAME GAME_DEF API_TU)
 endfunction()
 
 if(MXBMRP3_TEST_BUILD)
-    # One MX Bikes target, built as the harness expects to find it. Analytics and
-    # Discord are compiled out and SEH is MSVC-only, so this is NOT shippable —
-    # every divergence is gated on MXBMRP3_TEST_BUILD / _MSC_VER.
-    mxb_add_plugin(mxbmrp3_test GAME_MXBIKES mxb_api.cpp)
-    target_compile_definitions(mxbmrp3_test PRIVATE
-        NDEBUG MXBMRP3_TEST_BUILD MXBMRP3_ALLOW_NO_ANALYTICS
-        # The repo's own mxbmrp3_data, for test-only code that needs a real
-        # shipped asset. syncUserAssets copies only the USER-OVERRIDABLE types
-        # (themes, icons, packs) into the harness tree, so fonts and textures
-        # are not there -- in the game they come from the installer's own
-        # plugins folder, which no headless run has. Test-build only; nothing
-        # shipping reads it.
-        "MXB_REPO_DATA_DIR=\"Z:${CMAKE_SOURCE_DIR}/mxbmrp3_data\"")
-    target_include_directories(mxbmrp3_test PRIVATE
-        ${CMAKE_SOURCE_DIR}/tests/integration/shim)
-    # The harness .exes are built into tests/integration/build/ and load the DLL
-    # by bare name from their own directory, so it has to land beside them. Every
-    # runner script (run_tests / run_fuzz / run_perf / ...) assumes this path.
-    set_target_properties(mxbmrp3_test PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/tests/integration/build)
+    # One target per game, built as the harness expects to find it. Analytics
+    # and Discord are compiled out and SEH is MSVC-only, so these are NOT
+    # shippable -- every divergence is gated on MXBMRP3_TEST_BUILD / _MSC_VER.
+    # mxbmrp3_test (MX Bikes) is the one every Wine gate drives; the GP Bikes
+    # and KRP twins exist only for run_game_smoke.sh and stay out of `all`, so
+    # build.sh and every other gate compile the sources once, as before.
+    function(mxb_add_test_plugin NAME GAME_DEF API_TU)
+        mxb_add_plugin(${NAME} ${GAME_DEF} ${API_TU})
+        target_compile_definitions(${NAME} PRIVATE
+            NDEBUG MXBMRP3_TEST_BUILD MXBMRP3_ALLOW_NO_ANALYTICS
+            # The repo's own mxbmrp3_data, for test-only code that needs a real
+            # shipped asset. syncUserAssets copies only the USER-OVERRIDABLE
+            # types (themes, icons, packs) into the harness tree, so fonts and
+            # textures are not there -- in the game they come from the
+            # installer's own plugins folder, which no headless run has.
+            # Test-build only; nothing shipping reads it.
+            "MXB_REPO_DATA_DIR=\"Z:${CMAKE_SOURCE_DIR}/mxbmrp3_data\"")
+        target_include_directories(${NAME} PRIVATE
+            ${CMAKE_SOURCE_DIR}/tests/integration/shim)
+        # The harness .exes are built into tests/integration/build/ and load the
+        # DLL by bare name from their own directory, so it has to land beside
+        # them. Every runner script (run_tests / run_fuzz / run_perf / ...)
+        # assumes this path.
+        set_target_properties(${NAME} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/tests/integration/build)
+    endfunction()
+    mxb_add_test_plugin(mxbmrp3_test     GAME_MXBIKES mxb_api.cpp)
+    mxb_add_test_plugin(mxbmrp3_test_gpb GAME_GPBIKES gpb_api.cpp)
+    mxb_add_test_plugin(mxbmrp3_test_krp GAME_KRP     krp_api.cpp)
+    set_target_properties(mxbmrp3_test_gpb mxbmrp3_test_krp PROPERTIES
+        EXCLUDE_FROM_ALL TRUE)
 else()
     mxb_add_plugin(mxbmrp3     GAME_MXBIKES mxb_api.cpp)
     mxb_add_plugin(mxbmrp3_gpb GAME_GPBIKES gpb_api.cpp)

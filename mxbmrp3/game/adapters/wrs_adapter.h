@@ -1,7 +1,7 @@
 // ============================================================================
 // game/adapters/wrs_adapter.h
 // World Racing Series game adapter - converts WRS API structs to unified types
-// STATUS: STUB - awaiting wrs_api.h/cpp implementation. Adapter structure is
+// STATUS: STUB - awaiting a wrs_api.cpp (wrs_api.h is vendored). Adapter structure is
 // prepared but conversion functions are not validated against actual WRS API.
 // ============================================================================
 #pragma once

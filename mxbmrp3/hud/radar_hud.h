@@ -38,7 +38,7 @@ public:
     // quantity from the LIVE (theme-aware) padding; the two agree for every
     // configuration in which the dial artwork is on, because artwork bypasses theming
     // -- see resolveActiveTheme -- and this HUD defaults to THEME_NONE besides.
-    // radar_center_test pins the agreement rather than trusting the comment.
+    // settings_migration_test's v7 -> v8 case pins the conversion end to end.
     static float unthemedContentWidth(float scale);
 
     // Update rider positions (called frequently - must be fast)
@@ -159,7 +159,7 @@ public:
 
     // Proximity alert distance constants (in meters)
     static constexpr float DEFAULT_ALERT_DISTANCE = 50.0f;  // Default 50 meters
-    static constexpr float MIN_ALERT_DISTANCE = 10.0f;      // Min 10 meters (matches RADAR_RANGE step)
+    static constexpr float MIN_ALERT_DISTANCE = 10.0f;      // Min 10 meters (matches RADAR_RANGE_STEP)
     static constexpr float MAX_ALERT_DISTANCE = 100.0f;     // Max 100 meters
     static constexpr float ALERT_DISTANCE_STEP = 10.0f;     // 10 meter increments (matches RADAR_RANGE_STEP)
 
@@ -231,7 +231,7 @@ private:
     float m_fMarkerScale;
 
     // Helper: Render a rider sprite at radar coordinates with rotation
-    // shapeOverride: -1 = use m_riderShape, 1=Circle, 2=Triangle, 3=Wedge (TrackedRidersManager values)
+    // shapeOverride: -1 = use m_riderShapeIndex, else a 1-N icon index (TrackedRidersManager values)
     void renderRiderSprite(float radarX, float radarY, float yaw, unsigned long color,
                            float centerX, float centerY, float radarRadius,
                            int shapeOverride = -1);

@@ -1,7 +1,7 @@
 // ============================================================================
 // core/render_probe_sweep.cpp
 // See render_probe_sweep.h for why this drives itself rather than asking a human
-// to step an INI file nineteen times.
+// to step an INI file once per step.
 // ============================================================================
 #include "render_probe_sweep.h"
 
@@ -312,7 +312,7 @@ std::string RenderProbeSweep::buildReport(bool completed) const {
         out += line;
     }
 
-    // The four derived answers, computed here rather than left to be eyeballed: the
+    // The derived answers, computed here rather than left to be eyeballed: the
     // whole failure mode this sweep exists to prevent is a person doing arithmetic
     // across files by hand.
     out += "\n=== DERIVED (us per primitive, from the largest N of each family) ===\n";

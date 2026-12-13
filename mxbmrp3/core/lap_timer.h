@@ -169,8 +169,8 @@ struct LapTimer {
     }
 
     // An official split arrived (accumulated from lap start): resync the anchor
-    // and advance the sector. sectorIndex: 0=S1, 1=S2 (2=lap complete is
-    // handled by onLapComplete instead).
+    // and advance the sector. sectorIndex: 0=S1, 1=S2; 2 is GP Bikes' split 3,
+    // which re-anchors only (the lap end is onLapComplete instead).
     void onOfficialSplit(int accumulatedTime, int lapNum, int sectorIndex) {
         setAnchor(accumulatedTime);
         currentLapNum = lapNum;

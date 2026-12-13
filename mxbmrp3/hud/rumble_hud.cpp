@@ -285,7 +285,7 @@ void RumbleHud::rebuildRenderData() {
     size_t maxHistory = XInputReader::MAX_RUMBLE_HISTORY;
 
     if (isOnTrack) {
-        // Effects first (underneath motors)
+        // Effect traces (the motors are the two bars)
         if (bumpsPrimaryOn) {
             addStripChartHistoryLine(xinput.getSuspensionHistory(), bumpsColor,
                             graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);

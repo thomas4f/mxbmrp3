@@ -669,7 +669,7 @@ msgstr "Bästa varv"
 msgid "Best lap time"
 msgstr "Bästa varvtid"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Best sectors combined"
 msgstr "Bästa sektorer sammanlagt"
 
@@ -972,6 +972,9 @@ msgstr "Samla %s straff"
 
 msgid "Collector"
 msgstr "Samlare"
+
+msgid "Color"
+msgstr "Färg"
 
 msgctxt "tooltip"
 msgid "Color indicating neutral values (no change)."
@@ -1404,7 +1407,7 @@ msgstr "Déjà vu"
 msgid "Delta"
 msgstr "Delta"
 
-#. max 15 characters
+#. max 13 characters
 msgid "Delta Trace"
 msgstr "Deltaspår"
 
@@ -1736,7 +1739,7 @@ msgstr "Favoritplats"
 msgid "Fbr"
 msgstr "Fbr"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Feed of race events"
 msgstr "Flöde av lopphändelser"
 
@@ -1919,7 +1922,7 @@ msgstr "Bildperfekt"
 msgid "Frame Rate"
 msgstr "Bildfrekvens"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Frame rate and plugin time"
 msgstr "Bildfrekvens och plugintid"
 
@@ -1951,6 +1954,9 @@ msgstr "Från %s"
 
 msgid "Front"
 msgstr "Fram"
+
+msgid "Front and rear"
+msgstr "Fram och bak"
 
 #. max 23 characters
 msgid "Front brake"
@@ -2027,6 +2033,10 @@ msgstr "Gapdiagram"
 
 msgid "Gap Jumper"
 msgstr "Gaphoppare"
+
+#. max 42 characters
+msgid "Gap across the whole lap"
+msgstr "Gap över hela varvet"
 
 msgctxt "tooltip"
 msgid "Gap chart: seconds behind the leader (best lap in practice/qual)."
@@ -2398,8 +2408,8 @@ msgid "In Progress"
 msgstr "Pågår"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
-msgstr "I lopp. Av: vid mellantider; Gap: live-gap; Gap+ordning: även live-ordning, också på Position och Dash."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
+msgstr "I lopp. Av: vid mellantider; Gap: live-gap; Gap+ordning: även live-ordning."
 
 msgid "In someone's roost is time spent racing close behind another rider."
 msgstr "I någons roost är tid du körde tätt bakom en annan förare."
@@ -2687,7 +2697,7 @@ msgstr "Varv bränsle kvar, bränslet och snittet per varv."
 msgid "Laps to show"
 msgstr "Varv att visa"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Laps, crashes, top speed"
 msgstr "Varv, krascher, toppfart"
 
@@ -3386,9 +3396,6 @@ msgstr "Enhjulsturné"
 msgid "Online"
 msgstr "Online"
 
-msgid "Online lap records"
-msgstr "Varvrekord online"
-
 #. max 8 characters
 msgid "Opacity"
 msgstr "Opacitet"
@@ -3579,7 +3586,7 @@ msgstr "Prest."
 msgid "Perfect Race"
 msgstr "Perfekt lopp"
 
-#. max 12 characters
+#. max 13 characters
 msgid "Performance"
 msgstr "Prestanda"
 
@@ -3693,7 +3700,7 @@ msgstr "Port för webbservern. Ändra om standardporten används av ett annat pr
 msgid "Position"
 msgstr "Position"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Position and gap charts"
 msgstr "Positions- och gapdiagram"
 
@@ -4043,6 +4050,9 @@ msgstr "Ladda om konfigurationen"
 msgid "Reload the config %s times"
 msgstr "Ladda om konfigurationen %s gånger"
 
+msgid "Remove"
+msgstr "Ta bort"
+
 msgctxt "tooltip"
 msgid "Remove the last segment boundary. With none left, the Timing HUD shows normal split/lap timing."
 msgstr "Ta bort sista sektionsgränsen. Utan gränser visar Tider vanliga mellan- och varvtider."
@@ -4179,7 +4189,7 @@ msgstr "Förarnamn. Av döljer kolumnen, Kort visar förkortning på 3 bokstäve
 msgid "Riders"
 msgstr "Förare"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Riders around you"
 msgstr "Förare runt dig"
 
@@ -5282,6 +5292,9 @@ msgstr "Bytt för loppet"
 msgid "System"
 msgstr "System"
 
+msgid "Same as menus"
+msgstr "Samma som menyerna"
+
 msgid "System default"
 msgstr "Systemstandard"
 
@@ -5502,7 +5515,7 @@ msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr "Gas och frambroms: de senaste 2 s och nu."
 
-#. max 43 characters
+#. max 42 characters
 msgid "Throttle, brake, suspension"
 msgstr "Gas, broms, fjädring"
 
@@ -5774,7 +5787,7 @@ msgstr "Följ utvalda förare med egna färger och ikoner. Markeras i ställning
 msgid "Track width"
 msgstr "Banbredd"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Track, server and players"
 msgstr "Bana, server och spelare"
 
@@ -5801,7 +5814,7 @@ msgstr "Trickstapel"
 msgid "Trick mix"
 msgstr "Trickmix"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Trick scoring and combos"
 msgstr "Trickpoäng och kombos"
 
@@ -6226,6 +6239,10 @@ msgstr "Var HUD:en ritas: I spelet, ett Companion-fönster du kan dra till en an
 msgctxt "tooltip"
 msgid "Where the page icons sit around the card, or Off to hide them."
 msgstr "Var sidikonerna sitter runt kortet, eller Av för att dölja dem."
+
+msgctxt "tooltip"
+msgid "The language of spoken callouts and subtitles. A voice pack is always English."
+msgstr "Språket för utrop och undertexter. Ett röstpaket är alltid på engelska."
 
 msgctxt "tooltip"
 msgid "Which Windows voice speaks the text-to-speech cues."

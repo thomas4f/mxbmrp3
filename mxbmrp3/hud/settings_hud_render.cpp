@@ -5,9 +5,9 @@
 // HUD's quad/string vectors (the footer button row is settings_hud_footer.cpp).
 // Companion to settings_hud_input.cpp.
 //
-// The tab bar and its two icon helpers are member functions below, not lambdas
-// (each needs 2 parameters beyond its original arguments, 5 for the bar); the
-// per-tab CONTROL code lives in SettingsLayoutContext.
+// The tab bar is a member function below, not a lambda; its two icon helpers
+// are in settings_hud_tabbar.cpp, and the per-tab CONTROL code lives in
+// SettingsLayoutContext.
 // ============================================================================
 // file-budget: 1350 the tab registry and shared render scaffolding; per-tab code is already split
 #include <cmath>
@@ -124,9 +124,9 @@ const SettingsHud::TabDescriptor SettingsHud::s_tabRegistry[] = {
     { TAB_DIRECTOR,     N_("Director"), "director",      nullptr,                                                              false, &SettingsHud::renderTabDirector,        nullptr,                                  nullptr,            &SettingsHud::resetTabDirector,         nullptr, nullptr },
     // A GLOBAL tab with a backing HUD: the sidebar checkbox is the chat HUD's own
     // HUD_TOGGLE (visibility only -- each platform's connection has its own
-    // switch on the tab), and its settings persist in [Twitch]/[YouTube], not the
-    // per-profile cache, so there is no resetHud: resetTabStreamChat replays the
-    // sections instead. NO badge: "Stream Chat" is 11 of the sidebar's 13 label
+    // switch on the tab), and its settings persist in the global [StreamChat], not the
+    // per-profile cache, so there is no resetHud: resetTabStreamChat replays that
+    // section instead (not [Twitch]/[YouTube]). NO badge: "Stream Chat" is 11 of the sidebar's 13 label
     // cells, so a "New" tag (2.25 cells) would overflow them (see the badge
     // comment in the tab-list loop); its rows still band, and so does its sidebar
     // row instead of the tag (WhatsNew::tabCanTag / tabHighlightsRow).
@@ -147,7 +147,7 @@ const SettingsHud::TabDescriptor SettingsHud::s_tabRegistry[] = {
     // HIDDEN (the trailing true): reached from the footer's About button, never
     // drawn in the sidebar. Its POSITION still matters even so -- it is in the GLOBAL
     // section because tools/check_docs.py splits this registry at the TAB_SECTION_*
-    // markers to decide which README table a tab belongs in, and About is a global
+    // markers to decide which docs table a tab belongs in, and About is a global
     // page, not a HUD. Placed last for the same reason it would be if it were
     // listed.
     { TAB_ABOUT,        N_("About"),  "about",         nullptr,                                                              false, &SettingsHud::renderTabAbout,           nullptr,                                  nullptr,            nullptr,                                nullptr, nullptr, true },
@@ -362,9 +362,9 @@ int SettingsHud::moreGroupTabs(int* tabs, int cap, int* groupRow) const {
 }
 
 // ==========================================================================
-// The vertical tab bar. Split out for the same reason as the helpers above: the
-// loop reads exactly FIVE values from the enclosing scope -- the two tab-bar
-// origins, the tab and checkbox widths, and the scaled dimensions. tabStartY is
+// The vertical tab bar. Split out of rebuildRenderData: the loop reads only the
+// X origin, the plan and its sidebar column, the tab and checkbox widths, and
+// the scaled dimensions from the enclosing scope. tabStartY is
 // advanced locally and deliberately NOT returned: the
 // content column starts at the panel cursor, not below the tabs, so the final
 // value has no reader.
@@ -411,9 +411,7 @@ void SettingsHud::buildTabBar(const ScaledDimensions& dim, const PanelPlan& plan
             continue;
         }
 
-        // Section headers (bold, primary color, not clickable). Each opens a themed
-        // card over its whole group, closed by the next marker (or by the loop end),
-        // matching the content column's section cards exactly.
+        // Section headers (bold, primary color, not clickable).
 
         if (i == TAB_SECTION_GLOBAL) {
             // TWO GROUPS, Global and Profile: the element tabs ARE per-profile, so
@@ -611,8 +609,8 @@ void SettingsHud::buildTabBar(const ScaledDimensions& dim, const PanelPlan& plan
         // Not folded into the label string, for two reasons. getTabName() is the
         // PERSISTED name ([Profiles] activeTab, what setActiveTabByName matches, and
         // what the "Reset <tab>" button reads), so badging it would strand anyone who
-        // had the tab open. And the sidebar has no room: 16 characters less the
-        // 4-character icon column leaves 12 for the label, which "Spotter (Beta)" (14)
+        // had the tab open. And the sidebar has no room: 17 characters less the
+        // 4-character icon column leaves 13 for the label, which "Spotter (Beta)" (14)
         // would overrun into the content column. At the small size the tag costs
         // about three characters instead of seven, and fits.
         //
@@ -654,39 +652,8 @@ void SettingsHud::buildTabBar(const ScaledDimensions& dim, const PanelPlan& plan
     }
 }
 
-// Panel top edge -> where tab content begins: the title band and the air around it.
-//
-// ONE function because the panel HEIGHT reserves this and the LAYOUT spends it.
-// Two separate expressions agree only by accidental slack, which makes the gaps
-// around the band un-auditable -- nothing in the height says what the layout will
-// do with the space it reserved -- and a moved band turns that slack into an
-// overflow. So they are the same arithmetic.
-//
-// The themed case is written as the stack it is, top to bottom, so it can be read
-// against a screenshot: frame clearance, band, seam, card pad. The seam is the
-// composed contentGapY read; the trailing term is the first card's own pad
-// (cardPadTopY), since a card's top edge sits that far above the content
-// cursor this returns.
-// See the declaration. Split per end because [content] padding is per-side; the
-// theme→built-in fallback is resolvePanelSpec's. Pixels, and the two halves
-// convert on their own lattices: the settings base is a historic cellH
-// constant, while the [content] padding is a BOX TERM and box terms are
-// square on screen (cellW * aspect — the engine's unit), so composing both
-// under cellH would render the term ~20% taller here than a plan panel
-// renders the very same key.
-// The box terms this panel spends on its own chrome. One resolver shape for all
-// four: the theme's key if it set one, else the [Advanced] built-in, converted
-// square on screen (cellW * aspect) and scaled — exactly what the engine's
-// `unit` does, so a cell here is the same distance as a cell in a plan panel.
 namespace {
-inline double resolveSide(const ThemeAsset::BoxTerm& themed, const PanelBox::Sides& builtIn,
-                          bool bottom) {
-    const PanelBox::Sides& s = themed.set ? themed.v : builtIn;
-    return bottom ? s.b : s.t;
-}
-
-// The panel caption, "MXBMRP3 v<major>.<minor>.<patch>.<build>" -- the Version
-// widget's wording, so the two read the same. Formatted once: PLUGIN_VERSION is
+// The panel caption, "MXBMRP3 v<major>.<minor>.<patch>.<build>". Formatted once: PLUGIN_VERSION is
 // fixed for the life of the process, and the caption is drawn and measured on
 // every rebuild.
 const char* settingsTitle() {
@@ -779,7 +746,7 @@ const char* SettingsHud::testTabNameAt(int i) const {
 // you be" to ask one. A HUD like Records sidesteps this by DECLARING its content size
 // to planPanel before drawing; a settings tab cannot, because its height would then
 // be a second expression per tab file, sitting beside the drawing code and required
-// to agree with it. Twenty-eight of those is twenty-eight chances to disagree.
+// to agree with it. One per tab is one chance per tab to disagree.
 //
 // SO IT DRAWS AND THROWS THE DRAWING AWAY, rather than running the renderers in a
 // "measure only" mode. A mode is a flag every add* helper in the layout context has
@@ -788,16 +755,17 @@ const char* SettingsHud::testTabNameAt(int i) const {
 // honoured by anybody.
 //
 // AND IT RUNS ONCE PER LAYOUT, not once per rebuild. The panel rebuilds on hover, so
-// twenty-eight lay-outs per rebuild would be absurd; the answer only moves when the
+// laying every tab out per rebuild would be absurd; the answer only moves when the
 // theme, the scale, the fonts or the set of available tabs moves, and all of those
-// arrive as a LAYOUT dirty. invalidateTallestTab() is called from rebuildLayout() and
-// from show(), so the cost is paid on opening the menu and on changing a theme.
+// arrive as a LAYOUT dirty. invalidateTallestTab() is called from show(), and a scale
+// or theme change misses the MetricsKey instead, so the cost is paid on opening the
+// menu and on changing a theme.
 //
 // THE STALE WINDOW is live data: a tab whose rows follow the session (Riders lists
 // entries) can grow while the menu is open without dirtying the layout, and the
 // height then lags until the menu is reopened. The overflow warning in
 // rebuildRenderData still fires if that ever bites, which is the honest trade for not
-// re-measuring twenty-eight tabs every time a rider joins.
+// re-measuring every tab every time a rider joins.
 // LAY ONE TAB OUT WITH NO INTENTION OF DRAWING IT, and hand back what the pass
 // learned. Two callers want different halves of the same walk -- the tallest-tab
 // sweep wants where the cursor ended, the panel's own declaration wants the
@@ -812,7 +780,7 @@ SettingsHud::TabMeasure SettingsHud::measureTab(int tabId, const ScaledDimension
                                                 float rightColumnX,
                                                 float contentAreaStartX,
                                                 float contentAreaWidth,
-                                                float panelContentRightX) {
+                                                float panelContentRightX, bool keep) {
     TabMeasure out;
     const TabDescriptor* desc = findTabDescriptor(tabId);
     if (!desc || !desc->render) return out;
@@ -833,6 +801,11 @@ SettingsHud::TabMeasure SettingsHud::measureTab(int tabId, const ScaledDimension
     out.sections = ctx.measuredSections;
     m_activeTab = savedTab;
 
+    if (!keep) discardBuild();
+    return out;
+}
+
+void SettingsHud::discardBuild() {
     clearStrings();
     m_quads.clear();
     BrappedButton::forget();
@@ -842,7 +815,6 @@ SettingsHud::TabMeasure SettingsHud::measureTab(int tabId, const ScaledDimension
     m_sliders.clear();
     m_dropdown.firstRegion = -1;
     for (ScrollView::State& s : m_scrolls) s.laidOut = false;   // input reads the real build's lists only
-    return out;
 }
 
 // THE SIDEBAR AS SECTIONS -- one per tab-list section (card), content height each,
@@ -960,7 +932,7 @@ bool SettingsHud::isTabAvailable(int tabId) const {
     if (tabId < 0 || tabId >= TAB_COUNT) return false;
     const TabDescriptor* tabDesc = findTabDescriptor(tabId);
     if (!tabDesc) return false;
-    // Game-gated tabs (Records/FMX/Friends): selectable only when their backing HUD is
+    // Game-gated tabs (Records/FMX/Friends/Achievements): selectable only when their backing HUD is
     // registered on this build. The tab-list render loop and the persisted-tab restore
     // both route through here, so they can't drift.
     // `hud` names the tab's HUD where the sidebar draws a checkbox for it,
@@ -978,15 +950,6 @@ void SettingsHud::recordTabOpened(int tabId) const {
         if (isTabListed(t)) listed[count++] = getTabName(t);
     }
     StatsManager::getInstance().exploration().onTabOpened(getTabName(tabId), listed, count);
-}
-
-BaseHud* SettingsHud::activeTabHud() const {
-    const TabDescriptor* tabDesc = findTabDescriptor(m_activeTab);
-    if (!tabDesc) return nullptr;
-    // previewHud first: it exists for the two tabs whose HUD is not the one the
-    // sidebar checkbox names. See TabDescriptor.
-    if (tabDesc->previewHud) return tabDesc->previewHud(*this);
-    return tabDesc->hud ? tabDesc->hud(*this) : nullptr;
 }
 
 void SettingsHud::rebuildRenderData() {
@@ -1028,8 +991,9 @@ void SettingsHud::rebuildRenderData() {
     const PanelBox::ColumnGeom& sideCol = plan.col(0, 0);
     const PanelBox::ColumnGeom& mainCol = plan.col(0, 1);
 
-    // CENTRED ON THE CONTENT, which is this panel's one layout privilege: it
-    // cannot be dragged, so it places itself -- and what it centres is the
+    // CENTRED ON THE CONTENT, which is this panel's one layout privilege: it has
+    // no stored default position, so its build origin places itself (a drag is an
+    // offset on top) -- and what it centres is the
     // character lattice (sidebar + content asks), NOT the panel box. Centring
     // the box splits every theme-dependent term in half and pushes that half
     // into the content, which walks the row controls sideways as themes are
@@ -1157,7 +1121,7 @@ void SettingsHud::rebuildRenderData() {
 PanelPlan& SettingsHud::planSettingsPanel(const ScaledDimensions& dim, float& sidebarAsk, float& contentAsk,
                                           float& labelToControl, float& labelToRight, ScrollView::Fill& fill) {
     // The panel's columns, COMPOSED: sidebar ask + trough (the seam read,
-    // sectionGap + gap — see troughCells) + content ask, in characters —
+    // sectionGap + gap, as contentGapCells) + content ask, in characters —
     // fractional once the terms enter, so the width is built from one
     // character's width rather than the int-only helper.
     const float charW = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
@@ -1240,7 +1204,7 @@ PanelPlan& SettingsHud::planSettingsPanel(const ScaledDimensions& dim, float& si
 
 void SettingsHud::renderTooltipText(const SettingsLayoutContext& layoutCtx, const ScaledDimensions& dim) {
     // The description/tooltip box spans from the label column to the content edge — a whole number of
-    // character cells, so take it from SettingsMetrics rather than dividing the
+    // character cells, so take it from LayoutMetrics rather than dividing the
     // emitted float span by one character's width. That round-trip returns one
     // char FEWER at HUD scale 0.70 (float rounding), silently narrowing the box at
     // one scale only; the integer form is exact at every scale, and is the same

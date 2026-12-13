@@ -1,7 +1,7 @@
 // ============================================================================
 // hud/settings/scroll_view.h
 // A scrolling list inside a settings card (Achievements, Riders x2, Find,
-// Widgets): the rows that used to be split into pages, in one column you move
+// Widgets, Release notes, Decks): the rows that used to be split into pages, in one column you move
 // with a scrollbar. Pure geometry and timing - no HUD, no
 // renderer; SettingsLayoutContext::beginScroll draws with it.
 //

@@ -37,6 +37,7 @@ What each committed fixture can drive, since the answer is not its name:
 | `race2_mxbclub_1lap` | solo | no | session-result golden master |
 | `race_farm14_24riders` | 24 | **no** | standings, laps, penalties, gaps |
 | `spotter_demo_weekend` | 6 | 1842 | everything, incl. proximity and hazards |
+| `forest_short_race2_practice_gaps` | the player's run | yes (thinned) | the PB-gap golden master (`pb_gap_golden_test.cpp`) |
 
 **Track positions are what proximity, hazards, blue flags and the director need**,
 and a fixture slimmed with `--profile min` has none - `race_farm14_24riders` is

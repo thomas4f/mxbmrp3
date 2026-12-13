@@ -89,9 +89,9 @@
 #include <cmath>
 #include <cstdio>
 
-// PerformanceHud's element mask. It ships as CPU alone -- one section -- so the themed
-// geometry gates cannot exercise the section-boundary arithmetic on it without this.
-// 3 = FPS | CPU gives it two.
+// PerformanceHud's element mask. It ships as CPU + Memory; the themed geometry
+// gates set it explicitly to exercise the section-boundary arithmetic.
+// 3 = FPS | CPU gives it two sections.
 void MXBMRP3_Test_SetPerformanceElementsImpl(unsigned int mask) {
     PerformanceHud& hud = HudManager::getInstance().getPerformanceHud();
     hud.m_enabledElements = mask;
@@ -101,8 +101,6 @@ void MXBMRP3_Test_SetPerformanceElementsImpl(unsigned int mask) {
 extern "C" {
 
 #if GAME_HAS_HTTP_SERVER
-// Start the web overlay server directly (default off), so an integration test can
-// read /api/state without seeding a settings file and restarting the plugin.
 // Start the Steam friend-scan worker without Steam. The scan itself needs the
 // Steam client, but the THREADING LIFECYCLE does not: with no connection
 // scanFriends() returns immediately, so the worker just loops on its condvar.
@@ -124,6 +122,8 @@ __declspec(dllexport) int MXBMRP3_Test_SteamWorkerRunning() {
     return SteamFriendsManager::getInstance().testWorkerRunning() ? 1 : 0;
 }
 
+// Start the web overlay server directly (default off), so an integration test can
+// read /api/state without seeding a settings file and restarting the plugin.
 __declspec(dllexport) void MXBMRP3_Test_StartHttp() {
     HttpServer::getInstance().setEnabled(true);
     HttpServer::getInstance().start();
@@ -180,9 +180,6 @@ __declspec(dllexport) void MXBMRP3_Test_SpotterPinVariant(int idx) {
     SpotterManager::getInstance().testPinVariant(idx);
 }
 
-// Fire the settings menu's voice preview. What is worth asserting is what it
-// must NOT do — reach the cue log — so this exists to let a test call it and
-// then read the log back. Audio is unobservable under Wine either way.
 // The Spotter Cue hotkey, which HudManager reaches through the input path a
 // headless run has no way to drive. Reachable here so a test can pin that this
 // emitter honours the category gate like every other.
@@ -190,6 +187,9 @@ __declspec(dllexport) void MXBMRP3_Test_SpotterHotkey() {
     SpotterManager::getInstance().speakHotkeyCue();
 }
 
+// Fire the settings menu's voice preview. What is worth asserting is what it
+// must NOT do — reach the cue log — so this exists to let a test call it and
+// then read the log back. Audio is unobservable under Wine either way.
 __declspec(dllexport) void MXBMRP3_Test_SpotterPreview(int ttsOnly) {
     SpotterManager::getInstance().previewVoice(ttsOnly != 0);
 }
@@ -243,8 +243,9 @@ __declspec(dllexport) void MXBMRP3_Test_SpotterLastAudio(char* out, int cap) {
     out[n] = '\0';
 }
 
-// Reset EVERYTHING to factory defaults (per-profile HUDs for all profiles +
-// globals). Mirrors settings_hud.cpp's "Reset All". Persists.
+// Reset every profile's HUDs to factory defaults (the per-profile half of
+// "Reset Everything"; globals are MXBMRP3_Test_ResetGlobals). Marks dirty; call
+// MXBMRP3_Test_Save() to persist.
 __declspec(dllexport) void MXBMRP3_Test_ResetAll() {
     SettingsManager::getInstance().resetAllToFactoryDefaults(HudManager::getInstance());
 }
@@ -283,12 +284,6 @@ __declspec(dllexport) void MXBMRP3_Test_StandingsTheme(char* out, int cap) {
     out[n] = '\0';
 }
 
-// Install a synthetic panel theme and select it globally. No files on disk: every
-// themed layout rule is arithmetic over these four numbers, so the shipped themes
-// need not be staged next to the integration suite. See
-// AssetManager::installSyntheticTheme.
-//
-// insets are in GRID CELLS, matching a theme ini's `size` keys.
 // Give the CURRENTLY INSTALLED synthetic theme an icon override: `icon` draws at
 // `sprite`, and that sprite maps back to shape index `shape`. 0 if no theme is
 // installed.
@@ -323,9 +318,6 @@ __declspec(dllexport) int MXBMRP3_Test_SetThemeTitleInFrame(int on) {
     return 1;
 }
 
-// `[panel] padding-x/-y`, injected into the last installed synthetic theme. Negative
-// puts an axis back on the built-in, which is where it sits for a theme that never
-// names the key -- so a case can assert the fallback as well as the override.
 // An ASYMMETRIC `[content] border`, injected into the last installed synthetic theme
 // -- the case a uniform border cannot express. See testSetThemeContentBorder.
 __declspec(dllexport) int MXBMRP3_Test_SetThemeContentBorder(float t, float r,
@@ -352,6 +344,9 @@ __declspec(dllexport) int MXBMRP3_Test_SetThemeTitleMargin(float t, float r,
     return 1;
 }
 
+// `[panel] padding-x/-y`, injected into the last installed synthetic theme. Negative
+// puts an axis back on the built-in, which is where it sits for a theme that never
+// names the key -- so a case can assert the fallback as well as the override.
 __declspec(dllexport) int MXBMRP3_Test_SetThemePanelPadding(float xCells, float yCells) {
     if (!AssetManager::getInstance().testSetThemePanelPadding(xCells, yCells)) return 0;
     HudManager::getInstance().markAllHudsDirty();
@@ -385,6 +380,12 @@ __declspec(dllexport) int MXBMRP3_Test_ShapeForIconSprite(int sprite) {
     return AssetManager::getInstance().shapeIndexForSprite(sprite);
 }
 
+// Install a synthetic panel theme and select it globally. No files on disk: every
+// themed layout rule is arithmetic over these four numbers, so the shipped themes
+// need not be staged next to the integration suite. See
+// AssetManager::installSyntheticTheme.
+//
+// insets are in GRID CELLS, matching a theme ini's `size` keys.
 __declspec(dllexport) void MXBMRP3_Test_InstallTheme(const char* name, float frameBorder,
         float cardBorder, int titleBand, int contentCard, int cardSprites,
         int buttonSprites) {
@@ -946,19 +947,10 @@ __declspec(dllexport) int MXBMRP3_Test_HudFillCut(const char* name, int* out, in
         }
     }
 
-    // Same three sources, same coordinates, as finalizeThemedFill's cover pass.
+    // Same sources, same coordinates, as finalizeThemedFill's cover pass.
     int covers[70][4];
     int nCover = 0;
     if (themed) {
-        // THE BAND'S OWN X, not the centre slice's: the settings panel's band sits one
-        // [panel] padding inside the frame's inner boundary (panelSurfaceInsetX), so
-        // reading the centre here would tell a test asking "does this panel respect
-        // [panel] padding" that the band has not moved.
-        if (hud->m_bandValid && nCover < 70) {
-            covers[nCover][0] = q(hud->m_bandLeft);  covers[nCover][1] = q(hud->m_bandTop);
-            covers[nCover][2] = q(hud->m_bandRight); covers[nCover][3] = q(hud->m_bandBottom);
-            nCover++;
-        }
         if (hud->m_wholeCardValid && nCover < 70) {
             covers[nCover][0] = q(cl); covers[nCover][1] = q(hud->m_wholeCardTop);
             covers[nCover][2] = q(cr); covers[nCover][3] = q(hud->m_wholeCardBottom);

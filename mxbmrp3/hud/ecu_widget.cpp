@@ -107,8 +107,8 @@ void EcuWidget::rebuildRenderData() {
     float contentHeight = CONTENT_LINES * dim.lineHeightNormal;
     float chipRowHeight = (contentHeight - (NUM_ROWS - 1) * rowGap) / NUM_ROWS;
 
-    // BOX-MODEL: the plan owns padding, chrome and the card (this panel has no
-    // caption at all); the widget states only its content — the chip grid.
+    // BOX-MODEL: the plan owns padding, chrome, the title band and the card; the
+    // widget states only its content — the chip grid.
     PanelWant want;
     want.contentW = contentWidth;
     want.sectionH = { contentHeight };

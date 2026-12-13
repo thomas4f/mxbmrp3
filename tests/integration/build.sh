@@ -25,7 +25,10 @@ BUILD_DIR="${ROOT}/build/cross"
 COV=()
 if [ "${MXBMRP3_COVERAGE:-}" = 1 ]; then
     BUILD_DIR="${ROOT}/build/cross-cov"
-    COV=(-B "${BUILD_DIR}" -DCMAKE_CXX_FLAGS=--coverage
+    # -fprofile-update=atomic: the plugin's worker threads bump the same arc
+    # counters as the game thread, and plain increments race; gcovr then rejects
+    # the report with NegativeHitsError (seen at plugin_thread.cpp:38 on 6 Dec).
+    COV=(-B "${BUILD_DIR}" "-DCMAKE_CXX_FLAGS=--coverage -fprofile-update=atomic"
          -DCMAKE_SHARED_LINKER_FLAGS=--coverage)
 fi
 

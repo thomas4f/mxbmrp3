@@ -25,6 +25,7 @@ using namespace PluginConstants::Math;
 
 using namespace map_hud_detail;
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void MapHud::renderRiders(const RotationCache& rotation,
                           float clipLeft, float clipTop, float clipRight, float clipBottom) {
     if (m_riderPositions.empty() || !m_bHasTrackData) {
@@ -45,12 +46,13 @@ void MapHud::renderRiders(const RotationCache& rotation,
     // Get plugin data to access rider names/numbers
     const PluginData& pluginData = PluginData::getInstance();
     int displayRaceNum = pluginData.getDisplayRaceNum();
-    // In a race, the leader wears the crown (looked up once, not per rider).
-    int leaderRaceNum = -1;
-    if (pluginData.isRaceSession()) {
-        const std::vector<int>& order = pluginData.getDisplayClassificationOrder();
-        if (!order.empty()) leaderRaceNum = order.front();
-    }
+    // Places, colours and the crown from the running order, so on Live updates
+    // "Gaps + order" as Standings shows them. Polled once here (leader()); the
+    // riders below read placeOf, so the whole pass reads one order.
+    RunningOrder& running = PluginData::getInstance().getRunningOrder();
+    const int runningLeader = running.leader();
+    // In a race, the leader wears the crown (looked up once, not per rider)
+    const int leaderRaceNum = pluginData.isRaceSession() ? runningLeader : -1;
 
     // Helper lambda to render a single rider (used for both passes)
     auto renderRider = [&](const Unified::TrackPositionData& pos, bool isLocalPlayer) {
@@ -132,8 +134,8 @@ void MapHud::renderRiders(const RotationCache& rotation,
             if (pluginData.isRaceSession()) {
                 const StandingsData* playerStanding = pluginData.getStanding(displayRaceNum);
                 const StandingsData* riderStanding = pluginData.getStanding(pos.raceNum);
-                int playerPosition = pluginData.getDisplayPositionForRaceNum(displayRaceNum);
-                int riderPosition = pluginData.getDisplayPositionForRaceNum(pos.raceNum);
+                int playerPosition = running.placeOf(displayRaceNum);
+                int riderPosition = running.placeOf(pos.raceNum);
                 int playerLaps = playerStanding ? playerStanding->numLaps : 0;
                 int riderLaps = riderStanding ? riderStanding->numLaps : 0;
 
@@ -177,7 +179,7 @@ void MapHud::renderRiders(const RotationCache& rotation,
         //
         // Not a setting: it only ever fires in a state that is already abnormal, and
         // the alternative it replaces shows strictly less. Zoom mode never reaches it
-        // (the view follows the player, so the player is always centred).
+        // (the view follows the player, so the player is always inside it).
         float centerXClip = screenX, centerYClip = screenY;
         applyOffset(centerXClip, centerYClip);
         const bool offMap = !isPointInClip(centerXClip, centerYClip);
@@ -316,7 +318,7 @@ void MapHud::renderRiders(const RotationCache& rotation,
             const int labelJustify = lp.justify;
 
             char labelStr[20];  // Sized for "P100" (5) + "#999" (5) = "P100#999" (9 + null)
-            int position = pluginData.getDisplayPositionForRaceNum(pos.raceNum);
+            int position = running.placeOf(pos.raceNum);
 
             if (MarkerLabel::format(m_labelMode, position, pos.raceNum,
                                     labelStr, sizeof(labelStr))) {
@@ -573,8 +575,8 @@ void MapHud::renderOffTrackPointer(const RotationCache& rotation,
     }
 
     // The direction from the MAP'S CENTRE, not from the player's icon: in zoom mode
-    // those are the same point, and the centre is the one that stays true if that
-    // ever stops being so.
+    // WITHOUT tilt those are the same point; with tilt the rider sits below the
+    // centre and the ring is centred on the map.
     const float centreX = (clipLeft + clipRight) * 0.5f;
     const float centreY = (clipTop + clipBottom) * 0.5f;
     // Undo the aspect squash before taking the angle, or the arrow points wrong
@@ -592,7 +594,7 @@ void MapHud::renderOffTrackPointer(const RotationCache& rotation,
 
     const float halfSize = 0.006f * m_fScale * m_fMarkerScale;
 
-    // A RING AROUND THE PLAYER, not the panel's edge.
+    // A RING AROUND THE PLAYER (around the map's centre -- see above), not the panel's edge.
     //
     // The edge is where this started, and on a 390px map it put the arrow ~240px
     // from the rider -- almost the furthest away it could be, reading as an

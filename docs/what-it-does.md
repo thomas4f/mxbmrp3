@@ -26,10 +26,10 @@ The plugin interface covers race data and drawing. Some features need more than 
 | Settings menu, dragging, hotkeys | Reads mouse and keyboard state from Windows, because the plugin interface has no input: the keyboard only while the game is in front, the mouse also over the companion window. Reads the clipboard when you paste, and opens links in your browser when you click one. It never sends input. | No | On |
 | Mouse wheel on lists | Windows has no wheel state to read, so while one of the plugin's lists can scroll, a handler sits in front of the game window's own and reads its wheel messages. It keeps one only while the cursor is over that list (for a HUD, with the pointer showing); every other message goes on to the game unchanged, and the handler is gone again once no list can scroll (if another program has since put its own handler in front of it, ours stays, passing everything on, and the wheel no longer scrolls the plugin's lists until the game restarts). | No | On |
 | Settings, stats, profiles, logs | Files in `Documents\PiBoSo\[Game]\mxbmrp3\` | No | On |
-| Diagnostics in the log | At launch, at the first frame and at shutdown, writes what a graphics problem is diagnosed from: Windows version, CPU, memory, monitors, the graphics card and driver as the game's OpenGL reports them, and the file names of the other DLLs loaded in the game, such as overlays or a ReShade-style `opengl32.dll`. File names only, never paths, and no other program is looked at | No | On |
+| Diagnostics in the log | At launch, at the first frame and at shutdown, writes what a graphics problem is diagnosed from: Windows version, CPU, memory, monitors, the graphics card and driver as the game's OpenGL reports them, and the file names of the other DLLs loaded in the game, such as overlays or a ReShade-style `opengl32.dll`. Also how the game's own window sits on its monitor (size, border, minimised, the display mode), again when that changes. File names only, never paths, and no other program is looked at | No | On |
 | Crash files | A Windows crash handler that writes a standard Windows crash dump (`.dmp`) to `crashes\`, then lets the crash continue exactly as it would have | Only a summary, with the usage survey | On |
-| Usage survey | An anonymous ping per launch; see [Privacy](../README.md#privacy) for exactly what | Yes | On; the installer asks first, a ZIP install starts with it off |
-| Update check | Asks GitHub for the latest release. **Install** downloads it, backs up the current version, and the new one loads the next time you start the game. | Yes | Notify; installs only when you click |
+| Usage survey | An anonymous ping per launch; see [Privacy](privacy.md) for exactly what | Yes | On; the installer asks first, a ZIP install starts with it off |
+| Update check | Asks GitHub for the latest release. **Install Update** downloads it, backs up the current version, and the new one loads the next time you start the game. | Yes | Notify; installs only when you click |
 | Steam friends | The game's own Steam connection: shows your Steam friends your track, server and session, and reads theirs for the Friends HUD. **Steam** (Settings > General) turns it on. | Through Steam | Off on a new install |
 | Discord | The Discord app on your PC, through its local connection | Through Discord | Off (MX Bikes) |
 | Track records | Fetches lap records from CBR or MXB-Ranked for the track and bike category | Yes | Off (MX Bikes) |
@@ -42,7 +42,7 @@ The plugin interface covers race data and drawing. Some features need more than 
 | Direct GL (experimental) | Draws the HUD into the game's frame itself instead of through the plugin interface's draw calls, and puts back every setting it touches | No | Off |
 | Achievements | Your own stats, on your PC | Only tiers reached, with the usage survey | On (MX Bikes) |
 
-For the files the plugin keeps, see [Data Files](../README.md#data-files).
+For the files the plugin keeps, see [Data Files](settings.md#data-files).
 
 ## Common questions
 
@@ -50,12 +50,12 @@ For the files the plugin keeps, see [Data Files](../README.md#data-files).
 
 **Will it change my controls?** No. It never touches the game's control bindings or any of the game's files. It reads your controller only for its own hotkeys, the Gamepad widget and rumble.
 
-**Will it delete anything, and how do I remove it?** It deletes only its own files. The uninstaller (Windows' **Installed apps**) removes the plugin, its `mxbmrp3_data` folder and its registry entry, and leaves your settings unless you tick the option to remove them. A ZIP install comes out by deleting those same files. An update from inside the plugin moves the current version to `plugins\mxbmrp3_update_backup\` before unpacking the new one, and moves it back if unpacking fails; the backup stays there until the next update, and the uninstaller removes it too. Step by step: [Uninstallation](../README.md#uninstallation).
+**Will it delete anything, and how do I remove it?** It deletes only its own files: on its first start after an update from 1.37 or older, the loose copies that version put in `plugins\mxbmrp3_data` that are byte for byte what it shipped (anything you changed stays). The uninstaller (Windows' **Installed apps**) removes the plugin, its `mxbmrp3_data.pkz`, Setup's `mxbmrp3_install.ini`, any `mxbmrp3_data` folder and its registry entry, and leaves your settings unless you tick the option to remove them. A ZIP install comes out by deleting those same files. An update from inside the plugin moves the current version to `plugins\mxbmrp3_update_backup\` before unpacking the new one, and moves it back if unpacking fails; the backup stays there until the next update, and the uninstaller removes it too. Step by step: [Uninstallation](../README.md#uninstallation).
 
-**Will an update install itself?** No. It tells you a new version exists and installs only when you click **Install**. The download is checked against the SHA-256 checksum GitHub publishes for it, and nothing is installed without one.
+**Will an update install itself?** No. It tells you a new version exists and installs only when you click **Install Update**. The download is checked against the SHA-256 checksum GitHub publishes for it, and nothing is installed without one.
 
 **Is it the cause of my crash?** Every point where the game calls the plugin is guarded, so a plugin error is logged instead of being thrown back at the game. If the game does crash, the crash file names the module that faulted, the plugin included, and the [known-crash list](../crash_analysis/KNOWN_GAME_CRASHES.md) collects the ones that turned out to be in the game itself.
 
-**What does it cost in frame rate?** It does its work inside the game's frame, about the same every frame, and while you ride it writes no files and makes no network calls on the game's thread. The **Performance** HUD shows its own time per frame, and [Getting the most FPS](../README.md#getting-the-most-fps) lists what costs the most.
+**What does it cost in frame rate?** It does its work inside the game's frame, about the same every frame, and while you ride it writes no files and makes no network calls on the game's thread. The **Performance** HUD shows its own time per frame, and [Getting the most FPS](tips.md#getting-the-most-fps) lists what costs the most.
 
 **Can I make it do something else?** Yes, you're free to change it. Changes that keep to the limits on this page are welcome in MXBMRP3; anything else belongs in a fork under a name of its own. [Building on MXBMRP3](https://github.com/thomas4f/mxbmrp3/blob/main/CONTRIBUTING.md#building-on-mxbmrp3) shows how.

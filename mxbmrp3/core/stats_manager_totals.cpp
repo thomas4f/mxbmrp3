@@ -108,9 +108,8 @@ const std::string& StatsManager::getMaxOdometerBikeName() const {
 }
 
 // BY VALUE, not by reference. The fallback is the ARGUMENT, so a reference
-// return handed back whatever the caller passed - fine for today's two call
-// sites, which both pass a member, and a dangle the first time someone passes
-// a temporary. A track name is read once per settings rebuild, never per frame,
+// return handed back whatever the caller passed - a dangle the first
+// time someone passes a temporary. A track name is read once per settings rebuild, never per frame,
 // so the copy costs nothing worth the trap.
 std::string StatsManager::getTrackDisplayName(const std::string& trackId) const {
     const auto it = m_trackNames.find(trackId);
@@ -161,8 +160,7 @@ int64_t StatsManager::getGlobalTotalPenaltyTimeMs() const {
 
 void StatsManager::recomputeDistinctCounts() const {
     // Keys are "trackId|bikeName"; a track counts once however many bikes were
-    // ridden on it, and a bike counts once from its odometer entry (created on
-    // the first context set, like the track+bike record).
+    // ridden on it, and a bike counts once it has a valid lap on any track.
     // A LAP, not a load. The entry below is created the moment a track and bike
     // are selected, so counting keys counted every track ever opened - which is
     // how "apparently I've ridden 328 different tracks" happened on stream. One

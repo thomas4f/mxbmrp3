@@ -363,17 +363,7 @@ void HotkeyManager::updateCapture() {
     }
     else if (m_captureType == CaptureType::CONTROLLER) {
         // Look for any controller button press
-        const ControllerButton buttons[] = {
-            ControllerButton::DPAD_UP, ControllerButton::DPAD_DOWN,
-            ControllerButton::DPAD_LEFT, ControllerButton::DPAD_RIGHT,
-            ControllerButton::START, ControllerButton::BACK,
-            ControllerButton::LEFT_THUMB, ControllerButton::RIGHT_THUMB,
-            ControllerButton::LEFT_SHOULDER, ControllerButton::RIGHT_SHOULDER,
-            ControllerButton::BUTTON_A, ControllerButton::BUTTON_B,
-            ControllerButton::BUTTON_X, ControllerButton::BUTTON_Y
-        };
-
-        for (ControllerButton btn : buttons) {
+        for (ControllerButton btn : BINDABLE_BUTTONS) {
             if (isControllerButtonClicked(btn)) {
                 setControllerBinding(m_captureAction, btn);
 
@@ -496,6 +486,16 @@ void HotkeyManager::updateTextCapture() {
     }
 }
 
+std::string HotkeyManager::pastedText(const char* text) {
+    std::string pasted;
+    constexpr size_t PASTE_MAX = 256;
+    for (size_t i = 0; text && text[i] != '\0' && i < PASTE_MAX; ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c >= 0x20 && c < 0x7F) pasted += static_cast<char>(c);
+    }
+    return pasted;
+}
+
 void HotkeyManager::pasteClipboardText() {
     if (!OpenClipboard(nullptr)) return;
     HANDLE data = GetClipboardData(CF_TEXT);
@@ -506,13 +506,7 @@ void HotkeyManager::pasteClipboardText() {
             // pasted is a whole name or URL, and one spliced into the old name
             // would normalize to neither. Raw (the caller normalizes), capped
             // generously so a URL fits.
-            std::string pasted;
-            constexpr size_t PASTE_MAX = 256;
-            for (size_t i = 0; text[i] != '\0' && i < PASTE_MAX; ++i) {
-                const unsigned char c = static_cast<unsigned char>(text[i]);
-                if (c >= 0x20 && c < 0x7F) pasted += static_cast<char>(c);
-            }
-            m_captureEdit.replaceAll(pasted);
+            m_captureEdit.replaceAll(pastedText(text));
             GlobalUnlock(data);
         }
     }

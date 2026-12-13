@@ -122,6 +122,9 @@ public:
     // measure both states in a row; anything else publishes it as the latest version,
     // with release notes longer than the Updates tab shows -- its tallest state.
     void testSetUpdateAvailable(const std::string& latest) {
+        // Every fresh launch starts a check now, and the test build's fails at
+        // once: wait it out, or its CHECK_FAILED can land after this state.
+        if (m_workerThread.joinable()) m_workerThread.join();
         {
             MutexLock lock(m_mutex);
             m_latestVersion = latest;
@@ -258,7 +261,8 @@ private:
     bool m_latestIsPrerelease MXB_GUARDED_BY(m_mutex);    // Whether the latest available version is a prerelease
     std::string m_tagSeenVersion MXB_GUARDED_BY(m_mutex);    // Version whose sidebar tag was seen (persisted)
     mutable Mutex m_mutex;
-    // joined-by: shutdown() (PluginManager::shutdown) + the re-arm join in
+    // joined-by: shutdown() (PluginManager::shutdown, and initialize()'s
+    // rollback) + the re-arm join in
     // checkForUpdates() before spawning a replacement.
     std::thread m_workerThread;
     std::atomic<bool> m_shutdownRequested;

@@ -366,8 +366,6 @@ void LeanWidget::addLeanArc(const GaugeCtx& g, const BikeTelemetryData& bikeData
     float arcThickness = barWidthRef * UI_ASPECT_RATIO;
 
     // Arc radius sized so the arc visually spans both rows
-    // The arc center is at the bottom of row 1, so radius = arcHeight positions
-    // the top of arc at row 1 start and bottom (opening) at row 2 end
     float outerRadius = arcHeight * 0.9f;  // Large arc covering most of 2 rows
     float innerRadius = outerRadius - arcThickness;
 
@@ -561,7 +559,7 @@ void LeanWidget::resetToDefaults() {
     setTextureVariant(0);  // No texture by default
     m_fBackgroundOpacity = 1.0f;  // Full opacity (100%)
     setScale(1.0f);
-    m_enabledRows = ROW_DEFAULT;  // All rows enabled
+    m_enabledRows = ROW_DEFAULT;  // Arc, lean value, steer bar (steer value off)
     m_bShowMaxMarkers = true;     // Max markers ON by default for lean/steer
     m_maxMarkerLingerFrames = 60; // ~1 second at 60fps
     m_fillColorMode = FillColorMode::RAMP;

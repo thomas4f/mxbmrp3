@@ -156,7 +156,7 @@ public:
     }
     int getTilt() const { return m_tiltDeg; }
 
-    // Track line width scale (percentage multiplier, 0.5-2.0)
+    // Track line width scale (percentage multiplier, 0.5-3.0)
     void setTrackWidthScale(float scale);
     float getTrackWidthScale() const { return m_fTrackWidthScale; }
 
@@ -582,7 +582,7 @@ private:
     // (TrackRibbonKey) can't help, because there the view transform changes every
     // frame. renderTrack() transforms these cached points to screen instead of
     // re-tessellating. The cache rebuilds only when the GENERATING inputs change:
-    // the LOD subdivision (m_detail + resolved lodSpacing) and whether straights are
+    // the LOD subdivision (the detail settings + resolved lodSpacing) and whether straights are
     // subdivided (m_bZoomEnabled). Track data changes invalidate it explicitly via
     // m_worldRibbonValid in updateTrackData(). NOTE (maintenance invariant): if you
     // make the emitted world points depend on a NEW input, add it to WorldRibbonKey

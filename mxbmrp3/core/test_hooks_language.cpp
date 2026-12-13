@@ -17,6 +17,7 @@
 
 #include "hud_manager.h"
 #include "i18n.h"
+#include "spotter_manager.h"
 #include "unit_region.h"
 #include "../hud/deck_hud.h"
 #include "../hud/settings_hud.h"
@@ -30,6 +31,11 @@ extern "C" {
 // What the Language row's step does: pick a pack by folder ("" = English).
 __declspec(dllexport) void MXBMRP3_Test_SetLanguage(const char* folder) {
     I18n::setLanguage(folder ? folder : "");
+}
+
+// What the Spotter tab's Language row does: 1 = English, 0 = same as menus.
+__declspec(dllexport) void MXBMRP3_Test_SpotterSpeakEnglish(int on) {
+    SpotterManager::getInstance().setSpeakEnglish(on != 0);
 }
 
 // Stand in a Windows regional format ("en-GB") for the units' System choice;

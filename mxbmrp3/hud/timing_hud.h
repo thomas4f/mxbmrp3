@@ -1,6 +1,7 @@
 // ============================================================================
 // hud/timing_hud.h
-// Timing HUD - a centered, stacked timing panel (default position: center of screen):
+// Timing HUD - a centered, stacked timing panel (default position: top centre, the
+// spot under the Dash it shares with Notices and the Gap Bar, center_stack.h):
 //
 //   |            1:23.456            |   <- current/frozen time (large, centered)
 //   | Session          +0:12.526    |   <- one row per chosen comparison: name (left),
@@ -113,7 +114,7 @@ inline constexpr ReadoutInfo READOUT_INFO[] = {
     { READOUT_FUEL,     N_("Fuel"),    N_("Fuel laps left"), "readout_fuel"  },
     // THE TWO TEXT ROWS, and the only ones whose value has no natural length. The
     // stack is CENTER_STACK_WIDTH_CHARS wide and that width is a contract with the
-    // Notices panel above it, so these truncate to fit rather than widening the
+    // Notices panel sharing its spot, so these truncate to fit rather than widening the
     // panel out of line with its neighbour -- see readoutTextBudget() below for
     // the budget and what it costs. Both read the value the Session panel already
     // prints, so the two panels cannot disagree about what server you are on.

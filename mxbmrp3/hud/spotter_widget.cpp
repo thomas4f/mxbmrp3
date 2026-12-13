@@ -2,8 +2,8 @@
 // hud/spotter_widget.cpp
 // See the header. Render shape: one centered text row on the standard widget
 // card, sized to the cue text. When no cue is live the widget renders nothing
-// and has empty bounds (it only becomes draggable while showing a cue —
-// enable the spotter and trigger one to place it).
+// and has empty bounds (open the Spotter tab to place it: a sample cue stands
+// in).
 // ============================================================================
 #include "spotter_widget.h"
 #include "../core/i18n.h"
@@ -137,7 +137,7 @@ float SpotterWidget::previewCardWidth(float scale) {
 }
 
 void SpotterWidget::resetToDefaults() {
-    m_bVisible = true;   // master gate is [Spotter] subtitles + enabled
+    m_bVisible = true;   // master gate is [Spotter] subtitles
     m_bShowTitle = false;
     setTextureVariant(0);
     m_fBackgroundOpacity = 0.66f;  // readable over track without a texture

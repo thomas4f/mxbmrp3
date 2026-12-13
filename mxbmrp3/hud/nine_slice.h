@@ -22,7 +22,7 @@
 // cut-and-save with no orientation table in between.
 //
 // NOTHING HERE GENERATES ART, and nothing should: an image editor is the
-// toolchain. tools/themeslice CUTS a master image into the 27 files and never
+// toolchain. tools/themeslice CUTS a master image into its .tga files and never
 // draws a pixel, which is the whole difference -- a generator hides the source, a
 // slicer keeps it (and copies the master in beside the slices, so it cannot go
 // missing).
@@ -146,7 +146,7 @@ inline float cellsToBorderY(float cells, float cellW, float aspect) {
 // The band's LEFT and RIGHT are flush with the frame's inner boundary (the caller
 // insets them by frameMarginX), and this makes the TOP flush too, so one clearance
 // governs all three sides. Whole cells on both axes, not equal pixels: the grid
-// is 10.56 x 12.672px at 1080p, so the two can't be both, and every other themed
+// is 10.56 x 11.88px at 1080p, so the two can't be both, and every other themed
 // margin quantises in cells.
 //
 // Two clamps, and they pull opposite ways on purpose:
@@ -185,8 +185,8 @@ inline float contentCardTop(float panelTop, float frameMarginY, float bandBottom
                             float gapY) {
     // ONE VISIBLE GAP UNDER THE BAND, and flush inside the frame when there is no band.
     //
-    // The gap is one term shared by all three boundaries -- see LayoutMetrics::
-    // sectionGap. The settings panel separates its cards by that same gap, so a band
+    // The gap is one term shared by all three boundaries -- see BaseHud::
+    // contentGapY. The settings panel separates its cards by that same gap, so a band
     // that hugged its card would make the plugin space its settings cards by a cell
     // and hug everywhere else.
     return (bandBottom > 0.0f) ? (bandBottom + gapY) : (panelTop + frameMarginY);

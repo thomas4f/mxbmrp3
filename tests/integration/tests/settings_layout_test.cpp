@@ -204,7 +204,7 @@ int countTooltipRows(const std::vector<std::string>& regions, const char* toolti
 // SPEED_UNIT_TOGGLE, FUEL_UNIT_TOGGLE and TEMP_UNIT_TOGGLE then left the enum
 // (the unit rows are shared dropdown descriptors, with System): three fewer
 // types, and every ordinal from 34 up dropped by three -- a pure renumbering.
-constexpr int kClickRegionTypeCount = 113;
+constexpr int kClickRegionTypeCount = 112;
 
 }  // namespace
 
@@ -451,20 +451,23 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     // OPEN_BRAPPED appended last: typecount 115 -> 116, no ordinal moved. The
     // Brapped button then joined the title band after the Find field, on every
     // tab: one region (115:brapped.open), strings 132 -> 133.
+    // RUMBLE_HUD_TOGGLE left ClickRegion::Type (nothing emitted or handled it):
+    // typecount 113 -> 112, every ordinal from 58 up one lower; every label and
+    // `strings` unchanged -- a pure renumbering.
     static const char* kGolden =
-        "49:general;49:appearance;49:hotkeys;49:riders;51:-;49:rumble;58:-;49:helmet;70:-;49:director;10:-;49"
-        ":stream_chat;71:-;49:spotter;86:-;49:achievements;37:-;49:updates;44:-;45:-;48:-;49:widgets;48:-;49:"
-        "decks;10:-;49:dash;10:-;49:map;10:-;49:notices;10:-;49:standings;10:-;49:friends;10:-;49:timing;10:"
-        "-;49:lap_log;10:-;49:gap_bar;10:-;49:records;10:-;49:pitboard;49:more;65:general.pb_scope;31:-;31:-;"
-        "65:general.reference;4:general.reference;3:general.reference;105:general.reference;65:general.freeze"
-        ";2:general.freeze;1:general.freeze;104:general.freeze;65:general.live_updates;4:general.live_updates"
-        ";3:general.live_updates;105:general.live_updates;65:general.auto_save;38:-;38:-;65:general.grid_snap"
-        ";32:-;32:-;65:general.screen_clamp;33:-;33:-;65:general.direct_gl;98:-;98:-;65:general.controller;"
-        "4:general.controller;3:general.controller;105:general.controller;65:general.steam_friends;65:general"
-        ".now_playing;65:general.web_server;41:-;41:-;65:general.web_port;42:-;43:-;65:general.auto_switch;46"
-        ":-;46:-;65:general.copy_profile;4:general.copy_profile;3:general.copy_profile;105:general.copy_profi"
-        "le;8:general.reset_profile;9:general.reset_all;50:-;6:-;64:-;109:find.field;112:brapped.open;typeco"
-        "unt=113;strings=131";
+        "49:general;49:appearance;49:hotkeys;49:riders;51:-;49:rumble;57:-;49:helmet;69:-;49:director;10:-;49"
+        ":stream_chat;70:-;49:spotter;85:-;49:achievements;37:-;49:updates;44:-;45:-;48:-;49:widgets;48:-;49:"
+        "decks;10:-;49:dash;10:-;49:map;10:-;49:notices;10:-;49:standings;10:-;49:friends;10:-;49:timing;10:-"
+        ";49:lap_log;10:-;49:gap_bar;10:-;49:records;10:-;49:pitboard;49:more;64:general.pb_scope;31:-;31:-;6"
+        "4:general.reference;4:general.reference;3:general.reference;104:general.reference;64:general.freeze;"
+        "2:general.freeze;1:general.freeze;103:general.freeze;64:general.live_updates;4:general.live_updates;"
+        "3:general.live_updates;104:general.live_updates;64:general.auto_save;38:-;38:-;64:general.grid_snap;"
+        "32:-;32:-;64:general.screen_clamp;33:-;33:-;64:general.direct_gl;97:-;97:-;64:general.controller;4:g"
+        "eneral.controller;3:general.controller;104:general.controller;64:general.steam_friends;64:general.no"
+        "w_playing;64:general.web_server;41:-;41:-;64:general.web_port;42:-;43:-;64:general.auto_switch;46:-;"
+        "46:-;64:general.copy_profile;4:general.copy_profile;3:general.copy_profile;104:general.copy_profile;"
+        "8:general.reset_profile;9:general.reset_all;50:-;6:-;63:-;108:find.field;111:brapped.open;typecount="
+        "112;strings=131";
 
     MESSAGE("General tab signature: " << sig);
     CHECK(sig == kGolden);
@@ -562,10 +565,10 @@ TEST_CASE("settings sidebar: the More row opens a page of its tabs") {
     host.draw();
     CHECK(host.activeTab() == "More");
     const std::string page = host.regionSignature();
-    CHECK(has(page, "65:radar"));
-    CHECK(has(page, "65:telemetry"));
-    CHECK(has(page, "65:session_charts"));
-    CHECK_FALSE(has(page, "65:riders"));
+    CHECK(has(page, "64:radar"));
+    CHECK(has(page, "64:telemetry"));
+    CHECK(has(page, "64:session_charts"));
+    CHECK_FALSE(has(page, "64:riders"));
     CHECK(count(page, "49:more;") == 1);   // the sidebar is the same height
 
     // A row's name opens its tab...
@@ -581,7 +584,7 @@ TEST_CASE("settings sidebar: the More row opens a page of its tabs") {
 
     host.clickAbout();
     host.draw();
-    CHECK_FALSE(has(host.regionSignature(), "65:radar"));
+    CHECK_FALSE(has(host.regionSignature(), "64:radar"));
 }
 
 // A More page row's icon switches its HUD, as a sidebar icon does, and the name

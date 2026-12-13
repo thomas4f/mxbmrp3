@@ -13,7 +13,7 @@
 // Alongside the dump, the filter writes a tiny savePath\\mxbmrp3\\pending_crash.json
 // marker (faulting module+offset, exception code, plugin version + game build at
 // crash time, and time) that AnalyticsManager reads on the NEXT launch to report the
-// crash (opt-in analytics only). The versions are pinned at crash time because the
+// crash (only while analytics is enabled). The versions are pinned at crash time because the
 // report is sent on a later launch that may be a different build. This is written
 // AFTER the dump with stack buffers + Win32 file I/O only - no network from the
 // filter - so it never jeopardizes the load-bearing .dmp.

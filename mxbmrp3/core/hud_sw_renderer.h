@@ -35,9 +35,9 @@ std::vector<uint8_t> readFile(const std::string& path);
 
 // FNV-1a over a frame's content: quads, strings, and the font/sprite
 // registration names (a lap time changing without any quad moving still has to
-// redraw). This is the identity behind the unchanged-frame skip in BOTH window
-// threads (companion + overlay) — one definition so the two cannot drift on
-// what "changed" means. Callers mix their own extras in (client size, `have`).
+// redraw). This is the identity behind the unchanged-frame skip in the companion
+// window thread — one definition of what "changed" means. Callers mix their
+// own extras in (client size, `have`).
 constexpr uint64_t kFrameHashSeed = 1469598103934665603ULL;  // FNV-1a offset basis
 inline uint64_t frameContentHash(const std::vector<SPluginQuad_t>& quads,
                                  const std::vector<SPluginString_t>& strings,

@@ -226,7 +226,7 @@ void BaseHud::addNeedleQuad(float centerX, float centerY, float angleRad,
 
     // Create needle as a trapezoid shape (flat tip, wider base)
     // The needle points from center outward in the direction of angleRad
-    // Uses clockwise vertex order and applyOffset() on each point individually
+    // Uses counter-clockwise vertex order (like every other quad) and applyOffset() on each point individually
 
     // Calculate tip center (pointing outward)
     float tipCenterX = centerX + std::sin(angleRad) * needleLength / UI_ASPECT_RATIO;
@@ -262,12 +262,13 @@ void BaseHud::addNeedleQuad(float centerX, float centerY, float angleRad,
     applyOffset(baseRightX, baseRightY);
     applyOffset(baseLeftX, baseLeftY);
 
-    // Create quad with clockwise vertex order: tipLeft -> tipRight -> baseRight -> baseLeft
-    // NOTE: Must use clockwise for proper rendering (counter-clockwise gets face-culled)
+    // Create quad with counter-clockwise vertex order, like every other quad:
+    // tipLeft -> tipRight -> baseRight -> baseLeft
+    // NOTE: Must be counter-clockwise for proper rendering (a clockwise quad gets face-culled)
     SPluginQuad_t needle;
     needle.m_aafPos[0][0] = tipLeftX;      // Front left
     needle.m_aafPos[0][1] = tipLeftY;
-    needle.m_aafPos[1][0] = tipRightX;     // Front right (clockwise)
+    needle.m_aafPos[1][0] = tipRightX;     // Front right (counter-clockwise)
     needle.m_aafPos[1][1] = tipRightY;
     needle.m_aafPos[2][0] = baseRightX;    // Back right
     needle.m_aafPos[2][1] = baseRightY;
@@ -506,15 +507,12 @@ void BaseHud::updateBackgroundQuadPosition(float startX, float startY, float wid
         if (const ThemeAsset* theme = activeTheme()) {
             // The covering rects were recorded in the OLD offset's space; the panel is
             // moving, so they move with it and the strips are re-cut against them.
-            // BOTH deltas read BEFORE m_bgRect* is overwritten below -- against the
-            // new rect they are identically zero, which is a silent no-op rather than
-            // a compile error.
-            const float dx = x - m_bgRectX;
+            // The delta is read BEFORE m_bgRect* is overwritten below -- against the
+            // new rect it is identically zero, which is a silent no-op rather than
+            // a compile error. Only y: the whole-body card takes the centre's own x.
             const float dy = y - m_bgRectY;
             emitThemedBackground(*theme, x, y, width, height, m_bgQuadFirst);
             m_bgRectX = x; m_bgRectY = y; m_bgRectW = width; m_bgRectH = height;
-            m_bandLeft += dx;     m_bandRight += dx;
-            m_bandTop += dy;      m_bandBottom += dy;
             m_wholeCardTop += dy; m_wholeCardBottom += dy;
             m_fillFirst = m_bgQuadFirst;   // re-arm: finalize consumes it (see there)
             finalizeThemedFill();
@@ -614,7 +612,7 @@ float BaseHud::calculateBackgroundHeight(int rowCount, bool includeTitle) const 
     // row", and having two answers is how a HUD sized through this helper could tile
     // differently from one that reserved its row directly -- the exact class of bug
     // check_hud_helpers.sh rule 7 exists for. Identical at the shipped metrics (the
-    // band is 0.042 against a 0.047 large row, so the max() picks the row either way);
+    // band is shorter than the 0.044 large row, so the max() picks the row either way);
     // the point is that it stays identical when the band grows.
     float titleHeight = (includeTitle && m_bShowTitle)
         ? titleRowHeight(dim.fontSizeLarge, dim.lineHeightLarge) : 0.0f;

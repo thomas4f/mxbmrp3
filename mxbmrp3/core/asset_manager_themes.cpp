@@ -4,6 +4,7 @@
 // and skins), the theme ini reader, and the theme geometry mapping.
 // ============================================================================
 #include "asset_manager.h"
+#include "data_pack.h"
 #include "asset_manager_internal.h"
 #include "../diagnostics/call_counters.h"
 #include "icon_resolve.h"
@@ -17,15 +18,16 @@
 #include <sstream>
 #include <fstream>
 
-// Scan themes/<name>/ for the three required sprites. A directory missing any of
-// them is skipped with a warning rather than half-registered -- a theme that can
-// only draw two of its three slices would render a visibly broken panel, and the
+// Scan themes/<name>/ for the nine required frame_ slices. A directory missing any
+// of them is skipped with a warning rather than half-registered -- a theme that
+// draws an incomplete frame would render a visibly broken panel, and the
 // user's setting would still name it.
 //
 // Sprite indices continue past the icon block (see discoverAssets), so the sw
 // renderer's `firstIcon` boundary classes them as icons. That is harmless: the
 // flag only picks a directory, and Renderer::tex() resolves path-style names
 // (which theme sprites use) before consulting it.
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void AssetManager::discoverThemes() {
     const std::string themesRoot = std::string(DISCOVERY_DIR) + "\\" + THEMES_SUBDIR;
     // A theme's slanted frame ends from `dir` (ThemeAsset::slantLeftSprite), for
@@ -52,32 +54,25 @@ void AssetManager::discoverThemes() {
             theme.slantRightAspect[back] = static_cast<float>(rw) / static_cast<float>(rh);
         }
     };
-    const std::string searchPath = themesRoot + "\\*";
 
-    WIN32_FIND_DATAA findData;
-    HANDLE hFind = FindFirstFileA(searchPath.c_str(), &findData);
-    if (hFind == INVALID_HANDLE_VALUE) {
+    if (!DataPack::dirExists(themesRoot)) {
         DEBUG_INFO_F("AssetManager: No themes directory (%s) - themed backgrounds unavailable", themesRoot.c_str());
         return;
     }
 
     std::vector<std::string> dirs;
-    do {
-        if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-        const std::string name = findData.cFileName;
-        if (name == "." || name == "..") continue;
-        dirs.push_back(name);
-    } while (FindNextFileA(hFind, &findData));
-    FindClose(hFind);
+    for (const DataPack::Entry& e : DataPack::list(themesRoot)) {
+        if (e.isDir) dirs.push_back(e.name);
+    }
 
     std::sort(dirs.begin(), dirs.end());
 
     // Themes start after the icon block.
     int spriteIndex = m_firstIconSpriteIndex + static_cast<int>(m_icons.size());
 
-    // A theme is three SLICE SETS of nine files each, named <set>_<part>.tga. The
-    // set names are the theme ini's section names -- frame, card, button -- so the
-    // file a skinner opens and the key that sizes it read the same.
+    // A theme is four SLICE SETS of nine files each, named <set>_<part>.tga --
+    // frame, card, button, title (plus the optional slant ends). The ini sections
+    // that size them are [panel], [content], [button] and [title].
     static const char* kCornerFiles[4] = {"corner_tl", "corner_tr", "corner_bl", "corner_br"};
     static const char* kEdgeFiles[4]   = {"edge_top", "edge_bottom", "edge_left", "edge_right"};
 
@@ -207,22 +202,16 @@ void AssetManager::discoverThemes() {
                 theme.iconOverrideShape[sprite] =
                     static_cast<int>(&icon - &m_icons[0]) + 1;
             }
-            const std::string iconSearch = iconDir + "*.tga";
-            WIN32_FIND_DATAA iconFind;
-            HANDLE hIcon = FindFirstFileA(iconSearch.c_str(), &iconFind);
-            if (hIcon != INVALID_HANDLE_VALUE) {
-                do {
-                    if (iconFind.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-                    std::string stem = iconFind.cFileName;
-                    const size_t dot = stem.find_last_of('.');
-                    if (dot != std::string::npos) stem = stem.substr(0, dot);
-                    if (theme.iconOverrides.count(stem)) continue;
-                    DEBUG_WARN_F("Theme '%s': icons\\%s.tga does not match any icon in the "
-                                 "base set, so it is ignored - a theme may restyle an icon, "
-                                 "not add one (put new glyphs in the user icons folder)",
-                                 dir.c_str(), stem.c_str());
-                } while (FindNextFileA(hIcon, &iconFind));
-                FindClose(hIcon);
+            for (const DataPack::Entry& e : DataPack::list(iconDir, "*.tga")) {
+                if (e.isDir) continue;
+                std::string stem = e.name;
+                const size_t dot = stem.find_last_of('.');
+                if (dot != std::string::npos) stem = stem.substr(0, dot);
+                if (theme.iconOverrides.count(stem)) continue;
+                DEBUG_WARN_F("Theme '%s': icons\\%s.tga does not match any icon in the "
+                             "base set, so it is ignored - a theme may restyle an icon, "
+                             "not add one (put new glyphs in the user icons folder)",
+                             dir.c_str(), stem.c_str());
             }
         }
 
@@ -373,7 +362,7 @@ void AssetManager::discoverThemes() {
 }
 
 // The optional per-theme ini (see packIniPath). It carries the WHOLE per-theme
-// surface -- the three slice sizes, the tint and card switches with their per-family
+// surface -- the panel/title/content/button box sizes, the tint and card switches with their per-family
 // overrides, [colors] and [fonts] -- and nothing else: no layout vocabulary, which
 // is why the unknown-key message below can name the entire surface in one line.
 //
@@ -383,6 +372,7 @@ void AssetManager::discoverThemes() {
 //
 // This is the walk itself, split out from readThemeIni() below only so that
 // function's try/catch wraps something without re-indenting a hundred lines.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 static void readThemeIniPairs(const std::string& iniPath, ThemeAsset& theme) {
     struct Ctx { ThemeAsset* t; const std::string* path; };
     Ctx ctx{ &theme, &iniPath };
@@ -392,8 +382,8 @@ static void readThemeIniPairs(const std::string& iniPath, ThemeAsset& theme) {
         Ctx& c = *static_cast<Ctx*>(raw);
         ThemeAsset& t = *c.t;
 
-        // [theme] name - OPTIONAL, exactly like a pad's [pad] name and a board's
-        // [board] name. Absent (or empty), the picker keeps showing the
+        // [pack] name - OPTIONAL, exactly like a pad's and a board's
+        // [pack] name. Absent (or empty), the picker keeps showing the
         // folder-derived title; present, it is the only way to spell something
         // the folder name cannot -- an acronym, or a title the directory has no
         // room for. Answered here with the other non-numeric keys, before the

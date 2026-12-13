@@ -4,14 +4,14 @@
 // Bar, Notices and Timing sharing ONE spot under it.
 //
 // The three shared that spot's predecessor -- the Dash's top -- until 1.33, as
-// alternatives to one another; the Dash shipping on made it a hidden spot, so they
+// alternatives to one another; the Dash taking the top spot made it a hidden one, so they
 // moved under it. They SHARE it like every other default group (default_slots.h):
 // two switched on overlap until the player drags one.
 //
 // UNSCALED, from layoutDefaults(): these are DEFAULT POSITIONS, written once into
 // each HUD's offset, and a HUD's own scale is a user setting applied afterwards.
 //
-// Deliberately NOT in widget_constants.h, which 26 headers include -- this needs
+// Deliberately NOT in widget_constants.h, which most HUD headers include -- this needs
 // layout_config.h, and putting that on a universally-included header is what makes
 // a one-line edit rebuild the whole project.
 // ============================================================================
@@ -68,7 +68,7 @@ inline float underDashBoxTop(const LayoutMetrics& L) {
 // So the block IS the section card's BORDER BOX, straight off the plan
 // (PanelBox::SectionGeom's top/bot, which are the drawn extent), and lands on the
 // card's outer edge on both axes BY CONSTRUCTION. A fixed cell of overhang cannot:
-// measured under both shipped themes the card interior is 3 cells and its outer edge
+// measured under the then-shipped themes the card interior is 3 cells and its outer edge
 // 4.67, so a 3 + 2 = 5 cell block crosses the border by a sixth of a cell rather than
 // meeting it. Asking the plan leaves no second expression of the card's edge to
 // disagree with.

@@ -4,6 +4,7 @@
 // ============================================================================
 #include "asset_manager.h"
 #include "atomic_file_writer.h"
+#include "data_pack.h"
 #include "../diagnostics/call_counters.h"
 #include "icon_resolve.h"
 #include "layout_config.h"
@@ -17,7 +18,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
-#include <fstream>
 #include <iterator>
 
 AssetManager& AssetManager::getInstance() {
@@ -51,8 +51,8 @@ void AssetManager::discoverAssets(const char* savePath) {
     m_totalTextureSprites = 0;
     m_firstIconSpriteIndex = 0;
 
-    // Discover assets in order (fonts, textures, icons, themes).
-    // Themes are LAST on purpose: their sprite indices sit past the icon block, so
+    // Discover assets in order (fonts, textures, icons, themes, then the packs).
+    // Themes come AFTER the icons on purpose: their sprite indices sit past the icon block, so
     // adding or removing a theme cannot shift a texture or icon index (those are
     // persisted in user settings as variant/shape numbers).
     discoverFonts();
@@ -77,6 +77,7 @@ void AssetManager::discoverAssets(const char* savePath) {
 void AssetManager::syncUserAssets(const char* savePath) {
     if (!savePath || savePath[0] == '\0') {
         DEBUG_INFO("AssetManager: No savePath provided, skipping user asset sync");
+        DataPack::housekeeping(std::string());
         return;
     }
 
@@ -104,6 +105,10 @@ void AssetManager::syncUserAssets(const char* savePath) {
     CreateDirectoryA((userBaseDir + "\\" + WEB_SUBDIR + "\\fonts").c_str(), NULL);
     CreateDirectoryA((userBaseDir + "\\" + WEB_SUBDIR + "\\icons").c_str(), NULL);
 
+    // Before the sync: leftovers of an older version go first, so the copies the
+    // sync is about to make are never mistaken for them (data_pack.h).
+    DataPack::housekeeping(userBaseDir);
+
     // Check if user override directory has any content to sync
     DWORD attrs = GetFileAttributesA(userBaseDir.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
@@ -112,35 +117,18 @@ void AssetManager::syncUserAssets(const char* savePath) {
 
     DEBUG_INFO_F("AssetManager: Syncing user assets from %s", userBaseDir.c_str());
 
-    // Ensure destination directories exist. CreateDirectoryA creates ONE level
-    // only, so the parent (plugins\) is created explicitly first: in the game it
-    // always exists (this DLL is loaded from it), but on a bare tree - the test
-    // harness's fresh build directory, i.e. every CI run - a missing parent made
-    // every CreateDirectoryA/CopyFileA below fail with ERROR_PATH_NOT_FOUND and
-    // the whole sync silently no-op. Pinned by gauges_migration_test, which
-    // run_tests.sh now runs against a wiped plugins tree.
+    // Destination folders are created by syncDirectory only when it copies a
+    // file: with nothing of the player's to sync, plugins\ keeps no loose data
+    // folder at all and everything is read from the pack (data_pack.h).
     const std::string discoveryDir = DISCOVERY_DIR;
-    CreateDirectoryA(discoveryDir.substr(0, discoveryDir.find('\\')).c_str(), NULL);
-    CreateDirectoryA(DISCOVERY_DIR, NULL);
-
-    std::string destFonts = std::string(DISCOVERY_DIR) + "\\" + FONTS_SUBDIR;
-    std::string destTextures = std::string(DISCOVERY_DIR) + "\\" + TEXTURES_SUBDIR;
-    std::string destIcons = std::string(DISCOVERY_DIR) + "\\" + ICONS_SUBDIR;
-    std::string destWeb = std::string(DISCOVERY_DIR) + "\\" + WEB_SUBDIR;
-
-    CreateDirectoryA(destFonts.c_str(), NULL);
-    CreateDirectoryA(destTextures.c_str(), NULL);
-    CreateDirectoryA(destIcons.c_str(), NULL);
-    CreateDirectoryA(destWeb.c_str(), NULL);
-
+    std::string destFonts = discoveryDir + "\\" + FONTS_SUBDIR;
+    std::string destTextures = discoveryDir + "\\" + TEXTURES_SUBDIR;
+    std::string destIcons = discoveryDir + "\\" + ICONS_SUBDIR;
+    std::string destWeb = discoveryDir + "\\" + WEB_SUBDIR;
     std::string destWebLogos = destWeb + "\\logos";
     std::string destWebJs = destWeb + "\\js";
     std::string destWebFonts = destWeb + "\\fonts";
     std::string destWebIcons = destWeb + "\\icons";
-    CreateDirectoryA(destWebLogos.c_str(), NULL);
-    CreateDirectoryA(destWebJs.c_str(), NULL);
-    CreateDirectoryA(destWebFonts.c_str(), NULL);
-    CreateDirectoryA(destWebIcons.c_str(), NULL);
 
     // Sync each asset type. The web overlay is organized into subfolders
     // (js/ fonts/ icons/), so each is synced individually — the top-level "*.*"
@@ -161,6 +149,18 @@ void AssetManager::syncUserAssets(const char* savePath) {
     syncDirectory(userBaseDir + "\\" + WEB_SUBDIR + "\\js", destWebJs, "*.js");
     syncDirectory(userBaseDir + "\\" + WEB_SUBDIR + "\\fonts", destWebFonts, "*.ttf");
     syncDirectory(userBaseDir + "\\" + WEB_SUBDIR + "\\icons", destWebIcons, "*.svg");
+}
+
+// Create `dir` and every missing parent. CreateDirectoryA makes one level only,
+// and a destination like plugins\mxbmrp3_data\web\js may be wholly missing now
+// that nothing creates the data folder up front. The parent chain matters on a
+// bare tree too (a fresh test directory), where it used to make the whole sync
+// silently no-op -- pinned by gauges_migration_test.
+static void createDirectoryChain(const std::string& dir) {
+    for (size_t pos = dir.find('\\'); pos != std::string::npos; pos = dir.find('\\', pos + 1)) {
+        CreateDirectoryA(dir.substr(0, pos).c_str(), NULL);
+    }
+    CreateDirectoryA(dir.c_str(), NULL);
 }
 
 void AssetManager::syncDirectory(const std::string& sourceDir, const std::string& destDir, const char* extension) {
@@ -199,6 +199,7 @@ void AssetManager::syncDirectory(const std::string& sourceDir, const std::string
             }
 
             std::string sourcePath = sourceDir + "\\" + findData.cFileName;
+            createDirectoryChain(destDir);
             if (CopyFileA(sourcePath.c_str(), destPath.c_str(), FALSE)) {
                 DEBUG_INFO_F("AssetManager: Copied user asset: %s", findData.cFileName);
             } else {
@@ -212,51 +213,45 @@ void AssetManager::syncDirectory(const std::string& sourceDir, const std::string
 }
 
 void AssetManager::discoverFonts() {
-    std::string searchPath = std::string(DISCOVERY_DIR) + "\\" + FONTS_SUBDIR + "\\*.fnt";
-
-    WIN32_FIND_DATAA findData;
-    HANDLE hFind = FindFirstFileA(searchPath.c_str(), &findData);
-
-    if (hFind == INVALID_HANDLE_VALUE) {
+    const std::string fontDir = std::string(DISCOVERY_DIR) + "\\" + FONTS_SUBDIR;
+    const std::vector<DataPack::Entry> files = DataPack::list(fontDir, "*.fnt");
+    if (files.empty()) {
         DEBUG_WARN_F("AssetManager: No fonts found in %s\\%s", DISCOVERY_DIR, FONTS_SUBDIR);
         return;
     }
 
     int fontIndex = 1;  // Game engine uses 1-based font indices
-    do {
-        if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-            std::string filename = findData.cFileName;
+    for (const DataPack::Entry& entry : files) {
+        if (entry.isDir) continue;
+        const std::string& filename = entry.name;
 
-            // Remove .fnt extension
-            size_t dotPos = filename.rfind('.');
-            std::string baseName = (dotPos != std::string::npos) ? filename.substr(0, dotPos) : filename;
+        // Remove .fnt extension
+        size_t dotPos = filename.rfind('.');
+        std::string baseName = (dotPos != std::string::npos) ? filename.substr(0, dotPos) : filename;
 
-            FontAsset font;
-            font.filename = baseName;
-            font.displayName = generateDisplayName(baseName);
-            font.fontIndex = fontIndex++;
-            // The glyph table only (not the atlas), so text can be cut to the
-            // width the game will draw it at: fitChars.
-            {
-                std::ifstream in(std::string(DISCOVERY_DIR) + "\\" + FONTS_SUBDIR + "\\" + filename, std::ios::binary);
-                std::array<uint8_t, hudassets::FNT_TABLE_BYTES> table;
-                if (in.read(reinterpret_cast<char*>(table.data()), static_cast<std::streamsize>(table.size())) &&
-                    hudassets::decodeFntAdvances(table.data(), table.size(), font.advance.data())) {
-                    // A share of the cell HEIGHT; build-space x is 16:9 wide.
-                    for (float& a : font.advance) a /= PluginConstants::UI_ASPECT_RATIO;
-                    font.measured = true;
-                }
+        FontAsset font;
+        font.filename = baseName;
+        font.displayName = generateDisplayName(baseName);
+        font.fontIndex = fontIndex++;
+        // The glyph table only (not the atlas), so text can be cut to the
+        // width the game will draw it at: fitChars.
+        {
+            std::vector<uint8_t> table;
+            if (DataPack::readPrefix(fontDir + "\\" + filename, hudassets::FNT_TABLE_BYTES, table) &&
+                table.size() == hudassets::FNT_TABLE_BYTES &&
+                hudassets::decodeFntAdvances(table.data(), table.size(), font.advance.data())) {
+                // A share of the cell HEIGHT; build-space x is 16:9 wide.
+                for (float& a : font.advance) a /= PluginConstants::UI_ASPECT_RATIO;
+                font.measured = true;
             }
-
-            m_fontNameToIndex[baseName] = m_fonts.size();
-            m_fonts.push_back(font);
-
-            DEBUG_INFO_F("AssetManager: Found font [%d] %s (%s)",
-                font.fontIndex, font.filename.c_str(), font.displayName.c_str());
         }
-    } while (FindNextFileA(hFind, &findData));
 
-    FindClose(hFind);
+        m_fontNameToIndex[baseName] = m_fonts.size();
+        m_fonts.push_back(font);
+
+        DEBUG_INFO_F("AssetManager: Found font [%d] %s (%s)",
+            font.fontIndex, font.filename.c_str(), font.displayName.c_str());
+    }
 
     // SECOND PASS: pair each heavier cut with the Regular it belongs to. Two
     // passes because discovery order is the directory's, so "Roboto-Medium" can
@@ -279,12 +274,10 @@ void AssetManager::discoverFonts() {
 }
 
 void AssetManager::discoverTextures() {
-    std::string searchPath = std::string(DISCOVERY_DIR) + "\\" + TEXTURES_SUBDIR + "\\*.tga";
+    const std::vector<DataPack::Entry> files =
+        DataPack::list(std::string(DISCOVERY_DIR) + "\\" + TEXTURES_SUBDIR, "*.tga");
 
-    WIN32_FIND_DATAA findData;
-    HANDLE hFind = FindFirstFileA(searchPath.c_str(), &findData);
-
-    if (hFind == INVALID_HANDLE_VALUE) {
+    if (files.empty()) {
         DEBUG_WARN_F("AssetManager: No textures found in %s\\%s", DISCOVERY_DIR, TEXTURES_SUBDIR);
         // Sprite indices are 1-BASED (0 is reserved for SOLID_COLOR), so with no
         // textures at all the icon block still starts at 1 -- exactly what the
@@ -300,21 +293,17 @@ void AssetManager::discoverTextures() {
     // First pass: collect all variants and group by base name
     std::map<std::string, std::vector<int>> variantMap;
 
-    do {
-        if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-            std::string filename = findData.cFileName;
-            std::string baseName;
-            int variant;
+    for (const DataPack::Entry& entry : files) {
+        if (entry.isDir) continue;
+        std::string baseName;
+        int variant;
 
-            if (parseTextureFilename(filename, baseName, variant)) {
-                variantMap[baseName].push_back(variant);
-            } else {
-                DEBUG_WARN_F("AssetManager: Could not parse texture filename: %s", filename.c_str());
-            }
+        if (parseTextureFilename(entry.name, baseName, variant)) {
+            variantMap[baseName].push_back(variant);
+        } else {
+            DEBUG_WARN_F("AssetManager: Could not parse texture filename: %s", entry.name.c_str());
         }
-    } while (FindNextFileA(hFind, &findData));
-
-    FindClose(hFind);
+    }
 
     // Second pass: build texture assets with sorted variants
     // Sort base names for consistent ordering
@@ -368,25 +357,20 @@ void AssetManager::discoverTextures() {
 }
 
 void AssetManager::discoverIcons() {
-    std::string searchPath = std::string(DISCOVERY_DIR) + "\\" + ICONS_SUBDIR + "\\*.tga";
+    const std::vector<DataPack::Entry> files =
+        DataPack::list(std::string(DISCOVERY_DIR) + "\\" + ICONS_SUBDIR, "*.tga");
 
-    WIN32_FIND_DATAA findData;
-    HANDLE hFind = FindFirstFileA(searchPath.c_str(), &findData);
-
-    if (hFind == INVALID_HANDLE_VALUE) {
+    if (files.empty()) {
         DEBUG_WARN_F("AssetManager: No icons found in %s\\%s", DISCOVERY_DIR, ICONS_SUBDIR);
         return;
     }
 
     // Collect all icon filenames
     std::vector<std::string> iconFiles;
-    do {
-        if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-            iconFiles.push_back(findData.cFileName);
-        }
-    } while (FindNextFileA(hFind, &findData));
-
-    FindClose(hFind);
+    iconFiles.reserve(files.size());
+    for (const DataPack::Entry& entry : files) {
+        if (!entry.isDir) iconFiles.push_back(entry.name);
+    }
 
     // Sort alphabetically for consistent ordering
     std::sort(iconFiles.begin(), iconFiles.end());
@@ -412,8 +396,6 @@ void AssetManager::discoverIcons() {
         m_firstIconSpriteIndex + static_cast<int>(m_icons.size()) - 1);
 }
 
-// Copy every pack type's user folder across. The table it walks is PACK_TYPES in
-// the header, which is also where the reason it is a table lives.
 // See the declaration for why this exists and why it reads the USER's folder.
 //
 // The generated pack always states `base = classic`, which does two jobs at once:
@@ -510,6 +492,8 @@ void AssetManager::migrateLegacyGaugeArt(const std::string& userBaseDir) {
                  "Settings > Widgets", copied);
 }
 
+// Copy every pack type's user folder across. The table it walks is PACK_TYPES in
+// the header, which is also where the reason it is a table lives.
 void AssetManager::syncAllPackTypes(const std::string& userBaseDir) {
     if (userBaseDir.empty()) return;
     for (const PackType& pt : PACK_TYPES) {
@@ -531,8 +515,6 @@ void AssetManager::syncPackDirectories(const std::string& sourceRoot, const std:
     HANDLE hFind = FindFirstFileA(searchPath.c_str(), &findData);
     if (hFind == INVALID_HANDLE_VALUE) return;   // no user themes; not an error
 
-    CreateDirectoryA(destRoot.c_str(), NULL);
-
     int synced = 0;
     do {
         if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
@@ -541,7 +523,6 @@ void AssetManager::syncPackDirectories(const std::string& sourceRoot, const std:
 
         const std::string src = sourceRoot + "\\" + name;
         const std::string dst = destRoot + "\\" + name;
-        CreateDirectoryA(dst.c_str(), NULL);
         if (mediaPattern) syncDirectory(src, dst, mediaPattern);
         syncDirectory(src, dst, "*.ini");
         // ONE fixed subfolder, not recursion: a theme's optional icon overrides. The
@@ -554,7 +535,6 @@ void AssetManager::syncPackDirectories(const std::string& sourceRoot, const std:
             const std::string iconSrc = src + "\\" + ICONS_SUBDIR;
             if (GetFileAttributesA(iconSrc.c_str()) != INVALID_FILE_ATTRIBUTES) {
                 const std::string iconDst = dst + "\\" + ICONS_SUBDIR;
-                CreateDirectoryA(iconDst.c_str(), NULL);
                 syncDirectory(iconSrc, iconDst, "*.tga");
             }
         }
@@ -709,8 +689,8 @@ float AssetManager::digitInk(int fontIndex) const {
         // first rebuild finds them read.
         font.digitInk = 0.0f;
         try {
-            std::ifstream in(std::string(DISCOVERY_DIR) + "\\" + FONTS_SUBDIR + "\\" + font.filename + ".fnt", std::ios::binary);
-            const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            std::vector<uint8_t> bytes;
+            DataPack::readFile(std::string(DISCOVERY_DIR) + "\\" + FONTS_SUBDIR + "\\" + font.filename + ".fnt", bytes);
             if (!bytes.empty()) font.digitInk = hudassets::measureFntDigitInk(bytes.data(), bytes.size());
         } catch (...) {
             DEBUG_WARN_F("AssetManager: could not measure font %s", font.filename.c_str());
@@ -814,7 +794,7 @@ const ThemeAsset* AssetManager::activeIconTheme() const {
 
 int AssetManager::getIconSpriteIndex(const std::string& name) const {
     // Theme first, base second -- and per NAME, so a theme that overrides three
-    // icons inherits the rest rather than having to ship all 112.
+    // icons inherits the rest rather than having to ship them all.
     const ThemeAsset* theme = activeIconTheme();
     return IconResolve::spriteForName(name, getBaseIconSpriteIndex(name),
                                       theme ? &theme->iconOverrides : nullptr);
@@ -893,11 +873,9 @@ float AssetManager::getTextureAspectRatio(int spriteIndex) const {
 
 bool AssetManager::readTgaDimensions(const std::string& path, int& width, int& height) {
     // TGA header: bytes 12-13 = width, bytes 14-15 = height (little-endian uint16)
-    std::ifstream file(path, std::ios::binary);
-    if (!file.is_open()) return false;
-
-    unsigned char header[18];
-    if (!file.read(reinterpret_cast<char*>(header), 18)) return false;
+    std::vector<uint8_t> bytes;
+    if (!DataPack::readPrefix(path, 18, bytes) || bytes.size() < 18) return false;
+    const uint8_t* header = bytes.data();
 
     width = header[12] | (header[13] << 8);
     height = header[14] | (header[15] << 8);

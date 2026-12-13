@@ -76,7 +76,7 @@ void PluginData::updateRealTimeGaps() {
     }
 
     // Only notify if something actually changed - and coalesce to at most one
-    // Standings notification per GAP_NOTIFY_INTERVAL_MS (see the member
+    // Standings notification per m_gapNotifyIntervalMs (see the member
     // comment). A skipped notify is carried in m_gapNotifyPending and flushed
     // by a later call, so the final change is never lost while callbacks keep
     // arriving; once they stop, the session transition events notify Standings

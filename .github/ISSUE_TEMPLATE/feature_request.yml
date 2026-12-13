@@ -10,7 +10,7 @@ body:
         Describe the feature and the situation where you'd use it. If it's about
         an existing HUD/widget/overlay element, name it — and note that many
         things are already configurable (settings UI, INI keys, web overlay
-        settings, custom.css), so it's worth a quick look at the README first.
+        settings, custom.css), so it's worth a quick look at the [documentation](https://github.com/thomas4f/mxbmrp3/blob/main/docs/README.md) first.
     validations:
       required: true
   - type: textarea

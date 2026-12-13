@@ -16,6 +16,7 @@
 #include <cmath>
 #include <algorithm>
 #include <functional>
+#include <string>
 
 // Member function of SettingsHud - handles click events for Rumble tab.
 // Only the toggles live here: the per-effect Light/Heavy/Min/Max stepper arrows
@@ -36,7 +37,7 @@ bool SettingsHud::handleClickTabRumble(const ClickRegion& region) {
     };
 
     switch (region.type) {
-        // Note: RUMBLE_TOGGLE is handled in common handlers (settings_hud.cpp)
+        // Note: RUMBLE_TOGGLE is handled in common handlers (settings_hud_input.cpp)
         // so it works regardless of which tab is active
 
         // Master settings always use global config (never stored per-bike)
@@ -93,15 +94,13 @@ bool SettingsHud::handleClickTabRumble(const ClickRegion& region) {
             setDataDirty();
             return true;
 
-        // Note: RUMBLE_HUD_TOGGLE is handled in common handlers (settings_hud.cpp)
-        // so it works regardless of which tab is active
-
         default:
             return false;
     }
 }
 
 // Static member function of SettingsHud - inherits friend access to RumbleHud
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
     RumbleHud* hud = ctx.parent->getRumbleHud();
     if (!hud) return nullptr;
@@ -117,7 +116,6 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
     // Active config for effect settings (global or per-bike based on mode)
     RumbleConfig& rumbleConfig = XInputReader::getInstance().getRumbleConfig();
     ColorConfig& colors = ColorConfig::getInstance();
-    // panelWidth is actually contentAreaWidth (from contentAreaStartX to right edge)
     float rowWidth = ctx.rowSpanWidth();
 
     // === RUMBLE SECTION ===
@@ -195,12 +193,18 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
         return &reader.getRumbleConfig() == boundConfig;
     };
 
+    // On an outside page (settings_outline.h) each cell is "<effect> - <column>",
+    // a split effect's rows "<effect> Front" / "<effect> Rear" under its header.
+    SettingsOutline::State& outline = ctx.parent->m_outline;
+    std::string splitName, splitEnglish;   // the open split's header, empty outside one
+
     // One slider cell over a descriptor, with the rumble post-step work and the
     // profile-binding guard above.
     auto addEffectCell = [&](float x, const char* value, SettingsHud::SteppedControl control,
-                             const std::function<void()>& postStep, bool muted) {
+                             const std::function<void()>& postStep, bool muted, const char* column) {
         control.postStep = postStep;
         control.valid = configStillActive;
+        if (outline.recording) outline.cellColumn = column;
         ctx.addInlineSteppedControl(x, value, valueChars, control, nullptr, true, nullptr, muted);
     };
 
@@ -235,10 +239,20 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
         // Effect name
         ctx.parent->addString(name, effectX, ctx.currentY, PluginConstants::Justify::LEFT,
             PluginConstants::Fonts::getNormal(), colors.getSecondary(), ctx.fontSize);
+        if (outline.recording) {
+            const char* english = I18n::englishOf(name);
+            outline.cellRow = name;
+            outline.cellRowEnglish = english ? english : name;
+            if (!splitName.empty() && outline.cellRowEnglish.rfind("- ", 0) == 0) {   // "- Front"
+                const std::string side = outline.cellRowEnglish.substr(2);
+                outline.cellRow = splitName + " " + I18n::tr(side.c_str());
+                outline.cellRowEnglish = splitEnglish + " " + side;
+            }
+        }
 
         // Light / Heavy motor strength: "Off" at 0, else a percentage. Muted from
         // the percent, not the float, to match the text (no FP edge).
-        auto strengthCell = [&](float x, float& strength) {
+        auto strengthCell = [&](float x, float& strength, const char* column) {
             char valueStr[8];
             const int percent = static_cast<int>(std::round(strength * 100.0f));
             if (percent <= 0) {
@@ -247,10 +261,10 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
                 snprintf(valueStr, sizeof(valueStr), "%d%%", percent);
             }
             addEffectCell(x, valueStr, SettingsHud::SteppedControl::percentFloat(&strength, nullptr),
-                postStep, percent <= 0);
+                postStep, percent <= 0, column);
         };
-        strengthCell(lightX, effect.lightStrength);
-        strengthCell(heavyX, effect.heavyStrength);
+        strengthCell(lightX, effect.lightStrength, TR("Light"));
+        strengthCell(heavyX, effect.heavyStrength, TR("Heavy"));
 
         // Min / Max input thresholds, in the effect's display unit
         auto formatInput = [&](char* out, size_t size, float value) {
@@ -267,11 +281,14 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
         char minStr[12];
         formatInput(minStr, sizeof(minStr), effect.minInput);
         addEffectCell(minX, minStr, SettingsHud::SteppedControl::fixedFloat(&effect.minInput,
-            inputStep, 0.0f, inputLimit, nullptr), postStep, !effect.isEnabled());
+            inputStep, 0.0f, inputLimit, nullptr), postStep, !effect.isEnabled(), TR("Min"));
         char maxStr[12];
         formatInput(maxStr, sizeof(maxStr), effect.maxInput);
         addEffectCell(maxX, maxStr, SettingsHud::SteppedControl::fixedFloatDynamicLo(&effect.maxInput,
-            inputStep, &effect.minInput, inputLimit, nullptr), postStep, !effect.isEnabled());
+            inputStep, &effect.minInput, inputLimit, nullptr), postStep, !effect.isEnabled(), TR("Max"));
+        outline.cellRow.clear();
+        outline.cellRowEnglish.clear();
+        outline.cellColumn = nullptr;
 
         ctx.currentY += ctx.lineHeightNormal;
     };
@@ -293,9 +310,18 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
         }
         return ctx.currentY;
     };
-    auto addSplitRegion = [&](float rowY, SettingsHud::ClickRegion::Type toggleType) {
+    // The caret on an outside page: a toggle, "<effect> - Front and rear".
+    auto addSplitRegion = [&](float rowY, SettingsHud::ClickRegion::Type toggleType, const char* effectName,
+                              bool split) {
+        const int region = static_cast<int>(ctx.parent->m_clickRegions.size());
         ctx.parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
             markerX, rowY, gutterW, ctx.lineHeightNormal, toggleType, nullptr));
+        const std::string label = std::string(effectName) + " - " + TR("Front and rear");
+        const int item = outline.row(label.c_str(), split ? TR("On") : TR("Off"), nullptr, true, region, region);
+        if (item < 0) return;
+        const char* english = I18n::englishOf(effectName);
+        outline.items[static_cast<size_t>(item)].idBase = std::string(english ? english : effectName) + ".split";
+        outline.toggle(item, split);
     };
 
     // Draw a bare effect-name row (the parent header above the Front/Rear rows when split).
@@ -321,17 +347,20 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
     const float bumpsY = drawSplitMarker(bumpsSplit);
     if (bumpsSplit) {
         drawEffectHeader(TR("Bumps"), "rumble.bumps");
-        addSplitRegion(bumpsY, SettingsHud::ClickRegion::RUMBLE_SUSP_SPLIT_TOGGLE);
+        addSplitRegion(bumpsY, SettingsHud::ClickRegion::RUMBLE_SUSP_SPLIT_TOGGLE, TR("Bumps"), rumbleConfig.suspensionSplit);
+        splitName = TR("Bumps");
+        splitEnglish = "Bumps";
         addRumbleRow(TR("- Front"), rumbleConfig.suspensionEffectFront,
             1.0f, 50.0f, true, 1.0f, "rumble.bumps",
             &rumbleConfig.suspensionSplitInitialized);
         addRumbleRow(TR("- Rear"), rumbleConfig.suspensionEffectRear,
             1.0f, 50.0f, true, 1.0f, "rumble.bumps",
             &rumbleConfig.suspensionSplitInitialized);
+        splitName.clear();
     } else {
         addRumbleRow(TR("Bumps"), rumbleConfig.suspensionEffect,
             1.0f, 50.0f, true, 1.0f, "rumble.bumps");
-        addSplitRegion(bumpsY, SettingsHud::ClickRegion::RUMBLE_SUSP_SPLIT_TOGGLE);
+        addSplitRegion(bumpsY, SettingsHud::ClickRegion::RUMBLE_SUSP_SPLIT_TOGGLE, TR("Bumps"), rumbleConfig.suspensionSplit);
     }
     addRumbleRow(TR("Slide"), rumbleConfig.slideEffect,
         1.0f, 90.0f, true, 1.0f, "rumble.slide");
@@ -341,17 +370,20 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
     const float lockupY = drawSplitMarker(lockupSplit);
     if (lockupSplit) {
         drawEffectHeader(TR("Lockup"), "rumble.lockup");
-        addSplitRegion(lockupY, SettingsHud::ClickRegion::RUMBLE_LOCKUP_SPLIT_TOGGLE);
+        addSplitRegion(lockupY, SettingsHud::ClickRegion::RUMBLE_LOCKUP_SPLIT_TOGGLE, TR("Lockup"), rumbleConfig.brakeLockupSplit);
+        splitName = TR("Lockup");
+        splitEnglish = "Lockup";
         addRumbleRow(TR("- Front"), rumbleConfig.brakeLockupEffectFront,
             0.05f, 1.0f, false, 1.0f, "rumble.lockup",
             &rumbleConfig.brakeLockupSplitInitialized);
         addRumbleRow(TR("- Rear"), rumbleConfig.brakeLockupEffectRear,
             0.05f, 1.0f, false, 1.0f, "rumble.lockup",
             &rumbleConfig.brakeLockupSplitInitialized);
+        splitName.clear();
     } else {
         addRumbleRow(TR("Lockup"), rumbleConfig.brakeLockupEffect,
             0.05f, 1.0f, false, 1.0f, "rumble.lockup");
-        addSplitRegion(lockupY, SettingsHud::ClickRegion::RUMBLE_LOCKUP_SPLIT_TOGGLE);
+        addSplitRegion(lockupY, SettingsHud::ClickRegion::RUMBLE_LOCKUP_SPLIT_TOGGLE, TR("Lockup"), rumbleConfig.brakeLockupSplit);
     }
     addRumbleRow(TR("Wheelie"), rumbleConfig.wheelieEffect,
         1.0f, 90.0f, true, 1.0f, "rumble.wheelie");

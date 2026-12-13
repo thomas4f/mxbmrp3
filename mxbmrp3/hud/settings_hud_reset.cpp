@@ -207,17 +207,22 @@ void SettingsHud::resetTabGeneral() {
 
 void SettingsHud::resetTabAppearance() {
     // Appearance tab - reset display (units/clock format), fonts, and colors. These
-    // map 1:1 to the [Display]/[Fonts]/[Colors] INI sections (no other tab touches
-    // them), so restore them straight from the factory-default snapshot — the same
-    // path the full reset uses — instead of by hand. Adding a new [Display] key no
-    // longer requires updating this tab's reset.
-    // ...minus the two [Display] toggles the General tab shows and resets. A tab's
-    // Reset restores what that tab can change and nothing else. [Messages] is the
-    // Messages row; its other keys are what the startup messages have told, not a
-    // setting, so they stay.
+    // are the [Display]/[Fonts]/[Colors] INI sections, so restore them straight
+    // from the factory-default snapshot — the same path the full reset uses —
+    // instead of by hand. Adding a new [Display] key no longer requires updating
+    // this tab's reset.
+    // ...minus the [Display] keys that are not this tab's: the two toggles the
+    // General tab shows and resets, the Widgets tab's Pointer row (menuOnlyCursor,
+    // reset by resetTabWidgets) and whether the Toggles strip is folded
+    // (togglesCollapsed, the strip's own state; no tab shows it). A tab's Reset
+    // restores what that tab can change and nothing else: pinned by
+    // reset_tab_test.cpp's [Display] case. [Messages] is the Messages row; its
+    // other keys are what the startup messages have told, not a setting, so they
+    // stay.
     SettingsManager::getInstance().resetGlobalSectionsToFactoryDefaults(
         HudManager::getInstance(), {"Display", "Fonts", "Colors", "Messages"},
         {{ "Display", "gridSnapping" }, { "Display", "screenClamping" },
+         { "Display", "menuOnlyCursor" }, { "Display", "togglesCollapsed" },
          { "Messages", "lastLine" }, { "Messages", "welcomed" }, { "Messages", "dashTried" }});
     // Mark all HUDs dirty so they pick up new colors
     if (m_idealLap) m_idealLap->setDataDirty();
@@ -352,7 +357,7 @@ void SettingsHud::resetTabUpdates() {
     // Update settings map 1:1 to the [Updates] snapshot section. Replay it (same
     // path as the full reset), but leave the "Check for Updates" mode (the master
     // on/off toggle) alone — like a HUD's visibility in the resetHud path, the
-    // master state is preserved here; full "Reset all settings" disables it instead.
+    // master state is preserved here; full "Reset all settings" puts it back to Notify.
     UpdateChecker::UpdateMode mode = UpdateChecker::getInstance().getMode();
     SettingsManager::getInstance().resetGlobalSectionsToFactoryDefaults(
         HudManager::getInstance(), {"Updates"});
@@ -389,8 +394,7 @@ void SettingsHud::resetTabSpotter() {
     SpotterManager::getInstance().setSubtitlesEnabled(wasSubtitles);
     // The tab's Appearance rows edit the SpotterWidget, which is a per-profile HUD and
     // therefore not in [Spotter] at all - the section replay above cannot see it.
-    // (The Director tab needs no equivalent: its widget's position and scale are
-    // written INTO [Director] as hudX/hudY/hudScale/hudOpacity.)
+    // (The Director tab needs no equivalent: it has no widget of its own any more.)
     SettingsManager::getInstance().resetHudsToFactoryDefaults(
         HudManager::getInstance(), {"SpotterWidget"}, /*keepVisibility=*/true);
 }

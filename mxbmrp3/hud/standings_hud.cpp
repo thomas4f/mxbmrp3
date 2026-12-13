@@ -183,9 +183,8 @@ void StandingsHud::rebuildLayout() {
     // Update background quad position
     updateBackgroundQuadPosition(START_X, START_Y, hudDim.backgroundWidth, hudDim.backgroundHeight);
 
-    // Update player row highlight quad position if the optional legacy row
-    // background is enabled. Default behavior (accent-colored name) emits no
-    // quad and skips this entirely.
+    // Update the player row band (on by default; off via INI, where the
+    // accent-coloured name marks the row and no quad exists, skipping this).
     if (m_cachedHighlightQuadIndex >= 0 && m_cachedHighlightQuadIndex < static_cast<int>(m_quads.size()) &&
         m_cachedPlayerIndex >= 0 && m_cachedPlayerIndex < rowsToRender) {
         float highlightY = hudDim.contentStartY + hudDim.titleHeight + hudDim.headerHeight + (m_cachedPlayerIndex * dim.lineHeightNormal);

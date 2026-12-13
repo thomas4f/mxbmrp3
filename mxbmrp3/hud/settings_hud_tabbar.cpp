@@ -131,8 +131,7 @@ const char* SettingsHud::tabIconName(int tabId, BaseHud* tabHud) const {
 // reference.
 // ==========================================================================
 
-// Shared dim level for "inactive" tab icons (disabled toggles + non-toggle section
-// tabs) so they read as equally subdued; enabled toggles stay at full opacity.
+// Dim level for a disabled toggle's icon; enabled toggles stay at full opacity.
 constexpr float INACTIVE_ICON_OPACITY = 0.5f;
 
 
@@ -154,7 +153,7 @@ bool SettingsHud::drawTabIcon(float x, float y, const char* iconName, unsigned l
 }
 
 // Draws a tab's enable/disable toggle in semantic colours: POSITIVE when enabled,
-// NEGATIVE when disabled (a disabled icon lightens 10% on hover as an affordance).
+// NEGATIVE when disabled (any icon lightens on hover as an affordance).
 // Falls back to the legacy "[x]"/"[ ]" text when no icon is available.
 // Call right after pushing the tab's toggle ClickRegion so the hover check targets it.
 void SettingsHud::drawTabToggle(int tabId, float x, float y, const char* iconName, bool enabled,
@@ -257,4 +256,13 @@ bool SettingsHud::addDisclosureCaret(float cx, float cy, float halfSize, bool op
     // Rotation is in uniform space: (cos, sin) of the turn, clockwise on screen.
     addRotatedSpriteQuad(cx, cy, halfSize, open ? -1.0f : 0.0f, open ? 0.0f : 1.0f, caret, color);
     return true;
+}
+
+BaseHud* SettingsHud::tabHud(int tabId) const {
+    const TabDescriptor* tabDesc = findTabDescriptor(tabId);
+    if (!tabDesc) return nullptr;
+    // previewHud first: it exists for the tabs whose HUD is not the one the
+    // sidebar checkbox names. See TabDescriptor.
+    if (tabDesc->previewHud) return tabDesc->previewHud(*this);
+    return tabDesc->hud ? tabDesc->hud(*this) : nullptr;
 }

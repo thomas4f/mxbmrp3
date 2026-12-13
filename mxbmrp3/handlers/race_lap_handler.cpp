@@ -15,6 +15,7 @@
 #endif
 #include <ctime>
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
     HANDLER_NULL_CHECK(psRaceLap);
 
@@ -24,9 +25,10 @@ void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
     // For a 3-lap race, RaceLap fires 3 times with lapNum = 1, 2, 3.
     //
     // Usage in this handler:
-    // - Finish detection (line ~62): use lapNum directly (1-indexed count)
-    // - Lap log storage (line ~105): subtract 1 for 0-indexed internal storage
-    // - New lap setup (lines ~158, ~162): lapNum is the new lap starting
+    // - Finish detection (isFinished): use lapNum directly (1-indexed count)
+    // - Lap log storage (completedLapNumZeroIndexed): subtract 1 for 0-indexed
+    //   internal storage
+    // - New lap setup (setCurrentLapNumber): lapNum is the new lap starting
     // =========================================================================
 
     // RaceLap events fire for ALL riders (includes spectated players)
@@ -60,8 +62,8 @@ void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
     // the next time they cross S/F after the timer expires. Timed+laps sessions run
     // extra laps after the clock, so their finish is detected via the lap-based
     // finishLap path (isRiderFinished) instead — marking finished here would fly the
-    // checkered flag a lap or two early (sessionFinished feeds StandingsHud only;
-    // every other consumer already uses isRiderFinished).
+    // checkered flag a lap or two early (sessionFinished feeds StandingsHud, the
+    // dash's rider rows and the spotter; the rest already use isRiderFinished).
     if (sessionData.sessionTimeExpired && sessionData.sessionNumLaps <= 0) {
         data.setRiderSessionFinished(psRaceLap->raceNum);
     }

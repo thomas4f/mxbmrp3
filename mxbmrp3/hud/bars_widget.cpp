@@ -110,7 +110,7 @@ void BarsWidget::rebuildRenderData() {
     // Calculate bar dimensions
     float barWidth = PluginUtils::calculateMonospaceTextWidth(BAR_WIDTH_CHARS, dims.fontSize);
     float halfBarWidth = barWidth * 0.5f;  // For split bars (FBR/RBR, FSU/RSU)
-    float barSpacing = PluginUtils::calculateMonospaceTextWidth(1, dims.fontSize) * BAR_SPACING_CHARS;  // 0.5 char spacing
+    float barSpacing = PluginUtils::calculateMonospaceTextWidth(1, dims.fontSize) * BAR_SPACING_CHARS;  // 0.4 char spacing
     // THREE LINES, like every gauge beside it, with the letters on the same line
     // as a neighbouring compass's cardinals.
     //
@@ -188,7 +188,8 @@ void BarsWidget::rebuildRenderData() {
     const float labelTextY = inkCenteredY(labelBandTop, labelInk, labelFontSize);
 
     // Get current values - throttle and front brake always available from inputTelemetry
-    // (history buffers are only populated when TelemetryHud is visible)
+    // (history buffers are only populated when a history consumer -- Telemetry HUD,
+    // Dash telemetry page, Inputs deck -- is visible)
     float throttleValue = inputTelemetry.throttle;
     float frontBrakeValue = inputTelemetry.frontBrake;
 
@@ -548,7 +549,7 @@ void BarsWidget::resetToDefaults() {
     setScale(1.0f);
     setPosition(cellsX(109), cellsY(74));
 #if GAME_HAS_TYRE_TEMP
-    // GP Bikes: include engine temp by default (has reliable temp data)
+    // (COL_DEFAULT already carries COL_ENGINE_TEMP on every game; the OR is a no-op)
     m_enabledColumns = COL_DEFAULT | COL_ENGINE_TEMP;
 #else
     m_enabledColumns = COL_DEFAULT;

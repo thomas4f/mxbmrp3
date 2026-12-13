@@ -25,11 +25,11 @@
 //     bytes, and each is drawn as its own glyph. Hyphens here; the README is
 //     free to use whatever it likes.
 //
-// AND A BUDGET. This page is currently the TALLEST tab, so its length sets the
+// AND A BUDGET. This page is among the TALLEST tabs, and the tallest sets the
 // height of the settings panel on every other tab too, and the panel does not
 // scroll. settings_render_test holds the whole thing to one screen WITH
-// developer mode on, which is the tighter of the two cases (it adds a row to
-// General) and the one a 31-row draft of this text overflowed at 1.012 screens.
+// developer mode on, which is the tighter of the two cases (it adds rows to
+// several tabs) and the one a 31-row draft of this text overflowed at 1.012 screens.
 // ============================================================================
 #include "settings_layout.h"
 #include "../settings_hud.h"
@@ -45,7 +45,7 @@ BaseHud* SettingsHud::renderTabAbout(SettingsLayoutContext& ctx) {
     ColorConfig& colors = ColorConfig::getInstance();
 
     // The version rides the heading's HINT slot rather than a row of its own:
-    // this page is the tallest tab and sets the panel height everywhere (see the
+    // this page is among the tallest tabs, which set the panel height (see the
     // budget above), and the hint draws on the heading's OWN line, so it costs
     // nothing vertically. An About page is where people look for a version -- the
     // settings footer next to it is only a button, and the number is otherwise

@@ -3,6 +3,16 @@
 ###############################################################################
 * text=auto
 
+# Shipped data checks out with LF everywhere, Windows included, so a Windows
+# build packs the same bytes as git holds (and as a Linux build packs): the
+# startup cleanup matches loose files against git's bytes, and pack.py's
+# same-tree-same-bytes promise needs it (tools/datapack/pack.py). Applies only
+# to files git detects as text.
+mxbmrp3_data/**          eol=lf
+LICENSE                  eol=lf
+THIRD_PARTY_LICENSES.md  eol=lf
+tools/datapack/shipped_history.txt eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

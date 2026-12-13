@@ -56,7 +56,7 @@ namespace ColorPalette {
     // color_config.cpp are what stop the two drifting apart, since this header
     // cannot include plugin_constants.h -- that include runs the other way.
     //
-    // NO GRAPHITE. The Graphite skin is #646464, which is DARK_GRAY above,
+    // NO GRAPHITE. The Graphite skin is #646464, which is GRAPHITE above,
     // bit-for-bit -- so it is already selectable and a second entry would be a
     // duplicate `case` label in getColorName, i.e. a build error rather than a
     // subtle one. The palette is a set of colours, not a list of skins.

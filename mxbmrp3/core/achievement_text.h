@@ -12,7 +12,7 @@
 // sentence and its widest progress numbers are held under TAB_ROW_CHARS there.
 //
 // THE SPACING AND FIGURE RULES these implement are stated once, at Unit in
-// achievements.h, because they bind the catalogue's sentences as tightly as
+// achievement_types.h, because they bind the catalogue's sentences as tightly as
 // they bind this code.
 // ============================================================================
 #pragma once
@@ -117,8 +117,8 @@ inline void formatValue(Unit unit, double value, char* buffer, size_t bufferSize
             // Steady Hands sat at exactly 47 and could not name its session.
             //
             // MINUTES ARE "min", NOT "m", AND THAT IS NOT A STYLE CHOICE. The
-            // Air group renders metres as "60 m", so a bare "30m" differs from
-            // a distance by one space -- and "Ride 30m in another rider's
+            // Air group renders metres as "60m", so a bare "30m" is written
+            // exactly like a distance -- and "Ride 30m in another rider's
             // roost" read as a distance to every reviewer who saw it. Three
             // letters cost two per row; being read as the wrong quantity costs
             // the row. Hours and seconds are unambiguous and stay single.

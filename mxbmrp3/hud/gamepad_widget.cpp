@@ -87,7 +87,7 @@ void GamepadWidget::update() {
     // XInputReader DIRECTLY (not PluginData), so the InputTelemetry dirty flag
     // alone would freeze it in modes with no telemetry callbacks (replay,
     // spectate) — instead a POD snapshot of the controller state is the change
-    // signal. An idle controller at 480fps skips the few-hundred-quad rebuild
+    // signal. An idle controller at 480fps skips the rebuild
     // entirely; a moving one rebuilds at most once per render frame, as before.
     const XInputData& xinput = XInputReader::getInstance().getData();
     const bool inputChanged = !m_hasRenderedInput ||
@@ -124,7 +124,7 @@ void GamepadWidget::rebuildRenderData() {
     const float charW = fontSize * GamepadLayout::kCharRatio;    // one char == one cell here
     const float lineH = fontSize * GamepadLayout::kLineRatio;
     const float padH  = charW * GamepadLayout::kPadChars;
-    const float padV  = lineH;                    // vertical padding (HUD_VERTICAL == NORMAL when authored)
+    const float padV  = lineH;                    // vertical padding: one row, as authored
 
     float stickHeight = STICK_HEIGHT_LINES * lineH;
 

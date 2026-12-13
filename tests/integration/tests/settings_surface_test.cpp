@@ -405,7 +405,7 @@ TEST_CASE("switching the caption band off shrinks its block by the band's border
 //
 // A card's clearance from its content is border + padding per side. The settings
 // panel paid it horizontally -- contentOverhangL/R have always carried
-// cardBorderOverhangX beside the pad -- and vertically it paid the padding alone,
+// cardBorderX() beside the pad -- and vertically it paid the padding alone,
 // because cardPadTopY/BotY were the box term and nothing else. So raising
 // `[content] border` grew a HUD's card AROUND its rows and drove the settings
 // panel's card ART over its own text. Reported as "the content of huds and widgets

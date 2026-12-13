@@ -793,8 +793,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 The two licenses below are referenced by the font and icon entries above. They
 are reproduced here in full because both make doing so a condition of
 redistributing the covered files (OFL 1.1 section 2; Apache 2.0 section 4a),
-and this file is what ships with the plugin - in the release zip and, via the
-installer, into `mxbmrp3_data\`.
+and this file is what ships with the plugin - in the release zip and, on every
+install route, inside `mxbmrp3_data.pkz`.
 
 ## SIL Open Font License, Version 1.1
 

@@ -40,13 +40,15 @@
 // deletion at all -- an NSIS macro re-deriving the `legacy != canonical` rule
 // would delete the canonical ini of any pack named after its own type.
 //
-// Existence is tested by opening rather than through GetFileAttributes, so this
-// header stays free of <windows.h> and compiles into the Linux unit tests. The
-// calls happen at discovery and on RELOAD_CONFIG, never per frame.
+// Existence is asked of DataPack (loose file or the shipped pack) rather than
+// GetFileAttributes, so this header stays free of <windows.h> and compiles into
+// the Linux unit tests. The calls happen at discovery and on RELOAD_CONFIG,
+// never per frame.
 // ============================================================================
 #pragma once
 
-#include <fstream>
+#include "data_pack.h"
+
 #include <string>
 
 namespace PackIni {
@@ -129,8 +131,7 @@ inline Resolved resolve(const std::string& dir, const std::string& packName,
 }
 
 inline bool fileExists(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    return f.is_open();
+    return DataPack::exists(path);
 }
 
 // The filesystem overload. It differs from the template above only in its 4th

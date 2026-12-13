@@ -250,6 +250,7 @@ PanelWant ToggleStripWidget::stripWant(const ScaledDimensions& dim, int controls
     return want;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void ToggleStripWidget::rebuildRenderData() {
     clearStrings();
     m_quads.clear();

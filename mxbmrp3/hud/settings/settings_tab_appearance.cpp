@@ -86,7 +86,6 @@ static SettingsHud::CycleControl unitCycle(UnitSetting<E>* setting, E metric, co
     return c;
 }
 
-// Static member function of SettingsHud
 // A font category's list: FontConfig::cycleFont's ring, in its order -- Default
 // (follows the theme; picking it un-pins the category), then every face but the
 // emphasis companions.
@@ -152,6 +151,7 @@ static SettingsHud::CycleControl colorCycle(ColorSlot slot) {
     return c;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     ctx.addTabTooltip("appearance");
 
@@ -378,7 +378,7 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     ctx.endColumns();
 
     // (Grid Snap / Screen Clamp placement toggles live on the General tab's
-    // Behavior section; still persisted under [Display].)
+    // Preferences section; still persisted under [Display].)
 
     // === FONTS SECTION ===
     ctx.addSectionHeading(TR("Fonts"));
@@ -398,10 +398,10 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
         const bool isDefaultFont =
             std::strcmp(fontConfig.getFontName(category),
                         FontConfig::getThemeOrDefaultFontName(category)) == 0;
-        // The value goes through the shared field like every other row's: the
-        // shipped names (13-21 characters, "RobotoMono-Regular" renders as "Roboto
-        // Mono Regular") fit it whole, and a user font with a longer name is cut at
-        // the field rather than running through the ">" arrow beside it.
+        // The value goes through the shared field like every other row's: a name
+        // longer than the 17-character field ("RobotoMono-Regular" renders as
+        // "Roboto Mono Regular", 19) is cut at it rather than running through the
+        // ">" arrow beside it.
         //
         // NOTHING AFTER THE CONTROL. "Default" is simply one of the values the cycler
         // steps through, and the row reads as every other row on the tab. Trailing
@@ -414,7 +414,7 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     };
 
     // TWO COLUMNS of three, label then the face's name: six full-width rows left
-    // most of each row empty. The longest shipped name loses a character or two
+    // most of each row empty. The longer shipped names are cut
     // at the field, as a user font with a long name already did.
     constexpr int FONT_LABEL_CHARS = 8;   // "Strong", "Digits" and the like
     ctx.beginColumns(2, 6, FONT_LABEL_CHARS);

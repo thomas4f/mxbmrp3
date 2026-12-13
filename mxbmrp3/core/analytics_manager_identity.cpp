@@ -137,11 +137,17 @@ void AnalyticsManager::loadAndUpdateIdentity(const char* savePath) {
         j["firstSeen"] = m_firstSeenUnix;
         j["launchCount"] = m_launchCount;
         j["sessionStart"] = m_sessionStartUnix;   // for next-launch crash-duration recovery
-        // The writer reports failure rather than throwing. A corrupt file that
-        // could not be replaced (read-only, locked by another instance) is
-        // repaired again next launch and reports identity_repair again, so say
-        // which file it was, once per launch, instead of letting that pass as
-        // a completed repair.
+        // The writer reports failure rather than throwing, and a corrupt file
+        // that could not be replaced (read-only, locked by another instance) is
+        // repaired again next launch and reports identity_repair again. WHO
+        // SAYS SO depends on where the write runs. In a real launch the disk
+        // writer is already up (PluginManager starts it first), so submit()
+        // queues and returns true: a failure is then the writer's own warning,
+        // which names the path, and nothing here. The line below is for a write
+        // that ran inline (writer not running: the test harness, or a caller
+        // before start()), the only case submit() returns false for. Not
+        // flushed to find out: that would park the game thread on the disk at
+        // launch for the sake of a second log line.
         if (!AtomicFileWriter::submit(path, j.dump(2))) {
             DEBUG_WARN_F("AnalyticsManager: analytics file not written, the %s stays for next launch: %s",
                          existingCorrupt ? "corrupt file" : "previous one", path.c_str());

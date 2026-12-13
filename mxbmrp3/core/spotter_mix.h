@@ -214,6 +214,7 @@ inline bool isMixToken(const std::string& tok) {
 // playback like any missing chunk and the cue falls back to TTS rather than
 // dropping the word. False only for text no filename can carry (a character
 // outside ASCII letters, digits, spaces and . , ' - : or a number past 999).
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 inline bool spokenChunks(const std::string& spoken, std::vector<std::string>& out) {
     std::vector<std::string> words;
     std::string w;

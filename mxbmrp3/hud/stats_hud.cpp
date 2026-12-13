@@ -166,6 +166,7 @@ void StatsHud::rebuildLayout() {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 void StatsHud::rebuildRenderData() {
     clearStrings();
     m_quads.clear();

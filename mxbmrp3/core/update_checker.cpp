@@ -200,7 +200,16 @@ void UpdateChecker::workerThread() {
             return;
         }
 
+#if defined(MXBMRP3_TEST_BUILD)
+        // The test build never asks GitHub. Every fresh launch starts a check, so a
+        // real fetch would put the network (and its rate limit) under every headless
+        // test and let the Updates tab's status depend on it. Fail at once instead:
+        // the state machine still runs, deterministically.
+        error = "no network in the test build";
+        const bool success = false;
+#else
         bool success = fetchLatestRelease(latestVersion, error);
+#endif
 
         if (m_shutdownRequested) {
             return;

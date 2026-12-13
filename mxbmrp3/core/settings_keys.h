@@ -523,7 +523,7 @@ namespace Settings {
             constexpr Setting HOT_THRESHOLD = {"hotThreshold", "Hot tyre threshold in Celsius (default 130)"};
             constexpr Setting ROW_BARS = {"row_bars", "Show temperature bars (1 = on, default; 0 = off)"};
             constexpr Setting ROW_VALUES = {"row_values", "Show temperature values (1 = on, default; 0 = off)"};
-            constexpr Setting SHOW_LABELS = {"showLabels", "Show L/M/R and F/R labels (1 = on, default; 0 = off)"};
+            constexpr Setting SHOW_LABELS = {"showLabels", "Show L/M/R labels (1 = on, default; 0 = off)"};
         }
     #endif
 
@@ -663,7 +663,7 @@ namespace Settings {
             constexpr Setting HAZARD_GRACE_PERIOD_MS = {"hazardGracePeriodMs", "Grace period after race start in ms (0-60000, default 10000)"};
             constexpr Setting BLUE_FLAG_AWARENESS_DISTANCE = {"blueFlagAwarenessDistance", "Blue flag detection range in meters (10-500, default 100.0)"};
             constexpr Setting GAP_NOTIFY_INTERVAL_MS = {"gapNotifyIntervalMs", "Min interval between live-gap HUD refreshes in ms; 0=refresh on every change (0-1000, default 100)"};
-            constexpr Setting PLUGIN_THREAD = {"pluginThread", "EXPERIMENTAL: run the plugin's callbacks + HUD render build on its own thread so hiccups never stall the game frame (1=on, 0=off default). Read once at startup"};
+            constexpr Setting PLUGIN_THREAD = {"pluginThread", "EXPERIMENTAL: run the plugin's callbacks + HUD render build on its own thread so hiccups never stall the game frame (1=on, 0=off default). Applies on reload"};
             constexpr Setting HW_ACCEL = {"hwAccel", "GPU-render the companion window via D3D11 (4x MSAA, bilinear sampling) instead of the software rasterizer; falls back automatically when unavailable (1=on default, 0=software). Applies when a window next opens"};
             constexpr Setting GL_IN_GAME = {"glInGame", "EXPERIMENTAL: draw the in-game HUD inside the GAME'S OWN OpenGL context instead of handing primitives to the engine (1=on, 0=off default). It draws into the game's own framebuffer, so game capture sees it exactly as it sees the rest of the HUD. Falls back to engine rendering on any failure"};
             constexpr Setting RENDER_PROBE_QUADS = {"renderProbeQuads", "DEBUG: emit N extra synthetic quads each frame for the ENGINE to draw, to measure its per-primitive render cost differentially (sweep N with uncapped FPS at a fixed spot, watch frame time rise; slope = engine cost). 0=off default"};

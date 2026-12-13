@@ -441,7 +441,6 @@ __declspec(dllexport) int SpectateVehicles(int _iNumVehicles, void* _pVehicleDat
 __declspec(dllexport) int SpectateCameras(int _iNumCameras, void* _pCameraData, int _iCurSelection, int* _piSelect)
 {
 	try {
-		// TODO: Camera switching not yet implemented
 		return PluginManager::getInstance().handleSpectateCameras(_iNumCameras, _pCameraData, _iCurSelection, _piSelect);
 	} API_GUARD_CATCH("SpectateCameras")
 	return 0;

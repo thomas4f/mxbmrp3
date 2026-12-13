@@ -17,6 +17,9 @@
 //     the English spotter pack's line.
 //  5. A voice pack the player selected keeps the spotter in ITS language:
 //     no Swedish words or session names inside its English lines.
+//  6. [Spotter] spoken_language=english keeps the spotter on the English lines and
+//     words under Swedish menus, is written back by a save, and the Spotter
+//     tab's Language row moves it both ways while the game runs.
 // The pure halves (the [Words] parse, the census, the shipped file's
 // completeness) are tests/unit/test_spotter_language.cpp's.
 // ============================================================================
@@ -146,5 +149,40 @@ TEST_CASE("spotter language: a selected voice pack keeps the spotter in one lang
     CHECK_MESSAGE(log.find("Qualify is go, fifteen minutes.") != std::string::npos, log);
     CHECK(log.find("femton") == std::string::npos);
     CHECK(log.find("Kval") == std::string::npos);
+    host.shutdown();
+}
+
+// --- 6. Swedish menus, English spotter: the player's choice on the Spotter
+// tab. The voice half (an English Windows voice on "System default") has no
+// SAPI to run against here; test_spotter_tts_voice.cpp pins its rule.
+TEST_CASE("spotter language: set to English, the spotter stays English under translated menus") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\spotter_sv_english\\";
+    stage(save);
+    const Synced cleanup;
+    PluginHost host(dllPath());
+    openSession(host, save, "spoken_language=english\n");
+
+    host.session(QUALIFY, 0, 900000);
+    std::string log = host.spotterCueLog();
+    CHECK_MESSAGE(log.find("Qualify underway, fifteen minutes.") != std::string::npos, log);
+    CHECK(log.find("femton") == std::string::npos);
+    CHECK(log.find("Kval") == std::string::npos);
+
+    // The choice survives a save.
+    REQUIRE(host.save());
+    const std::string ini = ini::readFile(save + "mxbmrp3\\mxbmrp3_settings.ini");
+    CHECK_MESSAGE(ini.find("\nspoken_language=english") != std::string::npos, ini);
+
+    // The row, back to "Same as menus": Swedish again, words included.
+    REQUIRE(host.spotterSpeakEnglish(false));
+    host.session(PRACTICE, 0, 480000);
+    log = host.spotterCueLog();
+    CHECK_MESSAGE(log.find("Tr\xC3\xA4ning") != std::string::npos, log);
+
+    // And to English while the game runs.
+    REQUIRE(host.spotterSpeakEnglish(true));
+    host.session(QUALIFY, 0, 600000);
+    log = host.spotterCueLog();
+    CHECK_MESSAGE(log.find("Qualify underway, ten minutes.") != std::string::npos, log);
     host.shutdown();
 }

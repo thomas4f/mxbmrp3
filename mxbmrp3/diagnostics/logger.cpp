@@ -8,6 +8,7 @@
 #include <cstring>
 #include <ctime>
 #include <iostream>
+#include <windows.h>
 #include <shlobj.h>
 #include "../core/atomic_file_writer.h"
 #include "../core/plugin_constants.h"

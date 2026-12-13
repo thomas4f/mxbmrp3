@@ -111,6 +111,16 @@ TEST_CASE("http: the server serves /api/state and it matches the direct snapshot
     CHECK(host.rawGetFull("/index.html.").find("mount-marker") == std::string::npos);
     CHECK(host.rawGetFull("/index.html%20").find("mount-marker") == std::string::npos);
 
+    // Climbing out of the web root, plain or percent-encoded, never escapes it,
+    // and a Windows device name (which opens the device, not a file) is a 404
+    // like the old mount's stat() made it.
+    CHECK(host.rawGetFull("/../index.html").find("mount-marker") == std::string::npos);
+    CHECK(host.rawGetFull("/%2e%2e/web/index.html").find("mount-marker") == std::string::npos);
+    for (const char* device : {"/nul", "/CON", "/js/com1.js", "/aux.txt", "/lpt9"}) {
+        CAPTURE(device);
+        CHECK(host.rawGetFull(device).find(" 200 ") == std::string::npos);
+    }
+
     // Since cpp-httplib 0.65 a Range in a unit other than bytes is ignored
     // (RFC 9110 14.2) and the whole file is served; on 0.64 it closed the
     // connection with 416. A bytes range still gets its 206 slice.

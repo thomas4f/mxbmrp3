@@ -673,7 +673,7 @@ msgstr "Giro migliore"
 msgid "Best lap time"
 msgstr "Giro migliore"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Best sectors combined"
 msgstr "Migliori settori sommati"
 
@@ -976,6 +976,9 @@ msgstr "Prendi %s penalità"
 
 msgid "Collector"
 msgstr "Collezionista"
+
+msgid "Color"
+msgstr "Colore"
 
 msgctxt "tooltip"
 msgid "Color indicating neutral values (no change)."
@@ -1408,7 +1411,7 @@ msgstr "Déjà Vu"
 msgid "Delta"
 msgstr "Delta"
 
-#. max 15 characters
+#. max 13 characters
 msgid "Delta Trace"
 msgstr "Traccia Delta"
 
@@ -1740,7 +1743,7 @@ msgstr "Posto Preferito"
 msgid "Fbr"
 msgstr "FrA"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Feed of race events"
 msgstr "Feed degli eventi di gara"
 
@@ -1923,7 +1926,7 @@ msgstr "Fotogramma Perfetto"
 msgid "Frame Rate"
 msgstr "Frame Rate"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Frame rate and plugin time"
 msgstr "Frame rate e tempo del plugin"
 
@@ -1955,6 +1958,9 @@ msgstr "Da %s"
 
 msgid "Front"
 msgstr "Davanti"
+
+msgid "Front and rear"
+msgstr "Davanti e dietro"
 
 #. max 23 characters
 msgid "Front brake"
@@ -2031,6 +2037,10 @@ msgstr "Grafico Dist."
 
 msgid "Gap Jumper"
 msgstr "Saltabuche"
+
+#. max 42 characters
+msgid "Gap across the whole lap"
+msgstr "Distacco lungo tutto il giro"
 
 msgctxt "tooltip"
 msgid "Gap chart: seconds behind the leader (best lap in practice/qual)."
@@ -2402,8 +2412,8 @@ msgid "In Progress"
 msgstr "In Corso"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too."
-msgstr "In gara. Off: agli intermedi; Distacchi: live; Dist.+ord.: e ordine live, anche su Posizione e Dash."
+msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
+msgstr "In gara. Off: agli intermedi; Distacchi: live; Dist.+ord.: anche l'ordine live."
 
 msgid "In someone's roost is time spent racing close behind another rider."
 msgstr "Nel roost di un altro è il tempo passato a correre attaccato a un altro pilota."
@@ -2691,7 +2701,7 @@ msgstr "Giri di benzina rimasti, la benzina e la media per giro."
 msgid "Laps to show"
 msgstr "Giri da vedere"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Laps, crashes, top speed"
 msgstr "Giri, cadute, velocità massima"
 
@@ -3390,9 +3400,6 @@ msgstr "Giro su Una Ruota"
 msgid "Online"
 msgstr "Online"
 
-msgid "Online lap records"
-msgstr "Record sul giro online"
-
 #. max 8 characters
 msgid "Opacity"
 msgstr "Opacità"
@@ -3583,7 +3590,7 @@ msgstr "Prest."
 msgid "Perfect Race"
 msgstr "Gara Perfetta"
 
-#. max 12 characters
+#. max 13 characters
 msgid "Performance"
 msgstr "Prestazioni"
 
@@ -3697,7 +3704,7 @@ msgstr "Porta del server web. Cambiala se quella predefinita è usata da un altr
 msgid "Position"
 msgstr "Posizione"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Position and gap charts"
 msgstr "Grafici di posizione e distacco"
 
@@ -4047,6 +4054,9 @@ msgstr "Ricarica la configurazione"
 msgid "Reload the config %s times"
 msgstr "Ricarica la configurazione %s volte"
 
+msgid "Remove"
+msgstr "Rimuovi"
+
 msgctxt "tooltip"
 msgid "Remove the last segment boundary. With none left, the Timing HUD shows normal split/lap timing."
 msgstr "Toglie l'ultimo confine di tratto. Senza nessuno, l'HUD Tempi mostra i normali intermedi/giri."
@@ -4183,7 +4193,7 @@ msgstr "Nome del pilota. Off nasconde la colonna, Corto mostra 3 lettere, Lungo 
 msgid "Riders"
 msgstr "Piloti"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Riders around you"
 msgstr "Piloti attorno a te"
 
@@ -5286,6 +5296,9 @@ msgstr "Cambiato per la gara"
 msgid "System"
 msgstr "Sistema"
 
+msgid "Same as menus"
+msgstr "Come i menu"
+
 msgid "System default"
 msgstr "Predefinito di sistema"
 
@@ -5506,7 +5519,7 @@ msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr "Gas e freno anteriore: gli ultimi 2 s e ora."
 
-#. max 43 characters
+#. max 42 characters
 msgid "Throttle, brake, suspension"
 msgstr "Gas, freno, sospensioni"
 
@@ -5778,7 +5791,7 @@ msgstr "Segui piloti precisi con colori e icone personali. Evidenziati in classi
 msgid "Track width"
 msgstr "Larghezza pista"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Track, server and players"
 msgstr "Pista, server e giocatori"
 
@@ -5805,7 +5818,7 @@ msgstr "Pila di Trick"
 msgid "Trick mix"
 msgstr "Mix di trick"
 
-#. max 43 characters
+#. max 42 characters
 msgid "Trick scoring and combos"
 msgstr "Punteggio e combo dei trick"
 
@@ -6230,6 +6243,10 @@ msgstr "Dove disegna l'HUD: In gioco, una finestra Companion da trascinare su un
 msgctxt "tooltip"
 msgid "Where the page icons sit around the card, or Off to hide them."
 msgstr "Dove stanno le icone delle pagine attorno alla scheda, o Off per nasconderle."
+
+msgctxt "tooltip"
+msgid "The language of spoken callouts and subtitles. A voice pack is always English."
+msgstr "La lingua degli annunci vocali e dei sottotitoli. Un pack voce è sempre in inglese."
 
 msgctxt "tooltip"
 msgid "Which Windows voice speaks the text-to-speech cues."

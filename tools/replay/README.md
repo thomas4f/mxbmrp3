@@ -92,7 +92,7 @@ renders the replay live. `--window` sets it up the same way `--web` does:
 
 - derives the **game root** from the plugin path and `cd`s there, so the plugin's
   fonts/sprites (`plugins\mxbmrp3_data`) resolve;
-- flips `enabled=1` under `[CompanionWindow]` in `<game>\mxbmrp3\mxbmrp3_settings.ini`
+- writes `displayTarget=COMPANION` into `<game>\mxbmrp3\mxbmrp3_settings.ini`
   (idempotent), so `Startup` opens the window.
 
 ```

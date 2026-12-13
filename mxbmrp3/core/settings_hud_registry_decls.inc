@@ -90,7 +90,7 @@
     // One pair for every deck: the section name picks the deck.
     static void cap_DeckHud(const HudManager& hudManager, ProfileCache& cache, const char* name);
     static void app_DeckHud(HudManager& hudManager, const ProfileCache& cache, const char* name);
-    // [Decks]: the one Style every deck draws in (DeckHud::setStyle).
+    // [Decks]: the shared deck look - shape, bars, stamps, title (DeckHud::sharedShape() etc.).
     static void cap_Decks(const HudManager& hudManager, ProfileCache& cache, const char* name);
     static void app_Decks(HudManager& hudManager, const ProfileCache& cache, const char* name);
     static void cap_SlideWidget(const HudManager& hudManager, ProfileCache& cache, const char* name);

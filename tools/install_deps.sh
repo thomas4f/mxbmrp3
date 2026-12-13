@@ -66,7 +66,7 @@ DEP_GROUPS=(
     # and check_docs.py only cross-checks binaries a gate declares — so a box
     # provisioned exactly as documented still failed with "'import' not found".
     "screenshot|imagemagick xvfb||import Xvfb"
-    # The real-game gate (run_game_demo.sh) clicks through the game's menus.
+    # The real-game gate (run_game_demo.sh) clicks the game's To Track button.
     "gamedemo|xdotool||xdotool"
     # No apt/pip package exists — GitHub ships the CLI + query packs only as a
     # ~1 GB tarball, fetched by the fixup below. Listed here anyway because this

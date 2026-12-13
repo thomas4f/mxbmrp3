@@ -130,9 +130,4 @@ void Handlers::handleRunDeinit() {
 
     // A running Benchmark profiler saves its report so far (see saveStint).
     if (BenchmarkWidget* bench = HudManager::getInstance().getBenchmarkWidget()) bench->saveStint();
-
-    // Off the track: take the in-game overlay's HUD off screen immediately
-    // instead of waiting out its staleness backstop (see notifyGameInactive) —
-    // the game issues no Draw calls in the menus, so a lingering HUD sits over
-    // them. No-op unless the overlay renderer is on.
 }

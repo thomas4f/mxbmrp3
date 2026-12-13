@@ -40,7 +40,7 @@ function formatLapTime(ms) {
 }
 
 // Format gap (time difference) from milliseconds
-// Full:    "+M:SS.mmm" (3 decimals)
+// Full:    "+S.mmm" or "+M:SS.mmm" (3 decimals)
 // Compact: "+SS.s" or "+M:SS.s" (1 decimal)
 function formatGap(ms) {
     if (!ms || ms <= 0) return "";

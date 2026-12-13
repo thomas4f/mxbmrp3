@@ -12,7 +12,9 @@
 #   - partial uninstall removes one game, keeps the others, repoints the entry
 #   - full uninstall deletes the key entirely
 #   - remove-all-data uninstall (/UDATA=1) deletes the savepath data folder
-#   - the analytics opt-out and the picked language reach install_prefs.ini
+#   - the dlo + the data pack install side by side, and nothing else
+#   - the analytics opt-out and the picked language reach mxbmrp3_install.ini
+#     (and an opt-out an old Setup left in mxbmrp3_data\install_prefs.ini carries)
 #
 # WHY the /ELEVATED command-line path: the wizard collects the game selection on
 # nsDialogs pages, which a headless run can't drive deterministically. The elevated
@@ -177,97 +179,16 @@ trap cleanup EXIT
 
 # ---------------------------------------------------------------------------
 echo "== Building staging tree =="
-mkdir -p "${STAGE}/mxbmrp3_data/fonts" "${STAGE}/mxbmrp3_data/textures" \
-         "${STAGE}/mxbmrp3_data/icons" "${STAGE}/mxbmrp3_data/web/js" \
-         "${STAGE}/mxbmrp3_data/web/fonts" "${STAGE}/mxbmrp3_data/web/icons" \
-         "${STAGE}/mxbmrp3_data/web/logos" "${STAGE}/mxbmrp3_data/brapped" \
-         "${STAGE}/mxbmrp3_data/themes/testtheme" \
-         "${STAGE}/mxbmrp3_data/gamepads/testpad" \
-         "${STAGE}/mxbmrp3_data/pitboards/testboard" \
-         "${STAGE}/mxbmrp3_data/spotters/testvoice" \
-         "${STAGE}/mxbmrp3_data/gauges/testgauges" \
-         "${STAGE}/mxbmrp3_data/gauges/gauge" \
-         "${STAGE}/mxbmrp3_data/languages/testlang"
-# The two licence notices the installer lays into mxbmrp3_data\. Release staging
-# puts them at the staging ROOT (both zip builders copy them there), which is where
-# the .nsi File-s them from.
+mkdir -p "${STAGE}"
+# Release staging: the three DLOs, the data pack (tools/datapack/pack.py; Setup
+# only copies it, so any bytes do) and the docs the zip carries at its root.
+# Setup installs the DLO and the pack; the licences travel inside the pack.
 echo LICENCE > "${STAGE}/LICENSE"
 echo THIRD > "${STAGE}/THIRD_PARTY_LICENSES.md"
 echo DLO-MXB > "${STAGE}/mxbmrp3.dlo"
 echo DLO-GPB > "${STAGE}/mxbmrp3_gpb.dlo"
 echo DLO-KRP > "${STAGE}/mxbmrp3_krp.dlo"
-echo f > "${STAGE}/mxbmrp3_data/fonts/RobotoMono.fnt"
-echo t > "${STAGE}/mxbmrp3_data/textures/helmet.tga"
-echo i > "${STAGE}/mxbmrp3_data/icons/chip.tga"
-echo h > "${STAGE}/mxbmrp3_data/web/index.html"
-echo j > "${STAGE}/mxbmrp3_data/web/js/overlay-render.js"
-echo w > "${STAGE}/mxbmrp3_data/web/fonts/Tiny5.ttf"
-echo s > "${STAGE}/mxbmrp3_data/web/icons/gear.svg"
-echo p > "${STAGE}/mxbmrp3_data/web/logos/logo1.png"
-echo b > "${STAGE}/mxbmrp3_data/brapped/brapped.html"
-# A theme is a SUBDIRECTORY of themes/, never a loose file, so the installer's
-# recursive File must find one -- makensis fails the whole build on an empty
-# glob, which is how the missing themes/ line here surfaced: the .nsi shipped
-# them, the staging tree never had any, and nothing complained until the
-# installer gate ran.
-echo c > "${STAGE}/mxbmrp3_data/themes/testtheme/center.tga"
-echo n > "${STAGE}/mxbmrp3_data/themes/testtheme/testtheme.ini"
-# A gamepad pack nests exactly like a theme (gamepads/<name>/*.tga + gamepad.ini),
-# so it needs its own staged subdirectory for the same reason: makensis fails the
-# build on an empty recursive glob.
-echo g > "${STAGE}/mxbmrp3_data/gamepads/testpad/background.tga"
-echo n > "${STAGE}/mxbmrp3_data/gamepads/testpad/testpad.ini"
-# Pit board packs nest identically; a third recursive File line, a third empty-glob
-# risk, so a third staged subdirectory.
-echo b > "${STAGE}/mxbmrp3_data/pitboards/testboard/background.tga"
-echo n > "${STAGE}/mxbmrp3_data/pitboards/testboard/testboard.ini"
-# The shipped bases and colourways the upgrade case below checks by name: a base
-# keeps its background and gains paint layers, a colourway ships only its ini.
-mkdir -p "${STAGE}/mxbmrp3_data/gamepads/xbox" "${STAGE}/mxbmrp3_data/gamepads/xbox-crimson" \
-         "${STAGE}/mxbmrp3_data/gamepads/ds4-yellow" "${STAGE}/mxbmrp3_data/pitboards/classic" \
-         "${STAGE}/mxbmrp3_data/pitboards/silver"
-echo g > "${STAGE}/mxbmrp3_data/gamepads/xbox/background.tga"
-echo p > "${STAGE}/mxbmrp3_data/gamepads/xbox/paint_1.tga"
-echo n > "${STAGE}/mxbmrp3_data/gamepads/xbox/gamepad.ini"
-echo n > "${STAGE}/mxbmrp3_data/gamepads/xbox-crimson/gamepad.ini"
-echo n > "${STAGE}/mxbmrp3_data/gamepads/ds4-yellow/gamepad.ini"
-echo b > "${STAGE}/mxbmrp3_data/pitboards/classic/background.tga"
-echo p > "${STAGE}/mxbmrp3_data/pitboards/classic/paint_2.tga"
-echo n > "${STAGE}/mxbmrp3_data/pitboards/classic/pitboard.ini"
-echo n > "${STAGE}/mxbmrp3_data/pitboards/silver/pitboard.ini"
-# Spotter voice packs nest like themes (spotters/<voice>/*.wav + <voice>.ini);
-# a fourth recursive File line, a fourth empty-glob risk, a fourth staged
-# subdirectory.
-echo a > "${STAGE}/mxbmrp3_data/spotters/testvoice/clear.wav"
-echo n > "${STAGE}/mxbmrp3_data/spotters/testvoice/testvoice.ini"
-# Gauges packs nest identically again (gauges/<name>/*.tga + gauge.ini); a fifth
-# recursive File line, a fifth empty-glob risk, a fifth staged subdirectory.
-#
-# This one carries BOTH ini spellings, which the four above do not: Setup used to
-# prune the pre-rename one here, and the assertions below are what pins that it
-# no longer touches ANY file it did not write. The pruning moved into the plugin,
-# which warns about a shadowed ini only when the user's own asset tree has a copy
-# -- one rule, in the file that already owns it, instead of a second copy of it
-# re-derived in NSIS (where it was wrong: it deleted the canonical ini of a pack
-# named after its own type).
-echo t > "${STAGE}/mxbmrp3_data/gauges/testgauges/tacho.tga"
-echo s > "${STAGE}/mxbmrp3_data/gauges/testgauges/speedo.tga"
-echo n > "${STAGE}/mxbmrp3_data/gauges/testgauges/gauge.ini"
-echo o > "${STAGE}/mxbmrp3_data/gauges/testgauges/testgauges.ini"
-# ...and a pack whose FOLDER is named after its type. `gauges\gauge\gauge.ini` is
-# both the canonical name and the legacy one, and it is what the deleted macro
-# got wrong -- it removed the file it had just tested for, and the pack stopped
-# being discovered. Kept staged now that nothing deletes anything, because "Setup
-# writes and never removes" is the property worth pinning, and this pack is the
-# one that made the old behaviour visible.
-echo t > "${STAGE}/mxbmrp3_data/gauges/gauge/tacho.tga"
-echo s > "${STAGE}/mxbmrp3_data/gauges/gauge/speedo.tga"
-echo n > "${STAGE}/mxbmrp3_data/gauges/gauge/gauge.ini"
-# Language packs: a sixth recursive File line (languages/<code>/language.ini +
-# strings.po, with template.pot beside the packs), a sixth staged subdirectory.
-echo n > "${STAGE}/mxbmrp3_data/languages/testlang/language.ini"
-echo p > "${STAGE}/mxbmrp3_data/languages/testlang/strings.po"
-echo t > "${STAGE}/mxbmrp3_data/languages/template.pot"
+echo PACK > "${STAGE}/mxbmrp3_data.pkz"
 
 echo "== Compiling installer (makensis) =="
 makensis -V1 -DPLUGIN_VERSION=9.9.9.0 -DPLUGIN_SOURCE_PATH="${STAGE}" \
@@ -455,41 +376,21 @@ echo "== Case 1: elevated-child install (MX Bikes) =="
 "${WINE}" "${SETUP}" /ELEVATED /S "/MXB=$(winpath "${MXB}")" >/dev/null 2>&1
 wineserver -w
 assert_file "${MXB}/mxbmrp3.dlo"                         "dlo installed"
-assert_file "${MXB}/mxbmrp3_data/web/js/overlay-render.js" "mxbmrp3_data tree installed"
-assert_file "${MXB}/mxbmrp3_data/brapped/brapped.html" "Brapped template installed"
-# Shipping the OFL fonts and the MIT gamepad art without these is a licence
-# violation, and nothing else would notice: the plugin never reads them, so the
-# install works perfectly with them absent.
-assert_file "${MXB}/mxbmrp3_data/LICENSE"                "LICENSE installed"
-assert_file "${MXB}/mxbmrp3_data/THIRD_PARTY_LICENSES.md" "third-party notices installed"
-# Themes nest one level deeper than every other asset dir (themes/<name>/*.tga),
-# so a File line that forgets /r, or an INSTALL macro that lists the folder but
-# not its contents, installs an empty themes/ and nothing else notices.
-assert_file "${MXB}/mxbmrp3_data/themes/testtheme/center.tga" "theme subfolder installed"
-# Gamepad packs nest the same way and were added later, so they get the same
-# assertion rather than riding on the theme one -- a /r dropped from either File
-# line has to fail on its own.
-assert_file "${MXB}/mxbmrp3_data/gamepads/testpad/background.tga" "gamepad pack subfolder installed"
-assert_file "${MXB}/mxbmrp3_data/pitboards/testboard/background.tga" "pitboard pack subfolder installed"
-assert_file "${MXB}/mxbmrp3_data/spotters/testvoice/clear.wav" "spotter voice pack subfolder installed"
-assert_file "${MXB}/mxbmrp3_data/gauges/testgauges/tacho.tga" "gauges pack subfolder installed"
-assert_file "${MXB}/mxbmrp3_data/languages/testlang/strings.po" "language pack subfolder installed"
-assert_file "${MXB}/mxbmrp3_data/languages/template.pot" "translation template installed"
-assert_file "${MXB}/mxbmrp3_data/gauges/testgauges/gauge.ini" "canonical pack ini installed"
-# Setup writes and never deletes: BOTH ini spellings survive, and the plugin is
-# what decides which to read (and whether the other is worth a word). The pack
-# named after its own type is the case the old NSIS pruning destroyed.
-assert_file "${MXB}/mxbmrp3_data/gauges/testgauges/testgauges.ini" "Setup leaves the pre-rename ini alone"
-assert_file "${MXB}/mxbmrp3_data/gauges/gauge/gauge.ini" "a pack named after its own type keeps its ini"
+assert_file "${MXB}/mxbmrp3_data.pkz"                    "data pack installed beside the dlo"
+[ "$(cat "${MXB}/mxbmrp3_data.pkz" 2>/dev/null)" = "PACK" ] && pass "correct pack payload" || fail "wrong pack payload"
+# The whole point of the pack: a default install has no loose data folder (the
+# plugin creates one only to hold copies of the player's own files).
+assert_no_dir  "${MXB}/mxbmrp3_data"                     "no loose mxbmrp3_data folder"
+assert_no_file "${MXB}/LICENSE"                          "licences stay inside the pack"
 # Leaving the Privacy page's box ticked must write NO opt-out line. One that
 # appeared on a default install would opt every silent/default installation OUT of
 # analytics -- silent in exactly the direction nobody would report. The file itself
 # is there: it always carries Setup's language (core/install_prefs.h).
-assert_file "${MXB}/mxbmrp3_data/install_prefs.ini"      "install prefs written"
-grep -q "analyticsOptOut" "${MXB}/mxbmrp3_data/install_prefs.ini" 2>/dev/null \
+assert_file "${MXB}/mxbmrp3_install.ini"                 "install prefs written beside the dlo"
+grep -q "analyticsOptOut" "${MXB}/mxbmrp3_install.ini" 2>/dev/null \
   && fail "a default install wrote an analytics opt-out" || pass "no opt-out on a default install"
 # Wine runs in English, and no /LANG means the language Setup started in.
-grep -qx "language=en.\?" "${MXB}/mxbmrp3_data/install_prefs.ini" 2>/dev/null \
+grep -qx "language=en.\?" "${MXB}/mxbmrp3_install.ini" 2>/dev/null \
   && pass "Setup's language handed to the plugin (English)" || fail "install prefs missing language=en"
 assert_file "${MXB}/mxbmrp3_uninstall.exe"              "uninstaller written"
 [ "$(cat "${MXB}/mxbmrp3.dlo" 2>/dev/null)" = "DLO-MXB" ] && pass "correct dlo payload" || fail "wrong dlo payload"
@@ -505,10 +406,16 @@ echo "== Case 2: uninstall (elevated-child) removes files + key =="
 mkdir -p "${MXB}/mxbmrp3_update_backup/mxbmrp3_data"
 echo o > "${MXB}/mxbmrp3_update_backup/mxbmrp3.dlo"
 echo o > "${MXB}/mxbmrp3_update_backup/mxbmrp3_data/install_prefs.ini"
+# A loose folder holding the player's synced copies (from Documents): copies
+# only, so it goes with the plugin, as it always has.
+mkdir -p "${MXB}/mxbmrp3_data/fonts"
+echo u > "${MXB}/mxbmrp3_data/fonts/mine.fnt"
 "${WINE}" "${MXB}/mxbmrp3_uninstall.exe" /ELEVATED /S "/UMXB=$(winpath "${MXB}")" /UDATA=0 >/dev/null 2>&1
 wineserver -w
 assert_no_file "${MXB}/mxbmrp3.dlo"                      "dlo removed"
-assert_no_dir  "${MXB}/mxbmrp3_data"                     "mxbmrp3_data removed"
+assert_no_file "${MXB}/mxbmrp3_data.pkz"                 "data pack removed"
+assert_no_file "${MXB}/mxbmrp3_install.ini"              "install prefs removed"
+assert_no_dir  "${MXB}/mxbmrp3_data"                     "loose mxbmrp3_data removed"
 assert_no_dir  "${MXB}/mxbmrp3_update_backup"            "update backup removed"
 assert_self_delete "${MXB}/mxbmrp3_uninstall.exe"  "uninstaller removed"
 reg_absent_key "${REG_KEY}"                              "HKLM key removed"
@@ -561,10 +468,8 @@ wineserver -w
 assert_no_file "${MXB}/mxbmrp3.dlo"                      "MX dlo removed"
 assert_no_file "${KRP}/mxbmrp3_krp.dlo"                  "KRP dlo removed"
 assert_no_dir  "${KRP}/mxbmrp3_update_backup"            "KRP update backup removed"
-# They live inside mxbmrp3_data\ so the existing RMDir /r covers them -- which is
-# the point of putting them there, and worth pinning so a later move beside the
-# DLO cannot leave them behind.
-assert_no_file "${MXB}/mxbmrp3_data/THIRD_PARTY_LICENSES.md" "notices removed with the data tree"
+assert_no_file "${MXB}/mxbmrp3_data.pkz"                 "MX data pack removed"
+assert_no_file "${KRP}/mxbmrp3_data.pkz"                 "KRP data pack removed"
 reg_absent_key "${REG_KEY}"                              "HKLM key fully removed"
 
 echo ""
@@ -590,7 +495,7 @@ echo "== Case 8: /NOSTATS=1 writes the analytics opt-out marker; upgrades keep i
 # tests/unit/test_install_prefs.cpp; this case covers only what Setup puts on disk.
 "${WINE}" "${SETUP}" /ELEVATED /S "/MXB=$(winpath "${MXB}")" /NOSTATS=1 >/dev/null 2>&1
 wineserver -w
-MARKER="${MXB}/mxbmrp3_data/install_prefs.ini"
+MARKER="${MXB}/mxbmrp3_install.ini"
 assert_file "${MARKER}"                                  "opt-out marker written on /NOSTATS=1"
 grep -q "analyticsOptOut=1" "${MARKER}" 2>/dev/null \
   && pass "marker states the opt-out" || fail "marker missing analyticsOptOut=1"
@@ -604,37 +509,19 @@ grep -qE "^stamp=[0-9]" "${MARKER}" 2>/dev/null \
 # player who opted out and upgraded before ever launching the game; re-stamping it
 # would re-apply it against someone who has since turned analytics back on.
 sed -i 's/^stamp=.*/stamp=1.0.0.0\r/' "${MARKER}"
-# The same upgrade takes away the deck pictures Modern and Retro shipped up to
-# 1.36.2: File /r only adds, and a left-over deck_*.tga would still reskin the
-# deck, so the player's colours would not reach it (his call, 9 Dec).
-THEMES="${MXB}/mxbmrp3_data/themes"
-for t in modern-dark modern-light retro-dark retro-light; do
-  mkdir -p "${THEMES}/${t}"
-  printf 'x' > "${THEMES}/${t}/deck_tab.tga"
-  printf 'x' > "${THEMES}/${t}/title_left.tga"
-done
-assert_file "${THEMES}/modern-dark/deck_tab.tga" "an old deck picture is planted"
-# ...and the full-picture backgrounds the pad and board colourways shipped up to
-# 1.36.2: a left-over one would draw instead of the paint layers (pack_paint.h),
-# so every colourway kept loading its whole picture. The bases keep theirs.
-PACKS="${MXB}/mxbmrp3_data"
-for d in gamepads/xbox-crimson gamepads/ds4-yellow pitboards/silver; do
-  mkdir -p "${PACKS}/${d}"
-  printf 'x' > "${PACKS}/${d}/background.tga"
-done
+# The same upgrade over a pre-pack install (1.37 and older): the opt-out sits in
+# the OLD prefs file, the loose files that install laid down are still there.
+# Setup carries the opt-out over and leaves the loose files alone: the plugin
+# removes those that match a file we shipped, byte for byte (core/data_pack.h),
+# and Setup cannot know which a player changed.
+OLD="${MXB}/mxbmrp3_data"
+mkdir -p "${OLD}/themes/carbon-dark"
+printf 'x' > "${OLD}/themes/carbon-dark/frame_center.tga"
+mv "${MARKER}" "${OLD}/install_prefs.ini"
 "${WINE}" "${SETUP}" /ELEVATED /S "/MXB=$(winpath "${MXB}")" >/dev/null 2>&1
 wineserver -w
-for t in modern-dark modern-light retro-dark retro-light; do
-  assert_no_file "${THEMES}/${t}/deck_tab.tga" "an upgrade removes ${t}'s old deck picture"
-  assert_file "${THEMES}/${t}/title_left.tga" "an upgrade keeps ${t}'s other pictures"
-done
-for f in gamepads/xbox-crimson/gamepad gamepads/ds4-yellow/gamepad pitboards/silver/pitboard; do
-  d="$(dirname "${f}")"
-  assert_no_file "${PACKS}/${d}/background.tga" "an upgrade removes ${d}'s old background"
-  assert_file "${PACKS}/${f}.ini" "an upgrade keeps ${d}'s ini"
-done
-assert_file "${PACKS}/gamepads/xbox/background.tga" "an upgrade keeps the base pad's background"
-assert_file "${PACKS}/pitboards/classic/paint_2.tga" "an upgrade installs the board's paint layers"
+assert_file "${MARKER}"                                  "an upgrade from the old layout writes the new prefs file"
+assert_file "${OLD}/themes/carbon-dark/frame_center.tga" "an upgrade leaves old loose files to the plugin"
 grep -q "analyticsOptOut=1" "${MARKER}" 2>/dev/null \
   && pass "an upgrade keeps an earlier opt-out" || fail "an upgrade dropped an earlier opt-out"
 grep -q "^stamp=1.0.0.0" "${MARKER}" 2>/dev/null \

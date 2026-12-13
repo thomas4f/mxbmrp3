@@ -126,6 +126,7 @@ static void appendMachine(std::string& out, double startMemMB, double nowMemMB) 
     out += line;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPath) const {
     if (!savePath || savePath[0] == '\0') return false;
 

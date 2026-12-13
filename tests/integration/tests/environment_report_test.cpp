@@ -21,6 +21,10 @@
 //   7. The game's build stamp in the log is the one in the .exe FILE the
 //      process started from (diagnostics/host_build_stamp.h: the plugin reads
 //      nothing of the game's memory, its image headers included).
+//   8. How the game's window sits on its monitor is logged once, and again only
+//      when that changes (diagnostics/window_watch.h): read here from a real
+//      window of the test's own, windowed, then minimised, then borderless
+//      over the whole monitor. The wording itself is test_window_watch.cpp's.
 //
 // WHY. A player's graphics report (ghost images pinned to the screen) could not
 // be told apart from a shader injector or an overlay, because the log named
@@ -208,4 +212,58 @@ TEST_CASE("environment report: the game's build is read from its .exe on disk") 
     INFO(want);
     CHECK(count(log, "Host build: ") == 1);
     CHECK(log.find(want) != std::string::npos);
+}
+
+TEST_CASE("environment report: the game window's facts are logged once, then on each change") {
+    char tmp[MAX_PATH] = { 0 };
+    REQUIRE(GetTempPathA(MAX_PATH, tmp) > 0);
+    const std::string save = std::string(tmp) + "mxbmrp3-envwindow\\";
+    CreateDirectoryA(save.c_str(), nullptr);
+    DeleteFileA((save + "mxbmrp3\\mxbmrp3_log.txt").c_str());
+
+    HWND window = CreateWindowExA(0, "STATIC", "window watch", WS_OVERLAPPEDWINDOW,
+                                  40, 40, 640, 480, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
+    REQUIRE(window != nullptr);
+    ShowWindow(window, SW_SHOWNOACTIVATE);
+
+    HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    REQUIRE(GetMonitorInfoA(monitor, &info));
+    const int monW = info.rcMonitor.right - info.rcMonitor.left;
+    const int monH = info.rcMonitor.bottom - info.rcMonitor.top;
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup(save.c_str());
+        auto watch = host.sym<void (*)(void*)>("MXBMRP3_Test_WindowWatch");
+        REQUIRE(watch != nullptr);
+        watch(nullptr);    // no window yet: nothing
+        watch(window);     // the first line
+        watch(window);     // unchanged: nothing
+        ShowWindow(window, SW_MINIMIZE);
+        watch(window);
+        watch(window);
+        ShowWindow(window, SW_RESTORE);
+        SetWindowLongPtrA(window, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+        SetWindowPos(window, HWND_TOPMOST, info.rcMonitor.left, info.rcMonitor.top, monW, monH,
+                     SWP_FRAMECHANGED | SWP_NOACTIVATE);
+        watch(window);
+        watch(window);
+        DestroyWindow(window);
+        watch(window);     // gone: nothing, and no crash
+        host.shutdown();
+    }
+    const std::string log = ini::readFile(save + "mxbmrp3\\mxbmrp3_log.txt");
+    REQUIRE_FALSE(log.empty());
+    char want[160];
+    snprintf(want, sizeof(want), "Game window: 640x480 on a %dx%d monitor, does not cover it, border; display mode ",
+             monW, monH);
+    CHECK(count(log, "Game window: ") == 1);
+    CHECK(count(log, want) == 1);
+    CHECK(count(log, "Game window changed: ") == 2);
+    CHECK(count(log, "Game window changed: minimised; display mode ") == 1);
+    snprintf(want, sizeof(want), "Game window changed: %dx%d on a %dx%d monitor, covers it, no border, topmost; display mode ",
+             monW, monH, monW, monH);
+    CHECK(count(log, want) == 1);
 }

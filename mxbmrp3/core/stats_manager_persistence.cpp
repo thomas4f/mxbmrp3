@@ -68,6 +68,7 @@ const std::string& StatsManager::getFilePath() const {
     return m_cachedFilePath;
 }
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void StatsManager::load(const char* savePath) {
     m_savePath = savePath ? savePath : "";
     m_cachedFilePath.clear();

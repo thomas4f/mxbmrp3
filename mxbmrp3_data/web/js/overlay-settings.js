@@ -242,8 +242,8 @@ function buildSettingsUI() {
         String, function (v) { CONFIG.nameChars = v; applySettings(); }),
         "Characters shown in the name column. Drives the overall tower width.");
 
-    // --- Broadcast Panels: the bottom-slot overlays that rise over the tower. Two
-    // shared knobs (Panel Rows / Panel Time) size + time them all; each panel is then
+    // --- Broadcast Panels: the bottom-slot overlays that rise over the tower. Three
+    // shared knobs (Panel Rows / Panel Time / Panel Rest) size + time them all; each panel is then
     // a simple on/off. The Battle spotlight keeps its extra options in its own section
     // below. ---
     addSection(body, "Broadcast Panels");

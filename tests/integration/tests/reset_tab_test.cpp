@@ -39,6 +39,8 @@
 #include "plugin_host.h"
 #include "ini.h"
 
+#include <windows.h>
+
 #include <string>
 #include <vector>
 
@@ -207,6 +209,80 @@ TEST_CASE("reset tab: a tab's Reset restores everything that tab can change") {
     // perturb today; the floor is set below that so a tab going quiet is caught
     // without the number needing a touch every time a tab is added.
     CHECK(tabsWithSomethingToReset >= 20);
+
+    host.shutdown();
+}
+
+// ...AND NOTHING ELSE, for the one section two tabs share. [Display] is the
+// Appearance tab's, replayed whole by its Reset, but four of its keys are not:
+// Grid Snap and Screen Clamp are General's rows, menuOnlyCursor is the Widgets
+// tab's Pointer row, and togglesCollapsed is the Toggles strip's folded state,
+// which no tab shows. Appearance's Reset took the last two back to factory with
+// it. The sweep above cannot see that -- it perturbs one tab and asks that tab's
+// Reset to restore it -- so here the four start off-factory and EVERY tab's
+// Reset is pressed: a key comes back only under the tab that owns it.
+TEST_CASE("reset tab: a tab's Reset leaves the [Display] keys of other tabs alone") {
+    const char* saveWin = "Z:\\tmp\\mxbmrp3-tests\\reset_tab_display\\";
+    const std::string iniPath =
+        "Z:\\tmp\\mxbmrp3-tests\\reset_tab_display\\mxbmrp3\\mxbmrp3_settings.ini";
+    struct Owned { const char* key; const char* tab; };   // tab "" = no tab's
+    const Owned kOwned[] = {
+        { "gridSnapping",     "General" },
+        { "screenClamping",   "General" },
+        { "menuOnlyCursor",   "Widgets" },
+        { "togglesCollapsed", "" },
+    };
+
+    // Its own save folder (the runner makes only the file's), so the case
+    // starts from no settings file whatever the sweep above left in its own.
+    CreateDirectoryA("Z:\\tmp\\mxbmrp3-tests\\reset_tab_display", nullptr);
+
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup(saveWin);
+    REQUIRE(host.save());
+    const std::string factoryText = ini::readFile(iniPath);
+    const ini::Map FACTORY = ini::parse(factoryText);
+    std::vector<ini::Anchor> anchors;
+    for (const Owned& o : kOwned) {
+        REQUIRE_MESSAGE(FACTORY.count({ "Display", o.key }) == 1, "[Display] " << o.key << " is not in the file");
+        anchors.push_back({ "Display", o.key });
+    }
+    const std::string movedText = ini::perturb(factoryText, anchors);
+
+    host.showSettings(true);
+    const std::vector<std::string> tabs = host.settingsAllTabNames();
+    REQUIRE(tabs.size() > 5);
+    int resets = 0, restored = 0;
+    for (const std::string& tab : tabs) {
+        INFO("tab " << tab);
+        host.resetEverything();
+        REQUIRE_MESSAGE(ini::writeFile(iniPath, movedText), "could not write the file before tab " << tab);
+        host.loadSettings(saveWin);
+        host.setActiveTab(tab.c_str());
+        host.draw();
+        REQUIRE_MESSAGE(host.save(), "settings save failed before tab " << tab);
+        const ini::Map moved = ini::parse(ini::readFile(iniPath));
+        for (const Owned& o : kOwned) {
+            REQUIRE_MESSAGE(moved.at({ "Display", o.key }) != FACTORY.at({ "Display", o.key }),
+                            "[Display] " << o.key << " did not load off-factory before tab " << tab);
+        }
+        if (!host.clickResetTab()) continue;   // a tab with no Reset
+        ++resets;
+        REQUIRE_MESSAGE(host.save(), "settings save failed after Reset " << tab);
+        const ini::Map after = ini::parse(ini::readFile(iniPath));
+        for (const Owned& o : kOwned) {
+            const ini::Key k{ "Display", o.key };
+            if (tab == o.tab) {
+                CHECK_MESSAGE(after.at(k) == FACTORY.at(k), "Reset " << tab << " did not restore its own [Display] " << o.key);
+                ++restored;
+            } else {
+                CHECK_MESSAGE(after.at(k) == moved.at(k), "Reset " << tab << " also reset [Display] " << o.key);
+            }
+        }
+    }
+    CHECK(resets >= 20);     // the Reset buttons really were pressed...
+    CHECK(restored == 3);    // ...General's two and Widgets' one among them
 
     host.shutdown();
 }

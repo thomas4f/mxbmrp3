@@ -124,9 +124,10 @@ function manageSlots(session) {
 }
 
 // Broadcaster force: bring the named bottom-slot panel in at top priority,
-// sliding out whatever's active first. Aborts quietly if the panel is off or
-// has nothing to show (e.g. forcing a lap board with no laps yet), leaving the
-// current panel untouched. The battle panel is not forceable (always synced).
+// sliding out whatever's active first. Gated on neither the panel's toggle nor
+// its data: a force with nothing to show yet (e.g. a lap board with no laps)
+// brings in the "No data" placeholder — see below. A no-op only if the panel is
+// already on screen. The battle panel is not forceable (always synced).
 function forceSlot(name) {
     var target = null;
     for (var i = 0; i < slotPanels.length; i++) {
@@ -234,7 +235,6 @@ function createSlotPanel(spec) {
             // that opts in (showEmptyWhenForced) shows its title strip anyway,
             // so a caster gets visible confirmation the hotkey fired before
             // data exists (e.g. forcing the lap boards before the first lap).
-            // Panels that can't be faked (tail = no backmarkers) still no-op.
             if (!forced || !spec.showEmptyWhenForced) return false;
             emptyForced = true;
             // Render the panel's "no data" placeholder in its normal row

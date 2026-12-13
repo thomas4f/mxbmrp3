@@ -99,7 +99,7 @@ BaseHud* SettingsHud::renderTabGapBar(SettingsLayoutContext& ctx) {
         SettingsHud::ClickRegion::GAPBAR_GAP_BAR_TOGGLE, hud, nullptr, 0, true, "gap_bar.show_gap_bar");
 
     // Which lap the gap (and the ghost) is measured against: after the two rows
-    // it qualifies, as on the Lap Log tab. All three are laps the tracker sampled;
+    // it qualifies, as on the Lap Log tab. All four are laps the tracker holds;
     // only the all-time one is on disk, so it is the one that is there before the
     // session's first PB.
     ctx.addReferenceControl(TR("Gap reference"), &hud->m_referenceDefault, &hud->m_reference, hud,

@@ -21,7 +21,8 @@ instead.
      - mxbmrp3.dlo for MX Bikes
      - mxbmrp3_gpb.dlo for GP Bikes
      - mxbmrp3_krp.dlo for Kart Racing Pro
-   - Copy the mxbmrp3_data\ folder to the plugins\ folder
+   - Copy mxbmrp3_data.pkz to the plugins\ folder (all of the plugin's
+     fonts, art and web overlay in one file; the game reads it directly)
    - Do not delete the game's own files (proxy64.dlo, proxy_udp64.dlo,
      xinput64.dli, or telemetry64.dlo for GP Bikes) - they are native game
      files, not old plugin versions
@@ -33,7 +34,7 @@ instead.
    │   ...
    │
    └───plugins/
-       ├── mxbmrp3_data/        ← Add this folder (from release)
+       ├── mxbmrp3_data.pkz     ← Add this (all games)
        ├── mxbmrp3.dlo          ← Add this (MX Bikes only)
        ├── mxbmrp3_gpb.dlo      ← Add this (GP Bikes only)
        ├── mxbmrp3_krp.dlo      ← Add this (Kart Racing Pro only)
@@ -41,6 +42,10 @@ instead.
        ├── proxy64.dlo          ← Keep (native game file)
        ├── xinput64.dli         ← Keep (native game file)
        └── telemetry64.dlo      ← Keep (GP Bikes only)
+
+   Updating from 1.37 or older: leave the old mxbmrp3_data\ folder where it
+   is. On its first start the plugin removes the files it shipped there and
+   keeps anything you changed or added.
 
 ## Links
 

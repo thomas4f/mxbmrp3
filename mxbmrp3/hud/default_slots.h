@@ -4,8 +4,8 @@
 // through them from the Toggles strip sees each one land where the last one was,
 // never under a HUD that ships on.
 //
-// The HUDs that ship on set the edges (Standings, Map, Dash, Gear/Speed/RPM, the
-// Toggles strip); the groups align to them, a two-cell gap apart like the spot
+// The HUDs a default layout is built around set the edges (Standings, Map, Dash,
+// Gear/Speed/RPM, the Toggles strip; not all ship on); the groups align to them, a two-cell gap apart like the spot
 // under the Dash (center_stack.h, which places the Gap Bar, Notices and Timing):
 //
 //   RIGHT COLUMN  under the Map, each panel's RIGHT edge on the Map's, which is

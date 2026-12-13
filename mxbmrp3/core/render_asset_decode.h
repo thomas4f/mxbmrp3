@@ -114,7 +114,7 @@ struct FntFont {
     bool ok = false;
     int cellH = 0, aw = 0, ah = 0;
     // aw*ah 8-bit coverage. NON-EMPTY EXACTLY WHEN `mips` IS EMPTY: a successful
-    // buildFntMips moves this into mips[0] rather than copying 4 MB of shipped
+    // buildFntMips moves this into mips[0] rather than copying 1.3 MB of shipped
     // atlas per font per backend. Read it only as the no-chain fallback.
     std::vector<uint8_t> atlas;
     // WHY A MIP CHAIN, when the atlas is only ever drawn as flat 2D text.

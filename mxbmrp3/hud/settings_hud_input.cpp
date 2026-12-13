@@ -2,9 +2,9 @@
 // hud/settings_hud_input.cpp
 // SettingsHud user-interaction handling: click hit-testing and dispatch
 // (findClickRegionAt / handleClick / dispatchRegion / handleRightClick) and the
-// individual control handlers (checkbox / toggle / opacity / scale / display-
-// mode / tab / close). Split out of settings_hud.cpp, which keeps menu
-// construction (rebuildRenderData) and lifecycle; the reset operations are in
+// individual control handlers (checkbox / HUD toggle / title toggle / tab /
+// close). Split out of settings_hud.cpp, which keeps lifecycle and update();
+// construction is settings_hud_render.cpp and the reset operations are in
 // settings_hud_reset.cpp. Per-tab layout lives in hud/settings/settings_tab_*.cpp.
 // ============================================================================
 #include "settings_hud.h"
@@ -82,6 +82,7 @@ void SettingsHud::handleClick(float mouseX, float mouseY) {
     if (idx >= 0) dispatchRegion(m_clickRegions[idx]);
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
     // Try the active tab's handler first (implemented in settings_tab_*.cpp,
     // routed via the descriptor registry; null click = common handlers only)
@@ -91,7 +92,7 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
     }
 
     if (handled) {
-        // Tab handler processed the click - save if not deferred (auto-save gate is inside).
+        // Tab handler processed the click - mark dirty unless deferred (only sets the flag; the write is deferred).
         if (!skipSave) markSettingsDirty();
         return;
     }
@@ -281,10 +282,7 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
                 rebuildRenderData();
             }
             return;  // No save here - switchProfile marks settings dirty; the deferred save flushes it
-        // Note: Tab-specific handlers moved to settings_tab_*.cpp files:
-        // RECORDS_COUNT, PITBOARD_SHOW_MODE, TIMING_*, GAPBAR_*,
-        // GRID_SNAP, UPDATE_CHECK, COPY_*, RESET_*
-        // Clock widget toggles (used from Widgets tab and General tab)
+        // Clock widget toggles (emitted by the Appearance tab; common so it works from any tab)
         case ClickRegion::CLOCK_FORMAT_TOGGLE:
             if (m_clock) {
                 m_clock->setFormat24h(!m_clock->getFormat24h());
@@ -323,7 +321,7 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
             break;
         case ClickRegion::TAB:
             handleTabClick(region);
-            return;  // Don't save settings, just UI state change
+            return;  // handleTabClick already marked the settings dirty (it persists the focused tab)
         case ClickRegion::FIND_FIELD:
             openFind();   // settings_hud_find.cpp
             return;
@@ -340,8 +338,6 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
             DEBUG_INFO("Settings saved manually");
             rebuildRenderData();
             return;  // Already saved
-        // Note: Tab-specific handlers moved to settings_tab_*.cpp files:
-        // RUMBLE_*, HOTKEY_*, RIDER_*, pagination controls
 
         case ClickRegion::VERSION_CLICK:
             {
@@ -384,8 +380,9 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
             break;
     }
 
-    // Save settings after any modification (except TAB, CLOSE_BUTTON, SAVE_BUTTON, DISCARD_BUTTON)
-    // Only save if not deferred (during hold-to-repeat); auto-save gate is inside the helper.
+    // Mark settings dirty after any modification (the cases that returned above
+    // handled it themselves), unless deferred (during hold-to-repeat).
+    // markSettingsDirty only sets the flag; the write is deferred.
     if (!skipSave) markSettingsDirty();
 }
 
@@ -404,7 +401,7 @@ void SettingsHud::handleCheckboxClick(const ClickRegion& region) {
         auto* bitfield = std::get_if<uint32_t*>(&region.targetPointer);
         if (bitfield && *bitfield && region.targetHud) {
             uint32_t oldValue = **bitfield;
-            // For multi-bit flags (like COL_SECTORS), use set/clear instead of XOR
+            // For multi-bit flags, use set/clear instead of XOR
             // If all bits are set, clear them; otherwise set all
             if ((oldValue & region.flagBit) == region.flagBit) {
                 **bitfield &= ~region.flagBit;  // Clear all flag bits

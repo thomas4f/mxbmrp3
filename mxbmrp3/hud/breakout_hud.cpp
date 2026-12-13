@@ -326,7 +326,7 @@ void BreakoutHud::renderGame() {
     bgQuad.m_ulColor = GameColors::BACKGROUND;
     m_quads.push_back(bgQuad);
 
-    // Border (4 thin rectangles)
+    // Border (3 thin rectangles: top, left, right; the bottom is open)
     const float borderThickness = 0.003f;
 
     // Top border

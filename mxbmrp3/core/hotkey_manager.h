@@ -94,6 +94,9 @@ public:
     bool consumeTextCommit(std::string& out);
     // Commit whatever is in the buffer now (clicking the field again).
     void commitTextCapture();
+    // Text from outside (the clipboard, MX Bikes HTML-UI's text field) as a field
+    // takes it: printable ASCII, capped so a URL fits. Raw: the caller normalizes.
+    static std::string pastedText(const char* text);
 
     // Check if a specific action was triggered this frame
     bool wasActionTriggered(HotkeyAction action) const;

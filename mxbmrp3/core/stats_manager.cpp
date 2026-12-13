@@ -354,6 +354,7 @@ void StatsManager::retryFinishMargin(const PluginData& pd) {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void StatsManager::tryRecordRaceFinish(const PluginData& pd, bool final) {
     if (m_raceFinishRecorded) {
         // The race is in. The MARGIN and the last-lap pass may not be: both wait

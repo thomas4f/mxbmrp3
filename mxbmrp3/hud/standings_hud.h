@@ -109,7 +109,7 @@ public:
     enum class NameMode : uint8_t {
         OFF = 0,     // No rider name column
         SHORT = 1,   // 3-character abbreviated name (default)
-        LONG = 2     // Full name (width determined by longest name in list)
+        LONG = 2     // Long name (fixed width, m_longNameChars)
     };
 
     // Positions gained/lost reference (what the +/- delta is measured against).
@@ -132,7 +132,7 @@ public:
         SHOW_COUNT  = 3   // Number of show modes
     };
 
-    // Column indices (used with ColumnDef::columnIndex to identify columns)
+    // Column indices (used with ColumnDescriptor::columnIndex to identify columns)
     static constexpr uint8_t COL_IDX_TRACKED     = 0;
     static constexpr uint8_t COL_IDX_POS         = 1;
     static constexpr uint8_t COL_IDX_RACENUM     = 2;
@@ -306,7 +306,7 @@ private:
 
     // Column descriptor for table-driven rendering
     struct ColumnDescriptor {
-        uint8_t columnIndex;  // 0-8 for the 9 columns
+        uint8_t columnIndex;  // a COL_IDX_* value
         float position;
         uint8_t justify;
         bool useEmptyForPlaceholder;  // Some columns show "" for placeholder instead of "-"

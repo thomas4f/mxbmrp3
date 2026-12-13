@@ -21,14 +21,14 @@
 // (see NineSlice::cellsToBorderX). The X margin is a whole number of cells because the
 // theme said so; the Y margin is the same distance in PIXELS, so the corner art is
 // square and the gap above a title band matches the gap at its ends. Equal pixels and
-// whole cells on BOTH axes cannot both hold -- the cells are 10.56 x 12.672px, so the
-// smallest amount that is a whole number of each is 63.4px -- and symmetry is what a
+// whole cells on BOTH axes cannot both hold -- the cells are 10.56 x 11.88px, so the
+// smallest amount that is a whole number of each is 95.04px -- and symmetry is what a
 // reader sees.
 //
 // This used to ceil a normalized-Y inset onto the grid, once per axis, and the two
 // independent ceils were what pulled the axes apart: 31.7px at the sides against
 // 25.3px on top, visible as a band sitting closer to the panel's top edge than to its
-// ends. Both problems -- that, and a frame.size whose lower digits moved the art but
+// ends. Both problems -- that, and a `[panel] border` whose lower digits moved the art but
 // not the layout -- were the same rounding, and both go with it.
 //
 // Deliberately NOT scaled by m_fScale: the frame is a fixed screen size at any HUD
@@ -64,7 +64,7 @@ float BaseHud::snapEdgeY(float edge) {
 }
 
 // The centre-stack contract; see the declarations in base_hud.h for why it is one
-// function and not four call sites that agree today.
+// function and not three call sites that agree today.
 void BaseHud::wantCenterStackWidth(PanelWant& want, const ScaledDimensions& dim) const {
     wantCenterStackWidth(want,
         CenterStack::boxWidth(dim.fontSizeLarge, centerStackPaddingX()));
@@ -89,13 +89,13 @@ float BaseHud::rightAnchoredPanelLeft(float panelW) {
 }
 
 // A PANEL'S BASE PADDING, at this HUD's scale: the built-in, or the active theme's
-// `[panel] padding-x/-y` when it names one. The ONLY reader of
+// `[panel] padding` when it names one. The ONLY reader of
 // ThemeAsset::panelPadding*Override -- see it for why the sentinel and for when the
 // theme's value has no effect.
 //
 // Not on LayoutMetrics, because that is the global lattice every HUD aligns to and this
-// is a per-theme choice; not folded into contentPadding*(), because the settings panel
-// and the caption row need the BASE on its own.
+// is a per-theme choice; kept apart from contentPadding*() as the BASE term that
+// those and centerStackPaddingX() build on.
 float BaseHud::basePaddingX() const {
     const ThemeAsset* theme = activeTheme();
     const float cells = (theme->panelPaddingXOverride >= 0.0f)
@@ -124,7 +124,7 @@ float BaseHud::cardBorderY() const {
 }
 
 // The same two, at the BAND's size. Identical to the card pair for every theme that
-// does not set `[card] band-size` -- titleBorder() falls back to cardBorder -- so these are
+// does not set `[title] border` -- titleBorder() falls back to cardBorder -- so these are
 // not an alternative to the card helpers, they are the answer for band geometry
 // specifically. Anything the band is made of asks these; anything a body card or a
 // section card is made of asks the pair above.
@@ -168,9 +168,10 @@ float BaseHud::titleBorderY() const {
 //
 // THE FRAME'S CLEARANCE IS NOT GATED ON INNER GEOMETRY; the inner border on top of it
 // is. A themed panel always draws a frame, so its side slices always have to be
-// cleared -- and at the shipped themes the side border (31.68px, 3 cells) is wider
-// than the base padding (21.12px, 2), so a titleless cardless widget put its
-// left/right-aligned content 10.56px INSIDE its own edge slice. TimingHud's comparison
+// cleared -- and a side border wider than the base padding (3 cells, 31.68px, against
+// 2, 21.12px, when this was found; all eight shipped themes now use a 1-cell border)
+// put a titleless cardless widget's left/right-aligned content 10.56px INSIDE its own
+// edge slice. TimingHud's comparison
 // rows sat on the frame; every gauge's content was off-centre in its box by the same
 // amount. frameBorderX() is 0 with no theme, so an unthemed HUD is unaffected and the
 // frame term needs no gate of its own.
@@ -248,7 +249,7 @@ float BaseHud::centerStackPaddingX() const {
 // here; both are gone -- the Gap Bar's and Notices' blocks take the section card's
 // border box from the plan now, see center_stack.h.)
 //
-// The cost to the look, at [frame] size 2 with a 1-cell card:
+// The cost to the look, at a `[panel] border` of 2 with a 1-cell card:
 //     paddingH   3 cells -> 5      (+2 per side, every themed panel 4 cells wider)
 //     paddingV   3 cells -> 4.5    (+1.5 per side, 3 cells taller)
 float BaseHud::contentPaddingY() const {
@@ -262,10 +263,10 @@ float BaseHud::contentPaddingY() const {
     // (NineSlice::cellsToBorderY -- a frame size is whole cells on the X lattice, converted
     // to the Y one by aspect), so against a 2-cell panelPaddingY the shortfall runs:
     //
-    //     [frame] size   1        2        3        4        6
-    //     shortfall     -0.0137  -0.0039  +0.0059  +0.0156  +0.0352
+    //     [panel] border 1        2        3        4        6
+    //     shortfall     -0.0122  -0.0024  +0.0073  +0.0171  +0.0367
     //
-    // Negative at 1 and 2 -- the only sizes either shipped theme uses -- and positive
+    // Negative at 1 and 2 -- all eight shipped themes use 1 -- and positive
     // from 3, growing a cell per size. At size 4 a Timing panel with `hud-content = 0`
     // drew its first row starting on the frame's top edge slice and its last row over
     // the bottom one. The sweep in MXBMRP3_Test_PanelPadY found 32 of 34 panels short in
@@ -300,7 +301,7 @@ float BaseHud::contentPaddingY() const {
     const float have = basePaddingY();
     // NOT A PLAIN max() LIKE THE X RULE, and the difference is the ceil rather than a
     // different model: the SHORTFALL is rounded up to a whole cell and added to the base,
-    // because a frame border is the side border's pixel equivalent and so lands at 2.5
+    // because a frame border is the side border's pixel equivalent and so lands at 2.67
     // cells for a 3-cell frame -- content starting off-row is visible against every other
     // row in the panel, while the X difference is already on its lattice.
     //

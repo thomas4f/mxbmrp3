@@ -115,7 +115,7 @@ The plugin supports multiple PiBoSo games from a single codebase. The game is th
 | MX Bikes | `mxbmrp3` | `mxbmrp3.dlo` | ✅ Full support |
 | GP Bikes | `mxbmrp3_gpb` | `mxbmrp3_gpb.dlo` | ✅ Core features |
 | Kart Racing Pro | `mxbmrp3_krp` | `mxbmrp3_krp.dlo` | ✅ Core features (no FMX) |
-| WRS | - | `wrsmrp3.dlo` | ⏳ Stubbed |
+| WRS | - | `mxbmrp3_wrs.dlo` | ⏳ Stubbed |
 
 **Translation Layer:**
 - `game/unified_types.h` - Game-agnostic data structures (`Unified::` namespace)
@@ -279,7 +279,7 @@ Required by plugin API - we get one global entry point, everything branches from
 Configuration data, not encapsulated state. Both shapes are in the tree (some HUDs use both); `friend` is the majority - prefer it for new HUDs. Counts are deliberately not quoted here: they moved every time a HUD landed.
 
 **HUDs pull from PluginData - except the track-position push**
-HUDs cache formatted render data (`m_quads`, `m_strings`), not raw game state, so PluginData stays authoritative. Exception: `HudManager::updateRiderPositions` pushes raw `Unified::TrackPositionData` into Map/Radar (world coords PluginData drops) + GapBar (convenience). **Enforced**: `check_hud_raw_cache.sh` - a new `Unified::` member in a HUD header needs `// raw-cache:`.
+HUDs cache formatted render data (`m_quads`, `m_strings`), not raw game state, so PluginData stays authoritative. Exception: `HudManager::updateRiderPositions` pushes raw `Unified::TrackPositionData` into Map/Radar (world coords PluginData drops) + GapBar/Dash/Compass (convenience). **Enforced**: `check_hud_raw_cache.sh` - a new `Unified::` member in a HUD header needs `// raw-cache:`.
 
 **Settings reset reuses save/load serialization (don't add a third list)**
 "Reset to defaults" replays a startup snapshot through the *same* applier `loadSettings()` uses, never a hand-maintained list of per-setting resets, the per-TAB buttons included. Two snapshots back this, deliberately separate:
@@ -324,7 +324,7 @@ in-game callback captures (`[Recorder] enabled=1` → tape → `replayTape`). Th
 in CI on demand and as the release gate (no push trigger - see
 `.github/workflows/tests.yml`), plus automatically on pull requests in the free
 public mirror. Rendering is not a headless blind spot: `companion_demo.sh`
-screenshots the real HUD via the software renderer, so visual changes are
+screenshots the real HUD in the companion window, so visual changes are
 pixel-diffable (TESTING.md).
 
 **Logger has an internal mutex**
@@ -362,7 +362,7 @@ The rules that span the C++/JS boundary, which no single file can state:
 - **`liveGapValid` (data validity) and the in-game rows' live-gap gate (`standings_gap_plan.h`) answer different questions** - the former is true for the leader, the latter isn't. Don't unify them.
 - **Session clock**: `getLeaderLapsToGo()` + `formatSessionClock()` are the single source for time+lap overtime labels, so in-game and web read the same (in-game translated with a pack on, `shown=true`). (TimeWidget deliberately shows plain `MM:SS` and is not a consumer.)
 - **Rider names are UTF-8-aware on the overlay only.** The in-game `.fnt` renderer is a byte-indexed 256-glyph CP1252 table, so multi-byte names garble there regardless of truncation logic - don't "fix" in-game truncation for UTF-8.
-- **Adding or renaming a served asset**: the load order of the classic scripts is load-bearing (one shared global scope), and every asset must be listed in `index.html`/`style.css`, in `sw.js`'s `PRECACHE_URLS` in the same order, and - for a new *subfolder* - in `packaging/mxbmrp3.nsi`. **Enforced** by `tests/web/tests/assets.spec.js`.
+- **Adding or renaming a served asset**: the load order of the classic scripts is load-bearing (one shared global scope), and every asset must be listed in `index.html`/`style.css`, and in `sw.js`'s `PRECACHE_URLS` in the same order. **Enforced** by `tests/web/tests/assets.spec.js`.
 - **Theming** is driven by the `:root` token manifest in `style.css`; reuse tokens rather than hardcoding, and note that colours/fonts arrive as runtime inline styles, so a `custom.css` override of those needs `!important`. Users theme via `custom.css` (synced from Documents, no-cache, deliberately not precached) rather than forking `style.css`.
 - **`?demo`** replays a synthetic 22-rider race through the same `render()` path - the way to iterate on the overlay without the game. Screenshot it headlessly with Playwright (`tests/web/README.md`).
 
@@ -389,7 +389,7 @@ When an entire feature (HUD, manager, integration) doesn't apply to one or more 
 4. **Gate the hotkey row** in `settings_tab_hotkeys.cpp`. The hotkey *action* itself can stay in the enum (the dispatch in `HudManager::processKeyboardInput()` is already null-safe), but the row should be hidden so users don't see a binding that does nothing.
 5. **Gate handler entry points** that feed the disabled manager (`run_telemetry_handler.cpp`, `race_session_handler.cpp`, etc.). Skip the singleton calls entirely so the binary doesn't pull them in.
 6. **Gate `SettingsManager` save/load** if the disabled HUD has its own profile section. Crucial when `HudManager::getXxxHud()` returns a `Hud&` with `assert(m_pXxxHud)` - calling it with a null member crashes in debug and null-derefs in release.
-7. **Gate the installer (`packaging/mxbmrp3.nsi`)** if the feature has supporting data files, so they don't ship to a build that can't use them.
+7. **Data files need no gate**: every game ships the same `mxbmrp3_data.pkz` (`tools/datapack/pack.py`), so a game simply never reads what it cannot use.
 
 If a `.cpp` file's `GAME_HAS_X` reference is in a file that doesn't transitively include `game_config.h`, add `#include "../../game/game_config.h"` (path from the file). The handlers' `plugin_data.h` already pulls it in; `hud_manager.h` pulls it in; isolated tab files like `settings_tab_hotkeys.cpp` may need the explicit include.
 

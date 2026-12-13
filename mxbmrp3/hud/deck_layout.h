@@ -19,7 +19,7 @@
 // comes from the layout's own white images (art = image), tinted.
 //
 // All positions here are design pixels at 1080p and scale 1, relative to the
-// deck's top left; +x right, +y down. deck.ini states them in the units the
+// deck's top left; +x right, +y down. decks.ini states them in the units the
 // other layouts use (theme.ini's grid cells, gauge.ini's angles) and the reader
 // (asset_manager_decks.cpp) multiplies them out with the constants below;
 // finalize() turns boxes into the corner lists the drawer reads, once per
@@ -34,7 +34,7 @@
 
 namespace DeckLayout {
 
-// deck.ini's units, in design px: a COLUMN is a grid cell across and a ROW one
+// decks.ini's units, in design px: a COLUMN is a grid cell across and a ROW one
 // down (a character by half a text row, at the default font), a TEXT SIZE the
 // normal text's (the HUDs' tiers are 0.75, 1.5 and 2 of it). They are
 // LayoutMetrics' defaults at 1080p, the grid the drawer scales design px by
@@ -170,7 +170,7 @@ enum Meter : int8_t {
     WHEELSPIN,      // Spin: the rear wheel's slip, the hooked-up zone marked
     THROTTLE,       // Inputs: the throttle now (column) and its history (trace)
     FRONT_BRAKE,    // Inputs: the front brake, the same
-    TANK,           // Fuel: what is left of the tank, hot under two laps
+    TANK,           // Fuel: what is left of the tank, warning under four laps, danger under two
     VOLUME,         // Now Playing: the player's volume; drags
     TRACK_POS,      // Now Playing: the track played so far; drags to seek
     METER_COUNT
@@ -431,7 +431,7 @@ struct MeterEl {
     float rect[4] = {};
     int count = 0;           // blocks / arc: how many; 0 = one per part the deck gives
     float gap = 3.0f;        // between parts or blocks, px (arc: degrees)
-    // gap as deck.ini states it: columns, or degrees on an arc; < 0 = unset.
+    // gap as decks.ini states it: columns, or degrees on an arc; < 0 = unset.
     // finalize() multiplies it out once the kind is known (a skin may change
     // either).
     float gapAsWritten = -1.0f;
@@ -440,7 +440,7 @@ struct MeterEl {
     // little to need painted art.
     float skew = 0.0f;
     // arc: centre, outer radius and thickness (px), the start angle and the
-    // sweep (degrees: 0 = pointing left, 90 = up, 180 = right; deck.ini's
+    // sweep (degrees: 0 = pointing left, 90 = up, 180 = right; decks.ini's
     // `from` is 0 up, ARC_FROM_UP less).
     float arc[4] = {};       // cx, cy, radius, thickness
     float from = 0.0f, sweep = 180.0f;

@@ -34,7 +34,7 @@ public:
         ELEM_REAR_SUSP   = 1 << 7,  // Rear suspension compression (ON_TRACK only)
         ELEM_GEAR        = 1 << 8,  // Gear indicator (always available)
 
-        ELEM_DEFAULT     = 0x1B     // Throttle, front brake, rear brake, clutch, RPM enabled; suspension, gear disabled (binary: 00011011)
+        ELEM_DEFAULT     = 0x1B     // Throttle, front brake, clutch, RPM enabled; rear brake, suspension, gear disabled (binary: 00011011)
     };
 
     // Display mode - controls whether to show graphs, numbers, or both

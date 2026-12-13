@@ -2,8 +2,8 @@
 // hud/settings/settings_links.cpp
 // The link rows: a click opens a browser and changes no setting.
 //
-// COMMON, NOT A TAB'S. The General tab has the Docs, Discussion and overlay
-// rows, the About page the three thanks links, Updates the release notes link,
+// COMMON, NOT A TAB'S. The General tab has the overlay row, the About page
+// the mxb-mods, GitHub, Ko-fi and Docs links,
 // and About has no click handler of its own (its registry row routes clicks
 // straight to dispatchRegion) -- so while these cases lived in
 // handleClickTabGeneral, every About link fell through to the "Unknown

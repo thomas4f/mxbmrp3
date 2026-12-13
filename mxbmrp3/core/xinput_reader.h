@@ -258,7 +258,7 @@ public:
     // Drain the rumble command setVibration's policy posted (what the I/O thread would
     // execute), so a headless test can assert the send policy + 8-bit quantization
     // without the actual XInputSetState. Stop the I/O thread first
-    // (testStopIoForTest) so it doesn't drain the command out from under the test.
+    // (MXBMRP3_Test_XInputStopIo) so it doesn't drain the command out from under the test.
     bool testConsumePendingRumble(int& left8, int& right8, int& idx) {
         MutexLock lk(m_ioMutex);
         if (!m_pendingRumble) return false;

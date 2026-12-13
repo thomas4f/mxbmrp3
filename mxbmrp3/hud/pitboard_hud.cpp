@@ -88,14 +88,8 @@ int PitboardHud::getEnabledRowCount() const {
 float PitboardHud::calculateBackgroundHeight(int /*rowCount*/) const {
     // Layout: 1.0 row padding + title + rows + 1.0 row padding
     auto dim = getScaledDimensions();
-    // title-row-exempt: the ONE panel that pairs a NORMAL caption with a LARGE row,
-    // and it is deliberate. The board is a picture with its own printed header area;
-    // the caption is drawn small (MARKER font at dim.fontSize, in the pack's text colour, over the art)
-    // while the row reserved for it is the header band the artwork already has. Routing
-    // this through reservedTitleHeight would have to pick a tier, and both are wrong:
-    // Normal shrinks the board's header by a cell, Large claims a caption size this
-    // panel does not use. The bare row is larger than either tier's band needs, so it
-    // over-reserves -- which is the safe direction, and the reason this one may stay.
+    // title-row-exempt: no caption (disableTitle() in the constructor), so
+    // titleHeight is always 0; the branch is kept only for symmetry.
     float titleHeight = m_bShowTitle ? dim.lineHeightLarge : 0.0f;
     // panelHeight(), not a locally spelled `dim.lineHeightNormal * 1.0f`.
     //
@@ -103,8 +97,9 @@ float PitboardHud::calculateBackgroundHeight(int /*rowCount*/) const {
     // padding-y -- so the local reads as a harmless synonym. It is not one:
     // dim.paddingV IS contentPaddingY(), which widens the base padding to push
     // content clear of the frame's edge slices, and a panel spelling it locally opts
-    // out of that: at the shipped metrics, 12.67px short per side under a themed
-    // panel and 50.69px under Debug, with the rows sitting inside the frame.
+    // out of that: at the shipped metrics, one cell (11.88px) short per side under a
+    // themed panel and four cells (47.52px) under Debug, with the rows sitting inside
+    // the frame.
     //
     // NOT REACHABLE TODAY, and kept anyway. A background texture supersedes the theme
     // (activeTheme() returns nullptr for it), and this HUD's artwork cannot be
@@ -274,16 +269,9 @@ void PitboardHud::rebuildRenderData() {
 
     // Get dimensions for positioning
     auto dim = getScaledDimensions();
-    // title-row-exempt: the ONE panel that pairs a NORMAL caption with a LARGE row,
-    // and it is deliberate. The board is a picture with its own printed header area;
-    // the caption is drawn small (MARKER font at dim.fontSize, in the pack's text colour, over the art)
-    // while the row reserved for it is the header band the artwork already has. Routing
-    // this through reservedTitleHeight would have to pick a tier, and both are wrong:
-    // Normal shrinks the board's header by a cell, Large claims a caption size this
-    // panel does not use. No caption row is emitted here (m_bShowTitle is
+    // title-row-exempt: no caption row is emitted here (m_bShowTitle is
     // unreachable-true: disableTitle() in the constructor, and setShowTitle() refuses
-    // to set it); the HEIGHT calculation keeps the reservation -- see
-    // calculateBackgroundHeight.
+    // to set it), and calculateBackgroundHeight reserves nothing for one.
     setBounds(START_X, START_Y, START_X + backgroundWidth, START_Y + backgroundHeight);
     const size_t backgroundQuad = m_quads.size();
     addBackgroundQuad(START_X, START_Y, backgroundWidth, backgroundHeight);
@@ -540,7 +528,8 @@ int PitboardHud::calculateCompareGap(bool& hasGap, GapCompareMode& effectiveMode
     }
 #if GAME_HAS_RECORDS_PROVIDER
     else if (effectiveMode == GAP_RECORD) {
-        // Only compare full laps to records (no sector data available)
+        // Full laps only: the board does not read the record's sectors
+        // (RecordsHud::getFastestRecordSectors has them for MXB Ranked)
         if (split < 0) {
             const RecordsHud& recordsHud = HudManager::getInstance().getRecordsHud();
             refTime = recordsHud.getFastestRecordLapTime();

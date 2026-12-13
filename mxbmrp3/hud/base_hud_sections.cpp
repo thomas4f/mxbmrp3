@@ -37,7 +37,7 @@ void BaseHud::emitContentCard(float bandBottom) {
     m_contentCardEmitted = true;
     const ThemeAsset* theme = activeTheme();
 
-    // Unscaled cells, like themedFrameMargin*: the frame is a fixed screen size at
+    // Unscaled cells, like frameBorderX/Y: the frame is a fixed screen size at
     // any HUD scale, and this card has to stay flush with it.
     const float mx = frameBorderX();
     const float my = frameBorderY();
@@ -92,40 +92,6 @@ void BaseHud::emitContentCard(float bandBottom) {
     m_wholeCardTop = top; m_wholeCardBottom = bottom; m_wholeCardValid = true;
 }
 
-// A body SECTION card. Geometry matches the whole-body card's on the X axis -- the
-// panel's inner width, flush with the frame clearance -- so a HUD with sections and
-// a HUD with one card line up with each other and with the title band above them.
-//
-// Vertically it wraps its CONTENT: from the heading's row down to whatever the
-// caller reports as the section's bottom, extended by the same clearance the rows
-// already keep from the card's border. That is what puts the heading inside its own
-// card rather than floating above a card full of graph.
-void BaseHud::beginContentSection(float x, float y, float width) {
-    m_sectionCardIndex = -1;
-    if (!hasThemedContentCard()) return;
-    m_sectionX = x;
-    m_sectionW = width;
-    // THE FIRST section's top is the body's top -- exactly where a single whole-body
-    // card would have started, flush under the title band. Every later
-    // section hangs off its own heading instead. Placing the first card from the
-    // CONTENT, which sits at the panel's padding rather than at the band's bottom,
-    // would give a sectioned HUD a different gap under its title from every other
-    // HUD's.
-    m_sectionTop = (m_bodyCardValid && m_sectionCount == 0)
-        ? m_bodyCardTop + sectionCardPaddingY()
-        : y;
-    m_sectionCount++;
-    m_sectionCardIndex = static_cast<int>(m_quads.size());
-    addThemedCard(0.0f, 0.0f, 0.0f, 0.0f, /*reserveOnly=*/true);
-}
-
-// See the declaration: the first section's card starts at the BODY's top, not at
-// the y its caller passed, so these two are not the same number.
-float BaseHud::sectionCardTop() const {
-    return (m_sectionCount == 1 && m_bodyCardValid) ? m_bodyCardTop
-                                                    : (m_sectionTop - sectionCardPaddingY());
-}
-
 // The seam between two carded boxes, in CELLS. The junction gap composes into
 // the legacy seam exactly as it does into the plan's (a seam = margins + gap):
 // sectionGap carries the margin half via the bridge; the gap term has no
@@ -155,7 +121,7 @@ float BaseHud::contentGapCells() const {
 // what the rows already keep from the whole-body card's border.
 // SQUARE ON SCREEN (cellW * aspect), not cellH: the box-model rule is that one
 // stated cell is square, and the engine spends every vertical term that way
-// (Spec::unit). Multiplying by cellH — the half-row lattice, ~20% taller — would
+// (Spec::unit). Multiplying by cellH — the half-row lattice, 12.5% taller — would
 // draw a gap of 1 taller in the settings seams than the same gap draws wide in
 // the trough or tall in any plan panel. One conversion, so a term means one
 // distance everywhere.
@@ -163,71 +129,14 @@ float BaseHud::contentGapY() const {
     return contentGapCells() * layout().cellW * PluginConstants::UI_ASPECT_RATIO * m_fScale;
 }
 
-float BaseHud::sectionCardPaddingY() const {
-    return cardBorderY();
-}
-
-// Close the last section AND stretch it to the body's bottom edge -- the mirror of
-// beginContentSection() putting the FIRST section's top at the body's top. Both
-// exist for one reason: a sectioned body's outermost edges must land exactly where
-// a single whole-body card's would, so the panel around it can be built from the
-// same paddingV as every other HUD.
-//
-// THE PANEL HEIGHT IS WHAT THIS IS ACTUALLY FOR. Users tile HUDs side by side, and
-// two HUDs tile only if their heights differ by whole rows -- which needs identical
-// padding above and below. Shrinking the PANEL to the last section instead (a
-// bottom pad of sectionCardPaddingY + frameMargin, ~19px less than paddingV) would
-// leave a sectioned HUD 1.5 cells shorter than a single-card one with the same
-// content: heights that can never line up, and a bottom pad no other HUD uses.
-//
-// The cost is an empty tail of ~19px: the last card sits that much deeper below
-// its content than the sections above it. That is the same slack a single-card
-// HUD's rows have under them, so it reads as the body ending rather than as one
-// section being wrong.
-void BaseHud::finishContentSections(float bottomY) {
-    endContentSection(bottomY);
-    if (!m_bodyCardValid || m_lastSectionIndex < 0) return;
-    // Never shrink: a section whose content already reaches past the body's bottom
-    // (a HUD sized from something other than its sections) keeps its own height.
-    const float height = m_bodyCardBottom - m_lastSectionTop;
-    if (height <= 0.0f) return;
-    const float mx = frameBorderX();
-    // The recorded cover follows the stretch for free: rewriteThemedCard updates the
-    // record keyed by the card's first quad.
-    rewriteThemedCard(m_lastSectionIndex,
-                           m_sectionX + mx, m_lastSectionTop,
-                           m_sectionW - 2.0f * mx, height);
-}
-
-void BaseHud::endContentSection(float bottomY) {
-    if (m_sectionCardIndex < 0) return;
-    const int index = m_sectionCardIndex;
-    m_sectionCardIndex = -1;                       // spent; one rewrite per section
-    const float mx = frameBorderX();
-    const float padY = sectionCardPaddingY();
-    // The first section's top is already the body's top (see beginContentSection),
-    // so it must not be raised by the pad a second time.
-    const float top = (m_sectionCount == 1 && m_bodyCardValid)
-        ? m_bodyCardTop : (m_sectionTop - padY);
-    const float height = (bottomY + padY) - top;
-    if (height <= 0.0f) return;
-    // Remembered so finishContentSections() can stretch the last one to the body's
-    // bottom without re-deriving where it started. The cover record comes from
-    // rewriteThemedCard itself.
-    m_lastSectionIndex = index;
-    m_lastSectionTop = top;
-    rewriteThemedCard(index,
-                           m_sectionX + mx, top,
-                           m_sectionW - 2.0f * mx, height);
-}
-
 // Public inner card, for callers that lay out their own sections (the settings
 // panel's grouped blocks). Coordinates are already in offset space, matching how
 // SettingsLayoutContext positions everything.
 // Whether a panel that draws its OWN cards (rather than opting into the
-// whole-body one via m_bContentCard) should draw them. The settings panel is the
-// only such caller: it makes a card per tab group and per section, so the body card
-// would sit behind them and undo the separation they exist for.
+// whole-body one via m_bContentCard) should draw them. The settings panel, the
+// deck and the dropdown list are the callers; settings makes a card per tab group and
+// per section, so the body card would sit behind them and undo the separation they
+// exist for.
 //
 // The content-card switch has to be honoured HERE too, or that opt-out silently
 // costs the panel its [card] <family>-content key: hasThemedContentCard() fails on
@@ -426,7 +335,7 @@ unsigned long BaseHud::buttonFillColor(unsigned long stateColor) const {
 // the Gap Bar draw a caption on a fill of ITS OWN slot colour -- NEGATIVE text on a
 // NEGATIVE slab, POSITIVE on POSITIVE -- which is the "accent on accent" pair
 // chipGlyphColor's comment records as invisible on a light theme. The slab is drawn
-// at the HUD's background opacity, so at the shipped 60% it is a wash and
+// at the HUD's background opacity, so at the shipped 33% it is a wash and
 // full-strength ink reads over it; the failure only appears when a user raises
 // opacity or picks an opaque theme: "WRONG WAY" in red on red.
 unsigned long BaseHud::legibleOnFill(unsigned long ink, unsigned long fill) const {
@@ -563,8 +472,8 @@ void BaseHud::addButtonQuad(float x, float y, float width, float height, unsigne
                             bool opaque, ButtonFill fill) {
     if (buttonIsInvisible(color)) return;
     // opaque=false is for a caller that borrows the BUTTON SLICES without being a
-    // control. NoticesHud is the one: its slabs ship at 10% background opacity, so
-    // flattening would turn a faint tint over the track into a solid box. A button is a
+    // control: Notices, the Gap Bar and the BRAPPED button. Notices' slabs ship at 33%
+    // background opacity, so flattening would turn a tint over the track into a solid box. A button is a
     // thing you click and must stay legible; a notice slab is deliberately a whisper.
     if (opaque) {
         color = (fill == ButtonFill::Surface) ? buttonFillColor(color)

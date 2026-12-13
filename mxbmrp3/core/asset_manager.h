@@ -87,7 +87,7 @@ struct IconAsset {
 // Nine separate files rather than one atlas because the game's quad primitive has
 // no UV / source-rect field (SPluginQuad_t is 4 corner positions + ONE whole
 // sprite), and each is drawn exactly as authored -- no rotation, no mirroring.
-// See BaseHud::addThemedBackground() and NineSlice::build().
+// See BaseHud::emitThemedBackground() and NineSlice::build().
 struct ThemeAsset {
     // The theme's SEMANTIC PALETTE and font set, both optional and both sparse.
     //
@@ -241,9 +241,10 @@ struct ThemeAsset {
     float panelPaddingXOverride = -1.0f;
     float panelPaddingYOverride = -1.0f;
 
-    // `[content] gap` -- THE VISIBLE GAP between two carded boxes, in CELLS. -1 = follow
-    // the built-in (LayoutMetrics::sectionGap). See that field for the three boundaries
-    // this is spent at; read it through BaseHud::contentGapY(), never directly.
+    // THE VISIBLE GAP between two carded boxes, in CELLS: the two facing sides of
+    // `[content] margin`, summed (set by the parser when top == bottom). -1 = follow
+    // the built-in (LayoutMetrics::boxContentMargin t+b). Read it through
+    // BaseHud::contentGapY(), never directly.
     float sectionGapOverride = -1.0f;
     float sectionGap(float builtIn) const {
         return (sectionGapOverride >= 0.0f) ? sectionGapOverride : builtIn;
@@ -260,7 +261,7 @@ struct ThemeAsset {
     // sentinel-not-a-copied-default rule titleBorderOverride states).
     //
     // The parser also FEEDS the legacy scalars from these keys where a value is
-    // uniform (see themeBoxTerm in asset_manager.cpp), so a theme written in
+    // uniform (see kBoxKeys in asset_manager_themes.cpp), so a theme written in
     // the new vocabulary drives the pre-box-model layout too. That bridge — and
     // the scalars themselves — go away when the box-model port completes.
     struct BoxTerm {

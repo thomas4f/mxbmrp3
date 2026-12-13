@@ -122,9 +122,9 @@ HudManager::~HudManager() {
     //
     // NOTE: shutdownInternal() still emits DEBUG_INFO here, which reaches the Logger
     // singleton — but Logger is the ONE cross-singleton reach that is safe during
-    // static teardown: it is constructed first (PluginManager::initialize() inits it
-    // before anything touches HudManager), so it is destroyed LAST and is guaranteed
-    // alive in every other singleton's destructor. Unlike SettingsManager/CompanionWindow
+    // static teardown: it is constructed early (PluginManager::initialize() inits it
+    // before anything touches HudManager), so it is destroyed after every singleton
+    // but PluginManager and is alive in all their destructors. Unlike SettingsManager/CompanionWindow
     // (constructed later, torn down first), Logger cannot be a use-after-free here.
     shutdownInternal(/*allowSave=*/false);
 }
@@ -146,7 +146,7 @@ void HudManager::initialize() {
     // Register HUDs
     // Capture pointers to HUDs for SettingsHud and settings persistence
     // Note: Registration order = draw order (first registered = drawn first = behind)
-    // Note: Texture base names match files in mxbmrp3_data/textures/ (e.g., "standings_hud" for "standings_hud_1.tga")
+    // Note: The string is the harness id only (see createHud); a HUD declares its own texture stem in its constructor
 
     // Helmet overlay registered FIRST so it draws behind all other HUDs/widgets.
     // This way HUD elements (speed, gear, lap, etc.) are always readable on top
@@ -188,14 +188,14 @@ void HudManager::initialize() {
     createHud(m_pLap, "lap_widget");
     createHud(m_pPosition, "position_widget");
     createHud(m_pTime, "time_widget");
-    createHud(m_pSession, "session_widget");  // Keep same texture for backwards compatibility
+    createHud(m_pSession, "session_widget");
     createHud(m_pSpeed, "speed_widget");
     createHud(m_pGear, "gear_widget");
     createHud(m_pCrash, "crash_widget");
     createHud(m_pRpm, "rpm_widget");
     // Registered like any other HUD so it gets update(), visibility and the dirty
-    // machinery for free - but SKIPPED by collectSurface, because its primitives
-    // are routed to the engine instead. See collectGlConfirm.
+    // machinery for free. An ordinary HUD, collected and drawn by Direct GL like
+    // the rest; see gl_confirm_hud.h.
     createHud(m_pGlConfirm, "gl_confirm");
     createHud(m_pSpeedo, "speedo_widget");
     createHud(m_pTacho, "tacho_widget");
@@ -299,7 +299,7 @@ void HudManager::initialize() {
     // Register PointerWidget last so it renders on top of everything
     registerHud(std::move(pointerPtr), "pointer_widget");
 
-    // Register all HUDs for benchmark profiling (developer mode only)
+    // Register all HUDs for benchmark profiling
     if (m_pBenchmark) {
         auto& bm = PluginData::getInstance().getBenchmarkMetrics();
         for (auto& hud : m_huds) {
@@ -350,12 +350,6 @@ void HudManager::initialize() {
     // are what keep the spotter audible where SAPI TTS doesn't exist
     // (Wine/Proton players).
     SpotterManager::getInstance().reloadCuePack();
-
-    // NOTE: Individual HUD scaling is available via setScale() method.
-    // For grid-aligned edges, use scales where (WIDTH_CHARS × scale) = integer:
-    //   - StandingsHud (49 chars): 1.0, 2.0, 3.0 only
-    //   - PerformanceHud (41 chars): 1.0, 2.0, 3.0 only
-    // Non-aligned scales work but edges won't snap to grid perfectly.
 
     // No observer registration needed - PluginData calls us directly
 
@@ -415,9 +409,10 @@ void HudManager::clear(bool allowCrossSingleton) {
     // separate Meyers singleton that may already be destroyed (reverse construction
     // order), so reaching it via getInstance() would touch freed storage — the same
     // fiasco the settings auto-save hit. We don't NEED to stop it here anyway:
-    // ~CompanionWindow() joins its own window thread self-containedly when that
-    // singleton is torn down. On the orchestrated Shutdown() path everything is
-    // alive, so we still stop it here (deterministic, joins before we continue).
+    // ~CompanionWindow() signals and spin-then-detaches its own window thread
+    // (never joins; thread_detach_grace.h) when that singleton is torn down. On
+    // the orchestrated Shutdown() path everything is alive, so we still stop it
+    // here (deterministic, joins before we continue).
     if (allowCrossSingleton) {
         CompanionWindow::getInstance().stop();
     }
@@ -666,7 +661,7 @@ void HudManager::setupDefaultResources() {
 
     const AssetManager& assetMgr = AssetManager::getInstance();
 
-    // Pre-allocate based on expected counts (3-11 sprites per theme, see ThemeAsset)
+    // Pre-allocate based on expected counts
     size_t expectedThemeSprites = 0;
     for (const auto& theme : assetMgr.getThemes()) expectedThemeSprites += theme.spriteFiles.size();
     size_t expectedSprites = assetMgr.getTotalTextureSprites() + assetMgr.getIconCount()
@@ -699,7 +694,7 @@ void HudManager::setupDefaultResources() {
 
     DEBUG_INFO_F("Added %zu icon sprites", iconCount);
 
-    // Add theme sprites LAST, in the same corner/edge/center order discoverThemes()
+    // Add theme sprites after the icons, in the same corner/edge/center order discoverThemes()
     // assigned indices in -- the ThemeAsset indices are absolute positions in this
     // array, so the two orders must not diverge.
     size_t themeSprites = 0;
@@ -713,7 +708,7 @@ void HudManager::setupDefaultResources() {
     DEBUG_INFO_F("Added %zu theme sprites from %zu themes",
         themeSprites, assetMgr.getThemeCount());
 
-    // Gamepad packs LAST, walking GamepadSprite::kStems in the same order
+    // Gamepad packs after the themes, walking GamepadSprite::kStems in the same order
     // discoverGamepads() handed out indices in, each pack's OWN files only
     // (ownsSprite): a skin's inherited parts draw the base's sprite, registered
     // once with the base. Unlike the theme block above there is no per-pack file
@@ -774,8 +769,10 @@ void HudManager::setupDefaultResources() {
     //
     // A plain derived cache is correct ONLY because these tables are rebuilt
     // wholesale: setupDefaultResources() and clear() are the sole mutators
-    // (testSpriteOrderWithSwap is test-only and self-reverting), so there is no
-    // in-place edit that could leave this stale. Add such an edit and this must
+    // (testSpriteOrderWithSwap is test-only and self-reverting;
+    // testInstallSpriteTable is test-only, does NOT revert and leaves
+    // m_spriteBases stale), so there is no shipping in-place edit that could
+    // leave this stale. Add such an edit and this must
     // move with it.
     m_spriteBases.clear();
     m_fontBases.clear();

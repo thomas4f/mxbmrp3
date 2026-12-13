@@ -130,6 +130,7 @@ void HudManager::handleToggleStrip() {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void HudManager::processKeyboardInput() {
     // Skip hotkey processing if in capture mode or if capture just completed this frame
     // Use didCaptureCompleteThisFrame() to avoid consuming the flag (settings UI needs it)
@@ -633,7 +634,7 @@ void HudManager::announceAllHiddenAtStart() {
 }
 
 // Things that went wrong while loading, where nothing on screen would say so: the
-// stats file would not load (StatsManager::keepUnreadableFile kept the old one),
+// settings file was unreadable, the stats file would not load (StatsManager::keepUnreadableFile kept the old one),
 // and the web overlay, switched on, could not open its port -- that one is only
 // an "Error" on a settings row a player who is not looking never sees. Once, at
 // the first Draw.

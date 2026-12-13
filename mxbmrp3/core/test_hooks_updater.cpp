@@ -1,7 +1,8 @@
 // ============================================================================
 // core/test_hooks_updater.cpp
 // The MXBMRP3_Test_* exports for updater_test: what the Updates tab's step rows
-// showed during an install, and the checksum gate before it. Split out of
+// showed during an install, the checksum gate before it, and whether the
+// startup check ran (the checker's status). Split out of
 // core/test_hooks.cpp, which is at its file budget.
 //
 // Same rules as its parent: the whole file is gated on MXBMRP3_TEST_BUILD and
@@ -12,6 +13,7 @@
 
 #if defined(MXBMRP3_TEST_BUILD)
 
+#include "update_checker.h"
 #include "update_downloader.h"
 #include <cstdio>
 #include <string>
@@ -68,6 +70,11 @@ __declspec(dllexport) int MXBMRP3_Test_UpdaterChecksum(const char* data, int len
         snprintf(errOut, static_cast<size_t>(errCap), "%s", err ? err : "");
     }
     return err ? 0 : 1;
+}
+
+// The update checker's status, as UpdateChecker::Status (0 = IDLE, never checked).
+__declspec(dllexport) int MXBMRP3_Test_UpdateStatus() {
+    return static_cast<int>(UpdateChecker::getInstance().getStatus());
 }
 
 }  // extern "C"

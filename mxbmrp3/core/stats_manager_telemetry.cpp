@@ -188,11 +188,10 @@ void StatsManager::updateTelemetry(float speedMs, bool isCrashed, int currentGea
         //
         // THE GUARD IS LOAD-BEARING, not belt-and-braces. wipe() (Clear all stats,
         // and prestige()) re-creates the active entry only `if (m_sessionActive)`,
-        // and recordSessionStart() does not create it at all -- it only flips that
-        // flag. So a wipe taken BETWEEN runs, with a track and bike still set,
-        // leaves the map empty; the next run finds no entry and `stats` is null for
-        // its whole length. Without the guard the first crash after that would
-        // dereference it.
+        // so a wipe taken BETWEEN runs leaves the map empty until the next
+        // RunInit's recordSessionStart() re-creates the entry; and with no
+        // track/bike context (m_currentKey empty) `stats` is null throughout.
+        // Without the guard a crash in either state would dereference it.
         //
         // The two crash numbers also split for a second, deliberate reason:
         // resetCrashTally() zeroes the tally alone, so from the first reset on it

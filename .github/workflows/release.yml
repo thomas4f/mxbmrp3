@@ -279,8 +279,12 @@ jobs:
           $ver = "${{ steps.ver.outputs.version }}"
           $out = "dist\mxbmrp3-v$ver"
           $stage = "dist\staging"
-          New-Item -ItemType Directory -Force -Path $out, "$stage\mxbmrp3_data" | Out-Null
-          Copy-Item -Recurse -Force mxbmrp3_data\* "$stage\mxbmrp3_data\"
+          New-Item -ItemType Directory -Force -Path $out, $stage | Out-Null
+          # The whole data folder as ONE stored zip, which the game and the plugin
+          # both read (core/data_pack.h). Same tool as make_release.bat; it needs
+          # the full history (fetch-depth 0) for the old-file cleanup list.
+          python tools\datapack\pack.py --out "$stage\mxbmrp3_data.pkz"
+          if ($LASTEXITCODE -ne 0) { Write-Error "pack.py failed (exit $LASTEXITCODE)"; exit 1 }
           Copy-Item build\MXB-Release\mxbmrp3.dlo      "$stage\mxbmrp3.dlo"
           Copy-Item build\GPB-Release\mxbmrp3_gpb.dlo  "$stage\mxbmrp3_gpb.dlo"
           Copy-Item build\KRP-Release\mxbmrp3_krp.dlo  "$stage\mxbmrp3_krp.dlo"
@@ -308,11 +312,11 @@ jobs:
           if ($rc -ne 0) { Write-Error "7z zip packaging failed (exit $rc)"; exit $rc }
           "outdir=$out" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      # The staging Copy-Items above fail loudly on a missing FILE, but a path
-      # bug that drops a whole subtree (e.g. a web/ subfolder not making it into
-      # the recursive copy) would zip "successfully" and ship broken. Assert the
-      # archive actually contains the release manifest: all three DLLs, the docs,
-      # and sentinel files from the data subtrees users depend on.
+      # The staging steps above fail loudly on a missing FILE, but a path bug
+      # that drops a whole subtree (e.g. a web/ subfolder not making it into the
+      # pack) would zip "successfully" and ship broken. Assert the archive holds
+      # the release manifest (all three DLLs, the docs, the pack) and the pack
+      # holds sentinel files from the data subtrees users depend on.
       - name: Verify zip contents
         shell: pwsh
         run: |
@@ -321,11 +325,7 @@ jobs:
           $required = @(
             "mxbmrp3.dlo", "mxbmrp3_gpb.dlo", "mxbmrp3_krp.dlo",
             "README.txt", "LICENSE", "THIRD_PARTY_LICENSES.md",
-            "mxbmrp3_data\web\index.html", "mxbmrp3_data\web\sw.js",
-            "mxbmrp3_data\web\js\overlay-render.js",
-            "mxbmrp3_data\fonts", "mxbmrp3_data\icons",
-            "mxbmrp3_data\themes", "mxbmrp3_data\gamepads",
-            "mxbmrp3_data\pitboards", "mxbmrp3_data\spotters"
+            "mxbmrp3_data.pkz"
           )
           # Match either path separator: the zip stores forward slashes; 7-Zip's
           # listing usually shows backslashes on Windows, but don't bet the
@@ -338,6 +338,8 @@ jobs:
             Write-Error ("zip is missing required entries:`n  " + ($missing -join "`n  ")); exit 1
           }
           Write-Host "zip manifest ok ($($required.Count) required entries present)"
+          python tools\datapack\pack.py --verify dist\staging\mxbmrp3_data.pkz
+          if ($LASTEXITCODE -ne 0) { Write-Error "pack manifest check failed"; exit 1 }
 
       # Build provenance: a signed statement, stored on the repo, that these exact
       # bytes came from this commit and this workflow run. Anyone holding a copy can
@@ -399,7 +401,7 @@ jobs:
       # one is published there, once Setup.exe exists. Two paths: the built outputs
       # (zip + SBOM) and the staging tree makensis packages. Staging is the MSVC
       # payload verbatim: the three .dlo files this job just compiled, plus
-      # mxbmrp3_data and the docs. Nothing is rebuilt downstream; Linux only runs
+      # mxbmrp3_data.pkz and the docs. Nothing is rebuilt downstream; Linux only runs
       # the packager over these exact bytes.
       - name: Upload payload for packaging
         uses: actions/upload-artifact@v7
@@ -583,8 +585,7 @@ jobs:
       # installer containing nothing.
       - name: Verify staging survived the round-trip
         run: |
-          for f in mxbmrp3.dlo mxbmrp3_gpb.dlo mxbmrp3_krp.dlo \
-                   mxbmrp3_data/web/index.html mxbmrp3_data/fonts; do
+          for f in mxbmrp3.dlo mxbmrp3_gpb.dlo mxbmrp3_krp.dlo mxbmrp3_data.pkz; do
             [ -e "staging/$f" ] || { echo "ERROR: staging/$f missing after download" >&2; exit 1; }
           done
           echo "staging ok: $(du -sh staging | cut -f1)"
@@ -796,7 +797,7 @@ jobs:
       # release missing a file.
       - name: Create draft GitHub Release
         if: inputs.release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           name: MXBMRP3 ${{ needs.build-release.outputs.tag }}
           tag_name: ${{ needs.build-release.outputs.tag }}

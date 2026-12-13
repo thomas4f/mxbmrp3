@@ -23,8 +23,8 @@
 // enumeration rather than resolved through the registry at all. The settings
 // list and the selection are the same strings, produced by the same
 // ISpObjectTokenCategory walk on the worker (see
-// SpotterManager::enumerateTtsVoicesViaSapi); the worker finds the token whose
-// display name matches and calls SetVoice with it.
+// enumerateTtsVoicesViaSapi in spotter_manager_audio.cpp); the worker finds the
+// token whose display name matches and calls SetVoice with it.
 //
 // A stored name that no longer resolves — a voice uninstalled, or a machine
 // with no SAPI at all — falls back to the system default WITHOUT rewriting the
@@ -94,6 +94,19 @@ inline std::string forLanguage(const std::vector<std::string>& names,
         const std::string have = lower(locales[i]);
         if (!have.empty() && primary(have) == primary(want)) return names[i];
     }
+    return std::string();
+}
+
+// The language "System default" should find a voice for (forLanguage), ""
+// to leave Windows' own default alone. A translated spotter wants its own
+// language. A spotter kept on English under menus in another language
+// ([Spotter] spoken_language=english) wants English: Windows' default voice there is
+// likely the menus' language. English menus and an English spotter ask for
+// nothing, as before the switch existed.
+inline std::string defaultLanguage(const std::string& spokenLanguage, bool speakEnglish,
+                                   const std::string& menusLanguage) {
+    if (!spokenLanguage.empty()) return spokenLanguage;
+    if (speakEnglish && !menusLanguage.empty()) return "en";
     return std::string();
 }
 

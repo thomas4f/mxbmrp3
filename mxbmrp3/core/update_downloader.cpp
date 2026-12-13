@@ -202,7 +202,7 @@ void UpdateDownloader::notifyStateChange() {
     // Thread-safety note: We copy the callback under lock, then invoke outside the lock.
     // This prevents deadlock if the callback tries to acquire our mutex (e.g., to read state).
     // The callback copy is safe because std::function handles reference counting internally.
-    // Current callbacks only trigger HUD redraws via markDataDirty(), which is thread-safe.
+    // Current callbacks only trigger HUD redraws via setDataDirty(), which is thread-safe.
     std::function<void()> callback;
     {
         MutexLock lock(m_mutex);
@@ -433,7 +433,7 @@ void UpdateDownloader::workerThread() {
             return;
         }
 
-        // Verify SHA256 checksum if available
+        // Verify the SHA256 checksum (required: an empty one fails below)
         std::string expectedHash;
         {
             MutexLock lock(m_mutex);

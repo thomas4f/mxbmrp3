@@ -6014,6 +6014,48 @@ TEST_CASE("decks: the carousel's Auto clock steps it, and a notice takes it over
     again.shutdown();
 }
 
+// One size for every name: a step shows the deck's name at the main-figure
+// tier whichever deck comes in. Fails if finishCarousel goes back to sizing
+// the name by the deck's largest text (Timing/Gap/Rival/Combo 1.5,
+// Session/Lap Log 1, Inputs 0.75: the name jumped between three sizes).
+TEST_CASE("decks: the carousel names every deck at the same size") {
+    constexpr long long T0 = 1000000000ll;
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_carousel_names\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasMotion());
+    REQUIRE(host.hasStringSize());
+    host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n") + UPRIGHT_DECKS +
+                           "[CarouselDeck]\ndeckTiming=1\nvisible=1\nauto=0\nmarker=count\nnoticeFocus=0\n" + deckIni("cabinet"));
+    startDecks(host, save.c_str());
+    host.setMotionNowUs(T0);
+    host.setMotion(/*Normal*/ 2);
+    openRace(host);
+    host.draw();
+    const auto nameSize = [&](const char* name) {
+        const auto r = host.hudStringRows("carousel_deck");
+        for (size_t i = 0; i < r.size(); ++i)
+            if (r[i].text == name) return host.stringSize("carousel_deck", static_cast<int>(i));
+        return -1;
+    };
+    int first = -1;
+    long long t = T0;
+    for (const char* name : { "GAP", "RIVAL", "SESSION", "INPUTS", "LAP LOG", "COMBO", "TIMING" }) {
+        t += 2000000;
+        host.setMotionNowUs(t);
+        REQUIRE(host.injectHotkey("deck_next"));
+        host.draw();
+        host.setMotionNowUs(t + 300000);   // the name held
+        host.draw();
+        const int size = nameSize(name);
+        CHECK_MESSAGE(size > 0, name << ": " << joined(host.hudStringRows("carousel_deck")));
+        if (first < 0) first = size;
+        CHECK_MESSAGE(size == first, name << " " << size << " vs GAP " << first);
+    }
+    host.shutdown();
+}
+
 // What leaves fades: a step fades the deck stepped away from out from where
 // it stood, and a step while a name is up fades that name rather than
 // dropping it. Fails if finishCarousel stops drawing the deck it left (a pop

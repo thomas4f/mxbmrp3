@@ -576,6 +576,7 @@ namespace Settings {
 
     // Helper to get IniOnly setting description by HUD name and key
     // Returns nullptr if not an IniOnly setting (no description available)
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
     inline const char* getIniOnlyDescription(const std::string& hudName, const std::string& key) {
         using namespace IniOnly;
 

@@ -140,6 +140,7 @@ private:
         return m;
     }
 
+    // NOLINTNEXTLINE(readability-function-size): a lookup table, not logic
     static const Map& controls() {
         static const Map m = {
             {"common.visible", NC_("tooltip", "Show or hide this element during gameplay.")},
@@ -365,7 +366,7 @@ private:
             {"general.pb_scope", NC_("tooltip", "Bike = PB per bike. Class = PB across all bikes in the same class (MX1, MX2, ...).")},
             {"general.reference", NC_("tooltip", "The lap Gap Bar, Lap Log, Delta Trace, Timing and the map's Lap delta compare against when set to Default.")},
             {"general.freeze", NC_("tooltip", "How long Gap Bar, Lap Log and Timing hold an official gap when set to Default.")},
-            {"general.live_updates", NC_("tooltip", "In races. Off: at the splits; Gaps: live gaps; Gaps+order: and a live order, on the Position widget and Dash too.")},
+            {"general.live_updates", NC_("tooltip", "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too.")},
 
             {"updates.check_enabled", NC_("tooltip", "Check for updates when the game starts.")},
             {"updates.debug_mode", NC_("tooltip", "Test update installation without overwriting the real plugin.")},
@@ -626,6 +627,7 @@ private:
             {"spotter.cat_tricks", NC_("tooltip", "Your freestyle tricks, landings and crashes. Never in a race.")},
             {"spotter.cat_achievements", NC_("tooltip", "A line for every achievement you earn, good or bad.")},
             {"spotter.pack", NC_("tooltip", "Which pack's wording and clips to use. 'default' is the shipped one.")},
+            {"spotter.language", NC_("tooltip", "The language of spoken callouts and subtitles. A voice pack is always English.")},
             {"spotter.tts_voice", NC_("tooltip", "Which Windows voice speaks the text-to-speech cues.")},
         };
         return m;

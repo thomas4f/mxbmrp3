@@ -1,7 +1,7 @@
 // ============================================================================
 // core/settings_manager.h
 // Manages persistence of HUD settings (position, scale, visibility, etc.)
-// Supports per-profile settings (Practice, Race, Spectate)
+// Supports per-profile settings (Practice, Qualify, Race, Spectate)
 // ============================================================================
 #pragma once
 
@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <map>
+#include <set>
 #include <vector>
 #include <iosfwd>
 
@@ -48,11 +49,12 @@ public:
     // A no-op unless the last load read a file older than v10.
     void settlePrestigeDefault(HudManager& hudManager);
 
-    // Save settings to disk synchronously (temp-file + atomic replace on the calling
-    // thread). Use for the paths that must be durable before returning: explicit Save,
-    // Reset-to-defaults, and plugin shutdown. Also clears the dirty flag.
-    // Returns whether the file landed on disk (the atomic replace can fail; the
-    // caller that reads the file back as an oracle -- the tests -- needs to know).
+    // Serialize the settings now and hand the bytes to the shared writer thread
+    // (AtomicFileWriter: temp-file + atomic replace, off the game thread; shutdown
+    // drains it). Used by explicit Save, Reset-to-defaults, the leave-track flush and
+    // plugin shutdown. Clears the dirty flag on a successful hand-over.
+    // Returns whether the hand-over succeeded, NOT whether the file landed: a write
+    // that fails later is reported through pollSaveResult().
     bool saveSettings(const HudManager& hudManager, const char* savePath);
 
     // Mark settings as changed WITHOUT writing to disk. The frequent auto-save path — a HUD
@@ -63,7 +65,10 @@ public:
     // moment when a hitch doesn't matter — leaving the track (pit/exit) or shutdown. If the game
     // crashes on track, unsaved edits are lost, which is acceptable for HUD settings (the game's
     // own unsaved state would be lost too).
-    void markDirty() { m_settingsDirty = true; }
+    void markDirty() { m_settingsDirty = true; ++m_changeSerial; }
+    // Bumped by every markDirty(): a reader that shows the settings elsewhere
+    // (HtmlUiBridge::tick) compares it to learn that something changed.
+    uint32_t changeSerial() const { return m_changeSerial; }
 
     // True if settings changed since the last save (unsaved changes pending). Drives the
     // settings-panel Save button: lit + clickable when dirty, grayed "Saved" when clean.
@@ -78,7 +83,7 @@ public:
     bool writesBlocked() const { return m_writesBlocked; }
 
     // Auto-flush on the track->off-track transitions (RunStop = pits, RunDeinit = exit): if
-    // Auto-Save is ON and settings are dirty, serialize + write them now (synchronous, atomic)
+    // Auto-Save is ON and settings are dirty, serialize them now and hand them to the writer thread
     // where a frame hitch is invisible — never during active riding. No-op if Auto-Save is off
     // (manual mode: the user persists via the Save button) or nothing changed. Uses the stored
     // save path from loadSettings().
@@ -141,6 +146,11 @@ public:
     // persist; the caller saves if needed.
     void resetGlobalsToFactoryDefaults(HudManager& hudManager);
 
+    // One key of a global section, for the reset paths that work at KEY granularity.
+    // Points at string literals (the INI header and key spellings in
+    // settings_manager_global.cpp); nothing stores it beyond the call.
+    struct GlobalKeyRef { const char* section; const char* key; };
+
     // Reset only the named GLOBAL sections (e.g. {"Display", "Fonts", "Colors"}) to the
     // factory-default snapshot, leaving every other global section untouched. Used by the
     // per-tab "Reset <tab>" buttons for tabs whose settings map 1:1 to a global INI section
@@ -148,11 +158,7 @@ public:
     // Hotkeys -> [Hotkeys]). Shares the same replay path as resetGlobalsToFactoryDefaults(),
     // so a per-tab reset can't drift from save/load either. Section names match the INI
     // headers. Does NOT persist; the caller saves if needed.
-    // One key of a global section, for the reset paths that work at KEY granularity.
-    // Points at string literals (the INI header and key spellings in
-    // settings_manager_global.cpp); nothing stores it beyond the call.
-    struct GlobalKeyRef { const char* section; const char* key; };
-
+    //
     // excludeKeys: keys inside those sections that the caller does NOT own and must not
     // touch. [Display] is shared — the General tab shows Grid Snap and Screen Clamp while
     // the rest of the section belongs to Appearance — and the rule is that a tab's Reset
@@ -283,8 +289,6 @@ private:
     // game-gated HUD not in this build). Reads only cached state, so it is const.
     std::string buildHudSection(const char* hudName) const;
 
-    // Build the GamepadWidget / PitboardHud per-variant layout blocks (read live from the widgets).
-
     // Apply one parsed key/value belonging to a global section to the live singletons:
     // dispatches to the applier of the globalSectionRegistry() row named `section`.
     // Returns true if the section was a recognized global section (so the caller stops
@@ -413,6 +417,17 @@ private:
     uint64_t m_loadedFileHash = 0;
     uint64_t m_expectedFileHash = 0;
     bool m_updateInstalled = false;
+    // The format migrations loadSettingsImpl() runs after the parse (v5-v9 in
+    // settings_manager_migrations.cpp; the later ones name their files). The anchor pair needs the base keys the
+    // FILE carried, as "<hud>|<key>", since m_hudDefaults starts out new-format.
+    void foldHudKey(int loadedVersion, const std::string& currentHudName,
+                    int currentProfileIndex, const std::string& key,
+                    const std::string& value, std::set<std::string>& baseAnchorKeysInFile);
+    void migrateSparseColorsFonts(int loadedVersion);
+    void migrateCentreAnchors(int loadedVersion, const std::set<std::string>& baseAnchorKeysInFile);
+    void migrateRadarCentreAnchor(int loadedVersion, const std::set<std::string>& baseAnchorKeysInFile);
+    void migrateRowPitch(int loadedVersion);
+    void migratePackVariants(int loadedVersion);
     // The v11 migration: default-off HUDs still on their pre-1.33 default spot move
     // to the new one (hud/default_slots.h). See settings_default_positions.cpp.
     void migrateDefaultPositions(int loadedVersion);
@@ -437,6 +452,7 @@ private:
     // once written. The write itself is deferred to a track->off-track transition so it never
     // spikes a gameplay frame (see markDirty).
     bool m_settingsDirty = false;
+    uint32_t m_changeSerial = 0;   // see changeSerial()
     // pollSaveResult: a save is in flight and when to read its result; and the
     // failure toast already shown (once until a save lands).
     bool m_saveCheckPending = false;

@@ -37,6 +37,7 @@
 // read whole. In its own file because hud_manager.cpp is at its line budget.
 // ============================================================================
 #include "hud_manager.h"
+#include "data_pack.h"
 
 #include "render_asset_decode.h"
 #include "../diagnostics/logger.h"
@@ -56,13 +57,15 @@ constexpr int FONT_BYTES_PER_PIXEL = 2;
 void HudManager::countGameLoadedVideoMemory() {
     long long spritePixels = 0, fontPixels = 0;
     try {
-        std::vector<uint8_t> head(hudassets::kFntHeaderBytes);
+        std::vector<uint8_t> head;
         const auto headOf = [&head](const std::string& path, size_t want) -> size_t {
-            // The registered names are relative to the game's plugins folder.
-            std::ifstream file("plugins\\" + path, std::ios::binary);
-            if (!file) return 0;
-            file.read(reinterpret_cast<char*>(head.data()), static_cast<std::streamsize>(want));
-            return static_cast<size_t>(file.gcount());
+            // The registered names are relative to the game's plugins folder;
+            // read as the game reads them (loose first, else the data pack).
+            head.clear();
+            if (!DataPack::readPrefix("plugins\\" + path, want, head)) return 0;
+            const size_t got = head.size();
+            head.resize(hudassets::kFntHeaderBytes);   // the decoders read a fixed-size header
+            return got;
         };
         for (const std::string& name : m_spriteNames) {
             spritePixels += hudassets::tgaPixels(head.data(), headOf(name, hudassets::kTgaHeaderBytes));

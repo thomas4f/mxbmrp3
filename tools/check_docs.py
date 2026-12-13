@@ -98,9 +98,10 @@ DOC_BUDGETS = {
     # +170 for the settings lists' scrolling (a unit and an integration row),
     # +210 for the rider sit/stand reader's (a unit and an integration row),
     # +400 for the decks' three (two unit tests and one integration),
-    # +125 for the deck Shape's integration row.
-    "TESTING.md": 80_720,
-    "ARCHITECTURE.md": 91_500,
+    # +125 for the deck Shape's integration row,
+    # +215 for the HTML-UI settings pages' (a unit and an integration row).
+    "TESTING.md": 80_935,
+    "ARCHITECTURE.md": 91_960,   # +460 for the HTML-UI pages' section (19)
 }
 
 # EVERY tracked .md is checked -- the top-level docs and every sub-README -- minus
@@ -157,7 +158,7 @@ NOT_PATHS = {
     "*.dmp", "*.log", "*.tape", "*.pdb", "*.zip", "*.json", "*.csv", "*.svg",
     # Game-side / user-machine files that don't live in this repo.
     "proxy64.dlo", "proxy_udp64.dlo", "xinput64.dli", "telemetry64.dlo",
-    "mxbmrp3.dlo", "mxbmrp3_gpb.dlo", "mxbmrp3_krp.dlo", "wrsmrp3.dlo",
+    "mxbmrp3.dlo", "mxbmrp3_gpb.dlo", "mxbmrp3_krp.dlo", "mxbmrp3_wrs.dlo",
     "mxbmrp3_log.txt", "mxbmrp3_analytics.json", "settings.ini", "custom.css",
     "mxbmrp3-Setup.exe", "mxbmrp3.zip", "Setup.exe", "callback_fuzzer.exe",
     "version_build.g.h", "mxbmrp3/version_build.g.h", "mxbmrp3_record.dlo", "app.js", "known_game_crashes.json",
@@ -673,39 +674,45 @@ def check_build_sharing_gates_are_locked(failures):
                 "that DLL while another gate is loading it.")
 
 
-def check_readme_toc(failures):
-    """README.md's Contents block must list every section, and only real ones.
+def check_docs_index(failures):
+    """docs/README.md must link every page in docs/, and the README must link it.
 
-    It is hand-maintained, which is the same shape as the two lists that had
-    already rotted by the time anyone looked (the singleton roster and the docs
-    allowlist). It is kept rather than deleted because the README is the
-    user-facing front door and is read on mirrors and forums where GitHub's
-    generated outline does not exist -- so it earns a check instead.
-
-    The sections ABOVE the block (Features, How It Works, Get Started) are deliberately
-    not in it: a reader has already passed them.
+    The README is the short front page; docs/README.md is the index of
+    everything else (it took over the README's old Contents block). A page
+    nobody links to is a page nobody finds -- the in-plugin Docs link and the
+    zip's README.txt open the front page, so this index is the only way in.
+    Page level only, on purpose: each page's own sections are listed by
+    GitHub's outline button, so a hand-kept section list here would only rot.
     """
-    readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
-    start = readme.find("## Contents")
-    if start < 0:
-        return
-    block = readme[start:readme.index("\n## ", start + 5)]
-    listed = re.findall(r"^- \[([^\]]+)\]\(#", block, re.M)
-    sections = [h for h in re.findall(r"^## (.+)$", readme, re.M)]
-    above = sections[:sections.index("Contents")]
-
-    for name in listed:
-        if name not in sections:
+    index = open(os.path.join(REPO, "docs", "README.md"), encoding="utf-8").read()
+    linked = set(re.findall(r"\]\(([\w.-]+\.md)(?:#[^)]*)?\)", index))
+    for name in sorted(os.listdir(os.path.join(REPO, "docs"))):
+        if name.endswith(".md") and name != "README.md" and name not in linked:
             failures.append(
-                f"README.md Contents links to \"{name}\", which is not a section. "
-                "Renamed or removed -- fix the entry.")
-    for name in sections:
-        if name in above or name == "Contents" or name in listed:
-            continue
+                f"docs/{name} is not linked from docs/README.md, the documentation "
+                "index. Add a line for it.")
+    readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
+    # Anchors on the front page that something already SHIPPED opens, so they
+    # outlive any reshuffle of the README (same reasoning as the legacy stubs):
+    #   privacy        Setup.exe and MSI Privacy page (PLUGIN_URL#privacy)
+    #   modding        mxbmrp3_data\README.txt in builds up to 1.37.0
+    #   windows-warns  the mxb-mods post, and the Quick Start
+    #   installation   the mxb-mods post
+    # A heading or an <a id="..."> both count.
+    heads = {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-")
+             for h in re.findall(r"^#{1,6} (.+)$", readme, re.M)}
+    ids = set(re.findall(r'<a id="([^"]+)"></a>', readme))
+    for anchor in ("privacy", "modding", "installation",
+                   "windows-warns-me-when-downloading-or-installing"):
+        if anchor not in heads and anchor not in ids:
+            failures.append(
+                f"README.md lost its #{anchor} anchor, which shipped builds or "
+                "posts already link to. Keep the heading, or add "
+                f'<a id="{anchor}"></a> where the content is now pointed to.')
+    if "(docs/README.md)" not in readme:
         failures.append(
-            f"README.md has a \"{name}\" section that its Contents block does not "
-            "list. Add it, or move the section above Contents if it is meant to be "
-            "read before the list.")
+            "README.md no longer links docs/README.md, the documentation index. "
+            "Put the link back in its Documentation section.")
 
 
 def check_zip_readme_copies_readme(failures):
@@ -1043,7 +1050,7 @@ def read_tab_registry(failures, check_name):
     moved once already.
 
     One reader rather than two: check_documented_settings_paths and
-    check_readme_menu_tables both need these names, and the duplicated anchor
+    check_menu_tables both need these names, and the duplicated anchor
     literals had to be fixed in both places.
     """
     path = os.path.join(REPO, "mxbmrp3/hud/settings_hud_render.cpp")
@@ -1166,8 +1173,8 @@ def check_anchor_links(failures):
                     "Renamed? A dead anchor renders as a link that does nothing.")
 
 
-def check_readme_menu_tables(failures):
-    """README's four settings tables must match the code, names and order.
+def check_menu_tables(failures):
+    """The docs' four settings tables (docs/settings.md, docs/huds-widgets-decks.md) must match the code, names and order.
 
     They are what a user compares against the menu in front of them, so a
     stale one is worse than none: it sends them looking for a row that moved
@@ -1178,21 +1185,22 @@ def check_readme_menu_tables(failures):
     Order is checked, not just membership, because the tables exist to be read
     alongside the menu.
     """
-    readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
-
-    # find(), not index(): a renamed README heading must report which section
-    # went missing, not raise out of the gate. Same rule as read_tab_registry.
-    def documented(start, end):
-        a, b = readme.find(start), readme.find(end)
+    # find(), not index(): a renamed heading must report which section went
+    # missing, not raise out of the gate. Same rule as read_tab_registry. An
+    # end of None reads to the end of the page.
+    def documented(doc, start, end):
+        text = open(os.path.join(REPO, doc), encoding="utf-8").read()
+        a = text.find(start)
+        b = len(text) if end is None else text.find(end)
         if a < 0 or b < 0 or b <= a:
             failures.append(
-                f"check_readme_menu_tables: could not slice README.md between "
+                f"check_menu_tables: could not slice {doc} between "
                 f"{start!r} and {end!r} -- a heading was renamed or removed, so "
                 "this table is no longer being checked. Update the anchors.")
             return None
-        return re.findall(r"\|\s*\*\*([^*]+)\*\*\s*\|", readme[a:b])
+        return re.findall(r"\|\s*\*\*([^*]+)\*\*\s*\|", text[a:b])
 
-    registry = read_tab_registry(failures, "check_readme_menu_tables")
+    registry = read_tab_registry(failures, "check_menu_tables")
     if registry is None:
         return
     glob, prof = registry
@@ -1212,24 +1220,25 @@ def check_readme_menu_tables(failures):
         rows = re.findall(r'\{\s*[A-Z]+,\s*N_\("([^"]+)"', src)
         if not rows:
             failures.append(
-                "check_readme_menu_tables: found no kRows entries in "
-                f"settings_tab_{tab}.cpp -- renamed? Its README table is no "
+                "check_menu_tables: found no kRows entries in "
+                f"settings_tab_{tab}.cpp -- renamed? Its docs table is no "
                 "longer being checked.")
         return rows
     widgets, decks = menu_rows("widgets"), menu_rows("decks")
     if not widgets or not decks:
         return
 
-    for label, code, doc, where in (
-            ("global settings tabs", glob,
-             documented("| Icon | Tab | Description |", "### Profiles"),
+    HWD = "docs/huds-widgets-decks.md"
+    for label, page, code, doc, where in (
+            ("global settings tabs", "docs/settings.md", glob,
+             documented("docs/settings.md", "| Icon | Tab | Description |", "### Profiles"),
              "s_tabRegistry (settings_hud_render.cpp)"),
             # Widgets come first, as the Widgets tab heads the Profile section.
-            ("HUDs", prof, documented("### HUDs", "## More Features"),
+            ("HUDs", HWD, prof, documented(HWD, "## HUDs", None),
              "s_tabRegistry (settings_hud_render.cpp)"),
-            ("Widgets", widgets, documented("### Widgets", "### Decks"),
+            ("Widgets", HWD, widgets, documented(HWD, "## Widgets", "## Decks"),
              "kRows (settings_tab_widgets.cpp)"),
-            ("Decks", decks, documented("### Decks", "### HUDs"),
+            ("Decks", HWD, decks, documented(HWD, "## Decks", "## HUDs"),
              "kRows (settings_tab_decks.cpp)")):
         if doc is None:
             continue          # documented() already reported the bad anchor
@@ -1245,7 +1254,7 @@ def check_readme_menu_tables(failures):
         if not detail:
             detail.append(f"order differs; the menu is: {', '.join(code)}")
         failures.append(
-            f"README.md's {label} table disagrees with {where}: "
+            f"{page}'s {label} table disagrees with {where}: "
             + "; ".join(detail) + ".")
 
 
@@ -1677,7 +1686,7 @@ def main():
     check_display_components_listed(failures)
     check_symbol_homes(failures)
     check_build_sharing_gates_are_locked(failures)
-    check_readme_toc(failures)
+    check_docs_index(failures)
     check_zip_readme_copies_readme(failures)
     check_no_legacy_data_filenames(failures)
     check_legacy_redirect_stubs(failures)
@@ -1687,7 +1696,7 @@ def main():
     check_tooltip_ids_resolve(failures)
     check_documented_settings_paths(failures)
     check_anchor_links(failures)
-    check_readme_menu_tables(failures)
+    check_menu_tables(failures)
     check_no_em_dashes(failures)
     check_ci_runs_every_gate(failures)
     check_every_ci_script_is_a_gate(failures)

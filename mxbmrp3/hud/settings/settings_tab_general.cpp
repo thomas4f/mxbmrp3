@@ -118,8 +118,8 @@ bool SettingsHud::handleClickTabGeneral(const ClickRegion& region) {
 #if GAME_HAS_ANALYTICS
         case ClickRegion::ANALYTICS_TOGGLE:
             {
-                // Toggle persists for next launch; the beacon only fires once at
-                // startup, so flipping it mid-session changes future runs only.
+                // Off takes effect at once (no further events this run); On starts
+                // with the next launch's app_started.
                 bool current = AnalyticsManager::getInstance().isEnabled();
                 // When opting OUT, send the event BEFORE flipping the flag off:
                 // trackEvent() no-ops once m_enabled is false, so a post-disable
@@ -251,6 +251,7 @@ bool SettingsHud::handleClickTabGeneral(const ClickRegion& region) {
 }
 
 // Static member function of SettingsHud
+// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
 BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
     ctx.addTabTooltip("general");
 
@@ -306,7 +307,8 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
 
     // Live updates in races (Off / Gaps / Gaps+order): one setting for every
     // reader -- the Standings HUD and deck, and with the order live too the
-    // Position widget and the Dash's Standings page. The third was "Both",
+    // Position widget, Timing, the Dash and the rider markers' places, colours
+    // and crown (Map, Radar, Gap Bar). The third was "Both",
     // which named a second thing the list never showed.
     {
         static const char* const kLiveModes[] = { N_("Off"), N_("Gaps"), N_("Gaps+order") };
@@ -358,7 +360,7 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
     // GL layer leaving errors in the queue - and a plain toggle would keep
     // showing "on" while nothing happened: the switch looks enabled, the HUD is
     // engine-drawn, and the only evidence is a line in a log file no player
-    // opens. Same shape as the Discord row above, and for the same reason: three
+    // opens. Same shape as the Discord row below, and for the same reason: three
     // states where a boolean can only say two.
     {
         HudManager& hm = HudManager::getInstance();
@@ -450,8 +452,6 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
         ctx.setRowLabelChars(0);
     }
 
-    // Auto-save toggle
-
 #if GAME_HAS_STEAM_FRIENDS || GAME_HAS_DISCORD || GAME_HAS_HTTP_SERVER || GAME_HAS_ANALYTICS
     // === INTEGRATIONS SECTION ===
     ctx.addSectionHeading(TR("Integrations"));
@@ -492,13 +492,9 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
 #if GAME_HAS_DISCORD
     // Discord Rich Presence toggle.
     //
-    // DELIBERATELY hand-rolled rather than ctx.addCycleControl: while CONNECTING
-    // the arrows must go muted and non-clickable (clicking mid-connect freezes the
-    // game) while the LABEL stays secondary. The helper derives label, arrow
-    // colour and clickability from one `enabled` flag, so routing this through it
-    // would also mute the label — a visual change in a state no headless test can
-    // reach (Discord is compiled out of MXBMRP3_TEST_BUILD). Give the helper a
-    // separate label-enable if a second control ever needs this split.
+    // Through ctx.addCycleControl: while CONNECTING the whole row greys and takes
+    // no click (clicking mid-connect freezes the game). No headless test reaches
+    // that state (Discord is compiled out of MXBMRP3_TEST_BUILD).
     {
         bool discordEnabled = DiscordManager::getInstance().isEnabled();
         DiscordManager::State discordState = DiscordManager::getInstance().getState();
@@ -551,7 +547,7 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
 
 #if GAME_HAS_ANALYTICS
     // Anonymous usage analytics toggle (opt-out). Simple On/Off; no connection
-    // state — the beacon is a single fire-and-forget send at startup.
+    // state — every send is fire-and-forget.
     {
         // Green when on (the beacon is live), muted when off — a positive/muted
         // pair rather than the standard primary/muted, hence the override.

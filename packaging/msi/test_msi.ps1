@@ -75,23 +75,19 @@ function Plant-Data([string] $dir) {
     Set-Content -Path "$dir\profiles\stats.json" -Value '{}'
 }
 function Prefs([string] $plugins) {
-    $f = "$plugins\mxbmrp3_data\install_prefs.ini"
+    $f = "$plugins\mxbmrp3_install.ini"
     if (Test-Path $f) { return (Get-Content -Raw $f) } else { return '' }
 }
 function Arp() {
     Get-ChildItem 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
         Get-ItemProperty | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'MXBMRP3' -and $_.PSChildName -like '{*' }
 }
-# Every staged file must land under <plugins> byte for byte, whichever earlier
-# content sat there. The licences go inside mxbmrp3_data, as with NSIS.
+# The .dlo and the data pack must land in <plugins> byte for byte, whichever
+# earlier content sat there. The licences travel inside the pack, as with NSIS.
 function Check-Payload([string] $plugins, [string] $dlo, [string] $label) {
     $bad = 0
     $expect = @{ $dlo = "$Staging\$dlo"
-                 'mxbmrp3_data\LICENSE' = "$Staging\LICENSE"
-                 'mxbmrp3_data\THIRD_PARTY_LICENSES.md' = "$Staging\THIRD_PARTY_LICENSES.md" }
-    Get-ChildItem -Recurse -File "$Staging\mxbmrp3_data" | ForEach-Object {
-        $expect[$_.FullName.Substring($Staging.Length + 1)] = $_.FullName
-    }
+                 'mxbmrp3_data.pkz' = "$Staging\mxbmrp3_data.pkz" }
     foreach ($rel in $expect.Keys) {
         $dst = Join-Path $plugins $rel
         if (-not (Test-Path -LiteralPath $dst) -or
@@ -130,9 +126,10 @@ Hasnt "$krp"                    'Kart Racing Pro untouched (not detected)'
 Check-Payload $mxb 'mxbmrp3.dlo' 'MX Bikes'
 Check-Payload $gpb 'mxbmrp3_gpb.dlo' 'GP Bikes'
 $p = Prefs $mxb
-Check ($p -match '(?m)^language=en\s*$') 'install_prefs.ini: language=en'
-Check ($p -match '(?m)^analyticsOptOut=1\s*$') 'install_prefs.ini: analyticsOptOut=1 on opt-out'
-Check ($p -match "(?m)^stamp=$([regex]::Escape($Version))\s*$") "install_prefs.ini: stamp=$Version"
+Check ($p -match '(?m)^language=en\s*$') 'mxbmrp3_install.ini: language=en'
+Check ($p -match '(?m)^analyticsOptOut=1\s*$') 'mxbmrp3_install.ini: analyticsOptOut=1 on opt-out'
+Check ($p -match "(?m)^stamp=$([regex]::Escape($Version))\s*$") "mxbmrp3_install.ini: stamp=$Version"
+Hasnt "$mxb\mxbmrp3_data"       'no loose data folder on a fresh install' 
 Check ((Prefs $gpb) -match '(?m)^analyticsOptOut=1\s*$') 'opt-out written for every game'
 $arp = @(Arp)
 Check ($arp.Count -eq 1) 'one Add/Remove Programs entry'
@@ -145,12 +142,15 @@ Check ((Get-ItemProperty 'HKLM:\Software\MXBMRP3').MXBPlugins -eq "$mxb\") 'MX B
 
 Write-Host '== 2. plain uninstall keeps player data, removes the whole payload'
 Plant-Data $mxbData
-Set-Content -Path "$mxb\mxbmrp3_data\added-by-updater.txt" -Value 'x'
+New-Item -ItemType Directory -Force -Path "$mxb\mxbmrp3_data\fonts" | Out-Null
+Set-Content -Path "$mxb\mxbmrp3_data\fonts\synced-from-documents.fnt" -Value 'x'
 New-Item -ItemType Directory -Force -Path "$mxb\mxbmrp3_update_backup\mxbmrp3_data" | Out-Null
 Set-Content -Path "$mxb\mxbmrp3_update_backup\mxbmrp3.dlo" -Value 'old'
 Uninstall 'uninstall'
 Hasnt "$mxb\mxbmrp3.dlo"        'MX Bikes DLO removed'
-Hasnt "$mxb\mxbmrp3_data"       'mxbmrp3_data removed whole (incl. a file the MSI did not install)'
+Hasnt "$mxb\mxbmrp3_data"       'mxbmrp3_data removed whole (a file the MSI did not install)'
+Hasnt "$mxb\mxbmrp3_data.pkz"   'data pack removed'
+Hasnt "$mxb\mxbmrp3_install.ini" 'Setup prefs removed'
 Hasnt "$mxb\mxbmrp3_update_backup" 'in-plugin update backup removed'
 Hasnt "$gpb\mxbmrp3_gpb.dlo"    'GP Bikes DLO removed'
 Has   "$mxbGame\mxbikes.exe"    'game itself untouched'
@@ -164,7 +164,7 @@ Has   "$krp\mxbmrp3_krp.dlo"    'KRP installed to the given folder'
 Hasnt "$mxb\mxbmrp3.dlo"        'MX Bikes skipped with MXB_SEL=0'
 Hasnt "$gpb\mxbmrp3_gpb.dlo"    'GP Bikes skipped with GPB_SEL=0'
 $p = Prefs $krp
-Check ($p -match '(?m)^language=sv\s*$') 'install_prefs.ini: language=sv from the Swedish transform'
+Check ($p -match '(?m)^language=sv\s*$') 'mxbmrp3_install.ini: language=sv from the Swedish transform'
 Check ($p -notmatch 'analyticsOptOut') 'no opt-out line when the box stays ticked'
 Plant-Data $krpData
 Uninstall 'uninstall, delete data' @('WIPEDATA=1')
@@ -187,19 +187,7 @@ foreach ($d in @(@($mxb, 'mxbmrp3.dlo'), @($gpbNsis, 'mxbmrp3_gpb.dlo'))) {
 # A NEWER versioned plugin (any PE with a higher version will do), as a later
 # release's NSIS or zip install leaves it: the file-version rules alone would
 # keep it beside this release's data.
-# Colourway backgrounds shipped up to 1.36.2 (game.wxi's retired list).
-foreach ($d in @('gamepads\xbox-crimson', 'gamepads\ds4-yellow', 'pitboards\silver')) {
-    New-Item -ItemType Directory -Force -Path "$mxb\mxbmrp3_data\$d" | Out-Null
-    Set-Content -Path "$mxb\mxbmrp3_data\$d\background.tga" -Value 'old'
-}
-# Deck pictures Modern and Retro shipped up to 1.36.2 (game.wxi's retired list).
-foreach ($t in @('modern-dark', 'modern-light', 'retro-dark', 'retro-light')) {
-    New-Item -ItemType Directory -Force -Path "$mxb\mxbmrp3_data\themes\$t" | Out-Null
-    Set-Content -Path "$mxb\mxbmrp3_data\themes\$t\deck_tab.tga" -Value 'old'
-}
 Copy-Item "$env:SystemRoot\System32\notepad.exe" "$mxb\mxbmrp3.dlo" -Force
-Copy-Item -Recurse "$Staging\mxbmrp3_data\web" "$mxb\mxbmrp3_data\" -Force
-Get-ChildItem -Recurse -File "$mxb\mxbmrp3_data\web" | ForEach-Object { Set-Content -Path $_.FullName -Value 'stale' }
 New-Item -Force -Path $nsisKey | Out-Null
 Set-ItemProperty -Path $nsisKey -Name DisplayName -Value 'MXBMRP3'
 Set-ItemProperty -Path $nsisKey -Name UninstallString -Value "$mxb\mxbmrp3_uninstall.exe"
@@ -213,14 +201,10 @@ Check-Payload $gpbNsis 'mxbmrp3_gpb.dlo' 'GP Bikes (NSIS folder taken over)'
 Hasnt "$gpb\mxbmrp3_gpb.dlo"              'NSIS folder wins over Steam detection'
 Hasnt "$mxb\mxbmrp3_uninstall.exe"        'NSIS uninstaller removed (MX Bikes)'
 Hasnt "$gpbNsis\mxbmrp3_uninstall.exe"    'NSIS uninstaller removed (GP Bikes)'
-foreach ($d in @('gamepads\xbox-crimson', 'gamepads\ds4-yellow', 'pitboards\silver')) {
-    Hasnt "$mxb\mxbmrp3_data\$d\background.tga" "$d's retired background removed"
-}
-Has "$mxb\mxbmrp3_data\gamepads\xbox\background.tga" "the base pad's background installed"
-foreach ($t in @('modern-dark', 'modern-light', 'retro-dark', 'retro-light')) {
-    Hasnt "$mxb\mxbmrp3_data\themes\$t\deck_tab.tga" "$t's retired deck picture removed"
-    Has   "$mxb\mxbmrp3_data\themes\$t\theme.ini" "$t's theme.ini installed"
-}
+# Loose files of the old layout are the plugin's to clean (by exact match with
+# what we shipped, core/data_pack.h), not the MSI's: an unknown one stays.
+Has   "$mxb\mxbmrp3_data\fonts\retired.fnt" 'old loose files left for the plugin to judge'
+Hasnt "$mxb\mxbmrp3_data\install_prefs.ini" "the old Setup's prefs file removed (opt-out read first)"
 Hasnt $nsisKey                            'NSIS Add/Remove Programs entry removed'
 $p = Prefs $mxb
 # The Privacy page was not answered (an upgrade skips it), so the earlier

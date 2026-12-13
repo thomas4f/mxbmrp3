@@ -4,8 +4,7 @@
 // the profile cache (captureToCache / captureToProfile / captureFactoryDefaults)
 // and applying a cached profile back onto the live HUDs (applyProfile), plus the
 // profile-level operations built on them (switch, copy-to-all, and the reset
-// family). Split out of settings_manager.cpp, which keeps global-section
-// serialization, the file serialize/build helpers, and save/load orchestration.
+// family). Split out of settings_manager.cpp, which keeps the loader.
 // ============================================================================
 #include "settings_manager.h"
 #include "stats_manager.h"
@@ -356,7 +355,7 @@ void SettingsManager::replayGlobalDefaults(HudManager& hudManager, const std::ve
     // The update tag's seen-version rides along for the same reason: it records what
     // this player has already been SHOWN, not a setting they chose, so a factory
     // reset that re-armed a tag for an update they went and looked at would read as
-    // the plugin having forgotten. (The SKIP version is a choice and is reset.)
+    // the plugin having forgotten.
     const std::string updateTagSeen = UpdateChecker::getInstance().getUpdateTagSeenVersion();
 
     // Colours and fonts are SPARSE in the snapshot -- only slots the user pinned are

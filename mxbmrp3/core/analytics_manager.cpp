@@ -840,7 +840,7 @@ void AnalyticsManager::initialize(const char* savePath) {
 
     m_shutdownRequested = false;
     // The custom-event worker (trackEvent) only makes sense when Aptabase is
-    // active — custom events go there, not to the GoatCounter headcount pixel.
+    // active — custom events go there, not to the GoatCounter headcount hit.
     if (haveApt) {
         m_eventWorker = std::thread(&AnalyticsManager::eventWorkerLoop, this);
     }

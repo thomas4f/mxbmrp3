@@ -43,6 +43,7 @@ set(MXB_UNIT_SOURCES
     test_slider_control.cpp
     test_text_edit.cpp
     test_settings_find.cpp
+    test_settings_outline.cpp
     test_i18n.cpp
     test_brapped.cpp
     test_ride_calendar.cpp
@@ -55,6 +56,7 @@ set(MXB_UNIT_SOURCES
     test_memory_watch.cpp
     test_module_census.cpp
     test_os_label.cpp
+    test_window_watch.cpp
     test_analytics_identity.cpp
     test_render_asset_decode_mips.cpp
     test_analytics_theme.cpp
@@ -105,6 +107,7 @@ set(MXB_UNIT_SOURCES
     pack_by_name_test.cpp
     test_pack_types.cpp
     test_pack_ini_path.cpp
+    test_data_pack.cpp
     test_install_prefs.cpp
     test_records_window.cpp
     test_radar_fade.cpp
@@ -176,6 +179,9 @@ set(MXB_UNIT_SOURCES
     # test_asset_packs.cpp reads the shipped pack inis through the REAL walk rather
     # than a second parser of its own; it is <fstream> only, so it links here fine.
     ${MXB_ROOT}/mxbmrp3/core/layout_config.cpp
+    # Every asset read above goes through the pack reader (loose first, else
+    # mxbmrp3_data.pkz); test_data_pack.cpp pins it.
+    ${MXB_ROOT}/mxbmrp3/core/data_pack.cpp
     ${MXB_ROOT}/mxbmrp3/core/ui_config.cpp
     # test_pb_trace_store.cpp round-trips the real file reader/writer (JSON + <fstream>).
     ${MXB_ROOT}/mxbmrp3/core/pb_trace_store.cpp
@@ -188,12 +194,10 @@ set(MXB_UNIT_SOURCES
 set_source_files_properties(${MXB_ROOT}/mxbmrp3/core/system_messages.cpp
     PROPERTIES COMPILE_DEFINITIONS MXBMRP3_TEST_BUILD)
 
-# hud_sw_renderer.cpp's .fnt atlas decode needs miniz's inflate. The coverage
-# flavour needs all four TUs, not just tinfl: at -O0 (which coverage forces, to
-# keep the line mapping honest) the compiler stops discarding miniz.h's static
-# zlib-compat shims, and those reference symbols living in the other three.
-set(MXB_MINIZ_MIN ${MXB_ROOT}/mxbmrp3/vendor/miniz/miniz_tinfl.c)
-set(MXB_MINIZ_ALL
+# data_pack.cpp reads the zip directory (miniz_zip) and inflates .fnt atlases
+# (miniz_tinfl), and those pull in the other two TUs, so every flavour links all
+# four.
+set(MXB_MINIZ
     ${MXB_ROOT}/mxbmrp3/vendor/miniz/miniz_tinfl.c
     ${MXB_ROOT}/mxbmrp3/vendor/miniz/miniz.c
     ${MXB_ROOT}/mxbmrp3/vendor/miniz/miniz_tdef.c
@@ -287,7 +291,7 @@ endfunction()
 find_package(Threads REQUIRED)
 
 # --- plain -----------------------------------------------------------------
-add_executable(unit_tests ${MXB_UNIT_SOURCES} ${MXB_MINIZ_MIN})
+add_executable(unit_tests ${MXB_UNIT_SOURCES} ${MXB_MINIZ})
 mxb_configure_unit_target(unit_tests)
 target_compile_options(unit_tests PRIVATE -O1 -g)
 
@@ -296,7 +300,7 @@ target_compile_options(unit_tests PRIVATE -O1 -g)
 # -fno-sanitize=float-cast-overflow: same rationale as tests/asan/run.sh — this
 # is a memory-safety gate (OOB / use-after-free), not a policer of the
 # intentional float->int cast idiom that clang's -fsanitize=undefined bundles.
-add_executable(unit_tests_asan EXCLUDE_FROM_ALL ${MXB_UNIT_SOURCES} ${MXB_MINIZ_MIN})
+add_executable(unit_tests_asan EXCLUDE_FROM_ALL ${MXB_UNIT_SOURCES} ${MXB_MINIZ})
 mxb_configure_unit_target(unit_tests_asan)
 target_compile_options(unit_tests_asan PRIVATE
     -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all
@@ -306,7 +310,7 @@ target_link_options(unit_tests_asan PRIVATE -fsanitize=address,undefined)
 # --- gcov coverage ---------------------------------------------------------
 # -O0 keeps the line mapping honest; at -O1 gcc folds lines together and the
 # report reads as noise.
-add_executable(unit_tests_cov EXCLUDE_FROM_ALL ${MXB_UNIT_SOURCES} ${MXB_MINIZ_ALL})
+add_executable(unit_tests_cov EXCLUDE_FROM_ALL ${MXB_UNIT_SOURCES} ${MXB_MINIZ})
 mxb_configure_unit_target(unit_tests_cov)
 target_compile_options(unit_tests_cov PRIVATE -O0 -g --coverage)
 target_link_options(unit_tests_cov PRIVATE --coverage)

@@ -513,7 +513,7 @@ void RecordsHud::rebuildRenderData() {
                         + (m_bShowFooter ? 1 : 0);
 
     // Calculate background width based on enabled columns
-    // Note: padding is added by calculateBackgroundWidth(), don't double-count
+    // Note: the plan adds the padding, don't double-count
     // Order: POS, RIDER, BIKE, SECTORS (S1/S2/S3), LAPTIME, DATE
     // Pure arithmetic, unit-tested in tests/unit/test_records_window.cpp -- including
     // WHY the last column keeps its gap, which is invisible in the numbers. A gap
@@ -826,7 +826,7 @@ void RecordsHud::resetToDefaults() {
     m_bAutoFetch = false;  // Auto-fetch disabled by default
     m_bShowHeaders = false;  // Column headers off by default
     m_enabledColumns = COL_DEFAULT;
-    m_recordsToShow = 8;  // Default to 8 rows (title 2 + 2 header + 8 + 1 footer + pad 2 = 15, matches StandingsHud)
+    m_recordsToShow = 8;  // Default to 8 rows
     m_bShowFooter = true;
     {
         MutexLock lock(m_recordsMutex);

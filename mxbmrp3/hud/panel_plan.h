@@ -61,18 +61,18 @@ struct ScaledDimensions {
 //     want.captionW = <title text width, normalized>;   // caption can win the ask
 //     PanelPlan& p = planPanel(dim, want);
 //     addPlanBackground(p, x, y);       // frame + band + section cards
-//     addPlanTitle(p, "Name", font, color);
+//     addPlanTitle(p, "Name", color);
 //     // rows at p.contentX(), p.contentY(section) + k * rowH
 //
-// EVERYTHING IS ON THE MODEL EXCEPT THREE DELIBERATE HOLDOUTS, each annotated
-// at its own box: the dial gauges (Speedo/Tacho — the box IS the dial
-// art); the shape-driven panels (Map/Radar/Pitboard/Gamepad — track shape,
-// radar circle, board and pad art drive the geometry); and the settings
-// panel's OUTER box (screen-ceiling constrained and content-anchored in X,
-// see the BOX-MODEL NOTE in settings_hud_render.cpp — every term it spends
-// still resolves from the box-model surface). The legacy chain below survives
-// solely as those three's vocabulary; anything else reaching for it is a HUD
-// that has not been migrated.
+// EVERYTHING IS ON THE MODEL EXCEPT THE PANELS WHOSE ART OR SHAPE IS THE BOX:
+// the dial gauges (Speedo/Tacho — the box IS the dial art); the shape-driven
+// panels (Radar/Pitboard/Gamepad — radar circle, board and pad art drive the
+// geometry); the decks; and Breakout, Pointer, the Helmet overlay and the
+// Impact Vignette, which draw no themed panel. (The settings panel plans its
+// outer box too, but measures its tab content by drawing it — see
+// settings_hud_render.cpp.) The legacy chain below survives solely as those
+// panels' vocabulary; anything else reaching for it is a HUD that has not been
+// migrated.
 //
 // Every derivation the old chain needed (titleRowHeight, panelContentY,
 // contentCardTop, the reserve/rewrite section dance, the caption row's three

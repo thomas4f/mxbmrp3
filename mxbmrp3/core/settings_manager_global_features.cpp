@@ -352,7 +352,7 @@ void SettingsManager::writeSpotterSettings(std::ostream& out, const HudManager& 
     out << "[Spotter]\n";
     out << "enabled=" << (spotter.isEnabled() ? 1 : 0) << "\n";
     out << "subtitles=" << (spotter.isSubtitlesEnabled() ? 1 : 0) << "\n";
-    out << "volume=" << spotter.getVolume() << " ; TTS volume 0-100\n";
+    out << "volume=" << spotter.getVolume() << " ; spotter volume 0-100\n";
     // Two decimals, always: the stepper adds 0.05 repeatedly, so the raw
     // float is 1.4499998 by the tenth click, and the default stream
     // format writes unity as a bare "1" — a float that reads as a
@@ -361,7 +361,6 @@ void SettingsManager::writeSpotterSettings(std::ostream& out, const HudManager& 
     char speedBuf[16];
     snprintf(speedBuf, sizeof(speedBuf), "%.2f", spotter.getSpeed());
     out << "speed=" << speedBuf << " ; playback speed multiplier 0.50..2.00\n";
-    // One toggle per cue category (SpotterPhrase::Category order).
     // Pack folder name under mxbmrp3_data/spotters. NO INLINE COMMENT, and it
     // must stay that way: `pack` is one of the keys the loader does not strip
     // a `;` from (Settings::isFolderNameValue -- a semicolon is legal in a
@@ -371,7 +370,13 @@ void SettingsManager::writeSpotterSettings(std::ostream& out, const HudManager& 
     // reloadCuePack reads an empty name as the shipped pack.
     out << Settings::Keys::Global::SPOTTER_PACK << "="
         << spotter.getPackName() << "\n";
+    // Not plain `language`: that key keeps its `;` on load, wherever it sits
+    // (Settings::isFolderNameValue), so this line's comment would be read as
+    // part of the value.
+    out << "spoken_language=" << (spotter.isSpeakEnglish() ? "english" : "menus")
+        << " ; spoken lines and subtitles: menus = same as the menus, english\n";
     out << "tts_voice=" << spotter.getTtsVoice() << " ; Windows voice for TTS cues (blank = system default)\n";
+    // One toggle per cue category (SpotterPhrase::Category order).
     out << "cat_general=" << (spotter.isCategoryEnabled(SpotterPhrase::Category::General) ? 1 : 0) << "\n";
     out << "cat_timing=" << (spotter.isCategoryEnabled(SpotterPhrase::Category::Timing) ? 1 : 0) << "\n";
     out << "cat_opponents=" << (spotter.isCategoryEnabled(SpotterPhrase::Category::Opponents) ? 1 : 0) << "\n";
@@ -381,7 +386,8 @@ void SettingsManager::writeSpotterSettings(std::ostream& out, const HudManager& 
     // switch with nothing behind it).
     out << "cat_tricks=" << (spotter.isCategoryEnabled(SpotterPhrase::Category::Tricks) ? 1 : 0) << "\n";
     out << "cat_achievements=" << (spotter.isCategoryEnabled(SpotterPhrase::Category::Achievements) ? 1 : 0) << "\n";
-    // Proximity/hazard cue tuning (INI-only, like [Advanced]'s hazard knobs).
+    // Proximity/hazard cue tuning. The four trigger distances also have
+    // Spotter-tab steppers; the release thresholds and cooldowns are INI-only.
     const SpotterHazard::Config& hz = spotter.hazardConfig();
     // ORDER IS LOAD-BEARING, like the cat_opponents/cat_proximity pair above:
     // every *_on_m setter raises its matching release band to stay ahead of it
@@ -428,6 +434,9 @@ void SettingsManager::applySpotterLine(const std::string& key, const std::string
                 std::pow(3.0, static_cast<double>(legacy) / 10.0)));
         } else if (key == Settings::Keys::Global::SPOTTER_PACK) {
             spotter.setPackName(value);           // validates + loads
+        } else if (key == "spoken_language") {
+            // Anything but "english" follows the menus, the default.
+            spotter.setSpeakEnglish(value == "english");
         } else if (key == "tts_voice") {
             spotter.setTtsVoice(value);           // resolved against the live list
         } else if (key == "behind_on_m") {
@@ -708,7 +717,7 @@ void SettingsManager::applyRecorderLine(const std::string& key, const std::strin
 // the file is self-documenting; values are numeric codes: _key = Windows
 // virtual-key code, _mod = modifier bitmask (1=Ctrl, 2=Shift, 4=Alt),
 // _btn = controller button. 0 means unbound. Actions with no row in the
-// settings UI (e.g. rumble/helmet/performance) are still written here and
+// settings UI (e.g. the crash widget's reset) are still written here and
 // can be bound by hand-editing.
 void SettingsManager::writeHotkeysSettings(std::ostream& out, const HudManager& /*hudManager*/) const {
     const HotkeyManager& hotkeyMgr = HotkeyManager::getInstance();

@@ -88,13 +88,6 @@ void SettingsHud::buildFindIndex(const ScaledDimensions& dim) {
     }
     std::sort(tabs, tabs + count);
 
-    // The same relative columns the panel measures with (planSettingsPanel).
-    const float charW = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
-    const float labelToControl = PluginUtils::calculateMonospaceTextWidth(SETTINGS_CONTROL_COLUMN, dim.fontSize);
-    const float labelToRight = PluginUtils::calculateMonospaceTextWidth(
-        layout().settingsControlColumn - layout().settingsLabelColumn, dim.fontSize);
-    const float contentAsk = charW * static_cast<float>(layout().settingsContentAreaChars());
-
     m_find.index.clear();
     m_find.index.reserve(400);
     m_find.indexing = true;
@@ -107,7 +100,7 @@ void SettingsHud::buildFindIndex(const ScaledDimensions& dim) {
         m_find.section[0] = '\0';   // a tab's first rows may sit under no heading
         m_find.tabName = getTabLabel(tabId);   // what the results' Tab column shows
         m_find.widgetRows = tabId == TAB_WIDGETS;
-        measureTab(tabId, dim, 0.0f, labelToControl, labelToRight, 0.0f, contentAsk, contentAsk);
+        walkTab(tabId, dim, /*keep=*/false);
         m_find.tabVisible(tabEntry);
     }
     m_find.indexing = false;
@@ -116,6 +109,16 @@ void SettingsHud::buildFindIndex(const ScaledDimensions& dim) {
     m_find.indexStale = false;
     m_find.matchedFresh = false;
     DEBUG_INFO_F("Settings Find: indexed %zu rows on %d tabs", m_find.index.size(), count);
+}
+
+void SettingsHud::walkTab(int tabId, const ScaledDimensions& dim, bool keep) {
+    // The same relative columns the panel measures with (planSettingsPanel).
+    const float charW = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
+    const float labelToControl = PluginUtils::calculateMonospaceTextWidth(SETTINGS_CONTROL_COLUMN, dim.fontSize);
+    const float labelToRight = PluginUtils::calculateMonospaceTextWidth(
+        layout().settingsControlColumn - layout().settingsLabelColumn, dim.fontSize);
+    const float contentAsk = charW * static_cast<float>(layout().settingsContentAreaChars());
+    measureTab(tabId, dim, 0.0f, labelToControl, labelToRight, 0.0f, contentAsk, contentAsk, keep);
 }
 
 void SettingsHud::buildFindField(const ScaledDimensions& dim, const PanelPlan& plan,

@@ -20,9 +20,6 @@ namespace map_hud_detail {
 inline constexpr float TRACK_WIDTH_BASE_RATIO = 0.036f;  // 3.6% of smaller dimension
 
 // Track outline width as a multiplier of the fill width (1.4 = 40% wider).
-// Also used to size race-data marker triangles (S/F, splits, holeshot) so
-// their base spans the outline edges, not the fill edges - much more visible
-// against the white outline.
 inline constexpr float OUTLINE_WIDTH_MULTIPLIER = 1.4f;
 
 // Default icon filename

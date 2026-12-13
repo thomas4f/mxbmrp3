@@ -14,7 +14,7 @@ public:
     static FmxManager& getInstance();
 
     // ========================================================================
-    // Telemetry Update (called from RunTelemetryHandler at ~100Hz)
+    // Telemetry Update (called from Handlers::handleRunTelemetry at ~100Hz)
     // ========================================================================
     void updateFromTelemetry(const Unified::TelemetryData& telemetry);
 

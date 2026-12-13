@@ -44,9 +44,9 @@ constexpr int FNT_BITMAP_HDR = FNT_TABLE_OFF + 256 * FNT_REC_STRIDE;  // 10508
 // to an sRGB colour texture without decoding first is the classic mip bug; it is
 // simply not the situation here.)
 //
-// Dimensions round UP on the halve, so an odd axis still shrinks and the chain
-// terminates at 1x1 rather than stalling on a 1xN. The extra source row/column
-// an odd axis asks for is clamped to the last one.
+// Dimensions FLOOR on the halve (min 1), as GL and D3D11 require, and the chain
+// terminates at 1x1. The source row/column clamp only matters once an axis has
+// reached 1.
 void buildFntMips(FntFont& f) {
     f.mips.clear();
     if (!f.ok || f.aw <= 0 || f.ah <= 0) return;
@@ -236,7 +236,7 @@ float measureFntDigitInk(const uint8_t* d, size_t size) {
         lastRow = std::max(lastRow, y1);
     }
     // The atlas only down to the digits' last row: the shipped fonts keep them
-    // in its top rows, so this inflates a sixth of it, not 4 MB
+    // in its top rows, so this inflates a sixth of it, not 1.3 MB
     std::vector<uint8_t> rows(size_t(aw) * size_t(lastRow));
     tinfl_decompressor inflator;
     tinfl_init(&inflator);

@@ -419,10 +419,11 @@ void SpotterManager::onRaceLapCompleted(int raceNum, int completedLaps,
             const bool critical = laps < FuelEstimate::kCriticalLaps;
             const bool low = laps < FuelEstimate::kWarnLaps;
             // `fuel_critical` ships commented out, so on the stock pack it has
-            // no phrase and emitting it says nothing -- while still latching
-            // BOTH flags, swallowing the `fuel_low` that would have
-            // spoken. Pick the key that actually exists, so a pack decides what
-            // it hears rather than what it is silenced by.
+            // no row of its own and emitting it would only speak the `fuel_low`
+            // line it falls back to (fallbackCueKey) -- under the wrong cue
+            // key, and while latching BOTH flags. Pick the key that actually
+            // exists, so the cue key stays honest: fuel_low unless the pack
+            // wrote a fuel_critical.
             const bool haveCritical = m_pack.phrases.count("fuel_critical") ||
                                       m_pack.wavs.count("fuel_critical") ||
                                       m_pack.mixes.count("fuel_critical");
@@ -453,7 +454,7 @@ void SpotterManager::onRaceLapCompleted(int raceNum, int completedLaps,
 
     // Measure the gap ahead FIRST, so the cues below carry the stopwatch value
     // — time between their crossing of this line and yours — rather than the
-    // live estimate fillAmbientVars would otherwise supply.
+    // older cached measurement fillAmbientVars would otherwise supply.
     SpotterVars::Vars lapVars;
     const std::vector<int>& order = pd.getClassificationOrder();
     if (wantPace) {
@@ -1074,9 +1075,10 @@ void SpotterManager::onHoleshot() {
 }
 
 void SpotterManager::speakHotkeyCue() {
-    // Entirely user-defined: nothing happens until a pack
-    // writes `hotkey_triggered = ...`. That is the point — it is a line you
-    // compose out of the variables and then hear on demand, which makes it the
+    // Entirely pack-defined: the shipped pack writes a status line as
+    // `hotkey_triggered = ...`, and a pack can rewrite or mute it. That is the
+    // point — it is a line you compose out of the variables and then hear on
+    // demand, which makes it the
     // fastest way to check a template without waiting for the race to produce
     // the event it belongs to.
     if (!m_enabled && !m_subtitles) return;
@@ -1097,11 +1099,6 @@ void SpotterManager::onSpectateTarget(int raceNum) {
 }
 
 
-// The BEHIND gap only. The ahead gap stopped being a cue when it turned out
-// to fire at exactly the same instant as the lap report — it is variables on
-// lap_completed now. This one is a real event: it resolves when the rider behind
-// reaches a timing point you already crossed, so the number is a stopwatch
-// rather than an estimate, and no other cue marks that moment.
 void SpotterManager::measureAheadGap(int myPosition,
                                      const std::vector<int>& order,
                                      long long pointKey, int nowMs,
@@ -1124,6 +1121,11 @@ void SpotterManager::measureAheadGap(int myPosition,
     }
 }
 
+// The BEHIND gap only. The ahead gap stopped being a cue when it turned out
+// to fire at exactly the same instant as the lap report — it is variables on
+// lap_completed now. This one is a real event: it resolves when the rider behind
+// reaches a timing point you already crossed, so the number is a stopwatch
+// rather than an estimate, and no other cue marks that moment.
 void SpotterManager::emitGapCue(const SpotterPace::Gap& gap, int sessionTimeMs) {
     m_lastBehind = gap;
     // The rider behind keeps reaching your timing points on their own last lap
@@ -1207,9 +1209,8 @@ bool SpotterManager::bestLapIsFirstLap() const {
     const PluginData& pd = PluginData::getInstance();
     // The classification's own index, which the game fills and documents as
     // 1-based (unified_types.h) and which already excludes invalid laps.
-    // Deliberately NOT the lap log's entry: LapLogEntry::lapNum says "1-based"
-    // in its comment but race_lap_handler builds it from
-    // completedLapNumZeroIndexed, so an opening lap reads 0 there.
+    // Deliberately NOT the lap log's entry: LapLogEntry::lapNum is 0-based
+    // (see its comment), so an opening lap reads 0 there.
     const StandingsData* mine = pd.getStanding(pd.getDisplayRaceNum());
     return mine && mine->bestLapNum == 1;
 }

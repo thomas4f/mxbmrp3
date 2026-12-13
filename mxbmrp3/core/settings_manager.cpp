@@ -1,7 +1,7 @@
 // ============================================================================
 // core/settings_manager.cpp
 // Manages persistence of HUD settings (position, scale, visibility, etc.)
-// Supports per-profile settings (Practice, Race, Spectate)
+// Supports per-profile settings (Practice, Qualify, Race, Spectate)
 // ============================================================================
 #include "settings_manager.h"
 #include "plugin_names.h"
@@ -21,7 +21,6 @@
 #include "profile_manager.h"
 #include "../diagnostics/logger.h"
 #include <cstdint>
-#include <cstring>   // std::strcmp, for the v4 -> v5 font-slot migration
 #include <set>       // the v7/v8/v12 migrations' record of file-carried base keys
 #include "../hud/standings_hud.h"
 #include "../hud/pitboard_hud.h"
@@ -35,7 +34,6 @@
 #include "../hud/timing_hud.h"
 #include "../hud/notices_hud.h"
 #include "../hud/gamepad_widget.h"
-#include "../hud/radar_hud.h"
 #include "../hud/prestige_widget.h"
 #include "fmx_manager.h"
 #include "color_config.h"
@@ -118,6 +116,66 @@ std::string SettingsManager::getSettingsFilePath(const char* savePath) const {
     path += '\\';
     path += SETTINGS_FILENAME;
     return path;
+}
+
+// One key=value line of a HUD section, folded into the profile caches (and,
+// for a base section, into m_hudDefaults). Records the centre-anchor base keys
+// the file carried, for the v7/v8/v12 migrations.
+void SettingsManager::foldHudKey(int loadedVersion, const std::string& currentHudName,
+                                 int currentProfileIndex, const std::string& key,
+                                 const std::string& value,
+                                 std::set<std::string>& baseAnchorKeysInFile) {
+    // Handle HUD settings sections
+    // Version 4+: [HudName] for base/defaults, [HudName:ProfileName] for overrides
+    // Version 3: [HudName:0], [HudName:1], etc. (no base sections)
+    //
+    // Match ANY version in the base-section era (>= FIRST_BASE_SECTION_VERSION),
+    // not just == SETTINGS_VERSION, so a future version bump doesn't orphan the
+    // current on-disk format (see the constant's comment). loadedVersion == 0
+    // (no/unparseable [Settings]version line) is also treated as the current
+    // format: the version line is the first thing written, so a version-less
+    // file is a current file whose header was dropped by hand-editing (a
+    // supported workflow) far more often than a genuine pre-v3 relic — and
+    // assuming current preserves the user's HUD layout instead of silently
+    // resetting it. A true v1/v2 file still falls back to defaults per key
+    // (bad values are caught by applyProfile's per-HUD try/catch).
+    if (loadedVersion >= FIRST_BASE_SECTION_VERSION || loadedVersion == 0) {
+        if (currentProfileIndex == -1) {
+            // Base section [HudName] - apply to ALL profiles as baseline
+            for (int i = 0; i < static_cast<int>(ProfileType::COUNT); ++i) {
+                m_profileCache[i][currentHudName][key] = value;
+            }
+            // Also update defaults so base keys round-trip correctly on save
+            // (without this, user-added base keys like color_primary would migrate to profile sections)
+            // Normalize color values to canonical format so string diffs work after captureToProfile
+            if (key.rfind("color_", 0) == 0) {
+                try {
+                    m_hudDefaults[currentHudName][key] = PluginUtils::formatColorHex(PluginUtils::parseColorHex(value));
+                } catch (const std::exception&) {
+                    // Malformed hand-edited color value - keep the raw string
+                    // rather than aborting the whole loadSettings() parse
+                    DEBUG_WARN_F("Invalid color value '%s' for [%s] %s", value.c_str(), currentHudName.c_str(), key.c_str());
+                    m_hudDefaults[currentHudName][key] = value;
+                }
+            } else {
+                m_hudDefaults[currentHudName][key] = value;
+            }
+            if ((currentHudName == "NoticesHud" || currentHudName == "TimingHud" ||
+                 currentHudName == "RadarHud" || currentHudName == "SpotterWidget") &&
+                (key == Keys::Base::OFFSET_X || key == Keys::Base::COMPANION_X)) {
+                baseAnchorKeysInFile.insert(currentHudName + "|" + key);
+            }
+        } else if (currentProfileIndex >= 0 && currentProfileIndex < static_cast<int>(ProfileType::COUNT)) {
+            // Profile-specific section [HudName:ProfileName] - overlay onto that profile
+            m_profileCache[currentProfileIndex][currentHudName][key] = value;
+        }
+    } else if (loadedVersion == 3) {
+        // v3 format: only profile-specific sections [HudName:0], [HudName:1], etc.
+        if (currentProfileIndex >= 0 && currentProfileIndex < static_cast<int>(ProfileType::COUNT)) {
+            m_profileCache[currentProfileIndex][currentHudName][key] = value;
+        }
+    }
+    // Version < 3 settings are not supported (too old)
 }
 
 void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* savePath) {
@@ -284,397 +342,19 @@ void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* saveP
             continue;
         }
 
-        // Handle HUD settings sections
-        // Version 4+: [HudName] for base/defaults, [HudName:ProfileName] for overrides
-        // Version 3: [HudName:0], [HudName:1], etc. (no base sections)
-        //
-        // Match ANY version in the base-section era (>= FIRST_BASE_SECTION_VERSION),
-        // not just == SETTINGS_VERSION, so a future version bump doesn't orphan the
-        // current on-disk format (see the constant's comment). loadedVersion == 0
-        // (no/unparseable [Settings]version line) is also treated as the current
-        // format: the version line is the first thing written, so a version-less
-        // file is a current file whose header was dropped by hand-editing (a
-        // supported workflow) far more often than a genuine pre-v3 relic — and
-        // assuming current preserves the user's HUD layout instead of silently
-        // resetting it. A true v1/v2 file still falls back to defaults per key
-        // (bad values are caught by applyProfile's per-HUD try/catch).
-        if (loadedVersion >= FIRST_BASE_SECTION_VERSION || loadedVersion == 0) {
-            if (currentProfileIndex == -1) {
-                // Base section [HudName] - apply to ALL profiles as baseline
-                for (int i = 0; i < static_cast<int>(ProfileType::COUNT); ++i) {
-                    m_profileCache[i][currentHudName][key] = value;
-                }
-                // Also update defaults so base keys round-trip correctly on save
-                // (without this, user-added base keys like color_primary would migrate to profile sections)
-                // Normalize color values to canonical format so string diffs work after captureToProfile
-                if (key.rfind("color_", 0) == 0) {
-                    try {
-                        m_hudDefaults[currentHudName][key] = PluginUtils::formatColorHex(PluginUtils::parseColorHex(value));
-                    } catch (const std::exception&) {
-                        // Malformed hand-edited color value - keep the raw string
-                        // rather than aborting the whole loadSettings() parse
-                        DEBUG_WARN_F("Invalid color value '%s' for [%s] %s", value.c_str(), currentHudName.c_str(), key.c_str());
-                        m_hudDefaults[currentHudName][key] = value;
-                    }
-                } else {
-                    m_hudDefaults[currentHudName][key] = value;
-                }
-                if ((currentHudName == "NoticesHud" || currentHudName == "TimingHud" ||
-                     currentHudName == "RadarHud" || currentHudName == "SpotterWidget") &&
-                    (key == Keys::Base::OFFSET_X || key == Keys::Base::COMPANION_X)) {
-                    baseAnchorKeysInFile.insert(currentHudName + "|" + key);
-                }
-            } else if (currentProfileIndex >= 0 && currentProfileIndex < static_cast<int>(ProfileType::COUNT)) {
-                // Profile-specific section [HudName:ProfileName] - overlay onto that profile
-                m_profileCache[currentProfileIndex][currentHudName][key] = value;
-            }
-        } else if (loadedVersion == 3) {
-            // v3 format: only profile-specific sections [HudName:0], [HudName:1], etc.
-            if (currentProfileIndex >= 0 && currentProfileIndex < static_cast<int>(ProfileType::COUNT)) {
-                m_profileCache[currentProfileIndex][currentHudName][key] = value;
-            }
-        }
-        // Version < 3 settings are not supported (too old)
+        foldHudKey(loadedVersion, currentHudName, currentProfileIndex, key, value,
+                   baseAnchorKeysInFile);
     }
 
     file.close();
 
-    // SPARSE COLOURS/FONTS MIGRATION (files written at version <= 4).
-    //
-    // Those files list every colour and every font, and applyGlobalLine pins each key it
-    // reads -- so without this an upgrading user has all sixteen slots marked "mine" and
-    // a theme's palette and font set can never show through, recoverable only via
-    // Appearance > Reset.
-    //
-    // The migration is deliberately CONSERVATIVE: unpin only the slots whose stored value
-    // equals the built-in default, which is exactly the set that carries no user intent --
-    // they are in the file because the old writer wrote everything, not because anyone
-    // chose them. A slot the user really did set to a non-default value stays pinned, and
-    // a slot they set to precisely the built-in default loses nothing but a pin (the value
-    // is unchanged; it can now follow a theme, which is what a fresh install would do).
-    // `> 0` AGREES WITH THE DISPATCH ABOVE, which treats a version-less file as the
-    // CURRENT format (a header dropped by hand-editing is a supported workflow). A
-    // current file already expresses absence properly, so there is nothing to release;
-    // migrating it would be the loader calling the same file old here and current
-    // there. The cost is a genuinely ancient hand-edited file staying pinned, whose
-    // route out is Appearance > Reset -- accepted, because the alternative reads user
-    // intent out of a file we have just declared to be current.
-    if (loadedVersion > 0 && loadedVersion < 5) {
-        int freedColors = 0, freedFonts = 0;
-        for (int i = 0; i < static_cast<int>(ColorSlot::COUNT); ++i) {
-            const ColorSlot slot = static_cast<ColorSlot>(i);
-            if (ColorConfig::getInstance().isOverridden(slot) &&
-                ColorConfig::getInstance().getColor(slot) == ColorConfig::getDefaultColor(slot)) {
-                ColorConfig::getInstance().clearOverride(slot);
-                freedColors++;
-            }
-        }
-        for (int i = 0; i < static_cast<int>(FontCategory::COUNT); ++i) {
-            const FontCategory cat = static_cast<FontCategory>(i);
-            const char* def = FontConfig::getDefaultFontName(cat);
-            const char* cur = FontConfig::getInstance().getFontName(cat);
-            // strcmp, not ==: both sides are const char*, so == compares POINTERS and
-            // is false for every slot -- a migration that silently does nothing for
-            // fonts while looking correct.
-            if (FontConfig::getInstance().isOverridden(cat) && def && cur &&
-                std::strcmp(cur, def) == 0) {
-                FontConfig::getInstance().clearOverride(cat);
-                freedFonts++;
-            }
-        }
-        DEBUG_INFO_F("Settings v%d -> v%d: released %d colour and %d font slot(s) to follow the theme",
-                     loadedVersion, SETTINGS_VERSION, freedColors, freedFonts);
-    }
-
-    // CENTRE-ANCHOR MIGRATION (files written at version <= 6).
-    //
-    // Notices and Timing stored offsetX as a DELTA from their computed screen-centre
-    // while the Gap Bar and Version stored the CENTRE itself -- four panels, two
-    // meanings for one key. v7 unifies on the centre (default 0.5), so the stack
-    // reads alike in the INI and a width change recentres every member the same way.
-    // The stored value gains the 0.5, which is what the semantic change costs.
-    //
-    // NOT PIXEL-EXACT, and it cannot be. The old left edge was
-    // snapEdgeX(0.5 - panelW/2) -- SNAPPED, with grid snapping on by default -- so
-    // the old rendered centre was 0.5 plus that snap delta, up to half a cell (the
-    // shipped stack measured 0.49775, about 4px at 1920). The new anchor is
-    // deliberately unsnapped, because snapping an edge and holding a centre are
-    // incompatible quantizations (see BaseHud::centerAnchoredPanelLeft). So an
-    // upgraded panel lands on its true centre, and may shift by up to half a cell
-    // getting there.
-    //
-    // The migration could not reproduce the old value even in principle: the snap
-    // delta depends on panelW, which depends on the scale, theme and fonts resolved
-    // at draw time, none of which exist while an INI is being parsed. The half-cell
-    // is the one-time cost of the panels now being where they always claimed to be
-    // -- and it lands on Gap Bar and Version too, which need no key shift (they
-    // already stored the centre) but shed the same snap.
-    //
-    // companionX rides the same layout
-    // and gets the same shift, only where the companion has actually diverged (the
-    // key is absent otherwise, and absent must stay absent -- see
-    // captureBaseHudSettings for why that gate is load-bearing).
-    //
-    // `> 0` agrees with the version dispatch above: a version-less file is treated
-    // as CURRENT, so there is nothing to shift.
-    if (loadedVersion > 0 && loadedVersion < 7) {
-        auto shiftKey = [](SettingsManager::HudSettings& section, const char* key) -> bool {
-            auto it = section.find(key);
-            if (it == section.end()) return false;
-            try {
-                const float shifted = std::stof(it->second) + 0.5f;
-                char buf[32];
-                std::snprintf(buf, sizeof(buf), "%.6f", shifted);
-                it->second = buf;
-                return true;
-            } catch (const std::exception&) {
-                return false;   // a hand-edited non-number is left alone, like everywhere
-            }
-        };
-        int shifted = 0;
-        for (auto& cache : m_profileCache) {
-            for (const char* name : { "NoticesHud", "TimingHud" }) {
-                auto it = cache.find(name);
-                if (it == cache.end()) continue;
-                if (shiftKey(it->second, Keys::Base::OFFSET_X)) ++shifted;
-                if (shiftKey(it->second, Keys::Base::COMPANION_X)) ++shifted;
-            }
-        }
-        // m_hudDefaults holds the SAME folded base-section keys (the parse writes
-        // both, see above) and is what buildHudSection() writes back as the base
-        // section -- with the profile overrides diffed against it. Skip it and the
-        // saved file keeps an old-semantics base value forever: a landmine for the
-        // hand-editor who deletes a profile override, and a pinned explicit
-        // offset in every profile that no future default change can reach.
-        // ONLY keys the file's base section carried (baseAnchorKeysInFile): the
-        // rest of m_hudDefaults is the factory snapshot, already centre-anchored.
-        for (const char* name : { "NoticesHud", "TimingHud" }) {
-            auto it = m_hudDefaults.find(name);
-            if (it == m_hudDefaults.end()) continue;
-            for (const char* key : { Keys::Base::OFFSET_X, Keys::Base::COMPANION_X }) {
-                if (!baseAnchorKeysInFile.count(std::string(name) + "|" + key)) continue;
-                if (shiftKey(it->second, key)) ++shifted;
-            }
-        }
-        DEBUG_INFO_F("Settings v%d -> v%d: re-anchored %d Notices/Timing offset(s) on the centre",
-                     loadedVersion, SETTINGS_VERSION, shifted);
-    }
-
-    // RADAR CENTRE-ANCHOR MIGRATION (files written at version <= 7).
-    //
-    // Same destination as the block above, different arithmetic. Notices and Timing
-    // stored a DELTA from their centre, so re-anchoring them was + 0.5 and needed no
-    // geometry. The Radar stored its LEFT EDGE, so the shift is half the panel's
-    // width -- which depends on the scale stored in the same section.
-    //
-    // The width is RadarHud's own, so there is one formula rather than a second
-    // spelling of it here. It is the UNTHEMED width: exact for every configuration in
-    // which the dial artwork is on (artwork bypasses theming -- see
-    // resolveActiveTheme) and for THEME_NONE, which is this HUD's default. A radar
-    // with its texture switched off AND a theme named lands a few pixels out and can
-    // be nudged; nothing else can.
-    //
-    // It is deliberately half the CONTENT width, not half the drawn box: the old
-    // default 0.43275f was 0.5 minus exactly this quantity, so an untouched radar
-    // migrates to precisely 0.5. fitPanelToGrid rounds the drawn box up to whole
-    // cells, so a radar the user DRAGGED moves by half that rounding -- under 3px at
-    // 1080p, and toward centred rather than away from it.
-    if (loadedVersion > 0 && loadedVersion < 8) {
-        auto shiftByHalfWidth = [](SettingsManager::HudSettings& section, const char* key,
-                                   float halfWidth) -> bool {
-            auto it = section.find(key);
-            if (it == section.end()) return false;
-            try {
-                const float shifted = std::stof(it->second) + halfWidth;
-                char buf[32];
-                std::snprintf(buf, sizeof(buf), "%.6f", shifted);
-                it->second = buf;
-                return true;
-            } catch (const std::exception&) {
-                return false;   // a hand-edited non-number is left alone, like everywhere
-            }
-        };
-        // One section's worth of shift, reused for the profile caches and for
-        // m_hudDefaults -- the latter for the same reason as the v7 block above:
-        // it is the base section the file writer emits, and the baseline the
-        // profile diffs are computed against. `mayShift` gates per key: the
-        // caches hold only file-loaded values (always shiftable), while the
-        // defaults map is factory-seeded, already centre-anchored, and may only
-        // be shifted where the file's base section overwrote it.
-        auto shiftRadarSection = [&](SettingsManager::HudSettings& section,
-                                     auto&& mayShift) -> int {
-            float scale = 1.0f;
-            auto scaleIt = section.find(Keys::Base::SCALE);
-            if (scaleIt != section.end()) {
-                try { scale = std::stof(scaleIt->second); }
-                catch (const std::exception&) { scale = 1.0f; }
-            }
-            if (!(scale > 0.0f) || !std::isfinite(scale)) scale = 1.0f;
-            const float halfWidth = RadarHud::unthemedContentWidth(scale) * 0.5f;
-            int n = 0;
-            for (const char* key : { Keys::Base::OFFSET_X, Keys::Base::COMPANION_X }) {
-                if (!mayShift(key)) continue;
-                if (shiftByHalfWidth(section, key, halfWidth)) ++n;
-            }
-            return n;
-        };
-        int shifted = 0;
-        for (auto& cache : m_profileCache) {
-            auto it = cache.find("RadarHud");
-            if (it == cache.end()) continue;
-            shifted += shiftRadarSection(it->second, [](const char*) { return true; });
-        }
-        {
-            auto it = m_hudDefaults.find("RadarHud");
-            if (it != m_hudDefaults.end()) {
-                shifted += shiftRadarSection(it->second, [&](const char* key) {
-                    return baseAnchorKeysInFile.count(std::string("RadarHud|") + key) > 0;
-                });
-            }
-        }
-        DEBUG_INFO_F("Settings v%d -> v%d: re-anchored %d Radar offset(s) on the centre",
-                     loadedVersion, SETTINGS_VERSION, shifted);
-    }
-
-    // ROW-PITCH DEFAULT MIGRATION (files written at version <= 8).
-    //
-    // The default uiLineHeight moved from 1.17335 to 1.1, a tenth of a row of air
-    // between text rows instead of a sixth. See LayoutMetrics::lineHeightRatio.
-    //
-    // A migration is needed at all because the writer emits this key into EVERY
-    // INI whether or not anyone chose it, so nobody would ever see a changed
-    // default: the stored 1.17335 would keep winning forever.
-    //
-    // CONSERVATIVE, exactly like the v5 colour/font unpinning: move only a value
-    // that IS the old default, because that is the set carrying no user intent --
-    // it is in the file because the old writer wrote it, not because anyone picked
-    // it. Any other value was chosen and is left alone. Someone who deliberately
-    // set 1.17335 loses their choice here; that is the same trade v5 made, and the
-    // alternative is a default nobody can ever be moved off.
-    //
-    // Acts on the LIVE metric rather than a cache: [Advanced] is applied straight
-    // into LayoutConfig by applyGlobalLine during the parse above (there is no
-    // per-key cache to rewrite), and this runs after the file is closed, so the
-    // value read here is the one the file carried. layoutSetLineHeight re-derives
-    // the lattice, and the next save writes the new number.
-    if (loadedVersion > 0 && loadedVersion < 9) {
-        LayoutMetrics& live = LayoutConfig::getInstance().mutableDefaults();
-        if (std::fabs(live.lineHeightRatio -
-                      LayoutMetrics::PREV_DEFAULT_LINE_HEIGHT_RATIO) < 1e-4f) {
-            layoutSetLineHeight(live, LayoutMetrics{}.lineHeightRatio);
-            DEBUG_INFO_F("Settings v%d -> v%d: row pitch follows the new default (%.5f)",
-                         loadedVersion, SETTINGS_VERSION, live.lineHeightRatio);
-        }
-    }
-
-    // GAMEPAD AND PIT BOARD PACK MIGRATION (files written at version <= 5).
-    //
-    // The pad used to be chosen by TEXTURE VARIANT -- gamepad_widget_1.tga was the
-    // Xbox pad and _2 the DualShock -- and the variant number is what the file
-    // stores. Packs are named folders now, so the number has to become a name or
-    // every upgrading user silently loses their pad.
-    //
-    // Conservative in the same way the v5 block above is: map only the two variants
-    // that ever shipped, and only when the file has no pack name yet. Anything else
-    // is LEFT ALONE rather than reset -- a variant this build does not recognise is
-    // more likely a hand-edit or a newer file than a mistake to correct, and the
-    // widget already degrades an unresolvable pad to the shipped default at render
-    // time without touching what is stored.
-    //
-    // Variant 0 needs no row: it meant "no background texture", which the base-HUD
-    // showBackgroundTexture key already carries faithfully, so those users keep the
-    // pad switched off and simply pick up the default pack underneath it.
-    //
-    // `> 0` agrees with the version dispatch for the same reason spelled out above:
-    // a version-less file is treated as CURRENT, so there is nothing to migrate.
-    if (loadedVersion > 0 && loadedVersion < 6) {
-        static const std::pair<const char*, const char*> kVariantToPack[] = {
-            {"1", "xbox"},
-            {"2", "ds4"},
-        };
-        // The pit board only ever SHIPPED one texture, so its whole map is the one
-        // row -- a user who dropped in a pitboard_hud_2.tga was already outside what
-        // shipped, and that unrecognised variant is left alone like any other.
-        static const std::pair<const char*, const char*> kVariantToBoard[] = {
-            {"1", "classic"},
-        };
-
-        auto mapVariant = [](SettingsManager::HudSettings& section, const char* packKey,
-                             const std::pair<const char*, const char*>* table, size_t count) -> bool {
-            if (section.count(packKey)) return false;                 // already named
-            auto variantIt = section.find(Keys::Base::TEXTURE_VARIANT);
-            if (variantIt == section.end()) return false;
-            for (size_t i = 0; i < count; ++i) {
-                if (variantIt->second != table[i].first) continue;
-                section[packKey] = table[i].second;
-                return true;
-            }
-            return false;
-        };
-
-        int migratedPads = 0, migratedBoards = 0;
-        for (auto& cache : m_profileCache) {
-            auto padIt = cache.find("GamepadWidget");
-            if (padIt != cache.end() &&
-                mapVariant(padIt->second, Keys::Gamepad::PACK, kVariantToPack,
-                           sizeof(kVariantToPack) / sizeof(kVariantToPack[0]))) {
-                ++migratedPads;
-            }
-            auto boardIt = cache.find("PitboardHud");
-            if (boardIt != cache.end() &&
-                mapVariant(boardIt->second, Keys::Pitboard::PACK, kVariantToBoard,
-                           sizeof(kVariantToBoard) / sizeof(kVariantToBoard[0]))) {
-                ++migratedBoards;
-            }
-        }
-        // triggerFillMode CAME OUT of the per-variant layout blocks with the rest of the
-        // pad geometry, but unlike the geometry it did not move into the PACK -- it is a
-        // display preference, so it became a widget-level key in [GamepadWidget]. The
-        // pack migration above therefore does not carry it, and the old
-        // [GamepadWidget_Layout_N] sections are no longer parsed into anything that reads
-        // them: an upgrading user's choice would be silently dropped and the section
-        // pruned from the rewritten file, making it unrecoverable.
-        //
-        // The old sections DO still reach the cache (parseSectionName treats any unknown
-        // [Name] as a base section), so the value is sitting right here to be rescued.
-        //
-        // WHICH variant's value: the one the user was actually looking at, i.e. the pad
-        // their textureVariant selected. Falling back to the lowest-numbered block that
-        // has the key covers a file whose variant was never written.
-        int migratedFill = 0;
-        for (auto& cache : m_profileCache) {
-            auto padIt = cache.find("GamepadWidget");
-            if (padIt == cache.end()) continue;
-            if (padIt->second.count(IniOnly::Gamepad::TRIGGER_FILL_MODE.key)) continue;  // already current
-
-            std::string chosen;
-            auto variantIt = padIt->second.find(Keys::Base::TEXTURE_VARIANT);
-            if (variantIt != padIt->second.end()) {
-                auto sec = cache.find("GamepadWidget_Layout_" + variantIt->second);
-                if (sec != cache.end()) {
-                    auto fill = sec->second.find("triggerFillMode");
-                    if (fill != sec->second.end()) chosen = fill->second;
-                }
-            }
-            if (chosen.empty()) {
-                for (int v = 1; v <= 10 && chosen.empty(); ++v) {
-                    auto sec = cache.find("GamepadWidget_Layout_" + std::to_string(v));
-                    if (sec == cache.end()) continue;
-                    auto fill = sec->second.find("triggerFillMode");
-                    if (fill != sec->second.end()) chosen = fill->second;
-                }
-            }
-            if (!chosen.empty()) {
-                padIt->second[IniOnly::Gamepad::TRIGGER_FILL_MODE.key] = chosen;
-                ++migratedFill;
-            }
-        }
-
-        DEBUG_INFO_F("Settings v%d -> v%d: mapped %d gamepad and %d pitboard texture "
-                     "variant(s) onto pack names, rescued %d trigger fill mode(s)",
-                     loadedVersion, SETTINGS_VERSION, migratedPads, migratedBoards,
-                     migratedFill);
-    }
+    // Format migrations, each a no-op unless the file predates its version;
+    // the comment on each function says what changed and why.
+    migrateSparseColorsFonts(loadedVersion);
+    migrateCentreAnchors(loadedVersion, baseAnchorKeysInFile);
+    migrateRadarCentreAnchor(loadedVersion, baseAnchorKeysInFile);
+    migrateRowPitch(loadedVersion);
+    migratePackVariants(loadedVersion);
 
     // DEFAULT POSITIONS (files written at version <= 10): see the function.
     migrateDefaultPositions(loadedVersion);
@@ -758,21 +438,6 @@ void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* saveP
     // reader is the Fresh Coat achievement, at the stats load.
     if (UpdateDownloader::getInstance().checkAndClearUpdateInstalled()) m_updateInstalled = true;
 
-    // Trigger update check on startup if enabled
-    if (UpdateChecker::getInstance().isEnabled()) {
-        DEBUG_INFO("Update check enabled, checking for updates on startup");
-        // Set one-time startup callback to offer the update message when one is found.
-        // Note: Manual checks from settings UI will set their own callback, overwriting this one.
-        UpdateChecker::getInstance().setCompletionCallback([]() {
-            UpdateChecker& checker = UpdateChecker::getInstance();
-            if (checker.getStatus() == UpdateChecker::Status::UPDATE_AVAILABLE) {
-                // The Dash tells it (SystemMessages, startup messages).
-                SystemMessages::getInstance().offerUpdate();
-            }
-        });
-        UpdateChecker::getInstance().checkForUpdates();
-    }
-
     DEBUG_INFO("Settings loaded successfully");
 }
 
@@ -797,6 +462,23 @@ void SettingsManager::loadSettings(HudManager& hudManager, const char* savePath)
     loadSettingsImpl(hudManager, savePath);
     I18n::ensureLoaded();   // no language key: follow Windows (core/i18n.h)
     applyInstallPrefs(freshInstall);
+    // Here and not at the tail of loadSettingsImpl, for the same reason as
+    // applyInstallPrefs(): there it was skipped on the fresh install, so a first
+    // launch never checked and the Updates tab read "Update check pending..." for
+    // the whole session. Pinned by updater_test.cpp.
+    if (UpdateChecker::getInstance().isEnabled()) {
+        DEBUG_INFO("Update check enabled, checking for updates on startup");
+        // Set one-time startup callback to offer the update message when one is found.
+        // Note: Manual checks from settings UI will set their own callback, overwriting this one.
+        UpdateChecker::getInstance().setCompletionCallback([]() {
+            UpdateChecker& checker = UpdateChecker::getInstance();
+            if (checker.getStatus() == UpdateChecker::Status::UPDATE_AVAILABLE) {
+                // The Dash tells it (SystemMessages, startup messages).
+                SystemMessages::getInstance().offerUpdate();
+            }
+        });
+        UpdateChecker::getInstance().checkForUpdates();
+    }
     if (!reload) {
         // The startup messages (welcome, "Updated to") are decided once per
         // launch, from what the file says was already told.

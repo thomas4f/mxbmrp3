@@ -103,7 +103,7 @@ bool DeckHud::drawStandingRows(float x, float y, float w, float h, float bgOpaci
 // the frame's corners and edge on the outer end, its top, centre and bottom
 // stretched, and the slanted end ADDED past the box on the inner side, so the
 // Upright content keeps its place and the lean overhangs, as Lean's does. The
-// pieces and the left end's turned picture are addSlantFrame's (above).
+// pieces and the left end's turned picture are addSlantFrame's (deck_hud_draw.cpp).
 void DeckHud::addOneEnd(const ThemeAsset& theme, float x, float y, float w, float h, unsigned long fill) {
     const unsigned long color = theme.artColor(fill);
     const bool back = m_drawStandBack;

@@ -107,7 +107,7 @@ void TimeWidget::rebuildRenderData() {
     PanelWant want;
     want.contentW = PluginUtils::calculateMonospaceTextWidth(
         WidgetDimensions::STANDARD_WIDTH, dim.fontSize);
-    want.sectionH = { bigValueRowHeight(dim) };  // Value (2 lines)
+    want.sectionH = { bigValueRowHeight(dim) };  // Value (one normal row; the XL glyph is ink-centred in it)
     want.captionW = planTitleWidth(dim, TR("Time"));
     PanelPlan& p = planPanel(dim, want);
     const float backgroundWidth = p.width();
@@ -119,7 +119,7 @@ void TimeWidget::rebuildRenderData() {
     const float contentStartX = p.contentX();
     const float currentY = p.contentY();
 
-    // Time value (extra large font - spans 2 lines)
+    // Time value (extra large font, ink-centred in one normal row)
     addString(timeBuffer, contentStartX, bigValueTextY(currentY, dim), Justify::LEFT,
         this->getFont(FontCategory::TITLE), textColor, dim.fontSizeExtraLarge);
 

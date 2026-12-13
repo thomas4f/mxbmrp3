@@ -28,7 +28,7 @@ void Handlers::handleRaceCommunication(Unified::RaceCommunicationData* psRaceCom
     //    - offence indicates type: 1=jump start, 2=cutting
     //    - penaltyTime is the penalty amount in milliseconds
     //
-    // 3/4. Penalty Clear / Change (GP Bikes, WRS, KRP only):
+    // 3/4. Penalty Clear / Change (GP Bikes, WRS only):
     //    - Logged to event log; penalty totals refresh from RaceClassification
     // ============================================================================
 
@@ -138,7 +138,7 @@ void Handlers::handleRaceCommunication(Unified::RaceCommunicationData* psRaceCom
             StatsManager::getInstance().recordPenalty(penaltyMs, pluginData.isRaceSession());
         }
     }
-    // Handle penalty clear (GP Bikes, WRS, KRP only)
+    // Handle penalty clear (GP Bikes, WRS only)
     else if (psRaceCommunication->commType == Unified::CommunicationType::PenaltyClear) {
         const RaceEntryData* entry = pluginData.getRaceEntry(psRaceCommunication->raceNum);
         const char* riderLabel = entry ? entry->formattedRaceNum : "???";
@@ -147,7 +147,7 @@ void Handlers::handleRaceCommunication(Unified::RaceCommunicationData* psRaceCom
         pluginData.addEventLogEntry(EventLogType::PenaltyClear, eventMsg, nullptr, -1,
                                     psRaceCommunication->raceNum);
     }
-    // Handle penalty change (GP Bikes, WRS, KRP only)
+    // Handle penalty change (GP Bikes, WRS only)
     else if (psRaceCommunication->commType == Unified::CommunicationType::PenaltyChange) {
         const RaceEntryData* entry = pluginData.getRaceEntry(psRaceCommunication->raceNum);
         const char* riderLabel = entry ? entry->formattedRaceNum : "???";

@@ -5,6 +5,7 @@
 // resolution, the pack/theme layout reloads, and the per-type getters.
 // ============================================================================
 #include "asset_manager.h"
+#include "data_pack.h"
 #include "asset_manager_internal.h"
 #include "../diagnostics/call_counters.h"
 #include "icon_resolve.h"
@@ -53,7 +54,7 @@ static void readGamepadIniPairs(const std::string& iniPath, GamepadAsset& pad) {
                                         bool numeric, void* raw) -> bool {
         GamepadAsset& p = *static_cast<Ctx*>(raw)->p;
 
-        // [pad] name and base are the two non-numeric keys, answered before
+        // [pack] name and base are the two non-numeric keys, answered before
         // anything reaches the numeric path below.
         if (std::strcmp(key, PackIni::kKeyName) == 0) {
             if (rawValue && *rawValue) p.displayName = rawValue;
@@ -83,8 +84,9 @@ static void readGamepadIniPairs(const std::string& iniPath, GamepadAsset& pad) {
     }, &ctx);
 }
 
-// The board ini's surface. Same shape as readGamepadIniPairs above -- [board] name
-// is the one non-numeric key, everything else goes through the header's table.
+// The board ini's surface. Same shape as readGamepadIniPairs above -- [pack] name
+// and base and the colour keys are answered first, everything else goes through
+// the header's table.
 static void readPitboardIniPairs(const std::string& iniPath, PitboardAsset& board) {
     struct Ctx { PitboardAsset* b; };
     Ctx ctx{ &board };
@@ -230,15 +232,6 @@ static void readGamepadIni(const std::string& iniPath, GamepadAsset& pad) {
     }
 }
 
-// See the declaration. One body for both pack types, because they differ only in
-// which ini reader they hand the file to -- the reset, the display name and the
-// path are identical, and a second hand-written copy is how one goes missing.
-//
-// The geometry is reset to its own default first, so a key DELETED from a pack's
-// ini goes back to the built-in value instead of keeping its last override -- the
-// same rule the theme loop above follows, and the reason a reload is an authoring
-// tool rather than a one-way ratchet. Sprite indices are NOT touched: they reach
-// the game once at init and are held by number everywhere after.
 void AssetManager::seedPitboardArt(const std::string& dir, PitboardAsset& board) {
     int w = 0, h = 0;
     if (readTgaDimensions(dir + PitboardSprite::kStems[PitboardSprite::BACKGROUND] + ".tga", w, h)
@@ -248,6 +241,15 @@ void AssetManager::seedPitboardArt(const std::string& dir, PitboardAsset& board)
     }
 }
 
+// See the declaration. One body for every pack type, because they differ only in
+// which ini reader they hand the file to -- the reset, the display name and the
+// path are identical, and a second hand-written copy is how one goes missing.
+//
+// The geometry is reset to its own default first, so a key DELETED from a pack's
+// ini goes back to the built-in value instead of keeping its last override -- the
+// same rule the theme loop below follows, and the reason a reload is an authoring
+// tool rather than a one-way ratchet. Sprite indices are NOT touched: they reach
+// the game once at init and are held by number everywhere after.
 template <typename Pack>
 void AssetManager::reloadPackLayouts(std::vector<Pack>& packs, const char* subdir,
                                      const char* stem,
@@ -262,8 +264,8 @@ void AssetManager::reloadPackLayouts(std::vector<Pack>& packs, const char* subdi
         //
         // A SKIN resets to its BASE's geometry, not the built-ins -- and the base
         // is guaranteed already re-read by this loop, because discovery appends
-        // every base before its skins (decks add skins of skins a pass at a time:
-        // Carbon Slant over Slant over Cabinet), so only packs ahead of this one
+        // every base before its skins (decks add skins of skins a pass at a time),
+        // so only packs ahead of this one
         // are searched. (Changing `base` in the ini at runtime is not honoured:
         // the base binding, like the sprite files, is discovery-time; a reload
         // re-reads layout only.)
@@ -372,7 +374,7 @@ void AssetManager::reloadThemeLayouts() {
                               + theme.name + "\\";
         theme.cardKeysSet = false;
         // Back to the folder-derived title FIRST, so deleting the optional
-        // [theme] name reverts on RELOAD_CONFIG instead of keeping the last one
+        // [pack] name reverts on RELOAD_CONFIG instead of keeping the last one
         // read -- the same absence-is-authoritative rule the geometry reset
         // above follows.
         theme.displayName = generateDisplayName(theme.name);
@@ -409,31 +411,18 @@ const ThemeAsset* AssetManager::getThemeByName(const std::string& name) const {
 // Gamepad packs
 // ============================================================================
 
-// Scan gamepads/<name>/ for the sprite set named by GamepadSprite::kStems.
-//
-// ALL the required ones, or the pack is skipped with a warning rather than
-// half-registered -- the same line discoverThemes() takes on the frame set, and for
-// the same reason: a pad missing its d-pad art would draw a visible hole while the
-// user's setting still named it. HudManager walks the same kStems with ownsSprite,
-// so the two stay in step without a per-pack file list.
 // List the immediate subdirectories of a pack root, sorted, so discovery order is
-// stable across runs and filesystems. Shared by the two nested pack types; the
+// stable across runs and filesystems. Shared by the nested pack types; the
 // per-type work (which stems are required, which ini reader, what the asset holds)
 // stays in each discoverX because that is where they genuinely differ.
 //
 // Returns false when the root does not exist, which is not an error -- an install
 // without that pack type simply has none.
 bool listPackDirs(const std::string& root, std::vector<std::string>& dirs) {
-    WIN32_FIND_DATAA findData;
-    HANDLE hFind = FindFirstFileA((root + "\\*").c_str(), &findData);
-    if (hFind == INVALID_HANDLE_VALUE) return false;
-    do {
-        if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-        const std::string name = findData.cFileName;
-        if (name == "." || name == "..") continue;
-        dirs.push_back(name);
-    } while (FindNextFileA(hFind, &findData));
-    FindClose(hFind);
+    if (!DataPack::dirExists(root)) return false;
+    for (const DataPack::Entry& e : DataPack::list(root)) {
+        if (e.isDir) dirs.push_back(e.name);
+    }
     std::sort(dirs.begin(), dirs.end());
     return true;
 }
@@ -463,6 +452,13 @@ void AssetManager::assignPackSprites(Pack& pack, const Pack* base, const std::st
     }
 }
 
+// Scan gamepads/<name>/ for the sprite set named by GamepadSprite::kStems.
+//
+// ALL the required ones, or the pack is skipped with a warning rather than
+// half-registered -- the same line discoverThemes() takes on the frame set, and for
+// the same reason: a pad missing its d-pad art would draw a visible hole while the
+// user's setting still named it. HudManager walks the same kStems with ownsSprite,
+// so the two stay in step without a per-pack file list.
 void AssetManager::discoverGamepads() {
     const std::string root = std::string(DISCOVERY_DIR) + "\\" + GAMEPADS_SUBDIR;
     std::vector<std::string> dirs;
@@ -830,7 +826,7 @@ void AssetManager::warnAboutStrandedGaugeTextures() const {
     for (const char* stem : kLegacyStems) {
         for (int variant = 1; variant <= 9; ++variant) {
             const std::string path = dir + stem + "_" + std::to_string(variant) + ".tga";
-            if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+            if (!DataPack::exists(path)) continue;
             DEBUG_WARN_F("AssetManager: '%s_%d.tga' is no longer used - the dial faces "
                          "now come from gauges packs. If you drew it, copy it to "
                          "mxbmrp3\\gauges\\<yourset>\\%s.tga in your Documents plugin "

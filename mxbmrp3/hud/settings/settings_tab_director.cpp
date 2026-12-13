@@ -8,9 +8,6 @@
 // settings_hud_input.cpp (the toggles); the numbers and camera lists are shared
 // stepped / cycle descriptors over DirectorManager's own getters and setters.
 //
-// Layout mirrors the Rumble/Helmet tabs: the on-screen status-button widget's
-// Appearance (Visible/Opacity/Scale) leads, then the director's own settings.
-//
 // A couple of settings are INI-only tunables (no row here): the incident hold cap
 // (incidentMaxSec) and the Forks variety camera (camForks, default off) - both still
 // persist in the [Director] section and can be hand-edited.
@@ -159,7 +156,7 @@ BaseHud* SettingsHud::renderTabDirector(SettingsLayoutContext& ctx) {
         SettingsHud::ClickRegion::DIRECTOR_FOLLOW_DROPS, nullptr,
         nullptr, 0, on, "director.follow_drops");
     ctx.endColumns();
-    // Follow lappers is INI-ONLY (director_follow_lappers=), like the tab's other
+    // Follow lappers is INI-ONLY ([Director] followLappers=), like the tab's other
     // omissions: this tab was overflowing the panel and the lapper story is the one
     // the fewest broadcasts touch. The setting, its handler and its default are
     // untouched -- only the row is gone.

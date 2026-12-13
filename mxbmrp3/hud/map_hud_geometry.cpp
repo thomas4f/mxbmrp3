@@ -54,7 +54,7 @@ bool MapHud::calculateZoomBounds(float& zoomMinX, float& zoomMaxX, float& zoomMi
     }
 
     // Center zoom bounds on the PLAYER position
-    // This ensures the player arrow is always visible and centered
+    // This ensures the player arrow is always visible (centred; Tilt drops it below centre)
     // Use a square viewport based on zoom distance (100m = 50m each direction):
     // the range this rebuild draws, Range or Adaptive range's (map_hud_view.cpp)
     updateRangeNow();

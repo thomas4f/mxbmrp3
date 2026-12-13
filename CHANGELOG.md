@@ -18,6 +18,39 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.37.1] - 2026-12-13
+
+The Map, Radar and Gap Bar follow the live order, MXBMRP3 fits into
+MXB-UI's menus, and the plugin's data ships as one file.
+
+### Added
+- With MXB-UI installed (a separate plugin by dmkrtz), every settings
+  page also shows on its Plugins page in the game's menus, and in its
+  floating window while riding. MXBMRP3 never loads or ships MXB-UI:
+  without it, nothing changes.
+- A spotter **Language** row (Settings > Spotter > Voice) keeps the
+  spotter in English while the menus are in your language.
+
+### Changed
+- With Live updates on Gaps+order, the Map, Radar, Gap Bar and the
+  Dash's flat map follow the live order too: position labels, colours
+  and the leader's crown change as soon as someone goes by.
+- The plugin's data ships as one file, plugins\mxbmrp3_data.pkz, beside
+  the plugin, instead of the mxbmrp3_data folder. The first start
+  clears the files an earlier version shipped there; a file you put in
+  that folder still wins over the pack.
+
+### Fixed
+- A fresh install checks for updates on its first launch too, instead
+  of showing "Update check pending..." until Check Now.
+- The carousel deck shows every deck's name at the same size as it
+  steps.
+- The Widgets group switch also turns the Tyre Temp and ECU widgets on
+  and off (GP Bikes).
+- Resetting the Appearance tab no longer resets the Pointer setting on
+  the Widgets tab or the folded Toggles strip.
+- The More tab describes Delta Trace.
+
 ## [1.37.0] - 2026-12-11
 
 Brapped share cards of your year on the bike, about 400 MB less RAM

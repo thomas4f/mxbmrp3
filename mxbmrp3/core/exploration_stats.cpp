@@ -1,10 +1,11 @@
 // ============================================================================
 // core/exploration_stats.cpp
 // See the header. The startup scans (user packs, custom.css, crash dumps) are
-// one directory listing each, once per process; nothing here runs per frame
+// a directory listing or so each, at startup and on a settings reload; nothing here runs per frame
 // but tick(), which is one compare per signal it carries.
 // ============================================================================
 #include "exploration_stats.h"
+#include "data_pack.h"
 #include "plugin_names.h"
 #include "achievement_manager.h"
 #include "asset_manager.h"
@@ -47,8 +48,8 @@ namespace {
 constexpr int NIGHT_OWL_FROM_HOUR = 2;
 constexpr int NIGHT_OWL_TO_HOUR = 5;
 constexpr int PHOTO_FINISH_MS = 100;
-// Survivor's floor: below this a single retirement is already a quarter of the
-// field, which is a two-rider lobby losing one, not a race of attrition.
+// Survivor's floor: below this one or two retirements are already a quarter of
+// the field, which is a tiny lobby losing a rider, not a race of attrition.
 constexpr int SURVIVOR_MIN_STARTERS = 6;
 constexpr int METRONOME_SPREAD_MS = 100;
 
@@ -108,11 +109,9 @@ int dayAfter(int yyyymmdd) {
 // or whitespace: the shipped file is comments only, so a user who kept it
 // untouched is not a stylist.
 bool cssHasRule(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f.is_open()) return false;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    const std::string text = ss.str();
+    // Through the data pack: the served copy may be the shipped one inside it.
+    std::string text;
+    if (!DataPack::readFile(path, text)) return false;
     bool inComment = false;
     for (size_t i = 0; i < text.size(); ++i) {
         if (inComment) {
@@ -499,8 +498,8 @@ void ExplorationStats::onSettingsSaved(int hudsTriedPercent, int customisations,
     if (moved) changed();
 }
 
-// A PERCENT of the tabs this build has, like HudsTried, not a raw count: three
-// tabs are game-gated (Records, Friends, FMX), so "open them all" as a fixed
+// A PERCENT of the tabs this build has, like HudsTried, not a raw count: some
+// tabs are game-gated (Records, Friends, FMX, Achievements), so "open them all" as a fixed
 // number would be unreachable on karts and short of everything on MX Bikes.
 // The caller passes the count, since only SettingsHud knows which are gated.
 //
@@ -861,7 +860,7 @@ void ExplorationStats::tick(bool spectating, bool rumbleLive, bool onTrack, bool
     // A pad that is actually buzzing is a pad with rumble switched on, so this
     // catches a player who enabled it mid-session without a settings reload.
     // The settings read in checkSwitches() is the real feed; this is the
-    // backstop, and the only remaining use of onTrack in here.
+    // backstop.
     if (rumbleLive && onTrack) moved |= mark(Signal::RumbleOn);
     // Early Access, same shape and for the same reason: the Updates tab changes
     // the channel with a click and reloads nothing, so the settings read in

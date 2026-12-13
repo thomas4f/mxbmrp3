@@ -5,7 +5,7 @@
 // plus its sparse per-profile overrides), and the two writers around it,
 // saveSettings() and the leave-track flushIfDirty(). Moved verbatim out of
 // settings_manager.cpp when it crossed the file budget; the class and its API
-// are unchanged. The loader and its migrations stay in settings_manager.cpp.
+// are unchanged. The loader stays in settings_manager.cpp.
 // ============================================================================
 #include "settings_manager.h"
 #include "i18n.h"

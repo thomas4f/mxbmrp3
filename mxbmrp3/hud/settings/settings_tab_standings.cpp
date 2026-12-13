@@ -109,7 +109,7 @@ BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
     // Gap reference toggle (Leader/Player/Auto) - muted when gap column is off
     {
         const bool refRelevant = (hud->m_gapMode != StandingsHud::GapMode::OFF);
-        // Initialized at the declaration, like the sibling GapMode switch below:
+        // Initialized at the declaration:
         // without a `default:` the compiler cannot prove the variable is written
         // (the enum could hold an out-of-range value), and -Werror=maybe-
         // uninitialized fails the cross-build. Initializing is what buys the

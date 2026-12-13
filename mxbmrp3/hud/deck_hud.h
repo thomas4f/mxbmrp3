@@ -43,11 +43,13 @@
 //            finished, default setup) when nothing else is up. The tab names
 //            the source, the stamp counts what waits (deck_hud_notice.cpp)
 //   Fuel     the laps the tank has left, the fuel in it and the average a
-//            lap (the Fuel widget's figures); the tank as blocks, warm under
-//            two laps
+//            lap (the Fuel widget's figures); the tank as blocks, warning under
+//            four laps, danger under two
 //   Media    Now Playing: the track and artist, the time played and left;
 //            shuffle, previous, play, next, loop and the volume to click, and
 //            the track as a bar to drag (deck_hud_media.cpp)
+//   Lap Log  the last laps, oldest on top, and the lap running at the foot:
+//            number, sectors and time (deck_hud_laplog.cpp)
 // And one more, the CAROUSEL (deck_hud_carousel.cpp): a deck of its own
 // (its own place, size and settings) showing one of the wide decks at a time,
 // in turn, as that deck draws.

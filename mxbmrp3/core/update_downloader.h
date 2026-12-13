@@ -51,7 +51,8 @@ public:
 
     // Start download from URL (runs asynchronously)
     // expectedSize is used for progress calculation and verification
-    // checksumHash is optional - if provided, SHA256 will be verified
+    // checksumHash is REQUIRED in practice: an empty one fails the Verify step
+    // (checksumError) and nothing is installed
     void startDownload(const std::string& url, size_t expectedSize,
                        const std::string& checksumHash = "");
 

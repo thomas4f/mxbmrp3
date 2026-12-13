@@ -226,6 +226,9 @@ mxb_gate(outlines2ttf fast 300 "g++ python3" "./tools/fontgen/test_outlines2ttf.
 # Also asserts the bootstrap never clobbers an existing ini, and that the seam
 # check fires. Stdlib python, no build, ~0.2s.
 mxb_gate(themeslice fast 120 "python3" "python3 ./tools/themeslice/themeslice.py --selftest")
+# The data pack builder: stored, sorted, byte-identical on rebuild, every git
+# version of a shipped file in its history list (a throwaway repo). Stdlib + git.
+mxb_gate(datapack-selftest fast 120 "python3" "python3 ./tools/datapack/pack.py --selftest")
 mxb_gate(spottergen-selftest fast 120 "python3"
          "python3 ./tools/spottergen/generate.py --selftest")
 # The ElevenLabs baker's offline half: every row of the shipped pack becomes a
@@ -291,6 +294,7 @@ mxb_gate(integration slow 2400 "x86_64-w64-mingw32-g++ wine" "./tests/integratio
 mxb_gate(persistence slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_persist_test.sh")
 mxb_gate(fuzz-config slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_fuzz.sh")
 mxb_gate(fuzz-callbacks slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_fuzz_callbacks.sh")
+mxb_gate(game-smoke slow 1800 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_game_smoke.sh")
 mxb_gate(perf slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_perf.sh")
 mxb_gate(soak slow 900 "x86_64-w64-mingw32-g++ wine" "./tests/integration/run_soak.sh")
 mxb_gate(shim-constants slow 300 "x86_64-w64-mingw32-g++" "./tests/unit/shim/regen_constants.sh --check")
@@ -382,6 +386,7 @@ mxb_gate(game-demo slow 900 "x86_64-w64-mingw32-g++ wine Xvfb xdotool import"
 # run_codeql.sh checks its own file count before believing "no findings".
 set_tests_properties(cross-build integration persistence fuzz-config
                      fuzz-callbacks perf soak codeql lazy-imports game-demo
+                     game-smoke
                      PROPERTIES RESOURCE_LOCK mxbmrp3_test_dll)
 
 # The two WEB gates share a different resource, and it bit the same way: both

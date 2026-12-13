@@ -1,7 +1,7 @@
 // ============================================================================
 // hud/gl_confirm_hud.cpp
 // Implementation of the Direct GL confirmation prompt - see the header for why
-// its primitives are handed to the ENGINE rather than drawn through GL.
+// it is drawn by Direct GL like every other HUD.
 // ============================================================================
 #include "gl_confirm_hud.h"
 #include "../core/i18n.h"

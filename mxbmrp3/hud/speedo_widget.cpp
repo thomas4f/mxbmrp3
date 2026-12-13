@@ -1,6 +1,6 @@
 // ============================================================================
 // hud/speedo_widget.cpp
-// Speedo widget - displays rotating needle (0-230 km/h) with dial background
+// Speedo widget - displays rotating needle with dial background (range from the gauges pack)
 // ============================================================================
 #include "speedo_widget.h"
 #include "default_slots.h"
@@ -180,7 +180,7 @@ void SpeedoWidget::rebuildRenderData() {
 
     // ========================================================================
     // Odometer display - traditional analog style with black background
-    // Format: 6 digits (5 whole + 1 tenth), last digit inverted (white bg, black text)
+    // Odometer: 6 whole digits; trip: 4 digits, the last a tenth. Last digit inverted on both
     // ========================================================================
 
     // Get speed unit preference from SpeedWidget (shared setting)

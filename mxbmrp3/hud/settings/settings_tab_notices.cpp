@@ -1,6 +1,6 @@
 // ============================================================================
 // hud/settings/settings_tab_notices.cpp
-// Tab renderer and click handler for Notices HUD settings
+// Tab renderer for Notices HUD settings
 // ============================================================================
 #include "settings_layout.h"
 #include "../settings_hud.h"

@@ -168,6 +168,18 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
         ctx.parent->m_clickRegions.push_back(field);
         ctx.parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
             ctx.labelX, ctx.currentY, ctx.rowSpanWidth(), ctx.lineHeightNormal, tooltipId));
+        // An outside page's field (settings_outline.h): what it sends is taken as a
+        // paste is (printable ASCII, a URL's length), and set as a commit sets it.
+        const bool isTwitch = regionType == SettingsHud::ClickRegion::TWITCH_CHANNEL_EDIT;
+        const int outlined = ctx.parent->m_outline.custom(SettingsOutline::Kind::Text, label, channel.c_str(),
+            tooltipId, true, [isTwitch](const nlohmann::json& ev) {
+                const auto value = ev.find("value");
+                if (value == ev.end() || !value->is_string()) return;
+                const std::string text = HotkeyManager::pastedText(value->get_ref<const std::string&>().c_str());
+                if (isTwitch) TwitchChatManager::getInstance().setChannel(text);
+                else YouTubeChatManager::getInstance().setChannel(text);
+            });
+        if (outlined >= 0) ctx.parent->m_outline.items[static_cast<size_t>(outlined)].maxLen = 256;
         ctx.nextLine();
     };
 
@@ -176,7 +188,7 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
     ctx.addStandardHudControls(hud);
 
     // === CHANNELS === Both platforms in one section, each a channel field and
-    // its Status toggle, under ONE note: the tab is the tallest on the menu,
+    // its Status toggle, under ONE note: the tab is among the tallest on the menu,
     // and a second heading and note pushed the themed panel past the bottom of
     // the screen (settings_render_test / theme_geometry_test).
     ctx.addSectionHeading(TR("Channels"));

@@ -77,8 +77,8 @@ public:
     void shutdown();
 
     // Called from PluginData::notifyHudManager on the game thread. On session/
-    // standings changes we refresh our own presence (write) and, throttled,
-    // re-scan friends (read) and dump them to the log.
+    // standings changes we refresh our own presence (write) and the scan-input
+    // snapshot the worker reads; also retries the hook on a throttle.
     void onDataChanged(DataChangeType changeType);
 
     Status getStatus() const { return m_status; }
@@ -135,14 +135,15 @@ private:
     bool hookSteamApi();
 
     // Post-connection actions shared by initialize() and the deferred retry:
-    // mark CONNECTED, publish presence, and do a first friend scan.
+    // mark CONNECTED, publish presence, and start the scan worker.
     void onConnected();
 
     // Write our own track/server keys from the current PluginData snapshot.
     void updateLocalPresence();
 
-    // Enumerate friends, filter to those in our AppID, dump name + all rich
-    // presence keys (and track/server specifically) to the log.
+    // Worker thread. Enumerate friends in our AppID, rebuild m_roster, and log
+    // a redacted line per friend (names/values never reach the log; the full
+    // key dump is _DEBUG only).
     void scanFriends();
 
     Status m_status;

@@ -35,7 +35,7 @@ fi
 
 # Same flags as the cross-build (mxbmrp3/CMakeLists.txt), minus the game define
 # (added per-config below).
-BASE_DEFS="-DNOMINMAX -DNDEBUG -DMXBMRP3_TEST_BUILD -DMXBMRP3_ALLOW_NO_ANALYTICS"
+BASE_DEFS="-DNOMINMAX -DWIN32_LEAN_AND_MEAN -DNDEBUG -DMXBMRP3_TEST_BUILD -DMXBMRP3_ALLOW_NO_ANALYTICS"
 INCS="-I${HERE}/shim -I${SRC}"
 # The warning bar, matching the cross-build's. This script is the ONLY place the
 # GP Bikes and KRP #if branches are ever compiled, so leaving it at -w meant the

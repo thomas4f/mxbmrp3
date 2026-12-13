@@ -1,8 +1,7 @@
 // ============================================================================
 // hud/settings_hud_footer.cpp
 // The settings panel's footer button row: [Reset <Tab>] on the left, [Save /
-// Saved] [Close] centred, [Back] (a tab from a More page) and [About] on the
-// right. Part of SettingsHud::
+// Saved] [Close] centred, [About] on the right. Part of SettingsHud::
 // rebuildRenderData() (settings_hud_render.cpp), split out so that file keeps
 // to its budget; click handling is settings_hud_input.cpp.
 // ============================================================================

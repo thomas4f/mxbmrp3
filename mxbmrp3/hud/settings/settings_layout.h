@@ -234,6 +234,9 @@ struct SettingsLayoutContext {
     // caret's), opening the control's list (SettingsHud::buildDropdownPopup).
     void addDropdownBox(float x, float rowY, float width, int cycleIndex, bool enabled,
                         const char* tooltipId);
+    // A dropdown no row owns (a Riders list cell) on an outside page
+    // (settings_outline.h): its list, named by the table cell the caller set.
+    void outlineDropdown(int cycleIndex, const char* tooltipId);
 
     // A LABEL + VALUE row, the value starting `valueColumn` characters right of
     // labelX: "Current:   v1.2.3", "Available: 1.3.0 (PRE)", a download step and
@@ -715,6 +718,13 @@ private:
     float m_rowLabelX = 0.0f;    // labelX / controlX outside the run
     float m_rowControlX = 0.0f;
     size_t m_cellFirstRegion = 0;
+
+    // THE OUTLINE (settings_outline.h): the item the last row or cell added, for
+    // the overloads that know more about it (a named list, a toggle) to finish.
+    int m_outlineRow = -1;
+    void outlineChoice(const SettingsHud::CycleControl& control, int cycleIndex, const char* tooltipId);
+    void outlineToggle(const char* label, const char* shown, bool isOn, const char* tooltipId,
+                       bool enabled, int downRegion, int upRegion);
 
     // The open list (beginScroll .. endScroll) and its open row.
     void closeScrollRow();

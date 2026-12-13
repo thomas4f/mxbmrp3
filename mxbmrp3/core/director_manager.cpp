@@ -349,11 +349,11 @@ void DirectorManager::cutTo(int raceNum, bool isBattle, long long now, int force
     // Broadcast transparency: surface each shot decision in the event log so a caster can
     // see the director's logic in the feed. Like every other event producer we emit the raw
     // entry UNCONDITIONALLY (the plugin sends raw data; the in-game "Director" event toggle
-    // and the web overlay filter it at display time — see http_server.cpp "Send all events").
+    // and the web overlay filter it at display time — see http_server_snapshot.cpp "Send all events").
     // A same-subject/same-shot camera refresh is deduped so it doesn't re-log. Only the
     // message + camera icon are shown — a short human phrase per cut.
     // TRADEOFF (deliberate): director cuts are more frequent than any other producer
-    // (>= one per min-shot, default 8 s), so on a long replay they churn the shared 100-entry
+    // (up to one per min-shot, default 8 s), so on a long replay they churn the shared 100-entry
     // ring buffer and can evict older race highlights even for a viewer who keeps the Director
     // event type hidden. Accepted for the raw-data contract (the web overlay filters
     // independently) and bounded by the fact that cuts only flow while a broadcaster has
@@ -443,8 +443,8 @@ bool DirectorManager::holdActive(int shotType, long long now, bool currentPresen
     return false;
 }
 
-// change-gate: first line returns unless the director is enabled (it only is
-// while spectating with the mode on); the enabled path is bounded scans over
+// change-gate: first line returns unless the director is enabled (a persisted
+// user toggle; evaluate() itself gates on spectate/replay); the enabled path is bounded scans over
 // the standings snapshot, no allocation on the frequent types.
 void DirectorManager::onDataChanged(int changeType) {
     if (!m_enabled) return;

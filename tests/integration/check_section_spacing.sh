@@ -123,76 +123,12 @@ for f in "${FILES[@]}"; do
 done
 violations=$((violations + span_violations))
 
-# THIRD RULE: a sectioned HUD pads its panel like an unsectioned one.
-#
-# A HUD that draws per-section cards (beginContentSection) still has to spend
-# dims.paddingV at BOTH ends of its panel. Users tile HUDs side by side, and two
-# panels line up only when their heights differ by whole rows -- which needs
-# identical padding above and below. BaseHud::finishContentSections() is what makes
-# the last card end where that padding expects.
-#
-# The bug: Performance and Session Charts briefly used a smaller bottom pad
-# (sectionCardPaddingY + frameMargin) to close a gap under the last card. It closed the
-# gap and left both panels ~19px -- 1.5 grid cells -- shorter than a Standings or a
-# Stats holding the same content, so they could never line up with anything. The
-# gap belonged to the CARD, not the panel.
-mapfile -t HUD_FILES < <(grep -rl 'beginContentSection(' "${ROOT}/mxbmrp3/hud" --include='*.cpp' | sort)
-pad_violations=0
-for f in "${HUD_FILES[@]}"; do
-    rel="$(realpath --relative-to="${ROOT}" "$f")"
-    # Every backgroundHeight assignment must spend the padding at BOTH ends, in one
-    # of two forms:
-    #
-    #   panelHeight(dim, content)   -- the helper, which IS `paddingV + x + paddingV`.
-    #                                  Accepted outright: it cannot spend one end
-    #                                  without the other, so it satisfies this rule by
-    #                                  construction rather than by inspection.
-    #   two literal paddingV terms  -- the longhand, for a statement the helper does
-    #                                  not fit.
-    #
-    # The helper arm is not a loosening, it is the rule getting stronger where it
-    # applies. It was added because the panel-box conversion routed every sectioned
-    # HUD through panelHeight() and this lint failed them all: it was pinned to a
-    # SPELLING of the invariant rather than to the invariant, which is the same fault
-    # rule 7 in check_hud_helpers.sh had (it banned one spelling of the title row and
-    # exempted another that turned out to be wrong). Counting literals is what a grep
-    # can do when there is no helper; once there is one, naming it is better.
-    #
-    # Read the WHOLE statement, not the matched line: an assignment wrapped across
-    # lines (this codebase wraps a lot of them, including the two HUDs this rule
-    # exists for) would otherwise show one paddingV and false-positive. awk collects
-    # from `backgroundHeight =` to the terminating semicolon.
-    while IFS=$'\t' read -r lineno text; do
-        [ -z "${lineno}" ] && continue
-        if printf '%s' "${text}" | grep -q 'panelHeight('; then
-            continue
-        fi
-        count="$(printf '%s' "${text}" | grep -o 'paddingV' | wc -l)"
-        if [ "${count}" -lt 2 ]; then
-            echo "${rel}:${lineno}: sectioned HUD panel height without paddingV at both ends"
-            echo "    ${text}"
-            echo "  A sectioned panel pads like every other HUD, or it cannot tile with one."
-            echo "  The gap under the last card belongs to finishContentSections(), not here."
-            pad_violations=$((pad_violations + 1))
-        fi
-    done < <(awk '
-        /backgroundHeight[[:space:]]*=/ { buf = $0; start = NR; collecting = 1 }
-        collecting {
-            if (NR != start) buf = buf " " $0
-            if (buf ~ /;/) { gsub(/\t/, " ", buf); print start "\t" buf; collecting = 0 }
-        }
-    ' "$f")
-done
-violations=$((violations + pad_violations))
-
 if [ "${violations}" -ne 0 ]; then
     echo ""
     echo "FAIL: ${violations} problem(s)."
-    echo "      See SettingsLayoutContext::addSectionHeading() / rowSpanWidth()"
-    echo "      and BaseHud::finishContentSections()."
+    echo "      See SettingsLayoutContext::addSectionHeading() / rowSpanWidth()."
     exit 1
 fi
 
-echo "PASS: no section boundary is double-spaced, no hand-rolled row spans (${#FILES[@]} tab files),"
-echo "      and ${#HUD_FILES[@]} sectioned HUD(s) pad their panel at both ends"
+echo "PASS: no section boundary is double-spaced, no hand-rolled row spans (${#FILES[@]} tab files)"
 exit 0

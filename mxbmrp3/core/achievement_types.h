@@ -99,7 +99,7 @@ enum class Group : uint8_t {
     // JUMPING, which is not freestyle: none of these needs a trick, and the
     // flight detector measures them all whether you whipped it or rode it
     // straight. Three measurements (time, distance, height) read two ways
-    // (a lifetime total, and the best single jump) - six rows, and the shape
+    // (a lifetime total, and the best single jump) - six of its rows, and the shape
     // is what decides the landing rule: a TOTAL takes the flight at touchdown,
     // a BEST has to be ridden away from. See ExplorationStats::onFlight/onFlightLanded.
     Air,
@@ -193,8 +193,8 @@ inline const char* groupName(Group g) {
 // measured) and a space per unit is not free: spacing every unit puts eleven
 // row/tier combinations over that budget, unspacing puts none.
 //
-// How a value of that metric is written for a human: "1,234", "1,234 km",
-// "12 h" / "3.5 h", "1h 05m" / "45s", and "2.7s" for the short durations a
+// How a value of that metric is written for a human: "1,234", "1,234km",
+// "12h" / "3.5h", "1h 5min" / "45s", and "2.7s" for the short durations a
 // tenth matters in (airtime, a wheelie).
 enum class Unit : uint8_t { Count, Km, Hours, Seconds, SecondsTenths, Litres, Metres };
 

@@ -368,7 +368,7 @@ void BaseHud::setTextureVariant(int variant) {
     //
     // The path is live on every upgrade: an INI written before a HUD became a pack
     // still carries `textureVariant=1` from when it was texture-based, and
-    // applyBaseSettings walks the section's keys in map (alphabetical) order -- so
+    // applyBaseHudSettings walks the section's keys in map (alphabetical) order -- so
     // `showBackgroundTexture=1` is applied first and this call would turn it straight
     // back off: the pack art vanishes and the panel draws its flat background colour
     // with the loose button/stick sprites still on top, a grey slab wearing half a
@@ -393,13 +393,13 @@ void BaseHud::setTextureVariant(int variant) {
 
         // ONCE, at the top, covering every branch below -- the same shape
         // setShowBackgroundTexture() uses. A background texture SUPERSEDES the theme
-        // (resolveActiveTheme returns nullptr while one is on), so all four exits
+        // (resolveActiveTheme returns the null theme while one is on), so all four exits
         // from here can change which theme this HUD resolves to.
         //
         // On the success branch only, the asymmetry is easy to miss: turning a
         // texture ON would invalidate, turning it OFF would not. Cycling a HUD's
         // Texture control to "Off" under a global theme then leaves the memo holding
-        // nullptr, so the rebuild that setDataDirty() triggers draws a FLAT
+        // the null theme, so the rebuild that setDataDirty() triggers draws a FLAT
         // background -- and stays flat until something else bumps the generation,
         // because nothing does so on a normal frame.
         invalidateThemeCache();

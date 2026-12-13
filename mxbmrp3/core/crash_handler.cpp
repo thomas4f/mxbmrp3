@@ -165,8 +165,9 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
         exInfo.ExceptionPointers = info;
         exInfo.ClientPointers = FALSE;
 
-        // MiniDumpWithThreadInfo gives stack traces for all threads, which
-        // is what you want for "where was the SSE thread when this hit?"
+        // MiniDumpNormal already carries every thread's stack, which is
+        // what you want for "where was the SSE thread when this hit?";
+        // MiniDumpWithThreadInfo adds thread times and start addresses.
         // MiniDumpWithIndirectlyReferencedMemory grabs heap pages that
         // local variables point into, which helps reconstruct state.
         // MiniDumpWithProcessThreadData captures TEB/PEB — cheap and

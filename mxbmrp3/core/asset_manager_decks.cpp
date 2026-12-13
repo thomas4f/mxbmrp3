@@ -6,6 +6,7 @@
 // every key for a layout author.
 // ============================================================================
 #include "asset_manager.h"
+#include "data_pack.h"
 #include "asset_manager_internal.h"
 #include "font_config.h"
 #include "layout_config.h"
@@ -237,7 +238,7 @@ void resolveImages(DeckAsset& layout) {
     }
 }
 
-// A key's numbers from deck.ini's units to design px (kIniUnits).
+// A key's numbers from decks.ini's units to design px (kIniUnits).
 void toPx(const char* element, const char* prop, float* v, int n) {
     for (int i = 0; i < n; ++i) v[i] *= iniScale(element, prop, i);
 }
@@ -574,6 +575,7 @@ const char* AssetManager::deckIniName(DeckLayout::Shape shape) {
 // names another theme, whose layout of the same shape it builds on; in
 // decks-slanted.ini `base = regular` is this theme's own Upright layout (Slant
 // over Cabinet).
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void AssetManager::discoverDecks() {
     const std::string themesRoot = std::string(DISCOVERY_DIR) + "\\" + THEMES_SUBDIR + "\\";
     struct Found { std::string theme, ini, base; Shape shape; };
@@ -581,7 +583,7 @@ void AssetManager::discoverDecks() {
     for (const ThemeAsset& theme : m_themes) {
         for (const Shape shape : { SHAPE_UPRIGHT, SHAPE_LEAN }) {
             const std::string ini = themesRoot + theme.name + "\\" + deckIniName(shape);
-            if (GetFileAttributesA(ini.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+            if (!DataPack::exists(ini)) continue;
             found.push_back({ theme.name, ini, readPackStringKey(ini, PackIni::kKeyBase), shape });
         }
     }

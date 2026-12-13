@@ -286,8 +286,8 @@ float FmxHud::buildTrickStack(const BuildCtx& ctx, float currentY) {
         bool isLastRow = (i == totalTricks - 1);
         if (isLastRow) {
             // Active/current trick: large font with proportional gap matching Practice→Waiting
-            // Practice: fontSizeExtraLarge(0.04) + lineHeightLarge(0.0444) → gap = 0.0044
-            // Here: fontSizeLarge(0.03) + same gap → advance = 0.0344
+            // Practice: fontSizeExtraLarge(0.04) + lineHeightLarge(0.044) → gap = 0.004
+            // Here: fontSizeLarge(0.03) + same gap → advance = 0.034
             float activeTrickAdvance = dim.fontSizeLarge + (dim.lineHeightLarge - dim.fontSizeExtraLarge);
             addString(displayName, contentStartX, currentY, Justify::LEFT,
                 this->getFont(FontCategory::TITLE), m_trickStack[i].color, dim.fontSizeLarge);
@@ -466,7 +466,7 @@ void FmxHud::addComboScoreLines(const BuildCtx& ctx, float arcCenterX, float arc
     const Fmx::TrickInstance& trick = ctx.fmx.getActiveTrick();
 
     // Score lines — to the right of the arc (title font, three rows)
-    // Line 2 (chain score) aligns with the multiplier text inside the arc
+    // Line 2 (chain score) is centred on the arc's middle
     float arcRightEdge = arcCenterX + outerRadius / UI_ASPECT_RATIO;
     float scoreX = arcRightEdge + dim.paddingH * 0.5f;
     float lineSpacing = dim.fontSize * 1.3f;
@@ -568,7 +568,7 @@ void FmxHud::buildRotationArcs(const BuildCtx& ctx, float currentY) {
     // Arc colors — standard pitch/yaw/roll coloring (red/green/blue)
     unsigned long arcBg = PluginUtils::applyOpacity(this->getColor(ColorSlot::MUTED), 0.5f);
     // Markers freeze during grace/chain/bounce; on a crash they also turn red
-    // (NEGATIVE) and hold until recovery (see the crash-freeze note above),
+    // (NEGATIVE) and hold until recovery (see the crash note in updateArcSnapshot),
     // matching the bars/g-force widgets' crash convention.
     unsigned long arcMarker = isCrashed
         ? this->getColor(ColorSlot::NEGATIVE)
@@ -643,8 +643,8 @@ void FmxHud::updateArcSnapshot(const FmxManager& fmx, bool isCrashed) {
                              trick.type == Fmx::TrickType::NONE &&
                              !m_arcSnapshot.hasData;
     // Airborne override: keep arcs live during a real flight even before
-    // classification fires. With the 1s airborne debounce, a fresh
-    // airborne trick stays type=NONE for up to a second; without this
+    // classification fires. With the 500ms airborne debounce, a fresh
+    // airborne trick stays type=NONE for up to half a second; without this
     // override the arcs would freeze at the takeoff snapshot for the
     // whole flight. Chain transitions happen on the ground so this
     // doesn't reintroduce the brief-NONE-flicker the freeze guards against.
@@ -843,7 +843,7 @@ void FmxHud::addRotationArc(float centerX, float centerY, float radius, float th
                       std::min(startRad, lap1EndRad), std::max(startRad, lap1EndRad),
                       fillColor, lap1Segments);
 
-        // Lap 2: lightened overlay for the portion past 360°, capped to keep
+        // Lap 2: darkened overlay for the portion past 360°, capped to keep
         // total fill within ARC_MAX_FILL_ROTATIONS.
         if (absAccum > 360.0f) {
             float lap2MaxDeg = (ARC_MAX_FILL_ROTATIONS - 1.0f) * 360.0f;

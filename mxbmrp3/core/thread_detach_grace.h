@@ -1,7 +1,7 @@
 // ============================================================================
 // core/thread_detach_grace.h
 // The spin-then-detach teardown backstop, shared by the singletons that own a
-// worker thread (XInputReader, PluginThread, CompanionWindow, SpotterManager).
+// worker thread (grep spinThenDetach for the set).
 //
 // THE CONTRACT ON THE WORKER: after it observes the stop signal, only
 // instructions may remain before the finished-flag store -- no waits, and
@@ -40,7 +40,7 @@
 // pathologically still-live one lands in the residual window below. The poll
 // sleeps rather than yields — on the terminated-thread path the flag never
 // lands, so it runs the full spinLimit, and yield() spun a core hot for that
-// whole window across all three singletons in sequence.
+// whole window across every such singleton in sequence.
 //
 // THE GRACE, AND WHY IT IS NOT ZERO. The finished flag is the LAST statement in
 // the thread body, but the lambda epilogue and the std::thread invoke shim
@@ -66,7 +66,7 @@
 // not a derived bound.
 //
 // ADDITIVE: the singletons run this in sequence, so a no-Shutdown teardown
-// pays up to N x (spinLimit + grace) — four workers today. Keeping the
+// pays up to N x (spinLimit + grace), N = the spinThenDetach call sites. Keeping the
 // constants HERE is what makes that arithmetic true — per-site copies of the
 // number is the shape where someone tunes one site and the others silently
 // keep the old value while the comment still claims the old total.
@@ -83,7 +83,7 @@
 //     The catch is std::thread: its invoker shim runs AFTER the callable
 //     returns, so calling this from inside the lambda strands the thread object
 //     and skips the shim. Doing it properly means _beginthreadex/CreateThread
-//     for all three workers, which is more churn than a hazard that mainly
+//     for every worker, which is more churn than a hazard that mainly
 //     bites the test harness earns. Revisit if this ever faults in a shipped
 //     build — and if you do, the ref must be taken WITHOUT
 //     GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT. That flag looks like the
@@ -96,10 +96,10 @@
 //     pointed at the game instead of at teardown.
 //
 // The caller does its own signalling first, then hands the thread and its
-// finished-flag here. Two shapes today: XInputReader and CompanionWindow poll a
-// run flag (CompanionWindow's message pump is PeekMessage, so clearing the flag
-// is enough — it never blocks in GetMessage), while PluginThread and
-// SpotterManager additionally notify the condition variable their workers
+// finished-flag here. Two shapes: some workers poll a run flag (XInputReader;
+// CompanionWindow, whose message pump is PeekMessage, so clearing the flag
+// is enough — it never blocks in GetMessage), while others (PluginThread,
+// SpotterManager) additionally notify the condition variable their workers
 // block on. A worker that parks in
 // something a flag store cannot wake needs its own nudge added at the call site,
 // not here — this function only waits and detaches.

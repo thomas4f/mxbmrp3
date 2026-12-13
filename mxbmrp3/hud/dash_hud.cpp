@@ -33,7 +33,7 @@
 using namespace PluginConstants;
 
 namespace {
-// The icon strip under the card: one icon's pitch across it in icon widths,
+// The icon strip beside the card: one icon's pitch across it in icon widths,
 // and the page showing at this many times the others' size.
 constexpr float ICON_PITCH = 1.6f;
 constexpr float ACTIVE_ICON_SCALE = 1.35f;
@@ -468,8 +468,6 @@ void DashHud::rebuildRenderData() {
     const float rowR = rowL + rowW;
 
     const unsigned long primary = getColor(ColorSlot::PRIMARY);
-    const unsigned long muted = getColor(ColorSlot::MUTED);
-    const int digits = getFont(FontCategory::DIGITS);
 
     // === THE PAGE SHOWING ===
     const float pageCenterX = boxX + boxW / 2.0f;
@@ -477,6 +475,7 @@ void DashHud::rebuildRenderData() {
     // its alpha after they are laid out (the panel's quads are shared and stay).
     // One large line sits in the middle of the card.
     const float largeY = inkCenteredY(boxY, boxH, dim.fontSizeLarge);
+    const PageArea area{ boxX, boxY, boxW, boxH, rowL, rowR, rowW, contentY, pageCenterX, largeY };
     for (int pass = 0; pass < 2; ++pass) {
         const Page page = pass == 0 ? fromPage() : m_page;
         const float alpha = pass == 0 ? m_flip.outAlpha() : m_flip.inAlpha();
@@ -489,227 +488,33 @@ void DashHud::rebuildRenderData() {
         const size_t firstQuad = m_quads.size();
         switch (page) {
             case Page::NOTICES:
-            case Page::COUNT: {
-                m_shownMessage = cardMessage();
-                if (m_shownMessage != Startup::None) {
-                    addMessage(m_shownMessage, pageCenterX, rowW, contentY, dim);
-                    break;
-                }
-                const NoticeTracker::Notice& notice = NoticeTracker::getInstance().current();
-                if (notice.kind == NoticeTracker::Kind::None) {
-                    addString(Placeholders::GENERIC, pageCenterX, largeY, Justify::CENTER,
-                              getFont(FontCategory::TITLE), getColor(ColorSlot::MUTED), dim.fontSizeLarge);
-                    break;
-                }
-                // The Notices HUD's slab on this card's content box: its colours
-                // (the message) at ITS opacity, the caption on it, so the page
-                // follows the Notices settings like every page follows its parent's.
-                const NoticesHud& notices = HudManager::getInstance().getNoticesHud();
-                const float slabOpacity = notices.getBackgroundOpacity();
-                unsigned long fill = 0, ink = 0;
-                NoticesHud::slabColors(notices, notice.kind, slabOpacity, m_fBackgroundOpacity, fill, ink);
-                // Its glow reaches as far as the Notices HUD's (whose slab is one
-                // large row), not a share of this taller box.
-                if (NoticesHud::glows(notice.kind))
-                    addGlow(boxX, boxY, boxW, boxH, dim.lineHeightLarge * NoticesHud::GLOW_SPREAD, fill,
-                            NoticesHud::glowOpacity(notice.kind));
-                addButtonQuad(boxX, boxY, boxW, boxH,
-                              PluginUtils::applyOpacity(fill, slabOpacity), false);
-                // With a second line (a PB's lap and gain), the caption takes the
-                // large row and the line the row under it, as the Timing page.
-                if (notice.detail[0] == '\0') {
-                    addString(NoticeTracker::caption(notice, rowW, dim.fontSizeLarge, getFont(FontCategory::TITLE)), pageCenterX,
-                              largeY, Justify::CENTER, getFont(FontCategory::TITLE), ink, dim.fontSizeLarge);
-                    break;
-                }
-                addString(NoticeTracker::caption(notice, rowW, dim.fontSizeLarge, getFont(FontCategory::TITLE)), pageCenterX,
-                          inkCenteredY(contentY, dim.lineHeightLarge, dim.fontSizeLarge),
-                          Justify::CENTER, getFont(FontCategory::TITLE), ink, dim.fontSizeLarge);
-                // A lap time in the digits font; a track's artist is words.
-                addString(notice.detail, pageCenterX, contentY + dim.lineHeightLarge, Justify::CENTER,
-                          getFont(notice.kind == NoticeTracker::Kind::TrackChanged ? FontCategory::NORMAL
-                                                                                    : FontCategory::DIGITS),
-                          ink, dim.fontSize);
+            case Page::COUNT:
+                drawNoticesPage(area, dim);
                 break;
-            }
             case Page::STANDINGS:
                 drawStandings(rowL, rowR, contentY, dim);
                 break;
             case Page::FLAT_MAP:
                 drawFlatMap(rowL, rowW, boxY, boxH, dim);
                 break;
-            case Page::TIMING: {
-                // As the Timing HUD: the running lap (the official split or lap
-                // time through the freeze, or the finish time) large, with the
-                // gap to the Timing HUD's reference lap (General's by default)
-                // under it in its ahead/behind colour, both to the millisecond
-                // (Compact times dropping the "0:"). Always the gap, the Timing
-                // HUD's Gap toggle or not, and only that one comparison: the
-                // title row names its reference, as every other gap.
-                // A struck lap holds INVALID in the Timing HUD's red and words font.
-                m_shownClock = readLapClock();
-                char text[16];
-                if (m_shownClock.invalid) snprintf(text, sizeof(text), "%s", Placeholders::INVALID_LAP);
-                else if (m_shownClock.timeMs < 0) snprintf(text, sizeof(text), "%s", Placeholders::GENERIC);
-                else PluginUtils::formatLapTime(m_shownClock.timeMs, text, sizeof(text));
-                const unsigned long timeColor = m_shownClock.invalid ? getColor(ColorSlot::NEGATIVE)
-                                              : m_shownClock.timeMs < 0 ? muted : primary;
-                addString(text, pageCenterX, inkCenteredY(contentY, dim.lineHeightLarge, dim.fontSizeLarge),
-                          Justify::CENTER, m_shownClock.invalid ? getFont(FontCategory::NORMAL) : digits, timeColor,
-                          dim.fontSizeLarge);
-                const float lapsY = contentY + dim.lineHeightLarge;
-                unsigned long gapColor = muted;
-                if (m_shownClock.hasGap) {
-                    PluginUtils::formatTimeDiff(text, sizeof(text), m_shownClock.gapMs);
-                    gapColor = deltaColor(m_shownClock.gapMs);
-                } else if (m_shownClock.targetMs > 0) {
-                    // Segments: the target, as the Timing HUD's Best row shows it.
-                    PluginUtils::formatLapTime(m_shownClock.targetMs, text, sizeof(text));
-                    gapColor = getColor(ColorSlot::SECONDARY);
-                } else {
-                    snprintf(text, sizeof(text), "%s", Placeholders::GENERIC);
-                }
-                addString(text, pageCenterX, lapsY, Justify::CENTER, digits, gapColor, dim.fontSize);
+            case Page::TIMING:
+                drawTimingPage(area, dim);
                 break;
-            }
             case Page::GAP_BAR:
                 drawGapBar(rowL, rowR, contentY, pageCenterX, dim);
                 break;
-            case Page::TIME: {
-                // The shared session clock text (MM:SS, or "2 TO GO" / "FINAL LAP"
-                // / "CHECKERED" in a timed race's extra laps), as the Timing HUD's
-                // Time readout and the Standings title, so all three agree.
-                m_shownSession = readSessionClock();
-                char text[PluginUtils::SESSION_CLOCK_CHARS];
-                PluginUtils::formatSessionClock(m_shownSession.lapsToGo, PluginData::getInstance().getSessionClockTime(),
-                                                m_shownSession.lapsAfterClock, text, sizeof(text), true);
-                addString(text, pageCenterX, largeY, Justify::CENTER, digits, primary, dim.fontSizeLarge);
+            case Page::TIME:
+                drawTimePage(area, dim);
                 break;
-            }
             case Page::LAPS:
                 drawLaps(rowL, rowR, contentY, dim);
                 break;
-            case Page::IDEAL: {
-                // Last and Best with their gap to the ideal, then the ideal itself
-                // in the positive colour, as on the Ideal Lap HUD.
-                m_shownIdeal = readIdeal();
-                const float charW = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
-                const float rowX = rowL;
-                const float timeRight = rowX + charW * static_cast<float>(IDEAL_LABEL_CHARS + LAPS_TIME_CHARS);
-                const float gapRight = rowR;
-                const unsigned long labelColor = getColor(ColorSlot::TERTIARY);
-                const int idealMs = m_shownIdeal.idealMs;
-                const struct { const char* label; int ms; bool isIdeal; } rows[] = {
-                    { TR("Last"), m_shownIdeal.lastMs, false },
-                    { TR("Best"), m_shownIdeal.bestMs, false },
-                    { TR("Ideal"), idealMs, true },
-                };
-                for (int r = 0; r < 3; ++r) {
-                    const float y = contentY + dim.lineHeightNormal * static_cast<float>(r);
-                    addLabel(rows[r].label, rowX, y, Justify::LEFT, labelColor, dim);
-                    char text[16];
-                    if (rows[r].ms > 0) PluginUtils::formatLapTime(rows[r].ms, text, sizeof(text));
-                    else snprintf(text, sizeof(text), "%s", Placeholders::GENERIC);
-                    const unsigned long timeColor = rows[r].ms <= 0 ? muted
-                        : rows[r].isIdeal ? getColor(ColorSlot::POSITIVE) : primary;
-                    addString(text, timeRight, y, Justify::RIGHT, digits, timeColor, dim.fontSize);
-                    if (rows[r].isIdeal) continue;
-                    if (rows[r].ms <= 0 || idealMs <= 0) {
-                        addString(Placeholders::GENERIC, gapRight, y, Justify::RIGHT, digits, muted, dim.fontSize);
-                        continue;
-                    }
-                    // At or under the ideal: by how much it beat the previous one.
-                    int diff = rows[r].ms - idealMs;
-                    if (diff <= 0 && m_shownIdeal.prevIdealMs > 0) diff = rows[r].ms - m_shownIdeal.prevIdealMs;
-                    PluginUtils::formatTimeDiff(text, sizeof(text), diff);
-                    addString(text, gapRight, y, Justify::RIGHT, digits, deltaColor(diff), dim.fontSize);
-                }
+            case Page::IDEAL:
+                drawIdealPage(area, dim);
                 break;
-            }
-            case Page::FUEL: {
-                // The Fuel widget's rows, label left and figure right, in its
-                // unit and colours: the laps left warn and go critical as there.
-                // Beside them on the left, the tank bar over the page's height,
-                // lit in the laps left's colour, with the RPM widget's gaps and
-                // dimmed unlit as its lights; the top one fades as they do.
-                m_shownFuel = readFuel();
-                const float charW = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
-                {
-                    const float barH = dim.lineHeightLarge + dim.lineHeightNormal;
-                    const float pitch = barH / static_cast<float>(FUEL_BAR_SEGMENTS);
-                    const float gap = HudManager::getInstance().getRpmWidget().m_bSegmentGaps
-                        ? pitch * RpmWidget::SEGMENT_GAP_SHARE : 0.0f;
-                    const unsigned long* tank = m_shownStyle.fuelInk;
-                    const unsigned long lit = m_shownFuel.lapsTint == 2 ? tank[5]
-                                            : m_shownFuel.lapsTint == 1 ? tank[4] : tank[3];
-                    const float barW = charW * 1.5f;
-                    auto barY = [&](int i) { return contentY + barH - pitch * static_cast<float>(i + 1) + gap * 0.5f; };
-                    // Bar i's opacity: whole, the top lit one part way, or unlit.
-                    const int topBar = static_cast<int>(m_shownFuel.level) - 1;
-                    auto barOpacity = [&](int i) {
-                        if (i > topBar) return RpmWidget::UNLIT_OPACITY;
-                        if (i < topBar || m_shownFuel.step == RpmWidget::LEAD_STEPS - 1) return 1.0f;
-                        return RpmWidget::onOpacity(RpmWidget::stepShare(m_shownFuel.step));
-                    };
-                    // Every bar glows as the RPM lights do, the unlit ones as dim
-                    // as they are drawn; all halos first, so none lies over a bar.
-                    if (glowActive()) {
-                        // Full only at the critical (red) laps left, the calm share otherwise.
-                        const float strength = RpmWidget::GLOW_OPACITY *
-                            (m_shownFuel.lapsTint == 2 ? 1.0f : UiConfig::GLOW_CALM);
-                        for (int i = 0; i < FUEL_BAR_SEGMENTS; ++i)
-                            addGlow(rowL, barY(i), barW, pitch - gap,
-                                    barW * UI_ASPECT_RATIO * RpmWidget::GLOW_SPREAD, lit,
-                                    strength * barOpacity(i));
-                    }
-                    for (int i = 0; i < FUEL_BAR_SEGMENTS; ++i) {
-                        const float opacity = barOpacity(i);
-                        addRect(rowL, barY(i), barW, pitch - gap,
-                                opacity >= 1.0f ? lit : PluginUtils::applyOpacity(lit, opacity));
-                    }
-                }
-                const float rowX = rowL + charW * 3.0f;
-                const float valueRight = rowR;
-                const unsigned long* ink = m_shownStyle.fuelInk;   // the widget's
-                const unsigned long valueColor = ink[0], fuelMuted = ink[1], labelColor = ink[2];
-                const char* const kLabels[FUEL_ROWS] = { TR("Fuel"), TR("Used"), TR("Per lap"), TR("Laps left") };
-                static constexpr uint32_t kBits[FUEL_ROWS] = {
-                    FuelWidget::ROW_FUEL, FuelWidget::ROW_USED, FuelWidget::ROW_AVG, FuelWidget::ROW_EST };
-                const char* unit = UnitConversion::fuelLabel(m_shownFuel.unit == static_cast<int>(FuelWidget::FuelUnit::GALLONS));
-                // The card holds three rows: with all four on (Used is INI-only on
-                // the widget), Used gives way so laps left, the reading that
-                // matters, stays.
-                uint32_t rows = m_shownFuel.rows;
-                int shown = 0;
-                for (int r = 0; r < FUEL_ROWS; ++r)
-                    if (rows & kBits[r]) ++shown;
-                if (shown > 3) {
-                    rows &= ~static_cast<uint32_t>(FuelWidget::ROW_USED);
-                    shown = 3;
-                }
-                // Fewer rows than the card holds sit in its middle.
-                float y = contentY + dim.lineHeightNormal * static_cast<float>(3 - shown) * 0.5f;
-                for (int r = 0; r < FUEL_ROWS; ++r) {
-                    if (!(rows & kBits[r])) continue;
-                    addLabel(kLabels[r], rowX, y, Justify::LEFT, labelColor, dim);
-                    char text[16];
-                    const int v = m_shownFuel.value[r];
-                    const char* suffix = r == 3 ? "" : unit;
-                    unsigned long color = r == 3 ? ink[3] : valueColor;
-                    const uint8_t state = m_shownFuel.state[r];
-                    const int a = v < 0 ? -v : v;
-                    const char* sign = v < 0 ? "-" : "";
-                    if (state == FUEL_NA) { snprintf(text, sizeof(text), "%s", Placeholders::NOT_AVAILABLE); color = fuelMuted; }
-                    else if (state == FUEL_NONE) { snprintf(text, sizeof(text), "%s", Placeholders::GENERIC); color = fuelMuted; }
-                    else if (m_shownFuel.whole[r]) snprintf(text, sizeof(text), "%s%d%s", sign, a / 10, suffix);
-                    else snprintf(text, sizeof(text), "%s%d.%d%s", sign, a / 10, a % 10, suffix);
-                    if (r == 3 && state == FUEL_SHOWN && m_shownFuel.lapsTint != 0)
-                        color = m_shownFuel.lapsTint == 2 ? ink[5] : ink[4];
-                    addString(text, valueRight, y, Justify::RIGHT, m_shownStyle.fuelFont, color, dim.fontSize);
-                    y += dim.lineHeightNormal;
-                }
+            case Page::FUEL:
+                drawFuelPage(area, dim);
                 break;
-            }
             case Page::TELEMETRY:
                 drawTelemetry(rowL, contentY, rowW,
                               dim.lineHeightLarge + dim.lineHeightNormal);
@@ -729,44 +534,9 @@ void DashHud::rebuildRenderData() {
             case Page::SESSION:
                 drawSessionInfo(rowL, rowR, contentY, dim);
                 break;
-            case Page::RPM: {
-                // The RPM widget's lights (its count, gaps and colours) across the
-                // card on the middle of its three rows, the top one left empty,
-                // and the revs under them at the right.
-                m_shownLights = RpmWidget::readLights(rpmSegments());
-                m_shownRpm = readRpm();
-                char text[16];
-                if (m_shownRpm >= 0) snprintf(text, sizeof(text), "%d", m_shownRpm);
-                else snprintf(text, sizeof(text), "%s", Placeholders::GENERIC);
-                addString(text, rowR, contentY + dim.lineHeightLarge, Justify::RIGHT, digits,
-                          m_shownRpm >= 0 ? primary : muted, dim.fontSize);
-                const int segments = rpmSegments();
-                const float barX = rowL;
-                const float barW = rowW;
-                const float barH = dim.lineHeightNormal;
-                const float barY = contentY + dim.lineHeightNormal;
-                const float gapW = HudManager::getInstance().getRpmWidget().m_bSegmentGaps
-                    ? barW / static_cast<float>(segments) * RpmWidget::SEGMENT_GAP_SHARE : 0.0f;
-                const float segW = (barW - gapW * static_cast<float>(segments - 1)) / static_cast<float>(segments);
-                const unsigned long* ink = m_shownStyle.rpmInk;   // the widget's positive, warning, negative
-                // The widget's glow behind the lit lights, all halos first.
-                if (glowActive()) {
-                    for (int i = 0; i < segments; ++i) {
-                        if (!RpmWidget::segmentLit(i, segments, m_shownLights)) continue;
-                        const unsigned long color =
-                            RpmWidget::segmentInk(i, segments, m_shownLights, ink[0], ink[1], ink[2]);
-                        addGlow(barX + (segW + gapW) * static_cast<float>(i), barY, segW, barH,
-                                barH * RpmWidget::GLOW_SPREAD, color,
-                                RpmWidget::GLOW_OPACITY *
-                                    (RpmWidget::segmentRed(i, segments, m_shownLights) ? 1.0f : UiConfig::GLOW_CALM));
-                    }
-                }
-                for (int i = 0; i < segments; ++i) {
-                    addRect(barX + (segW + gapW) * static_cast<float>(i), barY, segW, barH,
-                            RpmWidget::segmentColor(i, segments, m_shownLights, ink[0], ink[1], ink[2]));
-                }
+            case Page::RPM:
+                drawRpmPage(area, dim);
                 break;
-            }
         }
         // The content is laid out even under a full name, so the shown values
         // stay current for update()'s compares; it is then dropped.
@@ -791,6 +561,301 @@ void DashHud::rebuildRenderData() {
     }
 
     // === THE STRIP: one icon per page, in its own section, the page showing larger ===
+    drawStrip(StripFrame{ stripPlace, stripX, stripY, stripW, stripH, iconSize, sideIcon, sidePitch }, dim);
+
+    m_shownNote = pageReferenceNote(m_page);
+    addPlanTitleNote(p, dim, m_shownNote);
+    setBounds(0.0f, top, p.width(), top + p.height());
+}
+
+void DashHud::drawNoticesPage(const PageArea& area, const ScaledDimensions& dim) {
+    const float boxX = area.boxX;
+    const float boxY = area.boxY;
+    const float boxW = area.boxW;
+    const float boxH = area.boxH;
+    const float rowW = area.rowW;
+    const float contentY = area.contentY;
+    const float pageCenterX = area.centerX;
+    const float largeY = area.largeY;
+        m_shownMessage = cardMessage();
+        if (m_shownMessage != Startup::None) {
+            addMessage(m_shownMessage, pageCenterX, rowW, contentY, dim);
+            return;
+        }
+        const NoticeTracker::Notice& notice = NoticeTracker::getInstance().current();
+        if (notice.kind == NoticeTracker::Kind::None) {
+            addString(Placeholders::GENERIC, pageCenterX, largeY, Justify::CENTER,
+                      getFont(FontCategory::TITLE), getColor(ColorSlot::MUTED), dim.fontSizeLarge);
+            return;
+        }
+        // The Notices HUD's slab on this card's content box: its colours
+        // (the message) at ITS opacity, the caption on it, so the page
+        // follows the Notices settings like every page follows its parent's.
+        const NoticesHud& notices = HudManager::getInstance().getNoticesHud();
+        const float slabOpacity = notices.getBackgroundOpacity();
+        unsigned long fill = 0, ink = 0;
+        NoticesHud::slabColors(notices, notice.kind, slabOpacity, m_fBackgroundOpacity, fill, ink);
+        // Its glow reaches as far as the Notices HUD's (whose slab is one
+        // large row), not a share of this taller box.
+        if (NoticesHud::glows(notice.kind))
+            addGlow(boxX, boxY, boxW, boxH, dim.lineHeightLarge * NoticesHud::GLOW_SPREAD, fill,
+                    NoticesHud::glowOpacity(notice.kind));
+        addButtonQuad(boxX, boxY, boxW, boxH,
+                      PluginUtils::applyOpacity(fill, slabOpacity), false);
+        // With a second line (a PB's lap and gain), the caption takes the
+        // large row and the line the row under it, as the Timing page.
+        if (notice.detail[0] == '\0') {
+            addString(NoticeTracker::caption(notice, rowW, dim.fontSizeLarge, getFont(FontCategory::TITLE)), pageCenterX,
+                      largeY, Justify::CENTER, getFont(FontCategory::TITLE), ink, dim.fontSizeLarge);
+            return;
+        }
+        addString(NoticeTracker::caption(notice, rowW, dim.fontSizeLarge, getFont(FontCategory::TITLE)), pageCenterX,
+                  inkCenteredY(contentY, dim.lineHeightLarge, dim.fontSizeLarge),
+                  Justify::CENTER, getFont(FontCategory::TITLE), ink, dim.fontSizeLarge);
+        // A lap time in the digits font; a track's artist is words.
+        addString(notice.detail, pageCenterX, contentY + dim.lineHeightLarge, Justify::CENTER,
+                  getFont(notice.kind == NoticeTracker::Kind::TrackChanged ? FontCategory::NORMAL
+                                                                            : FontCategory::DIGITS),
+                  ink, dim.fontSize);
+}
+
+void DashHud::drawTimingPage(const PageArea& area, const ScaledDimensions& dim) {
+    const float contentY = area.contentY;
+    const float pageCenterX = area.centerX;
+    const unsigned long primary = getColor(ColorSlot::PRIMARY);
+    const unsigned long muted = getColor(ColorSlot::MUTED);
+    const int digits = getFont(FontCategory::DIGITS);
+        // As the Timing HUD: the running lap (the official split or lap
+        // time through the freeze, or the finish time) large, with the
+        // gap to the Timing HUD's reference lap (General's by default)
+        // under it in its ahead/behind colour, both to the millisecond
+        // (Compact times dropping the "0:"). Always the gap, the Timing
+        // HUD's Gap toggle or not, and only that one comparison: the
+        // title row names its reference, as every other gap.
+        // A struck lap holds INVALID in the Timing HUD's red and words font.
+        m_shownClock = readLapClock();
+        char text[16];
+        if (m_shownClock.invalid) snprintf(text, sizeof(text), "%s", Placeholders::INVALID_LAP);
+        else if (m_shownClock.timeMs < 0) snprintf(text, sizeof(text), "%s", Placeholders::GENERIC);
+        else PluginUtils::formatLapTime(m_shownClock.timeMs, text, sizeof(text));
+        const unsigned long timeColor = m_shownClock.invalid ? getColor(ColorSlot::NEGATIVE)
+                                      : m_shownClock.timeMs < 0 ? muted : primary;
+        addString(text, pageCenterX, inkCenteredY(contentY, dim.lineHeightLarge, dim.fontSizeLarge),
+                  Justify::CENTER, m_shownClock.invalid ? getFont(FontCategory::NORMAL) : digits, timeColor,
+                  dim.fontSizeLarge);
+        const float lapsY = contentY + dim.lineHeightLarge;
+        unsigned long gapColor = muted;
+        if (m_shownClock.hasGap) {
+            PluginUtils::formatTimeDiff(text, sizeof(text), m_shownClock.gapMs);
+            gapColor = deltaColor(m_shownClock.gapMs);
+        } else if (m_shownClock.targetMs > 0) {
+            // Segments: the target, as the Timing HUD's Best row shows it.
+            PluginUtils::formatLapTime(m_shownClock.targetMs, text, sizeof(text));
+            gapColor = getColor(ColorSlot::SECONDARY);
+        } else {
+            snprintf(text, sizeof(text), "%s", Placeholders::GENERIC);
+        }
+        addString(text, pageCenterX, lapsY, Justify::CENTER, digits, gapColor, dim.fontSize);
+}
+
+void DashHud::drawTimePage(const PageArea& area, const ScaledDimensions& dim) {
+    const float pageCenterX = area.centerX;
+    const float largeY = area.largeY;
+    const unsigned long primary = getColor(ColorSlot::PRIMARY);
+    const int digits = getFont(FontCategory::DIGITS);
+        // The shared session clock text (MM:SS, or "2 TO GO" / "FINAL LAP"
+        // / "CHECKERED" in a timed race's extra laps), as the Timing HUD's
+        // Time readout and the Standings title, so all three agree.
+        m_shownSession = readSessionClock();
+        char text[PluginUtils::SESSION_CLOCK_CHARS];
+        PluginUtils::formatSessionClock(m_shownSession.lapsToGo, PluginData::getInstance().getSessionClockTime(),
+                                        m_shownSession.lapsAfterClock, text, sizeof(text), true);
+        addString(text, pageCenterX, largeY, Justify::CENTER, digits, primary, dim.fontSizeLarge);
+}
+
+void DashHud::drawIdealPage(const PageArea& area, const ScaledDimensions& dim) {
+    const float rowL = area.rowL;
+    const float rowR = area.rowR;
+    const float contentY = area.contentY;
+    const unsigned long primary = getColor(ColorSlot::PRIMARY);
+    const unsigned long muted = getColor(ColorSlot::MUTED);
+    const int digits = getFont(FontCategory::DIGITS);
+        // Last and Best with their gap to the ideal, then the ideal itself
+        // in the positive colour, as on the Ideal Lap HUD.
+        m_shownIdeal = readIdeal();
+        const float charW = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
+        const float rowX = rowL;
+        const float timeRight = rowX + charW * static_cast<float>(IDEAL_LABEL_CHARS + LAPS_TIME_CHARS);
+        const float gapRight = rowR;
+        const unsigned long labelColor = getColor(ColorSlot::TERTIARY);
+        const int idealMs = m_shownIdeal.idealMs;
+        const struct { const char* label; int ms; bool isIdeal; } rows[] = {
+            { TR("Last"), m_shownIdeal.lastMs, false },
+            { TR("Best"), m_shownIdeal.bestMs, false },
+            { TR("Ideal"), idealMs, true },
+        };
+        for (int r = 0; r < 3; ++r) {
+            const float y = contentY + dim.lineHeightNormal * static_cast<float>(r);
+            addLabel(rows[r].label, rowX, y, Justify::LEFT, labelColor, dim);
+            char text[16];
+            if (rows[r].ms > 0) PluginUtils::formatLapTime(rows[r].ms, text, sizeof(text));
+            else snprintf(text, sizeof(text), "%s", Placeholders::GENERIC);
+            const unsigned long timeColor = rows[r].ms <= 0 ? muted
+                : rows[r].isIdeal ? getColor(ColorSlot::POSITIVE) : primary;
+            addString(text, timeRight, y, Justify::RIGHT, digits, timeColor, dim.fontSize);
+            if (rows[r].isIdeal) continue;
+            if (rows[r].ms <= 0 || idealMs <= 0) {
+                addString(Placeholders::GENERIC, gapRight, y, Justify::RIGHT, digits, muted, dim.fontSize);
+                continue;
+            }
+            // At or under the ideal: by how much it beat the previous one.
+            int diff = rows[r].ms - idealMs;
+            if (diff <= 0 && m_shownIdeal.prevIdealMs > 0) diff = rows[r].ms - m_shownIdeal.prevIdealMs;
+            PluginUtils::formatTimeDiff(text, sizeof(text), diff);
+            addString(text, gapRight, y, Justify::RIGHT, digits, deltaColor(diff), dim.fontSize);
+        }
+}
+
+void DashHud::drawFuelPage(const PageArea& area, const ScaledDimensions& dim) {
+    const float rowL = area.rowL;
+    const float rowR = area.rowR;
+    const float contentY = area.contentY;
+        // The Fuel widget's rows, label left and figure right, in its
+        // unit and colours: the laps left warn and go critical as there.
+        // Beside them on the left, the tank bar over the page's height,
+        // lit in the laps left's colour, with the RPM widget's gaps and
+        // dimmed unlit as its lights; the top one fades as they do.
+        m_shownFuel = readFuel();
+        const float charW = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
+        {
+            const float barH = dim.lineHeightLarge + dim.lineHeightNormal;
+            const float pitch = barH / static_cast<float>(FUEL_BAR_SEGMENTS);
+            const float gap = HudManager::getInstance().getRpmWidget().m_bSegmentGaps
+                ? pitch * RpmWidget::SEGMENT_GAP_SHARE : 0.0f;
+            const unsigned long* tank = m_shownStyle.fuelInk;
+            const unsigned long lit = m_shownFuel.lapsTint == 2 ? tank[5]
+                                    : m_shownFuel.lapsTint == 1 ? tank[4] : tank[3];
+            const float barW = charW * 1.5f;
+            auto barY = [&](int i) { return contentY + barH - pitch * static_cast<float>(i + 1) + gap * 0.5f; };
+            // Bar i's opacity: whole, the top lit one part way, or unlit.
+            const int topBar = static_cast<int>(m_shownFuel.level) - 1;
+            auto barOpacity = [&](int i) {
+                if (i > topBar) return RpmWidget::UNLIT_OPACITY;
+                if (i < topBar || m_shownFuel.step == RpmWidget::LEAD_STEPS - 1) return 1.0f;
+                return RpmWidget::onOpacity(RpmWidget::stepShare(m_shownFuel.step));
+            };
+            // Every bar glows as the RPM lights do, the unlit ones as dim
+            // as they are drawn; all halos first, so none lies over a bar.
+            if (glowActive()) {
+                // Full only at the critical (red) laps left, the calm share otherwise.
+                const float strength = RpmWidget::GLOW_OPACITY *
+                    (m_shownFuel.lapsTint == 2 ? 1.0f : UiConfig::GLOW_CALM);
+                for (int i = 0; i < FUEL_BAR_SEGMENTS; ++i)
+                    addGlow(rowL, barY(i), barW, pitch - gap,
+                            barW * UI_ASPECT_RATIO * RpmWidget::GLOW_SPREAD, lit,
+                            strength * barOpacity(i));
+            }
+            for (int i = 0; i < FUEL_BAR_SEGMENTS; ++i) {
+                const float opacity = barOpacity(i);
+                addRect(rowL, barY(i), barW, pitch - gap,
+                        opacity >= 1.0f ? lit : PluginUtils::applyOpacity(lit, opacity));
+            }
+        }
+        const float rowX = rowL + charW * 3.0f;
+        const float valueRight = rowR;
+        const unsigned long* ink = m_shownStyle.fuelInk;   // the widget's
+        const unsigned long valueColor = ink[0], fuelMuted = ink[1], labelColor = ink[2];
+        const char* const kLabels[FUEL_ROWS] = { TR("Fuel"), TR("Used"), TR("Per lap"), TR("Laps left") };
+        static constexpr uint32_t kBits[FUEL_ROWS] = {
+            FuelWidget::ROW_FUEL, FuelWidget::ROW_USED, FuelWidget::ROW_AVG, FuelWidget::ROW_EST };
+        const char* unit = UnitConversion::fuelLabel(m_shownFuel.unit == static_cast<int>(FuelWidget::FuelUnit::GALLONS));
+        // The card holds three rows: with all four on (Used is INI-only on
+        // the widget), Used gives way so laps left, the reading that
+        // matters, stays.
+        uint32_t rows = m_shownFuel.rows;
+        int shown = 0;
+        for (int r = 0; r < FUEL_ROWS; ++r)
+            if (rows & kBits[r]) ++shown;
+        if (shown > 3) {
+            rows &= ~static_cast<uint32_t>(FuelWidget::ROW_USED);
+            shown = 3;
+        }
+        // Fewer rows than the card holds sit in its middle.
+        float y = contentY + dim.lineHeightNormal * static_cast<float>(3 - shown) * 0.5f;
+        for (int r = 0; r < FUEL_ROWS; ++r) {
+            if (!(rows & kBits[r])) continue;
+            addLabel(kLabels[r], rowX, y, Justify::LEFT, labelColor, dim);
+            char text[16];
+            const int v = m_shownFuel.value[r];
+            const char* suffix = r == 3 ? "" : unit;
+            unsigned long color = r == 3 ? ink[3] : valueColor;
+            const uint8_t state = m_shownFuel.state[r];
+            const int a = v < 0 ? -v : v;
+            const char* sign = v < 0 ? "-" : "";
+            if (state == FUEL_NA) { snprintf(text, sizeof(text), "%s", Placeholders::NOT_AVAILABLE); color = fuelMuted; }
+            else if (state == FUEL_NONE) { snprintf(text, sizeof(text), "%s", Placeholders::GENERIC); color = fuelMuted; }
+            else if (m_shownFuel.whole[r]) snprintf(text, sizeof(text), "%s%d%s", sign, a / 10, suffix);
+            else snprintf(text, sizeof(text), "%s%d.%d%s", sign, a / 10, a % 10, suffix);
+            if (r == 3 && state == FUEL_SHOWN && m_shownFuel.lapsTint != 0)
+                color = m_shownFuel.lapsTint == 2 ? ink[5] : ink[4];
+            addString(text, valueRight, y, Justify::RIGHT, m_shownStyle.fuelFont, color, dim.fontSize);
+            y += dim.lineHeightNormal;
+        }
+}
+
+void DashHud::drawRpmPage(const PageArea& area, const ScaledDimensions& dim) {
+    const float rowL = area.rowL;
+    const float rowR = area.rowR;
+    const float rowW = area.rowW;
+    const float contentY = area.contentY;
+    const unsigned long primary = getColor(ColorSlot::PRIMARY);
+    const unsigned long muted = getColor(ColorSlot::MUTED);
+    const int digits = getFont(FontCategory::DIGITS);
+        // The RPM widget's lights (its count, gaps and colours) across the
+        // card on the middle of its three rows, the top one left empty,
+        // and the revs under them at the right.
+        m_shownLights = RpmWidget::readLights(rpmSegments());
+        m_shownRpm = readRpm();
+        char text[16];
+        if (m_shownRpm >= 0) snprintf(text, sizeof(text), "%d", m_shownRpm);
+        else snprintf(text, sizeof(text), "%s", Placeholders::GENERIC);
+        addString(text, rowR, contentY + dim.lineHeightLarge, Justify::RIGHT, digits,
+                  m_shownRpm >= 0 ? primary : muted, dim.fontSize);
+        const int segments = rpmSegments();
+        const float barX = rowL;
+        const float barW = rowW;
+        const float barH = dim.lineHeightNormal;
+        const float barY = contentY + dim.lineHeightNormal;
+        const float gapW = HudManager::getInstance().getRpmWidget().m_bSegmentGaps
+            ? barW / static_cast<float>(segments) * RpmWidget::SEGMENT_GAP_SHARE : 0.0f;
+        const float segW = (barW - gapW * static_cast<float>(segments - 1)) / static_cast<float>(segments);
+        const unsigned long* ink = m_shownStyle.rpmInk;   // the widget's positive, warning, negative
+        // The widget's glow behind the lit lights, all halos first.
+        if (glowActive()) {
+            for (int i = 0; i < segments; ++i) {
+                if (!RpmWidget::segmentLit(i, segments, m_shownLights)) continue;
+                const unsigned long color =
+                    RpmWidget::segmentInk(i, segments, m_shownLights, ink[0], ink[1], ink[2]);
+                addGlow(barX + (segW + gapW) * static_cast<float>(i), barY, segW, barH,
+                        barH * RpmWidget::GLOW_SPREAD, color,
+                        RpmWidget::GLOW_OPACITY *
+                            (RpmWidget::segmentRed(i, segments, m_shownLights) ? 1.0f : UiConfig::GLOW_CALM));
+            }
+        }
+        for (int i = 0; i < segments; ++i) {
+            addRect(barX + (segW + gapW) * static_cast<float>(i), barY, segW, barH,
+                    RpmWidget::segmentColor(i, segments, m_shownLights, ink[0], ink[1], ink[2]));
+        }
+}
+
+// The page strip, one icon per page in its own section, the page showing larger.
+void DashHud::drawStrip(const StripFrame& f, const ScaledDimensions& dim) {
+    const StripPlace stripPlace = f.place;
+    const bool stripSide = stripPlace == StripPlace::LEFT || stripPlace == StripPlace::RIGHT;
+    const float stripX = f.x, stripY = f.y, stripW = f.w, stripH = f.h;
+    const float iconSize = f.iconSize, sideIcon = f.sideIcon, sidePitch = f.sidePitch;
+    const unsigned long primary = getColor(ColorSlot::PRIMARY);
+    const unsigned long muted = getColor(ColorSlot::MUTED);
     m_firstIconQuad = static_cast<int>(m_quads.size());
     if (stripPlace != StripPlace::OFF) {
         const int pages = CYCLE_PAGES;
@@ -865,10 +930,6 @@ void DashHud::rebuildRenderData() {
                         rule);
         }
     }
-
-    m_shownNote = pageReferenceNote(m_page);
-    addPlanTitleNote(p, dim, m_shownNote);
-    setBounds(0.0f, top, p.width(), top + p.height());
 }
 
 void DashHud::resetToDefaults() {
@@ -876,7 +937,7 @@ void DashHud::resetToDefaults() {
     m_bShowTitle = false;
     m_fBackgroundOpacity = SettingsLimits::DEFAULT_OPACITY;
     setScale(1.0f);
-    // In the Timing HUD's spot (off by default since the Dash carries it):
+    // In the Timing HUD's spot (both ship off; the Dash's Timing page stands in for it):
     // centred across the screen, at the centre stack's top.
     setPosition(0.5f - cellsX(DEFAULT_PANEL_WIDTH_CELLS * 0.5f), CenterStack::stackBoxTop());
     m_page = DEFAULT_PAGE;

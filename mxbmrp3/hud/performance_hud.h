@@ -54,10 +54,10 @@ public:
     // Allow SettingsHud and SettingsManager to access private members
     friend class SettingsHud;
     friend class SettingsManager;
-    // Test-only: the shipped default is CPU alone, which is ONE section -- so against
-    // it the themed geometry gates assert whole-cell heights and no-overlap on a panel
-    // that has no section boundary at all, and pass for the wrong reason. Forcing both
-    // elements on is the only way to give this HUD the shape those gates exist to check.
+    // Test-only: against a ONE-section element set the themed geometry gates assert
+    // whole-cell heights and no-overlap on a panel that has no section boundary at
+    // all, and pass for the wrong reason. Forcing the elements on gives this HUD the
+    // shape those gates exist to check, whatever the shipped default is.
     // See core/test_hooks.cpp, which is excluded from every shipping target.
     friend void MXBMRP3_Test_SetPerformanceElementsImpl(unsigned int);
     // Fills the FPS history to count the graph's quads (core/test_hooks_perf.cpp).
@@ -98,7 +98,7 @@ private:
     static constexpr int GRAPH_HISTORY_SIZE = 120;  // Number of data points in performance graphs
     static constexpr int GRAPH_WIDTH_CHARS = 33;    // Width for graph display (left side)
     static constexpr int LEGEND_WIDTH_CHARS = 9;    // Width for legend/stats (right side) - fits "Max 12.34"
-    // One section fills 10 rows so a single-section HUD is title(2) + subheading(1)
+    // At the default 10 rows a single-section HUD is title(2) + subheading(1)
     // + 10 + padding(2) = 15 rows, matching the StandingsHud default height. (Two
     // sections stack taller, like the Session Charts HUD.)
     // Graph HEIGHT, in text rows -- a user setting, not a constant. This is the knob
@@ -190,6 +190,21 @@ private:
     int m_fpsMaxIndex;         // Index of current max FPS value
     int m_pluginMinIndex;      // Index of current min plugin time value
     int m_pluginMaxIndex;      // Index of current max plugin time value
+
+    // rebuildRenderData()'s parts: the sample into the history, then one section
+    // each, laid out from the plan's columns and the palette resolved once.
+    struct SectionLayout {
+        float contentStartX, legendStartX, graphWidth, gapWidth, graphHeight, pointSpacing, lineThickness;
+        unsigned long colGood, colWarn, colBad, colLabel, colValue;
+        int fontValue;
+        bool showGraphs, showValues;
+    };
+    void recordSample(const DebugMetrics& metrics);
+    float drawFpsSection(const SectionLayout& l, float currentY, float legendY, float currentFps,
+                         const ScaledDimensions& dims);
+    void drawPluginTimeSection(const SectionLayout& l, float currentY, float legendY, float pluginTimeMs,
+                               const ScaledDimensions& dims);
+    void drawMemorySection(const SectionLayout& l, float contentW, float currentY, const ScaledDimensions& dims);
 
     // Helper methods for incremental statistics
     void recalculateFpsMinMax();

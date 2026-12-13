@@ -1,9 +1,9 @@
 // ============================================================================
 // hud/dash_hud.h
 // Dash - one compact card that cycles through compact pages, with an icon strip
-// naming the pages and marking the one showing: under it by default, above it,
-// down either side (a column with room for the page showing's icon alone) or
-// off (Appearance > Page strip). One panel with a section each for the page and
+// naming the pages and marking the one showing: down the right by default, down the
+// left (a column with room for the page showing's icon alone), under it, above
+// it or off (Appearance > Page strip). One panel with a section each for the page and
 // the strip, themed and controlled like any HUD.
 // The page's rows are as tall as the Gear and Speed widgets' content, so a
 // rider who wants them beside it drags them there.
@@ -75,7 +75,7 @@ public:
     };
     static constexpr int CYCLE_PAGES = static_cast<int>(Page::NOTICES);
     // The page a fresh install opens on: Timing, which stands in for the Timing
-    // HUD (off by default since the Dash carries it).
+    // HUD (which ships off, as the Dash itself does).
     static constexpr Page DEFAULT_PAGE = Page::TIMING;
     // The content's width in characters, as the Ideal Lap HUD's; the panel's at
     // 100% in grid cells, padding included (both pinned by the Dash's lines-up
@@ -132,8 +132,8 @@ public:
     // two of HistoryBuffers::MAX_TELEMETRY_HISTORY samples.
     static constexpr int TELEMETRY_MAX_SEGMENTS = 8 * static_cast<int>(HistoryBuffers::MAX_TELEMETRY_HISTORY - 1);
     static constexpr uint32_t ALL_PAGES = (1u << CYCLE_PAGES) - 1u;
-    // A fresh install's cycle: all but Standings, Time and RPM, whose HUDs (the
-    // Standings HUD, the session clock, the RPM widget) are on screen anyway, and
+    // A fresh install's cycle: all but Standings, Time and RPM, which have HUDs of
+    // their own (the Standings HUD, the session clock, the RPM widget), and
     // Now Playing, which needs the General tab's integration switched on. Absent
     // from an older INI = this default, so upgraders get it off too.
     static constexpr uint32_t DEFAULT_PAGES =
@@ -176,8 +176,8 @@ public:
     void updateRiderPositions(int numVehicles, const Unified::TrackPositionData* positions);
     // Whether the Dash draws the telemetry history (visible, on the Telemetry
     // page): PluginData fills the buffers only while something does
-    // (HudManager::isTelemetryHistoryNeeded). Only the page up, since the Dash
-    // ships on: stepping to Telemetry starts its traces fresh, as showing the
+    // (HudManager::isTelemetryHistoryNeeded). Only the page up:
+    // stepping to Telemetry starts its traces fresh, as showing the
     // Telemetry HUD does.
     bool wantsTelemetryHistory() const {
         return isVisibleAnySurface() && m_page == Page::TELEMETRY;
@@ -456,6 +456,22 @@ private:
     void drawEvents(float left, float right, float contentY, const ScaledDimensions& dim);
     void drawSessionInfo(float left, float right, float contentY, const ScaledDimensions& dim);
     void drawGapBar(float rowL, float rowR, float contentY, float pageCenterX, const ScaledDimensions& dim);
+    // The page's card and rows as rebuildRenderData() lays them out, handed to
+    // the pages drawn from it: the card (box*), its rows (row*, contentY), the
+    // centre of the card and the one large line's y.
+    struct PageArea {
+        float boxX, boxY, boxW, boxH;
+        float rowL, rowR, rowW, contentY;
+        float centerX, largeY;
+    };
+    // The pages drawn on the card itself (dash_hud.cpp); each reads its own
+    // m_shown* state, as update() compares it.
+    void drawNoticesPage(const PageArea& area, const ScaledDimensions& dim);
+    void drawTimingPage(const PageArea& area, const ScaledDimensions& dim);
+    void drawTimePage(const PageArea& area, const ScaledDimensions& dim);
+    void drawIdealPage(const PageArea& area, const ScaledDimensions& dim);
+    void drawFuelPage(const PageArea& area, const ScaledDimensions& dim);
+    void drawRpmPage(const PageArea& area, const ScaledDimensions& dim);
     void drawLaps(float rowL, float rowR, float contentY, const ScaledDimensions& dim);
     // Laps rows: the lap number right-aligned in its first three characters, the
     // lap time right-aligned eight further on ("1:23.456"), then the gap to the
@@ -570,6 +586,13 @@ private:
     uint32_t m_shownPages = DEFAULT_PAGES;   // the set the strip was last laid out for
     uint32_t m_options = DEFAULT_OPTIONS;   // OPT_* bits
     StripPlace m_stripPlace = DEFAULT_STRIP_PLACE;
+    // The strip's section and its icons' sizes, as rebuildRenderData() lays it out.
+    struct StripFrame {
+        StripPlace place;
+        float x, y, w, h;
+        float iconSize, sideIcon, sidePitch;
+    };
+    void drawStrip(const StripFrame& f, const ScaledDimensions& dim);
     PanelWant m_sideWant;   // the panel beside a Left/Right strip, refilled in place
     // What both Left/Right columns are asked for over the page's height, so the
     // panel rounds to whole cells with no remainder and both cards come out one

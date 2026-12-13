@@ -19,7 +19,7 @@ REM Builds all game configurations and packages for release:
 REM   - mxbmrp3.dlo (MX Bikes)
 REM   - mxbmrp3_gpb.dlo (GP Bikes)
 REM   - mxbmrp3_krp.dlo (Kart Racing Pro)
-REM   - mxbmrp3_data/ (shared data)
+REM   - mxbmrp3_data.pkz (shared data, one stored zip: tools\datapack\pack.py)
 REM
 REM Options:
 REM   /y  Skip confirmation when overwriting existing release
@@ -101,13 +101,16 @@ if exist "%STAGING_DIR%" (
 REM 4) Create version output directory
 if not exist "%VERSION_DIR%" mkdir "%VERSION_DIR%"
 
-REM 5) Create staging folder structure
-mkdir "%STAGING_DIR%\mxbmrp3_data" 2>nul
+REM 5) Create staging folder
+mkdir "%STAGING_DIR%" 2>nul
 
-REM 6) Copy data directory recursively
+REM 6) Pack the data directory into the one file the game and the plugin read
+REM    (stored, deterministic, with the shipped-file history the plugin's
+REM    startup cleanup uses; see core\data_pack.h). Same tool as release.yml.
 echo.
-echo Copying data files...
-xcopy ".\mxbmrp3_data" "%STAGING_DIR%\mxbmrp3_data" /E /I /Y || exit /b %ERRORLEVEL%
+echo Packing data files...
+python tools\datapack\pack.py --out "%STAGING_DIR%\mxbmrp3_data.pkz" || exit /b %ERRORLEVEL%
+python tools\datapack\pack.py --verify "%STAGING_DIR%\mxbmrp3_data.pkz" || exit /b %ERRORLEVEL%
 
 REM 7) Copy the .dlo files from each build
 echo.

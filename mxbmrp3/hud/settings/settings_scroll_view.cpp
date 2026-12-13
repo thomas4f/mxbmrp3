@@ -67,7 +67,7 @@ void SettingsLayoutContext::beginScroll(ScrollView::Id id, float viewLines) {
     m_scrollOffset = s.shown * lineHeightNormal;
     m_scrollMoving = s.gliding || s.dragging;
     // The Find index reads every row, wherever the list stands.
-    m_scrollCull = !parent->m_find.indexing;
+    m_scrollCull = !parent->m_find.indexing && !parent->m_outline.recording;   // a walk sees every row
     m_scrollJump = -1.0f;
     m_rowOpen = false;
     m_rowAnchor = false;
@@ -336,6 +336,7 @@ int SettingsLayoutContext::listAtEnd() const {
 
 void SettingsLayoutContext::addListHeading(const char* text, bool findSection) {
     if (findSection) parent->m_find.setSection(text);   // the Find index names a row's group, as a section's
+    parent->m_outline.heading(text);
     parent->addString(text, labelX, currentY, Justify::LEFT,
                       Fonts::getStrong(), ColorConfig::getInstance().getPrimary(), fontSize);
     currentY += lineHeightNormal;

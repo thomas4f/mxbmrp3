@@ -30,7 +30,7 @@ PositionWidget::PositionWidget() {
 }
 
 bool PositionWidget::handlesDataType(DataChangeType dataType) const {
-    // RaceEntries as well as Standings: this widget shows "P3 / 22", and the
+    // RaceEntries as well as Standings: this widget shows "3/22", and the
     // denominator changes when a rider joins or leaves, which fires RaceEntries and
     // not Standings. Subscribing to both is what let the per-frame poll below go --
     // see update().
@@ -124,7 +124,7 @@ void PositionWidget::rebuildRenderData() {
     PanelWant want;
     want.contentW = PluginUtils::calculateMonospaceTextWidth(
         WidgetDimensions::STANDARD_WIDTH, dim.fontSize);
-    want.sectionH = { bigValueRowHeight(dim) };  // Value (2 lines)
+    want.sectionH = { bigValueRowHeight(dim) };  // Value (one normal row; the XL glyph is ink-centred in it)
     want.captionW = planTitleWidth(dim, TR("Position"));
     PanelPlan& p = planPanel(dim, want);
     const float backgroundWidth = p.width();
@@ -152,7 +152,7 @@ void PositionWidget::rebuildRenderData() {
         snprintf(positionValueBuffer, sizeof(positionValueBuffer), "%d/%d", position, totalEntries);
     }
 
-    // Add position value (extra large font - spans 2 lines)
+    // Add position value (extra large font, ink-centred in one normal row)
     addString(positionValueBuffer, contentStartX, bigValueTextY(currentY, dim), Justify::LEFT,
         this->getFont(FontCategory::TITLE), valueColor, dim.fontSizeExtraLarge);
 

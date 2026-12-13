@@ -13,7 +13,7 @@ cross-platform with `build.sh`:
 tools/fontgen/build.sh                      # builds tools/fontgen/mxbmrp3_fontgen
 
 # Auto-normalise: drop a .ttf/.otf in and get a normalised, drop-in .fnt.
-# Sizes the cell to 135px, width-normalises digits to the plugin's column, and
+# Sizes the cell to 90px, width-normalises digits to the plugin's column, and
 # centres the digit band - the whole "make it match the others" pipeline.
 tools/fontgen/mxbmrp3_fontgen MyFont.ttf             # -> MyFont.fnt
 tools/fontgen/mxbmrp3_fontgen MyFont.ttf out.fnt
@@ -33,8 +33,8 @@ tools/fontgen/mxbmrp3_fontgen myfont.cfg out.fnt
 
 It reproduces `fontgen`'s packing algorithm faithfully - at a given `cell_height`
 the glyph widths, atlas packing, and advance follow the same rules (`test.sh`
-asserts a regenerated `RobotoMono-Regular.fnt` is structurally identical to the
-shipped font).
+asserts a regenerated `RobotoMono-Regular.fnt` is structurally identical to its
+baseline fixture, `testdata/RobotoMono-Regular.fontgen-baseline.fnt`).
 
 ## The vertical-centering fix
 
@@ -114,11 +114,11 @@ width, and vertical position** in-game:
 | `mono_advance` | 0.489 | RobotoMono's digit-advance/cell = the plugin's monospace column, so numbers fit the plate the same in every font |
 | `center` | on | centre the digit band (fixes off-centre bakes like Tiny5) |
 | `tabular_digits` | on | fixed-width digits, like a font's `tnum` feature (which display faces such as Tomorrow, Chakra Petch and Quantico lack): 0-9 all advance the widest digit's width with their ink centred, so a running clock does not jiggle and right-aligned numbers line up. `mono_advance` then sizes the font by that widest digit, so a proportional font's text comes out 4-23% smaller than it would sized by the average digit; a font whose digits are already fixed-width is unchanged |
-| `spacing` | 20 | mip-safe inter-glyph gap. The games render the atlas with mipmaps; at the small sizes most HUD text is drawn (~20-40px, far below the 135px cell) the mip chain box-averages neighbouring cells together, so too small a gap makes the next glyph bleed across as a faint bar hugging the edge (the "green bar to the right of the K"). 20px keeps the neighbour out of the mip footprint; padding changes only atlas packing, not glyph widths/advances (on-screen layout is unchanged) |
+| `spacing` | 13 | mip-safe inter-glyph gap. The games render the atlas with mipmaps; at the small sizes most HUD text is drawn (~20-40px, far below the 90px cell) the mip chain box-averages neighbouring cells together, so too small a gap makes the next glyph bleed across as a faint bar hugging the edge (the "green bar to the right of the K"). 13px keeps the neighbour out of the mip footprint; padding changes only atlas packing, not glyph widths/advances (on-screen layout is unchanged) |
 
 Any field you set explicitly wins, so `normalize = 1` with `center = 0` (or a
-custom `voffset` / `cell_height`) keeps your manual tweak. The shipped fonts
-(except the reference RobotoMono-Regular) are generated this way.
+custom `voffset` / `cell_height`) keeps your manual tweak. Every shipped font
+is generated this way.
 
 **`cell_height` is a quality/memory knob, NOT a performance one.** Both the
 in-game and companion text renderers iterate the *destination* pixels of each
@@ -164,5 +164,5 @@ makes the on-screen metrics exact.
 ## Test
 
 `test.sh` builds the tool, regenerates `RobotoMono-Regular.fnt`, and asserts the
-result is structurally identical to the shipped font (cell height, glyph widths,
+result is structurally identical to the baseline fixture in `testdata/` (cell height, glyph widths,
 advance, atlas dimensions) and that the atlas round-trips through inflate.

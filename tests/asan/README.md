@@ -54,11 +54,11 @@ graph:
 - **`RaceEntryData`'s fixed buffers** (`formattedRaceNum[8]`, `truncatedName[4]`,
   `name[100]`) over hostile rider names (empty, over-length, multi-byte UTF-8,
   emoji) and race numbers (`0`, `999`, `INT_MAX`, `INT_MIN`, negatives).
-- **The leader-timing position-index clamp** - the clamp from
-  `plugin_data_standings.cpp` that bounds `(int)(trackPos * NUM_TIMING_POINTS)` to
-  `[0, NUM_TIMING_POINTS-1]` (`NUM_TIMING_POINTS = 100`), fed
+- **The leader-timing position-index clamp** - the clamp in
+  `LiveGap::positionIndex` (`core/live_gap_engine.h`) that bounds `(int)(trackPos * NUM_TIMING_POINTS)` to
+  `[0, NUM_TIMING_POINTS-1]` (`NUM_TIMING_POINTS = 200`), fed
   NaN/Inf/huge/negative/denormal floats and 500 K random bit patterns, with the
-  clamped result used to index a **real `std::array<LeaderTimingPoint, NUM_TIMING_POINTS>`**.
+  clamped result used to index a **real `std::array<LiveGap::TimingPoint, NUM_TIMING_POINTS>`**.
   If the clamp ever fails to bound the index, ASan faults on the out-of-bounds write.
 - **The PB gap tracker's position input** (`core/pb_gap_tracker.h`): the same float
   domain through the real `onTrackPosition` / `gapAt` / `bestLapProgressAt`, with
@@ -88,7 +88,7 @@ callbacks** by the existing boundary fuzzer - so it covers the live `PluginData`
 this is the definitive test.
 
 **In CI:** the `memory-safety-msvc` job in `.github/workflows/tests.yml` does exactly
-this on a `windows-latest` runner (automatic in the public mirror, opt-in in the
+this on a `windows-2022` runner (automatic in the public mirror, opt-in in the
 private repo - the workflow header has the policy). `Debug` is exempt from the Release analytics-key
 requirement, so it needs no secrets. To reproduce locally on Windows,
 `run_asan_msvc.ps1` automates the same flow; the steps are:

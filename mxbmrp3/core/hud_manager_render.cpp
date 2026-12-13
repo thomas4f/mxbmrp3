@@ -10,6 +10,7 @@
 // The include set mirrors hud_manager.cpp's so every HUD type stays visible.
 // ============================================================================
 
+#include "html_ui_bridge.h"
 #include "hud_manager.h"
 #include "../hud/gl_confirm_hud.h"
 #include "layout_config.h"
@@ -188,6 +189,10 @@ void HudManager::produceFrame(int iState) {
         return;
     }
 
+    // HTML-UI's settings page, republished when a setting changed another way
+    // while it shows. One integer compare a frame; nothing without HTML-UI.
+    HtmlUiBridge::tick();
+
     // Track draw state for spectate-mode support. Done here (not in DrawHandler) so it
     // runs on whichever thread owns the render build — the game thread in sync mode,
     // the worker thread in plugin-thread mode — and never races PluginData.
@@ -235,8 +240,8 @@ void HudManager::produceFrame(int iState) {
     // (checks for triggered actions). Timed together with updateHuds()' own poll
     // block as framePollTimeUs -- see BenchmarkMetrics for why Draw is attributed.
     {
-        // ZEROED HERE, then accumulated by both poll sites this frame -- the
-        // collect/update timers are single-site and can just assign.
+        // Accumulated by both poll sites; like the collect/update timers it is
+        // reset by BenchmarkWidget::takeSnapshot().
         const long long pollStart = bm.active ? DrawHandler::getCurrentTimeUs() : 0;
         InputManager::getInstance().updateFrame();
         HotkeyManager::getInstance().update();
@@ -435,8 +440,7 @@ void HudManager::produceFrame(int iState) {
     // target. The in-context GL renderer's own suppression is decided later, on
     // the Draw thread, and gated on whether it actually drew - see
     // renderInContextGl. The overlay window used to add a third arm; it was
-    // removed once Direct GL Rendering superseded it (see the plan for why the
-    // second-window approach was the wrong shape).
+    // removed once Direct GL Rendering superseded it.
     m_bSuppressInGame = (target == DisplayTarget::COMPANION && !settingsOnGame);
 
     // The Direct GL Rendering status row reports live state (Off / Failed / On),
@@ -446,10 +450,8 @@ void HudManager::produceFrame(int iState) {
     // not go green until I wiggle the mouse".
     //
     // The comparison lives HERE, on the build thread, and deliberately not at the
-    // point the state changes: that is the Draw thread, and m_bDataDirty is a
-    // plain bool that produceFrame reads on the worker in pluginThread mode.
-    // Setting it from Draw would be a data race for a cosmetic refresh. The same
-    // compare rebuilds the settings dropdown when surfaceStacks() flips.
+    // point the state changes (the Draw thread). The same compare rebuilds the
+    // settings dropdown when surfaceStacks() flips.
     if (m_pSettingsHud) {
         const int glStatus = glStatusCode();
         if (glStatus != m_glStatusLastShown) {
@@ -534,8 +536,7 @@ void HudManager::updateHuds() {
     // the menu shut costs the walk and nothing else. Here rather than in the panel
     // because the panel has four ways to change the answer (open, close, tab click,
     // the tab's own visibility checkbox) and this has one.
-    setPreviewHud(m_pSettingsHud && m_pSettingsHud->isVisible()
-                      ? m_pSettingsHud->activeTabHud() : nullptr,
+    setPreviewHud(m_pSettingsHud ? m_pSettingsHud->previewTarget() : nullptr,
                   m_pToggleStrip && !isHeldBack(m_pToggleStrip) ? m_pToggleStrip->hoverSample() : nullptr);
 
     // THE NOTICE UP RIGHT NOW, stepped once here, before any HUD reads it: the
@@ -682,6 +683,7 @@ void HudManager::collectRenderData() {
 // exactly; companion=true filters by each HUD's companion visibility and, after
 // copying a HUD's primitives (reusing all the shadow logic), translates that HUD's
 // appended range by its (companion - game) offset delta.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void HudManager::collectSurface(std::vector<SPluginQuad_t>& outQuads,
                                 std::vector<SPluginString_t>& outStrings,
                                 bool companion, SurfaceLayers* outLayers) {
@@ -946,7 +948,7 @@ void HudManager::buildInstallWarning(size_t fontCount, size_t iconCount, bool ic
 namespace {
     // Not constexpr any more -- the grid derives from uiFontSize/uiLineHeight ([Advanced]),
     // so these read it at call time. Functions rather than file-scope constants
-    // because a namespace-scope initialiser would run before LayoutConfig::load().
+    // because a namespace-scope initialiser would run before the [Advanced] values are loaded.
     inline float gridCellW() { return layoutDefaults().cellW; }   // 0.0055 by default
     inline float gridCellH() { return layoutDefaults().cellH; }   // ~0.011734 by default
     // Line thicknesses in normalized units (~1px minor / ~2px major at 1080p).

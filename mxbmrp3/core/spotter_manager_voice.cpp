@@ -12,6 +12,7 @@
 // ============================================================================
 #include "spotter_manager.h"
 
+#include "i18n.h"
 #include "spotter_tts_voice.h"
 #include "../diagnostics/logger.h"
 
@@ -33,11 +34,11 @@ void SpotterManager::publishTtsVoice() {
     if (m_voiceList != VoiceList::Ready) return;
 
     // Resolved HERE, not in publishAudioSettings() and not at the utterance.
-    // Not at the utterance because the worker must touch neither the
-    // registry nor a game-thread member; not in publishAudioSettings()
-    // because that is the volume/speed stepper's per-tick callback — a
-    // registry enumeration behind it would walk the SAPI catalogue ten times a
-    // second while somebody holds the volume arrow. The voice changes only
+    // Not at the utterance because the worker must not touch a game-thread
+    // member (the setting, the session's voice list); not in
+    // publishAudioSettings() because that is the volume/speed stepper's
+    // per-tick callback, fired ten times a second while somebody holds the
+    // volume arrow. The voice changes only
     // with the setting or the spotter's language (reloadCuePack), and both
     // land here, so this is the only place the lookup belongs.
     //
@@ -65,17 +66,22 @@ void SpotterManager::publishTtsVoice() {
             voiceName.clear();
         }
     }
-    // The system default, with the spotter speaking another language: that
-    // language's voice when one is installed, so Swedish lines are not read
-    // in an English accent. Only the DEFAULT is replaced -- a voice the player
-    // picked is theirs. Without one the default voice reads the translation
-    // anyway: the words are right even when the accent is not.
-    if (m_ttsVoice.empty() && !m_spokenLanguage.empty()) {
-        voiceName = SpotterTtsVoice::forLanguage(*m_ttsVoices, m_ttsVoiceLocales,
-                                                 m_spokenLanguage);
-        if (voiceName.empty()) {
-            DEBUG_INFO_F("Spotter: no '%s' voice installed - the default voice "
-                         "reads the translation", m_spokenLanguage.c_str());
+    // The system default, with the spotter speaking a language Windows'
+    // default voice likely does not: that language's voice when one is
+    // installed, so Swedish lines are not read in an English accent, nor
+    // English lines in a Swedish one (SpotterTtsVoice::defaultLanguage). Only
+    // the DEFAULT is replaced -- a voice the player picked is theirs. Without
+    // one the default voice reads the lines anyway: the words are right even
+    // when the accent is not.
+    if (m_ttsVoice.empty()) {
+        const std::string language = SpotterTtsVoice::defaultLanguage(
+            m_spokenLanguage, m_speakEnglish, I18n::activeFolder());
+        if (!language.empty()) {
+            voiceName = SpotterTtsVoice::forLanguage(*m_ttsVoices, m_ttsVoiceLocales, language);
+            if (voiceName.empty()) {
+                DEBUG_INFO_F("Spotter: no '%s' voice installed - the default voice "
+                             "reads the lines", language.c_str());
+            }
         }
     }
     DEBUG_INFO_F("Spotter: TTS voice set to '%s'",

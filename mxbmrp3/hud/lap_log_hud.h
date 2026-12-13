@@ -69,12 +69,11 @@ private:
     int getBackgroundWidthChars() const;
 
     // HUD positioning constants
-    // Positioned in bottom-left area, below ideal lap
     // Base position (0,0) - actual position comes from m_fOffsetX/m_fOffsetY
     // NOTE: HUD grows DOWNWARD as laps are completed
     static constexpr float START_X = 0.0f;
     static constexpr float START_Y = 0.0f;
-    static constexpr int NUM_COLUMNS = 5;  // Number of columns per row (lap, s1, s2, s3, time)
+    static constexpr int NUM_COLUMNS = 5;  // Number of columns per row (lap, s1, s2, s3, time; a 4-sector game adds s4)
 
     // Column width constants (in character counts)
     // Width = max_length + 1 for spacing, except last column

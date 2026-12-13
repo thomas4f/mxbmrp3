@@ -238,7 +238,7 @@ void HelmetOverlayHud::rebuildRenderData() {
 #if GAME_HAS_SUSPENSION
         // Bikes: source = combined suspension length. Compression on a bump
         // shortens the total, so delta = prev - curr gives a POSITIVE spike on
-        // bump (helmet shifts up with positive strength).
+        // bump (helmet dips down with positive strength).
         const float vibSource = telemetry.frontSuspLength + telemetry.rearSuspLength;
         const float deltaSign = +1.0f;  // prev - curr
 #else

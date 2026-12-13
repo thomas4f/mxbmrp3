@@ -129,13 +129,13 @@ std::string SettingsLayoutContext::formatValue(const char* value, int maxWidth, 
 
 float SettingsLayoutContext::addSectionHeading(const char* title, const char* hint) {
     parent->m_find.setSection(title);   // the Find index (settings_find.h)
+    parent->m_outline.heading(title);   // the outline (settings_outline.h)
     // A section card is a FULL 9-slice over the whole section -- top/left/right/
     // bottom edges and four corners, exactly like the outer panel. Its bottom edge
     // is drawn by the bottom edge slice; nothing special-cases it.
     //
-    // It has to be pushed BEFORE the section's controls (quads draw in order, so it
-    // must sit behind them) but is only sized once the section ends, so each header
-    // closes the previous card and reserves its own.
+    // The card itself is drawn by addPlanBackground from the measured plan; a
+    // heading only closes the previous section and opens the next.
     closeSectionCard();
     m_lastWasNote = false;
 
@@ -165,7 +165,7 @@ float SettingsLayoutContext::addSectionHeading(const char* title, const char* hi
     // THE HINT IS PART OF THE HEADING STRING, not a second string placed after
     // it. It was drawn in the normal face at a fixed column counted in normal
     // cells, while the heading is drawn in STRONG and the layout has one cell
-    // width for every face (PluginUtils::charWidthRatio) -- so the gap between
+    // width for every face (LayoutMetrics::charWidthRatio) -- so the gap between
     // them was whatever the user's Strong font happened to measure: right under
     // the shipped one, a hole or an overlap under another. One string cannot
     // drift from itself; the callers already parenthesise their own text.
@@ -189,9 +189,10 @@ void SettingsLayoutContext::addNote(const char* text) {
     // is measured by the same walk as every other row, for free.
     //
     // Consecutive notes are one paragraph, not two captions -- the air belongs
-    // only above the first (the Timing tab has two lines).
+    // only above the first.
     if (!m_lastWasNote) currentY += lineHeightNormal * 0.5f;
     m_lastWasNote = true;
+    parent->m_outline.note(text);
     parent->addString(text, labelX, currentY, Justify::LEFT,
         Fonts::getNormal(), ColorConfig::getInstance().getMuted(), fontSize * 0.9f);
     currentY += lineHeightNormal * 0.9f;
@@ -199,6 +200,7 @@ void SettingsLayoutContext::addNote(const char* text) {
 
 void SettingsLayoutContext::addInlineNote(const char* text) {
     addSpacing();
+    parent->m_outline.note(text);
     parent->addString(text, labelX, currentY, Justify::LEFT,
         Fonts::getNormal(), ColorConfig::getInstance().getMuted(), fontSize * 0.9f);
     currentY += lineHeightNormal;
@@ -218,6 +220,7 @@ size_t SettingsLayoutContext::addInlineCycle(float x, const char* value, int val
     float currentX = x;
     parent->addString("<", currentX, currentY, Justify::LEFT,
         Fonts::getNormal(), arrowColor, fontSize);
+    const int downRegion = enabled ? static_cast<int>(first) : -1;
     if (enabled) {
         parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
             currentX, currentY, cw * 2, lineHeightNormal, downType, target));
@@ -232,10 +235,15 @@ size_t SettingsLayoutContext::addInlineCycle(float x, const char* value, int val
     // rather than a leading space's.
     parent->addString(">", currentX + cw, currentY, Justify::LEFT,
         Fonts::getNormal(), arrowColor, fontSize);
+    const int upRegion = enabled ? static_cast<int>(parent->m_clickRegions.size()) : -1;
     if (enabled) {
         parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
             currentX, currentY, cw * 2, lineHeightNormal, upType, target));
     }
+    // A cell joins the outline only inside a table that names its cells
+    // (addWidgetRow); a bare cell has no label an outside page could show.
+    m_outlineRow = parent->m_outline.cellColumn
+        ? parent->m_outline.row(nullptr, value, nullptr, enabled, downRegion, upRegion) : -1;
     return first;
 }
 
@@ -254,6 +262,7 @@ size_t SettingsLayoutContext::addInlineCycleControl(float x, const char* value, 
         parent->m_clickRegions[r].cycleIndex = cycleIndex;
         if (tooltipId) parent->m_clickRegions[r].tooltipId = tooltipId;
     }
+    outlineChoice(control, cycleIndex, tooltipId);
     if (control.nameOf && control.count >= 3) {
         addDropdownBox(x + charWidth() * 2.0f, currentY,
             PluginUtils::calculateMonospaceTextWidth(valueChars + 1, fontSize), cycleIndex, enabled, tooltipId);
@@ -273,6 +282,7 @@ size_t SettingsLayoutContext::addInlineSteppedControl(float x, const char* value
         parent->m_clickRegions[r].steppedIndex = steppedIndex;
         if (tooltipId) parent->m_clickRegions[r].tooltipId = tooltipId;
     }
+    if (m_outlineRow >= 0 && tooltipId) parent->m_outline.items[static_cast<size_t>(m_outlineRow)].tooltipId = tooltipId;
     if (control.kind != SettingsHud::SteppedControl::Kind::WRAP_INT) {
         addSliderTrack(x + charWidth() * 2.0f, currentY,
             PluginUtils::calculateMonospaceTextWidth(valueChars, fontSize), sliderFor(control), enabled, tooltipId);
@@ -391,6 +401,7 @@ void SettingsLayoutContext::addInputField(float x, int fieldChars, const char* t
 }
 
 void SettingsLayoutContext::addTextRow(const char* text, unsigned long color) {
+    parent->m_outline.note(text);
     parent->addString(text, labelX, currentY, Justify::LEFT,
         Fonts::getNormal(), color, fontSize);
     currentY += lineHeightNormal;
@@ -401,6 +412,10 @@ void SettingsLayoutContext::addLabelValueRow(
     const char* value, unsigned long valueColor,
     int valueColumn
 ) {
+    if (parent->m_outline.recording) {
+        const std::string line = (value && value[0]) ? std::string(label) + " " + value : std::string(label);
+        parent->m_outline.note(line.c_str());
+    }
     parent->addString(label, labelX, currentY, Justify::LEFT,
         Fonts::getNormal(), labelColor, fontSize);
     if (value && value[0] != '\0') {
@@ -460,9 +475,6 @@ void SettingsLayoutContext::addButtonBackground(float x, float y, float width, f
     parent->addButtonQuad(x, y, width, h, color);
 }
 
-// See the declaration. Shares buttonRow()'s geometry rather than re-deriving it: the
-// pair is laid out as one row of (w + gap + w), centred on the same axis a lone
-// button uses, so a tab mixing the two keeps one button axis.
 // See the declaration: one owner for link styling and hit-testing.
 void SettingsLayoutContext::addLinkRow(const char* prefix, const char* url, int prefixChars,
                                        SettingsHud::ClickRegion::Type type, float fontScale,
@@ -472,8 +484,20 @@ void SettingsLayoutContext::addLinkRow(const char* prefix, const char* url, int 
                       Fonts::getNormal(), ColorConfig::getInstance().getMuted(), fs);
     // The region covers the URL ONLY, not the muted label, so only the link lights up
     // and only clicking the link opens a browser.
+    const size_t outlined = parent->m_outline.items.size();
     addLinkCell(labelX + PluginUtils::calculateMonospaceTextWidth(prefixChars, fs), url, type,
                 fontScale, enabled);
+    if (parent->m_outline.items.size() > outlined) {   // the cell's link, named by the row's prefix
+        SettingsOutline::Item& link = parent->m_outline.items.back();
+        const auto trim = [](const char* text) {
+            std::string out = text ? text : "";
+            while (!out.empty() && (out.back() == ' ' || out.back() == ':')) out.pop_back();
+            return out;
+        };
+        const std::string name = trim(prefix);
+        const char* english = prefix ? I18n::englishOf(prefix) : nullptr;
+        if (!name.empty()) { link.label = name; link.idBase = "link." + trim(english ? english : prefix); }
+    }
     nextLine();
 }
 
@@ -485,10 +509,12 @@ float SettingsLayoutContext::addLinkCell(float x, const char* text,
     const float w = PluginUtils::calculateMonospaceTextWidth(
         static_cast<int>(std::strlen(text)), fs);
     if (!enabled) {
+        parent->m_outline.link(text, text, false, -1);
         parent->addString(text, x, currentY, PluginConstants::Justify::LEFT,
                           Fonts::getNormal(), colors.getMuted(), fs);
         return w;
     }
+    parent->m_outline.link(text, text, true, static_cast<int>(parent->m_clickRegions.size()));
     parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
         x, currentY, w, lineHeightNormal, type, nullptr));
     if (tooltipId) parent->m_clickRegions.back().tooltipId = tooltipId;
@@ -501,6 +527,9 @@ float SettingsLayoutContext::addLinkCell(float x, const char* text,
     return w;
 }
 
+// See the declaration. Shares buttonRow()'s geometry rather than re-deriving it: the
+// pair is laid out as one row of (w + gap + w), centred on the same axis a lone
+// button uses, so a tab mixing the two keeps one button axis.
 void SettingsLayoutContext::addActionButtonPair(
     const char* labelA, SettingsHud::ClickRegion::Type typeA, ButtonRole roleA, bool enabledA,
     const char* labelB, SettingsHud::ClickRegion::Type typeB, ButtonRole roleB, bool enabledB,
@@ -519,9 +548,11 @@ void SettingsLayoutContext::addActionButtonPair(
     };
     for (const One& b : two) {
         // Same region policy and same colour/state derivation as the single-button
-        // path above -- no region when disabled, hue for what it does, alpha for
+        // path below -- no region when disabled, hue for what it does, alpha for
         // disabled/idle/hover.
         const size_t regionIndex = parent->m_clickRegions.size();
+        parent->m_outline.button(b.label, b.tip, b.on, b.on ? static_cast<int>(regionIndex) : -1,
+                                 b.role == ButtonRole::Negative);
         if (b.on) {
             parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
                 b.x, bg.y, bg.w, bg.h, b.type, nullptr));
@@ -557,6 +588,8 @@ void SettingsLayoutContext::addActionButton(
     // on their handlers re-checking the same condition. Both handlers do guard,
     // so this is not a fix so much as one answer instead of two.
     const size_t regionIndex = parent->m_clickRegions.size();
+    parent->m_outline.button(label, tooltipId, enabled, enabled ? static_cast<int>(regionIndex) : -1,
+                             role == ButtonRole::Negative);
     if (enabled) {
         parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
             bg.x, bg.y, bg.w, bg.h, type, nullptr));
@@ -661,7 +694,7 @@ void SettingsLayoutContext::addRowTooltip(const char* label, const char* tooltip
 }
 
 void SettingsLayoutContext::addTabTooltip(const char* tabId) {
-    // Store tabId and Y position for later - tooltip will be rendered by settings_hud.cpp
+    // Store tabId and Y position for later - tooltip will be rendered by settings_hud_render.cpp
     // This allows control tooltips to replace tab tooltip when hovering
     currentTabId = tabId ? tabId : "";
 
@@ -671,13 +704,13 @@ void SettingsLayoutContext::addTabTooltip(const char* tabId) {
     // isn't there, one re-adding the following card's -- just to sit at the same
     // rhythm as the carded ones. A card gets that rhythm for free.
     //
-    // Reserve-then-size, exactly as addSectionHeading does: the card must be pushed
-    // before the text (quads draw in order) but is only sized once the block ends.
-    // The text itself is drawn later, by settings_hud.cpp at tooltipY, because a
+    // Opened and closed like a section (addPlanBackground draws the card from the
+    // measured plan).
+    // The text itself is drawn later, by settings_hud_render.cpp at tooltipY, because a
     // hovered control replaces the tab description in place.
     openSectionCard();
     tooltipY = currentY;  // Save Y position for rendering
-    // Reserve space for 2 tooltip lines (rendered later in settings_hud.cpp)
+    // Reserve space for 2 tooltip lines (rendered later in settings_hud_render.cpp)
     currentY += lineHeightNormal * 2;
     closeSectionCard();
     // Tell the next addSectionHeading() that a card precedes it, so it lays in the
@@ -721,6 +754,7 @@ void SettingsLayoutContext::addCycleControl(
     // Left arrow "<" - always visible, muted when disabled, clickable only when enabled
     parent->addString("<", currentX, currentY, Justify::LEFT,
         Fonts::getNormal(), enabled ? colors.getAccent() : colors.getMuted(), fontSize);
+    const int downRegion = enabled ? static_cast<int>(parent->m_clickRegions.size()) : -1;
     if (enabled) {
         parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
             currentX, currentY, cw * 2, lineHeightNormal,
@@ -741,12 +775,16 @@ void SettingsLayoutContext::addCycleControl(
     // clickable only when enabled
     parent->addString(">", currentX + cw, currentY, Justify::LEFT,
         Fonts::getNormal(), enabled ? colors.getAccent() : colors.getMuted(), fontSize);
+    const int upRegion = enabled ? static_cast<int>(parent->m_clickRegions.size()) : -1;
     if (enabled) {
         parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
             currentX, currentY, cw * 2, lineHeightNormal,
             upType, targetHud, 0, false, 0
         ));
     }
+    // The row's outline item (settings_outline.h): a stepper, which the
+    // descriptor overloads below make a choice when their list has names.
+    m_outlineRow = parent->m_outline.row(label, value, tooltipId, enabled, downRegion, upRegion);
 
     endRow();
 }
@@ -841,6 +879,48 @@ void SettingsLayoutContext::addCycleControl(
     if (control.nameOf && control.count >= 3) {
         addDropdownBox(fieldX, rowY, fieldW + charWidth(), cycleIndex, enabled, tooltipId);
     }
+    outlineChoice(control, cycleIndex, tooltipId);
+}
+
+// The row just outlined names every entry of its list: an outside page offers the
+// list (the dropdown's entries), and a pick is the dropdown entry's own click.
+void SettingsLayoutContext::outlineChoice(const SettingsHud::CycleControl& control, int cycleIndex,
+                                          const char* tooltipId) {
+    if (m_outlineRow < 0 || !parent->m_outline.recording) return;
+    if (tooltipId) parent->m_outline.items[static_cast<size_t>(m_outlineRow)].tooltipId = tooltipId;
+    // Past a few hundred names a list stops being a choice (and none is today).
+    if (!control.nameOf || !control.get || control.count < 2 || control.count > 400) return;
+    // A list of colours is a palette: the page offers swatches.
+    if (control.swatchOf) {
+        std::vector<std::string> palette;
+        palette.reserve(static_cast<size_t>(control.count));
+        for (int i = 0; i < control.count; ++i) {
+            std::string hex = SettingsOutline::colorHex(control.swatchOf(i));
+            if (std::find(palette.begin(), palette.end(), hex) != palette.end()) break;   // two alike: a list
+            palette.push_back(std::move(hex));
+        }
+        if (static_cast<int>(palette.size()) == control.count) {
+            parent->m_outline.color(m_outlineRow, cycleIndex, control.get(), std::move(palette));
+            return;
+        }
+    }
+    std::vector<std::string> names;
+    names.reserve(static_cast<size_t>(control.count));
+    for (int i = 0; i < control.count; ++i) names.push_back(control.nameOf(i));
+    parent->m_outline.choice(m_outlineRow, cycleIndex, control.get(), std::move(names));
+}
+
+void SettingsLayoutContext::outlineDropdown(int cycleIndex, const char* tooltipId) {
+    m_outlineRow = -1;
+    if (!parent->m_outline.recording || cycleIndex < 0 ||
+        cycleIndex >= static_cast<int>(parent->m_cycleControls.size())) return;
+    const SettingsHud::CycleControl& control = parent->m_cycleControls[static_cast<size_t>(cycleIndex)];
+    const std::string shown = (control.nameOf && control.get) ? control.nameOf(control.get()) : std::string();
+    m_outlineRow = parent->m_outline.row(nullptr, shown.c_str(), nullptr, true, -1, -1);
+    if (m_outlineRow < 0) return;
+    outlineChoice(control, cycleIndex, tooltipId);
+    SettingsOutline::Item& it = parent->m_outline.items[static_cast<size_t>(m_outlineRow)];
+    it.enabled = it.kind != SettingsOutline::Kind::Stepper;   // picked from its list; a list of one is not
 }
 
 void SettingsLayoutContext::addFreezeControl(
@@ -943,6 +1023,10 @@ void SettingsLayoutContext::addSliderTrack(float x, float rowY, float width,
                                            const char* tooltipId) {
     const int sliderIndex = static_cast<int>(parent->m_sliders.size());
     parent->m_sliders.push_back(control);
+    // The row just outlined is this slider's: an outside page sets it as a drag would.
+    if (m_outlineRow >= 0 && parent->m_outline.recording && enabled && control.get) {
+        parent->m_outline.number(m_outlineRow, sliderIndex, control.get(), control.lo, control.hi, control.step);
+    }
     if (width <= 0.0f) return;
     ColorConfig& colors = ColorConfig::getInstance();
     const float fraction = control.get ? control.fractionOf(control.get()) : 0.0f;
@@ -1059,136 +1143,6 @@ void SettingsLayoutContext::addSteppedControl(
     }
 }
 
-void SettingsLayoutContext::addToggleControl(
-    const char* label,
-    bool isOn,
-    SettingsHud::ClickRegion::Type toggleType,
-    BaseHud* targetHud,
-    uint32_t* bitfield,
-    uint32_t flag,
-    bool enabled,
-    const char* tooltipId,
-    const char* valueOverride
-) {
-    float cw = charWidth();
-    ColorConfig& colors = ColorConfig::getInstance();
-
-    addRowTooltip(label, tooltipId);
-
-    // Render label
-    parent->addString(label, labelX, currentY, Justify::LEFT,
-        Fonts::getNormal(), enabled ? colors.getSecondary() : colors.getMuted(), fontSize);
-
-    float currentX = controlX;
-    unsigned long valueColor = (enabled && isOn) ? colors.getPrimary() : colors.getMuted();
-    const int valueWidth = valueChars();
-
-    // Use override value if provided, otherwise show On/Off
-    const char* displayValue = valueOverride ? valueOverride : (isOn ? TR("On") : TR("Off"));
-    std::string formattedValue = formatValue(displayValue, valueWidth, false);
-
-    // Left arrow "<" - always visible, muted when disabled, clickable only when enabled
-    parent->addString("<", currentX, currentY, Justify::LEFT,
-        Fonts::getNormal(), enabled ? colors.getAccent() : colors.getMuted(), fontSize);
-    if (enabled) {
-        if (bitfield != nullptr) {
-            parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
-                currentX, currentY, cw * 2, lineHeightNormal,
-                toggleType, bitfield, flag, false, targetHud
-            ));
-        } else {
-            parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
-                currentX, currentY, cw * 2, lineHeightNormal,
-                toggleType, targetHud
-            ));
-        }
-    }
-    currentX += cw * 2;
-
-    // Value with fixed width
-    parent->m_find.noteValue(formattedValue.c_str());
-    parent->addString(formattedValue.c_str(), currentX, currentY, Justify::LEFT,
-        Fonts::getNormal(), valueColor, fontSize);
-    currentX += PluginUtils::calculateMonospaceTextWidth(valueWidth, fontSize);
-
-    // Right arrow, one cell past the value - always visible, muted when disabled,
-    // clickable only when enabled
-    parent->addString(">", currentX + cw, currentY, Justify::LEFT,
-        Fonts::getNormal(), enabled ? colors.getAccent() : colors.getMuted(), fontSize);
-    if (enabled) {
-        if (bitfield != nullptr) {
-            parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
-                currentX, currentY, cw * 2, lineHeightNormal,
-                toggleType, bitfield, flag, false, targetHud
-            ));
-        } else {
-            parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
-                currentX, currentY, cw * 2, lineHeightNormal,
-                toggleType, targetHud
-            ));
-        }
-    }
-
-    endRow();
-}
-
-void SettingsLayoutContext::addToggleControl(
-    const char* label,
-    bool isOn,
-    SettingsHud::ClickRegion::Type toggleType,
-    BaseHud* targetHud,
-    bool* boolPtr,
-    bool enabled,
-    const char* tooltipId,
-    const char* valueOverride
-) {
-    float cw = charWidth();
-    ColorConfig& colors = ColorConfig::getInstance();
-
-    addRowTooltip(label, tooltipId);
-
-    // Render label
-    parent->addString(label, labelX, currentY, Justify::LEFT,
-        Fonts::getNormal(), enabled ? colors.getSecondary() : colors.getMuted(), fontSize);
-
-    float currentX = controlX;
-    unsigned long valueColor = (enabled && isOn) ? colors.getPrimary() : colors.getMuted();
-    const int valueWidth = valueChars();
-
-    const char* displayValue = valueOverride ? valueOverride : (isOn ? TR("On") : TR("Off"));
-    std::string formattedValue = formatValue(displayValue, valueWidth, false);
-
-    // Left arrow "<" - always visible, muted when disabled, clickable only when enabled
-    parent->addString("<", currentX, currentY, Justify::LEFT,
-        Fonts::getNormal(), enabled ? colors.getAccent() : colors.getMuted(), fontSize);
-    if (enabled) {
-        parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
-            currentX, currentY, cw * 2, lineHeightNormal,
-            toggleType, boolPtr, targetHud
-        ));
-    }
-    currentX += cw * 2;
-
-    // Value
-    parent->m_find.noteValue(formattedValue.c_str());
-    parent->addString(formattedValue.c_str(), currentX, currentY, Justify::LEFT,
-        Fonts::getNormal(), valueColor, fontSize);
-    currentX += PluginUtils::calculateMonospaceTextWidth(valueWidth, fontSize);
-
-    // Right arrow, one cell past the value - always visible, muted when disabled,
-    // clickable only when enabled
-    parent->addString(">", currentX + cw, currentY, Justify::LEFT,
-        Fonts::getNormal(), enabled ? colors.getAccent() : colors.getMuted(), fontSize);
-    if (enabled) {
-        parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
-            currentX, currentY, cw * 2, lineHeightNormal,
-            toggleType, boolPtr, targetHud
-        ));
-    }
-
-    endRow();
-}
-
 // The per-HUD panel-theme row: Default / None / <each installed theme>.
 // "Default" (the stored value being empty) means follow Appearance > Panel Theme,
 // and is what every HUD ships as -- so a user who only sets the global theme never
@@ -1212,14 +1166,6 @@ void SettingsLayoutContext::addPerHudThemeControl(BaseHud* hud) {
         hud, /*enabled=*/true, /*isOff=*/false, "common.theme");
 }
 
-// The Texture row for a HUD whose art comes from an asset PACK rather than from a
-// textures/ variant -- the gamepad and the pit board. Same row, same label and the
-// same two arrows Radar gets; only the source of the names differs.
-//
-// Not the per-HUD Theme control, which is dead on exactly these two (see
-// BaseHud::m_packKind). Labelled "Texture" rather than
-// "Pack" deliberately: it is the same question every other HUD's row asks, and a
-// second word for it would be a second concept in the same column.
 // The gauges pack a gauge row is DRAWING, by display name.
 //
 // Two widgets, two unrelated classes, one accessor -- there is no common base
@@ -1236,6 +1182,14 @@ static std::string activeGaugesDisplayName(const BaseHud* hud) {
     return pack ? pack->displayName : std::string(TR("None"));
 }
 
+// The Texture row for a HUD whose art comes from an asset PACK rather than from a
+// textures/ variant -- the gamepad and the pit board. Same row, same label and the
+// same two arrows Radar gets; only the source of the names differs.
+//
+// Not the per-HUD Theme control, which is dead on exactly these two (see
+// BaseHud::m_packKind). Labelled "Texture" rather than
+// "Pack" deliberately: it is the same question every other HUD's row asks, and a
+// second word for it would be a second concept in the same column.
 void SettingsLayoutContext::addPackControl(BaseHud* hud) {
     const AssetManager& assets = AssetManager::getInstance();
 
@@ -1307,7 +1261,7 @@ void SettingsLayoutContext::addStandardHudControls(BaseHud* hud) {
     // enable it -- and wrong for one that does not apply to this panel at all: it reads
     // as something broken, and it spends a row on every one of these tabs. The Widgets
     // TABLE still greys its Title column rather than dropping it, because that column is
-    // shared by nineteen rows and cannot be per-row.
+    // shared by every row and cannot be per-row.
     if (hud->m_titleSupported) {
         addToggleControl(TR("Title"), hud->getShowTitle(),
             SettingsHud::ClickRegion::TITLE_TOGGLE, hud, nullptr, 0, true, "common.title");
@@ -1315,8 +1269,7 @@ void SettingsLayoutContext::addStandardHudControls(BaseHud* hud) {
 
     // One row, two meanings, decided by what the HUD actually HAS.
     //
-    // A HUD with background textures (gamepad, pitboard, pointer, radar, speedo,
-    // tacho) keeps the Texture cycle: that texture IS its look, and a theme is
+    // A HUD with background textures (pointer, radar) keeps the Texture cycle: that texture IS its look, and a theme is
     // suppressed for it anyway. Every other HUD declares a texture base name with
     // no files behind it, so its Texture row was permanently "Off" and unclickable
     // -- dead UI. Those get the per-HUD Theme override instead.
@@ -1416,6 +1369,22 @@ void SettingsLayoutContext::addWidgetRow(
     parent->addString(name, nameX, currentY, Justify::LEFT,
         Fonts::getNormal(), colors.getSecondary(), fontSize);
 
+    // The row's cells join the outline as "<name> - <column>" (settings_outline.h).
+    SettingsOutline::State& outline = parent->m_outline;
+    if (outline.recording) {
+        outline.cellRow = name;
+        const char* english = I18n::englishOf(name);
+        outline.cellRowEnglish = english ? english : name;
+    }
+    const auto cell = [&](const char* column) { if (outline.recording) outline.cellColumn = column; };
+    const auto cellIsToggle = [&](bool on) {
+        if (m_outlineRow >= 0) {
+            outline.items[static_cast<size_t>(m_outlineRow)].tooltipId = tooltipId ? tooltipId : "";
+            outline.toggle(m_outlineRow, on);
+        }
+    };
+    cell(TR("Visible"));
+
     // Visibility toggle (shows actual value, grayed out when disabled). The pointer
     // row is special: its toggle drives the menu-only-cursor mode, not the widget's
     // real visibility (On = pointer summoned by mouse movement during play; Off =
@@ -1426,6 +1395,7 @@ void SettingsLayoutContext::addWidgetRow(
         addInlineCycle(cols.visX, pointerOn ? TR("On") : TR("Off"), 3,
             SettingsHud::ClickRegion::MENU_ONLY_CURSOR_TOGGLE,
             SettingsHud::ClickRegion::MENU_ONLY_CURSOR_TOGGLE, hud, true, !pointerOn);
+        cellIsToggle(pointerOn);
         parent->m_find.noteValue(pointerOn ? TR("On") : TR("Off"));   // the Find index's value column
     } else {
         // Show the ACTIVE surface's visibility, like the per-HUD tabs: on the companion
@@ -1436,11 +1406,13 @@ void SettingsLayoutContext::addWidgetRow(
         addInlineCycle(cols.visX, visOn ? TR("On") : TR("Off"), 3,
             SettingsHud::ClickRegion::HUD_TOGGLE, SettingsHud::ClickRegion::HUD_TOGGLE,
             hud, enableVisibility, !visOn);
+        cellIsToggle(visOn);
         parent->m_find.noteValue(visOn ? TR("On") : TR("Off"));
     }
     if (own) {   // the list's own column in place of Title and Texture (HudGroupList::List::own)
         const SettingsHud::CycleControl c = own->control(*hud);
         const bool ownOn = !own->enabled || own->enabled();
+        cell(I18n::tr(own->label));
         addInlineCycleControl(cols.titleX, c.nameOf(c.get()).c_str(), own->chars, c, hud, ownOn, own->tooltipId);
     } else {
         // Title toggle, greyed on a widget that carries no caption. The column is shared by
@@ -1450,9 +1422,12 @@ void SettingsLayoutContext::addWidgetRow(
         // BaseHud::m_titleSupported), so there is no stale value to mask.
         const bool enableTitle = hud->m_titleSupported;
         const bool titleOn = hud->getShowTitle();
+        cell(TR("Title"));
         addInlineCycle(cols.titleX, titleOn ? TR("On") : TR("Off"), 3,
             SettingsHud::ClickRegion::TITLE_TOGGLE, SettingsHud::ClickRegion::TITLE_TOGGLE,
             hud, enableTitle, !titleOn);
+        cellIsToggle(titleOn);
+        cell(TR("Texture"));
 
         // Same column, same rule as the per-HUD tabs (addStandardHudControls): a widget
         // with real texture variants keeps the Texture cycle, everything else gets its
@@ -1510,17 +1485,20 @@ void SettingsLayoutContext::addWidgetRow(
         }
     }
 
-    // BG Opacity (shows muted value without arrows when disabled)
+    // BG Opacity (value and arrows muted when disabled)
     char opacityValue[16];
     int opacityPercent = static_cast<int>(std::round(hud->getBackgroundOpacity() * 100.0f));
     snprintf(opacityValue, sizeof(opacityValue), "%d%%", opacityPercent);
+    cell(TR("Opacity"));
     addInlineSteppedControl(cols.opacityX, opacityValue, 4, opacityStepper(hud), hud, enableOpacity, "common.opacity");
 
-    // Scale (shows muted value without arrows when disabled)
+    // Scale (value and arrows muted when disabled)
     char scaleValue[16];
     int scalePercent = static_cast<int>(std::round(hud->getOwnScale() * 100.0f));
     snprintf(scaleValue, sizeof(scaleValue), "%d%%", scalePercent);
+    cell(TR("Scale"));
     addInlineSteppedControl(cols.scaleX, scaleValue, 4, scaleStepper(hud), hud, enableScale, "common.scale");
+    outline.cellColumn = nullptr;
 
     currentY += lineHeightNormal;
 }
