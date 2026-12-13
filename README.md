@@ -21,7 +21,7 @@ A free, [open-source](https://github.com/thomas4f/mxbmrp3) plugin for MX Bikes, 
 
 ## How It Works
 
-MXBMRP3 works through the game's plugin interface. It never reads race data out of the game's memory and never writes to it, never patches the game's code and never changes the game's files. To scroll its lists with the mouse wheel, it reads the game window's wheel messages, and keeps one only while the cursor is over one of its lists. A few features reach beyond the game, such as a mouse for the menus and a controller for rumble. Two go online by default: the update check, and the anonymous usage survey (the installer asks first; a ZIP install starts with it off). [How MXBMRP3 works](docs/what-it-does.md) lists each one, with what it uses, whether it goes online and whether it's on by default.
+MXBMRP3 works through the game's plugin interface. It never reads race data out of the game's memory and never writes to it, never patches the game's code and never changes the game's files. A few features reach beyond the game, such as a mouse for the menus and a controller for rumble. Two go online by default: the update check, and the anonymous usage survey (the installer asks first; a ZIP install starts with it off). [How MXBMRP3 works](docs/what-it-does.md) lists each one, with what it uses, whether it goes online and whether it's on by default.
 
 ## Get Started
 
