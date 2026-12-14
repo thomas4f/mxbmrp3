@@ -12,7 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
-// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void SpotterManager::onTrackPositions(
     int numVehicles, const Unified::TrackPositionData* positions) {
     if ((!m_enabled && !m_subtitles) || !positions || numVehicles <= 0) {

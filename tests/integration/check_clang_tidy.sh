@@ -23,7 +23,7 @@
 # (move + member read in the same statement). Tidy is the maintained version of
 # it and is strictly wider: it sees through aliases, loops and later uses too.
 #
-# readability-function-size / -cognitive-complexity cap functions at 300 lines
+# readability-function-size / -cognitive-complexity cap functions at 250 lines
 # and complexity 100 (mxbmrp3/.clang-tidy says why those numbers); a function
 # over either is split, not exempted.
 #

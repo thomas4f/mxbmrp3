@@ -266,7 +266,7 @@ void DeckHud::drawDeck(const Deck& deck) {
                  ClipMarks::Rect{ lx(0.0f), ly(top), lx(right), ly(bottom) });
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void DeckHud::drawPass(const Deck& deck, bool rows) {
     const float bgOpacity = std::clamp(m_fBackgroundOpacity, 0.0f, 1.0f);
     const AssetManager& assets = AssetManager::getInstance();

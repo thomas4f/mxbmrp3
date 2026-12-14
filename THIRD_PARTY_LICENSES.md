@@ -4,6 +4,10 @@ This project includes code and assets from the following third-party projects.
 Entries marked **development only** are present in the source tree but are not
 compiled into, or shipped with, the plugin.
 
+Every entry's **License:** (an SPDX expression) and **Ships in:** lines are what
+the release SBOM (`mxbmrp3.cdx.json`, made by `tools/gen_sbom.py`) lists, so a
+new entry needs both; the `sbom` test gate fails without them.
+
 The SIL Open Font License 1.1 and the Apache License 2.0 are referenced by several
 entries below; both are reproduced in full at the end of this file, as those
 licenses require when the covered files are redistributed.
@@ -16,6 +20,8 @@ chat message came from, and is not affiliated with or endorsed by either.
 
 ## Gamepad Viewer
 
+**License:** MIT
+**Ships in:** data pack
 **Project:** https://github.com/e7d/gamepad-viewer
 **Used for:** Gamepad widget textures (controller button/stick graphics)
 
@@ -47,6 +53,8 @@ SOFTWARE.
 
 ## JSON for Modern C++ (nlohmann/json)
 
+**License:** MIT
+**Ships in:** plugin
 **Project:** https://github.com/nlohmann/json
 **Used for:** JSON parsing and serialization
 
@@ -78,6 +86,8 @@ SOFTWARE.
 
 ## miniz
 
+**License:** MIT
+**Ships in:** plugin
 **Project:** https://github.com/richgel999/miniz
 **Author:** Rich Geldreich
 **Used for:** ZIP file compression/decompression
@@ -113,6 +123,8 @@ THE SOFTWARE.
 
 ## cpp-httplib
 
+**License:** MIT
+**Ships in:** plugin
 **Project:** https://github.com/yhirose/cpp-httplib
 **Author:** Yuji Hirose
 **Used for:** Embedded HTTP server for web overlay SSE streaming
@@ -145,6 +157,8 @@ SOFTWARE.
 
 ## NSIS (Nullsoft Scriptable Install System)
 
+**License:** Zlib AND CPL-1.0
+**Ships in:** installer (Setup.exe)
 **Project:** https://nsis.sourceforge.io
 **Author:** NSIS Contributors
 **Used for:** The Windows installer. Setup.exe and its uninstaller contain the
@@ -196,6 +210,8 @@ for NSIS, however, are subject to the terms of the Common Public License version
 
 ## WiX Toolset
 
+**License:** MS-RL
+**Ships in:** installer (MSI)
 **Project:** https://wixtoolset.org
 **Author:** .NET Foundation and contributors
 **Used for:** The MSI installer (`mxbmrp3-Setup.msi`). It contains the WixUI
@@ -267,12 +283,14 @@ non-infringement.
 
 ## stb_truetype
 
+**License:** MIT OR Unlicense
+**Ships in:** development only
 **Project:** https://github.com/nothings/stb
 **Author:** Sean Barrett
 **Used for:** Rasterizing .ttf into the PiBoSo .fnt atlases (tools/fontgen) - **development only**
 
 ```
-stb_truetype.h - v1.26 - public domain
+stb_truetype.h - v1.28 - public domain
 authored from 2009-2021 by Sean Barrett / RAD Game Tools
 
 Dual-licensed; either of the two below, at your option.
@@ -325,6 +343,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## doctest
 
+**License:** MIT
+**Ships in:** development only
 **Project:** https://github.com/doctest/doctest
 **Author:** Viktor Kirilov
 **Used for:** Unit and integration test framework - **development only**
@@ -357,6 +377,8 @@ SOFTWARE.
 
 ## Font Awesome
 
+**License:** CC-BY-4.0
+**Ships in:** data pack
 **Project:** https://fontawesome.com
 **Author:** Fonticons, Inc.
 **Used for:** Icon graphics (in-game rider markers from v4; in-game UI icons and web overlay SVG icons from v7 Free)
@@ -378,6 +400,8 @@ Copyright 2024 Fonticons, Inc.
 
 ## IBM Plex Sans
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/IBM+Plex+Sans
 **Designer:** Mike Abbink, Bold Monday
 **Used for:** UI font (Carbon themes)
@@ -395,6 +419,8 @@ This license is available with a FAQ at: http://scripts.sil.org/OFL
 
 ## IBM Plex Mono
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/IBM+Plex+Mono
 **Designer:** Mike Abbink, Bold Monday
 **Used for:** UI font (Carbon themes)
@@ -412,6 +438,8 @@ This license is available with a FAQ at: http://scripts.sil.org/OFL
 
 ## Roboto Mono
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Roboto+Mono
 **Designer:** Christian Robertson
 **Used for:** UI font
@@ -430,6 +458,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Fuzzy Bubbles
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Fuzzy+Bubbles
 **Designer:** Robert Leuschke
 **Used for:** UI font
@@ -448,6 +478,8 @@ This license is available with a FAQ at: https://scripts.sil.org/OFL
 
 ## Tiny5
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Tiny5
 **Designer:** Stefan Schmidt
 **Used for:** UI font
@@ -466,6 +498,8 @@ This license is available with a FAQ at: https://scripts.sil.org/OFL
 
 ## Theme UI fonts (Geist, Geist Mono, Inter, Manrope, Open Sans, Outfit, Sora, Space Grotesk)
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Projects:**
 - Geist: https://fonts.google.com/specimen/Geist
 - Geist Mono: https://fonts.google.com/specimen/Geist+Mono
@@ -495,6 +529,8 @@ Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankars
 
 ## VT323
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/VT323
 **Designer:** Peter Hull
 **Used for:** UI font
@@ -512,6 +548,8 @@ This license is available with a FAQ at: https://scripts.sil.org/OFL
 
 ## Press Start 2P
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Press+Start+2P
 **Designer:** CodeMan38
 **Used for:** UI font (Retro themes)
@@ -530,6 +568,8 @@ This license is available with a FAQ at: https://scripts.sil.org/OFL
 
 ## Silkscreen
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Silkscreen
 **Designer:** Jason Kottke
 **Used for:** UI font
@@ -548,6 +588,8 @@ This license is available with a FAQ at: https://scripts.sil.org/OFL
 
 ## DSEG
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://github.com/keshikan/DSEG
 **Designer:** keshikan
 **Used for:** UI fonts: LCD14 Regular and Bold, a Modified Version of DSEG14
@@ -570,6 +612,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Doto
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Doto
 **Designer:** Oliver Lalan
 **Used for:** UI font (dot-matrix LCD; Regular and Bold cut from the variable
@@ -588,6 +632,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Chakra Petch
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Chakra+Petch
 **Designer:** Cadson Demak
 **Used for:** UI font (SemiBold Italic and Bold Italic)
@@ -605,6 +651,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Quantico
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Quantico
 **Designer:** MADType
 **Used for:** UI font (Bold Italic)
@@ -623,6 +671,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Tomorrow
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Tomorrow
 **Designer:** Tony de Marco, Monica Rizzolli
 **Used for:** UI font (SemiBold Italic and Bold Italic; Cabinet themes)
@@ -640,6 +690,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Enter Sansman
 
+**License:** LicenseRef-Enter-Sansman-Freeware
+**Ships in:** data pack
 **Project:** https://web.archive.org/web/20110518042909fw_/http://digitalgraphiclabs.com/fonts.html
 **Designer:** Digital Graphics Labs
 **Used for:** UI font
@@ -683,6 +735,8 @@ OR OTHER PARTY HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
 
 ## Audiowide
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Audiowide
 **Designer:** Astigmatic
 **Used for:** UI font (Cabinet themes)
@@ -701,6 +755,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Permanent Marker
 
+**License:** Apache-2.0
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Permanent+Marker
 **Designer:** Font Diner
 **Used for:** UI font (Marker category)
@@ -720,6 +776,8 @@ in full at the end of this file.
 
 ## Rock Salt
 
+**License:** Apache-2.0
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Rock+Salt
 **Designer:** Sideshow
 **Used for:** UI font (Marker category)
@@ -739,6 +797,8 @@ in full at the end of this file.
 
 ## Caveat Brush
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Caveat+Brush
 **Designer:** Impallari Type
 **Used for:** UI font (Marker category)
@@ -756,6 +816,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Reenie Beanie
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Reenie+Beanie
 **Designer:** James Grieshaber
 **Used for:** UI font (Marker category)
@@ -773,6 +835,8 @@ This license is available with a FAQ at: https://openfontlicense.org
 
 ## Gloria Hallelujah
 
+**License:** OFL-1.1
+**Ships in:** data pack
 **Project:** https://fonts.google.com/specimen/Gloria+Hallelujah
 **Designer:** Kimberly Geswein
 **Used for:** UI font (Marker category)
@@ -795,6 +859,18 @@ are reproduced here in full because both make doing so a condition of
 redistributing the covered files (OFL 1.1 section 2; Apache 2.0 section 4a),
 and this file is what ships with the plugin - in the release zip and, on every
 install route, inside `mxbmrp3_data.pkz`.
+
+## Microsoft C/C++ runtime
+
+**License:** LicenseRef-Microsoft-Visual-Cpp-Runtime
+**Ships in:** plugin
+**Project:** https://learn.microsoft.com/cpp/c-runtime-library/
+**Author:** Microsoft Corporation
+**Used for:** The C runtime and C++ standard library, linked statically into
+the plugin (`/MT`), so no Visual C++ Redistributable is needed. Redistributed
+under the Microsoft Visual Studio license terms, which need no notice here.
+
+---
 
 ## SIL Open Font License, Version 1.1
 

@@ -433,6 +433,21 @@ private:
     void enqueue(SpotterCue cue);
     void workerThread();
 
+    // The worker's pieces (spotter_manager_audio.cpp), all on the worker
+    // thread only. WorkerState is its stack state, defined there.
+    struct WorkerState;
+    enum class WorkerWake { Stop, Retry, ListVoices, Cue };
+    WorkerWake workerWaitForCue(WorkerState& w, SpotterCue& cue, bool& cuttingIn);
+    void workerDeliverVoiceList();
+    void workerSpeak(WorkerState& w, const std::string& utf8);
+    bool workerApplyVoice(WorkerState& w, const std::string& voiceName);
+    void workerAwaitSpeech(WorkerState& w, const std::string& voiceName);
+    void workerPurgeSpeech(WorkerState& w, const std::string& voiceName);
+    void workerPlayMix(WorkerState& w, const SpotterCue& cue, bool cuttingIn, bool withFiller);
+    void workerPlayWav(WorkerState& w, const SpotterCue& cue, bool withFiller);
+    std::vector<uint8_t> workerBuildMix(const SpotterCue& cue, bool withFiller) const;
+    void workerPlayFromMemory(std::vector<uint8_t> wav);
+
     // The Tricks category's gate: on, and not in a race session
     // (spotter_manager_tricks.cpp says why).
     bool tricksAllowed() const;

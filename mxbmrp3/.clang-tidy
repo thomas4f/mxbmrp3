@@ -7,14 +7,15 @@ WarningsAsErrors: 'bugprone-use-after-move,readability-function-size,readability
 # Size and complexity caps: the off-the-shelf replacement for remembering to
 # split long functions. lizard counted functions over 400 lines go from 9 to 13
 # between 1.32 and 1.37 while every file-length budget held, because growth moved
-# from files into functions. 300 lines (whitespace and comments included) and
-# cognitive complexity 100 are where the code's own outliers start; everything
-# under them was already the norm. Functions that predate the cap carry
+# from files into functions. The line cap started at 300 (whitespace and
+# comments included), where the code's own outliers began, and was lowered to
+# 250 once the five longest were split; cognitive complexity 100 is where that
+# measure's outliers start. Functions that predate the cap carry
 # `// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity)`
 # with a reason; splitting one deletes its line. Never add a new one to make a
 # build green: split the function instead.
 CheckOptions:
-  readability-function-size.LineThreshold: 300
+  readability-function-size.LineThreshold: 250
   readability-function-cognitive-complexity.Threshold: 100
   readability-function-cognitive-complexity.DescribeBasicIncrements: false
 # Project headers only; vendor/ is not ours to fix. Matched on the header's OWN

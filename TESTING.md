@@ -57,9 +57,9 @@ greener than CI:
 |---|---|
 | `fontgen` | `tools/fontgen/test.sh` - the generator matches PiBoSo's fontgen on a baseline, and every shipped `.fnt` regenerates byte for byte with tabular digits |
 | `outlines2ttf` | `tools/fontgen/test_outlines2ttf.sh` - the outline-sheet importer (`outlines2ttf.py`: artwork `.ai`/`.pdf`/`.svg` -> `.ttf`, then fontgen -> `.fnt`). |
-| `themeslice` | `tools/themeslice/themeslice.py --selftest` - the theme slicer's **round trip**: assemble a synthetic asymmetric theme into a master + `.cells` and cut it back byte for byte (symmetric input hides a transposed cell, which ships two corners wrong). |
+| `themeslice` | `tools/themeslice/themeslice.py --selftest` - the theme slicer cuts an asymmetric master back **byte for byte**. |
 | `analytics-selftest` | `tools/analytics_report.py --selftest`. Needs pandas + markdown-it-py (`./tools/install_deps.sh analytics`), else SKIPs |
-| `icon-repro` | `tests/integration/check_icon_reproducibility.sh` - regenerates every shipped `mxbmrp3_data/icons/*.tga` from `assets/icons/*.svg` under the **pinned** cairosvg and requires a byte match, both set directions included. |
+| `icon-repro` | `tests/integration/check_icon_reproducibility.sh` - every shipped icon `.tga` regenerates **byte-exact** from its SVG (pinned cairosvg). |
 | `analytics-fetch-selftest` | `tools/analytics_fetch.py --selftest` - the Aptabase fetcher's rejections. |
 
 Alongside the test layers, CI also runs **cppcheck** static analysis
@@ -98,6 +98,7 @@ enforcement. A `--self-test` flag, where a script has one, is its own gate.
 - `check_pages_render.sh` - every tracked `.md` through **kramdown**, the GitHub PAGES renderer, failing on output that silently degrades there (SKIPs without the gem)
 - `check_session_hook.sh` - the SessionStart hook's own behaviour across eight configurations
 - `tools/check_vendored_manifest.py` - vendored.json vs the vendored sources
+- `tools/gen_sbom.py --check` (`sbom`) - every THIRD_PARTY_LICENSES.md entry carries the **License:** and **Ships in:** lines the release SBOM is built from, and every vendored dep has an entry
 - `tools/check_docs.py` - path references in the .md files **and** in first-party source comments, plus the rest of its docstring's list
 
 Two more gates round out the analysis side: **`python-lint`** (`ruff check .`
@@ -447,33 +448,33 @@ The runner auto-discovers them; this table is a full census, enforced by
 |---|---|
 | `smoke_test.cpp` | lifecycle survives: Startup → DrawInit → Draw → Shutdown |
 | `race_test.cpp` | standings order (from the classification array, not insertion), gaps (`Leader`/`+1.500`), best-lap formatting, an overtake re-derive, a DSQ (state + event log) |
-| `sessions_test.cpp` | across practice→race→race2: race vs non-race gap semantics, a penalty, a lapped rider, the **reused-race-number stale-state** trap, and the #240 spurious-lead guard |
+| `sessions_test.cpp` | practice→race→race2: gap semantics, a penalty, a lapped rider, **reused race numbers**, the #240 spurious-lead guard |
 | `reference_caption_test.cpp` | Title rows name the reference lap |
 | `racenum_reuse_test.cpp` | **raceNum reuse inherits NOTHING** (the `PerRider<>` registry): every registered per-rider surface reads fresh after `RaceRemoveEntry` + re-add |
 | `lap_test.cpp` | per-rider last lap + the **fastest-lap chip/event**: appears on a session best, moves when beaten, final-lap handling |
 | `sectors_test.cpp` | best-sectors board: per-sector fastest-first rider ranking derived from lap splits (non-race) |
 | `ideal_lap_test.cpp` | `idealLapMs` = the sum of a rider's **best sectors** across laps (faster than any real lap) |
 | `posdelta_split_test.cpp` | `posDeltaSplit` from `RaceSplit`: positions a rider gained/lost since the last split |
-| `trackpos_test.cpp` | **real-time leader gap** from `RaceTrackPosition`, read via the `MXBMRP3_Test_GetRealTimeGap` white-box hook (never in `/api/state`); tracks live; a lapped rider → gap 0 |
+| `trackpos_test.cpp` | **real-time leader gap** from `RaceTrackPosition` (white-box hook; never in `/api/state`) |
 | `trackpos_stale_test.cpp` | a rider missing from the track-position batches keeps a **frozen** gap |
 | `gap_truth_test.cpp` | live gaps against the **real** gap in a scripted race |
 | `telemetry_companion_test.cpp` | telemetry history accumulates for a HUD shown only on the companion window, and stops once no surface shows it. |
 | `benchmark_companion_test.cpp` | the same visibility gate for the benchmark profiler's collection switch. |
 | `benchmark_report_test.cpp` | the profiler report: saved on leaving the track and at quit (one file per stint); a game freeze shows little plugin time. |
-| `spectate_click_test.cpp` | **click-to-spectate is offered on exactly the riders it can reach**: `PluginData::isRiderSpectatable()` as the one gate for Standings / Map / Event Log / Session Charts, plus the Event Log end to end |
-| `chart_sectors_test.cpp` | **Session Charts at sector resolution** (`ELEM_SECTOR_POINTS`): the live lap extends the series, practice stays per-lap, broken splits fall the whole field back to per-lap, the snapshot carries the per-sector series |
+| `spectate_click_test.cpp` | **click-to-spectate is offered on exactly the riders it can reach**, one gate for every HUD |
+| `chart_sectors_test.cpp` | **Session Charts at sector resolution**, and the per-lap fallback |
 | `hazard_reach_test.cpp` | a **wrong-way** hazard is scanned for further ahead than a **stationary** one. |
-| `blueflag_test.cpp` | **blue-flag detection semantics**, via the `MXBMRP3_Test_IsRiderBlueFlagged`/`IsRiderLapping`/`RiderLappingTarget` hooks: proximity threshold, the leader/lead-lap cases, the same-lap early-out, and pit exclusion. |
-| `livegaps_test.cpp` | the overlay live-gap data contract: per-rider `liveGapMs`/`liveGapValid` (valid for leader/active, false for dropped-out/lapped) - always emitted; the on/off is a client-side overlay setting |
+| `blueflag_test.cpp` | **blue-flag detection**: proximity, leader/lead-lap cases, pit exclusion |
+| `livegaps_test.cpp` | the overlay live-gap contract: `liveGapMs`/`liveGapValid` per rider, always emitted |
 | `overlay_snapshot_test.cpp` | the **whole** `/api/state` shape: every key path and JSON type of `tests/fixtures/overlay_snapshot.json`. |
-| `session_format_test.cpp` | race-**format** clock: pure-laps/time/time+laps `format` string, and the **finish-before-timer** overtime state machine (`00:00` freeze → N TO GO → FINAL LAP → CHECKERED) |
+| `session_format_test.cpp` | race-**format** clock and the **finish-before-timer** overtime states |
 | `timing_reference_test.cpp` | Timing HUD via the `MXBMRP3_Test_Timing*` hooks: progressive reference selection, pit-exit reset, INVALID on a cut lap, grid-start timing, panel height |
 | `spectate_test.cpp` | the camera/spectate chip follows the spectated rider through `SpectateVehicles` |
-| `spectate_cameras_test.cpp` | `SpectateCameras` **wiring**: a director camera-role request resolves to an index, is consumed exactly ONCE, and manual-camera detection pauses the director. |
+| `spectate_cameras_test.cpp` | `SpectateCameras` **wiring**: a director camera request is consumed once; a manual camera pauses the director |
 | `vehicle_data_test.cpp` | `RaceVehicleData` - the ONLY telemetry source while spectating/in replay (RunTelemetry is player-only). |
 | `rider_stance_test.cpp` | the sit/stand int on `RunTelemetry`, and the Stance widget shown once sent. |
-| `deinit_test.cpp` | `EventDeinit` / `RaceDeinit` **clear the world**: a populated 3-rider session goes empty, repopulates cleanly afterwards, and nothing survives into a DIFFERENT event that reuses a race number. |
-| `run_split_test.cpp` | `RunSplit` is a **deliberate no-op** (RaceSplit owns all split handling): driving it creates no current-lap split state and leaves the splits RaceSplit computed untouched. |
+| `deinit_test.cpp` | `EventDeinit` / `RaceDeinit` **clear the world**; nothing survives into the next event |
+| `run_split_test.cpp` | `RunSplit` is a **deliberate no-op** (RaceSplit owns splits) |
 | `sessionstate_test.cpp` | `RaceSessionState` green snapshots the grid; session started/ended events |
 | `benchmark_registry_test.cpp` | the benchmark profiler's **registry survives a session teardown**. |
 | `position_widget_test.cpp` | **PositionWidget is woken by every change that moves its readout** and by nothing else. |
@@ -493,21 +494,21 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `ink_legibility_test.cpp` | **a caption drawn on a coloured slab clears the plugin's own luma threshold**, on the Notices slabs and the Gap Bar's figure over its fill. |
 | `drop_shadow_test.cpp` | the **settings panel emits no shadow strings**, as behaviour, not a stored preference. |
 | `director_test.cpp` | auto-director **battle detection** splits two close groups at the gap break; director advisory inert by default |
-| `director_lock_test.cpp` | auto-director **rider lock (hold)** release rules: the lock survives ordinary standings churn but is released when a new session (session-generation bump) resets the field |
+| `director_lock_test.cpp` | auto-director **rider lock** survives standings churn, released by a new session |
 | `director_broadcast_test.cpp` | auto-director **broadcast measurement**: a real tape on an injected sim-clock, its cut log required to land in a plausible broadcast band. |
 | `director_home_test.cpp` | **"Max shot = Off"**: the director never cuts on a timer, lets a story take the camera, and returns *home* after. |
 | `director_events_test.cpp` | director **transparency events** reach the event log unconditionally (filtered at display time). |
 | `event_log_pb_test.cpp` | player **PB log rows**: one per lap; none on a first, rival or invalid lap |
 | `theme_override_test.cpp` | **a per-HUD panel-theme override clears when absent**, and a set one survives a save/load round trip |
 | `reset_test.cpp` | **Reset All scope** (#212/#214): per-profile HUD settings revert to factory default, global sections (Rumble/Hotkeys) untouched |
-| `reset_tab_test.cpp` | **Per-tab "Reset `<tab>`" completeness**: for every settings tab, clicks every control the tab emits, presses that tab's Reset, and requires the saved INI back at factory. |
+| `reset_tab_test.cpp` | **every tab's Reset** returns everything that tab can change to factory |
 | `settings_control_persist_test.cpp` | **Every settings control is saved**: changed alone, it must change the INI and survive a reload |
 | `reset_profile_test.cpp` | per-profile **operations** on the profile-diff (`[HudName:Profile]`): active-profile / per-HUD reset scope, copy-to-all, and switch-profile persistence |
-| `autoswitch_test.cpp` | **auto-by-session profile switch**: with the flag armed, the active profile follows the session type (Practice/Qualify/Race); with it off, a session change no longer overrides a manual pick |
+| `autoswitch_test.cpp` | **auto-by-session profile switch** follows the session type, and only while armed |
 | `pack_texture_variant_test.cpp` | a **pack HUD keeps its artwork across an upgrade** despite a stale `textureVariant=1` in the INI. |
 | `stats_test.cpp` | player **personal-best lap** persists to the stats JSON (faster-replaces-only) + top speed and the `finiteOrZero` +Inf write guard. |
 | `hotkey_capture_test.cpp` | **the hotkey-capture lockout** never outlives the settings menu; no key read unfocused. |
-| `achievements_test.cpp` | **Achievements** end to end: tiers awarded at the record point with one toast each and never re-toasted; a pre-achievements stats file granted silently with ONE summary toast; `visible=0` earns but queues nothing; the rows through the real detectors |
+| `achievements_test.cpp` | **Achievements** end to end: tiers, one toast each, silent grant on upgrade, `visible=0` |
 | `messages_test.cpp` | **System messages**: hotkey toasts, the hide-all card, startup messages on the Dash, Reset's Confirm |
 | `tooltip_coverage_test.cpp` | every settings row on every tab has a **tooltip with text** |
 | `settings_find_test.cpp` | settings **Find**: the index, the list fits, a result opens its row |
@@ -530,25 +531,25 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `on_track_save_test.cpp` | **nothing persisted is written while riding**; leaving the track writes stats and PB traces together. |
 | `fuel_stats_test.cpp` | **the fuel achievements**: burn from a falling tank level, flushed on the odometer's ~100m cadence, edge-triggered dry tank. |
 | `proximity_test.cpp` | **Roost end to end** from the real `RaceTrackPosition` batch into StatsManager. |
-| `fmx_test.cpp` | **FMX trick detection + scoring** through the real RunTelemetry path under the injectable FMX clock: hop, full-pitch BACKFLIP, landing grace, chain banking and crash-during-grace (state via `MXBMRP3_Test_FmxState`). |
-| `records_parse_test.cpp` | records provider (MXB-only): canned responses through the **real parse path** (`MXBMRP3_Test_RecordsParse`), the fetch worker via a stub seam incl. **shutdown mid-fetch** (the join contract), and the category dropdown |
-| `version_test.cpp` | update-checker version ordering (numeric, not lexicographic); plus the load-time **API handshake** - `GetModID`/`GetModDataVersion`/`GetInterfaceVersion` resolve under the exact export names the game looks up |
+| `fmx_test.cpp` | **FMX trick detection + scoring** through the real RunTelemetry path |
+| `records_parse_test.cpp` | records provider (MXB-only): the **real parse path**, the fetch worker and **shutdown mid-fetch** |
+| `version_test.cpp` | update-checker version ordering, and the load-time **API handshake** export names |
 | `updater_test.cpp` | update install pipeline (backup→extract→verify→**rollback**) + **locked-file retry**: aborts intact when the target is held, recovers a transient lock |
 | `settings_migration_test.cpp` | a version-mismatched INI (missing / `=4` / `=99` version line) keeps the user's HUD settings instead of silently wiping them |
-| `settings_tab_test.cpp` | the settings menu **remembers its open tab**: the focused tab round-trips through save→load (by name, in `[Profiles] activeTab`), and an unknown/unavailable tab name is ignored (no empty tab) |
+| `settings_tab_test.cpp` | the settings menu **remembers its open tab** by name; an unknown name is ignored |
 | `settings_sections_test.cpp` | every section `captureToCache()` produces is **serialized** to the INI - belt-and-suspenders guard on the per-HUD serializer registry |
-| `settings_idempotency_test.cpp` | **apply-path coverage (defaults)**: `save→load→save` is byte-identical, forcing `applyProfile` to read back every serialized enum/float/int/bitmask at its default and re-capture it - an asymmetric parse/clamp/format bug diverges the files |
-| `settings_malformed_test.cpp` | **one malformed INI value fails alone**: keys after a value the applier cannot parse still apply; only the bad key defaults (logged), not the rest of the panel |
-| `pb_gap_test.cpp` | **live gap to PB is PluginData's**: driven by the real S/F, split and lap callbacks against the central lap timer -- no reference before the first PB, then the right sign and size on the next lap |
+| `settings_idempotency_test.cpp` | **apply-path coverage (defaults)**: `save→load→save` is byte-identical |
+| `settings_malformed_test.cpp` | **one malformed INI value fails alone** |
+| `pb_gap_test.cpp` | **live gap to PB** from the real S/F, split and lap callbacks |
 | `lap_log_status_test.cpp` | Lap Log: a timeless lap reads PIT or INVALID, not in Digits |
 | `pitboard_splits_test.cpp` | Pitboard At Splits: the hold, a repeated lap time, a pit lap |
 | `gap_bar_splits_test.cpp` | Gap Bar split ticks: centerline splits or learned crossings |
 | `gap_bar_auto_range_test.cpp` | Gap Bar Auto range: fits the lap's largest gap, holds it, starts over each lap |
-| `pb_gap_golden_test.cpp` | **real-data golden for the live gap to PB**: a recorded grid-start race and a practice with a pit-out replayed on the recorded clock: no gap on the grid lap, every line within 0.5 s of the official delta, no jump at a lap boundary |
-| `pb_trace_persist_test.cpp` | **the all-time PB gap trace outlives the session**: a PB from one plugin lifetime is the all-time reference on the next one's first flying lap, session and last-lap still empty; class scope plants the class's fastest trace on another bike, bike scope none |
+| `pb_gap_golden_test.cpp` | **real-data golden for the live gap to PB**: within 0.5 s of the official delta, no lap-boundary jump |
+| `pb_trace_persist_test.cpp` | **the all-time PB gap trace outlives the session**, with class and bike scope |
 | `server_best_test.cpp` | **Server best gap reference**: a rival's traced lap is read as it in both orders at the line; an untraceable faster lap or a new session drops it |
-| `settings_apply_values_test.cpp` | **apply-path coverage (non-defaults)**: non-default profile overrides survive load→save only if `applyProfile` applied them - the idempotency test's blind spot |
-| `settings_defer_test.cpp` | **deferred auto-save**: `markDirty()` applies a change live but writes *nothing* to disk; `flushIfDirty()` (the leave-track flush) then writes exactly once; a flush with nothing dirty is a no-op |
+| `settings_apply_values_test.cpp` | **apply-path coverage (non-defaults)**: overrides survive load→save |
+| `settings_defer_test.cpp` | **deferred auto-save**: a change applies live, the leave-track flush writes once |
 | `companion_decouple_test.cpp` | **per-surface companion decoupling** (via the `MXBMRP3_Test_Standings*` hooks): mirror, diverge, revert, persist-only-diverged, render routing. |
 | `gl_render_test.cpp` | the in-context GL backend's rendered OUTPUT (`core/hud_gl_renderer.h`). |
 | `engine_handoff_test.cpp` | the engine cull runs only on frames the engine draws. |
@@ -563,14 +564,14 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `spotter_tricks_test.cpp` | Spotter Tricks/Achievements: Tricks off by default, named mid-air, landing, combo, crash, silent in races |
 | `spotter_language_test.cpp` | Spotter follows the menus' language: shipped Swedish lines and words, runtime switch, a voice pack stays English |
 | `delta_trace_test.cpp` | Delta Trace: the reference line through laps, pits and sessions; no quad wound the way the game culls |
-| `map_lap_delta_test.cpp` | Map **lap delta**: Off tints nothing; On tints the stretch ridden green where gaining and red where losing, in many shades; the previous lap stays ahead of the rider; a new session drops the tint with its reference |
+| `map_lap_delta_test.cpp` | Map **lap delta** tint: green gaining, red losing; reset with a new session |
 | `motion_test.cpp` | **Motion**: Off and settled frames are the frame drawn without it; hidden HUDs fade out, shown ones in, tab bodies on a switch; the Map's outline leads its fill |
 | `impact_vignette_test.cpp` | the **impact vignette** draws only for a hard hit, on, on track |
 | `glow_test.cpp` | the **glow** behind signal lights, its INI scales, live switch |
 | `helmet_lens_test.cpp` | the visor tint's **lens** profile |
 | `digit_roll_test.cpp` | **Digit roll** on the gear and trip meter: steps roll, carries too, jumps and Off switch |
-| `map_view_test.cpp` | Map views: zoomed, the track is cut at the map's edge and fades there (not zoomed, nothing fades); **Tilted** (zoomed only), far track is narrower; at Full range the map stays flat |
-| `map_render_test.cpp` | MapHud **world-ribbon cache is transparent**: finite, reproducible geometry across view modes and detail round-trips; the detail dial and adaptive mode; legacy `detail=` migration; a degenerate track |
+| `map_view_test.cpp` | Map views: zoomed cut + fade, **Tilted**, flat at Full range |
+| `map_render_test.cpp` | MapHud **world-ribbon cache is transparent** across views and detail; legacy `detail=` migration |
 | `theme_panel_padding_test.cpp` | **`[panel] padding-x/-y`** reaches the panel. |
 | `title_band_test.cpp` | **The caption row under every `[card]` switch combination**. |
 | `box_terms_test.cpp` | **every air term reaches an UNTHEMED panel**. |
@@ -593,24 +594,24 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `xinput_thread_test.cpp` | XInput **I/O thread**: the rumble send policy and 8-bit quantization, asserted on what `setVibration()` posts |
 | `settings_click_test.cpp` | the settings-menu **click path** through the real `handleClick` (`MXBMRP3_Test_SettingsClickStepped`): `SteppedControl` clamp + hold-repeat acceleration |
 | `rumble_effect_test.cpp` | rumble **effect math** through the real RunTelemetry path, incl. per-bike profile JSON and its malformed fallback |
-| `plugin_thread_test.cpp` | the **`[Advanced] pluginThread=1` worker thread**: every game-state callback applied on a separate thread is functionally equivalent to the sync path - the same synthetic race produces the same standings |
-| `plugin_thread_golden_test.cpp` | threaded twin of `replay_golden_test`: the same real race capture (the committed `*.tape.gz`) reconstructs the **identical** golden result with the worker on - no event dropped, reordered or raced |
-| `plugin_thread_latency_test.cpp` | the worker's whole point: a 60 ms stall injected into `produceFrame` (via `MXBMRP3_Test_SetProduceDelayMs`) is paid by the game's Draw in sync mode but **not** in threaded mode; performance metrics stay live off-thread |
-| `plugin_thread_abort_test.cpp` | worker killed by an escaping exception (via `MXBMRP3_Test_PluginThreadAbortWorker`): routing falls back inline immediately, the stranded backlog is drained in order, and threaded mode latches off (no respawn loop) |
-| `plugin_thread_switch_test.cpp` | **runtime legacy↔threaded switch** (the RELOAD_CONFIG path): flip the `[Advanced] pluginThread` flag and the next Draw's `reconcileEnabled()` starts/stops the worker - standings stay correct sync, threaded, then sync again, on one instance |
-| `plugin_thread_teardown_test.cpp` | teardown with the worker **still running** and a callback still queued: `shutdown()` joins the worker first and drains the queue inline - clean return, no hang, no use-after-free |
+| `plugin_thread_test.cpp` | the **`[Advanced] pluginThread=1` worker** gives the same standings as the sync path |
+| `plugin_thread_golden_test.cpp` | threaded twin of `replay_golden_test`: the **identical** golden result with the worker on |
+| `plugin_thread_latency_test.cpp` | a stall in `produceFrame` is paid by Draw in sync mode but **not** threaded |
+| `plugin_thread_abort_test.cpp` | a worker killed by an exception falls back inline, drains in order, latches off |
+| `plugin_thread_switch_test.cpp` | **runtime sync↔threaded switch** (RELOAD_CONFIG) keeps standings correct |
+| `plugin_thread_teardown_test.cpp` | teardown with the worker **still running**: joins, drains inline, no hang |
 | `plugin_thread_flush_test.cpp` | `flush()` **terminates** when the worker never drains (`MXBMRP3_Test_PluginThreadSwallowBatches`). |
-| `analytics_wiring_test.cpp` | analytics **event wiring** via the dry-run capture seam (no network): app_started is the always-sent tier (anon id + feature flags + `isDebug`); a full launch enqueues session_end + custom, a minimal launch drops both, a crash bypasses the gate |
-| `analytics_identity_test.cpp` | **a corrupt analytics file is repaired, not carried for life**: a truncated file gives its id back and is rewritten (no cut-short number adopted), the next load clean; a file with no id gets a new one once; whole and missing files read as before |
+| `analytics_wiring_test.cpp` | analytics **event wiring** via the dry-run seam (no network): which launch sends what |
+| `analytics_identity_test.cpp` | **a corrupt analytics file is repaired**, not carried for life |
 | `atomic_writer_test.cpp` | **the shared atomic writer**: whole writes, stale temps swept, fresh ones left alone. |
 | `http_test.cpp` | the **serving path**: the real HTTP server answers `/api/state` and it byte-matches the direct `snapshot()` |
 | `http_robust_test.cpp` | slow-loris / partial / malformed clients don't wedge the server or stall the game-thread snapshot |
 | `http_sse_test.cpp` | the **streaming path**: `/api/events` initial frame, a pushed change, and a prompt shutdown with a client attached |
 | `http_gating_test.cpp` | `onDataChanged`'s two change classes (frequent types gated on clients, rare transitions always rebuilt) and the build-side coalescing window |
 | `replay_test.cpp` | the tape read/dispatch machinery: a `TapeWriter`-synthesized tape round-trips through `replayTape()` |
-| `recorder_test.cpp` | the **in-plugin recorder** end-to-end: disabled (default) writes nothing; enabled, a known synthetic stream produces a valid `MXBHREC` tape that replays back to the same standings |
+| `recorder_test.cpp` | the **in-plugin recorder**: off writes nothing; on, a tape replays to the same standings |
 | `replay_golden_test.cpp` | **real-data golden master** (solo): replays a real 1-lap MXB Club capture, asserts the reconstructed result |
-| `replay_golden_multi_test.cpp` | **real-data golden master** (24-rider Farm14 race): the whole pipeline - winner, time gaps, fastest-lap chip on a non-winner, a real penalty, a lapped rider, DSQ/DNS/retired |
+| `replay_golden_multi_test.cpp` | **real-data golden master** (24-rider Farm14 race): winner, gaps, fastest lap, penalty, lapped, DSQ/DNS |
 | `teardown_test.cpp` | shutdown/unload **under load** (HTTP/SSE live + the 24-rider tape), plus unload **without** Shutdown |
 | `spotter_test.cpp` | the spotter cue pipeline through the real callbacks: race events -> enable/category gates -> composed text in the cue log (audio unasserted: Wine has no SAPI voice) |
 | `log_scrub_test.cpp`, `environment_report_test.cpp`, `memory_watch_test.cpp`, `plugin_heap_test.cpp` | log: no user folder; PC, modules, memory |

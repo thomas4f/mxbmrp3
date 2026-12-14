@@ -116,10 +116,10 @@ jobs:
       github.event.repository.private == false ||
       github.event_name == 'workflow_dispatch' ||
       inputs.full
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Compiler version
         run: g++ --version
@@ -133,12 +133,18 @@ jobs:
           ./build/tests/tests/unit/unit_tests
 
       # vendored.json must describe the source actually vendored: each entry's
-      # `version` is compared against the version the file self-declares. The
-      # weekly vendored-deps job checks manifest-vs-UPSTREAM; this closes the
-      # other side (re-vendored file, forgotten manifest bump → SBOM misreports
-      # what ships). Pure stdlib, no network.
+      # `version` is compared against the version the file self-declares.
+      # Renovate checks manifest-vs-UPSTREAM; this closes the other side (a
+      # Renovate bump merged before re-vendoring, or a re-vendored file with a
+      # forgotten manifest bump → SBOM misreports what ships), and checks that
+      # renovate.json's regex managers still find their pins. No network.
       - name: Vendored manifest matches vendored sources
         run: python3 tools/check_vendored_manifest.py
+
+      # The release SBOM is built from THIRD_PARTY_LICENSES.md + vendored.json;
+      # an entry without its License / Ships in line would drop out of it.
+      - name: SBOM sources are complete
+        run: python3 tools/gen_sbom.py --check
 
       # The translation template (mxbmrp3_data/languages/template.pot) must be
       # current with every TR() in the source, and every shipped language pack
@@ -276,10 +282,10 @@ jobs:
       github.event.repository.private == false ||
       github.event_name == 'workflow_dispatch' ||
       inputs.full
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # The whole portable-logic unit suite, rebuilt under ASan+UBSan — covers
       # everything those tests already exercise (sanitizeUntrusted, fitText,
@@ -304,17 +310,17 @@ jobs:
       github.event.repository.private == false ||
       github.event_name == 'workflow_dispatch' ||
       inputs.full
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     defaults:
       run:
         working-directory: tests/web
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: tests/web/package-lock.json
 
@@ -332,7 +338,7 @@ jobs:
       # Cache the downloaded Chromium across runs, keyed on the pinned Playwright
       # version (which determines the browser revision).
       - name: Cache Playwright browsers
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('tests/web/package-lock.json') }}
@@ -374,7 +380,7 @@ jobs:
       github.event.repository.private == false ||
       github.event_name == 'workflow_dispatch' ||
       inputs.full
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # Sized for a COLD-CACHE run, not a warm one. GitHub evicts caches unused for
     # 7 days, so after a quiet fortnight the first dispatch is fully cold. On the
     # Ubuntu 26.04 / GCC 15 runner (21 Nov 2026) cold meant ~14 min compile,
@@ -388,7 +394,7 @@ jobs:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Install mingw-w64 + Wine
         run: |
@@ -406,7 +412,7 @@ jobs:
       # unchanged (CMAKE_CXX_COMPILER_LAUNCHER wraps the compiler in ccache). Content-hashed, so
       # the sha-keyed save + prefix restore-key is the standard pattern.
       - name: Restore ccache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
@@ -619,7 +625,7 @@ jobs:
       # with the first attempt's artifact.
       - name: Upload test logs (failure only)
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: wine-test-logs-attempt-${{ github.run_attempt }}
           path: |
@@ -634,7 +640,7 @@ jobs:
       # timeout-minutes above), so the compile this run paid for is kept.
       - name: Save ccache
         if: always()
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
@@ -650,10 +656,10 @@ jobs:
       github.event.repository.private == false ||
       github.event_name == 'workflow_dispatch' ||
       inputs.full
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Install NSIS + Wine
         run: |
@@ -710,13 +716,13 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # Full x64 developer environment (cl, msbuild, and — critically — the ASan
       # runtime clang_rt.asan_dynamic-x86_64.dll on PATH so the instrumented DLL +
       # fuzzer load it). Persists to later steps via GITHUB_ENV/GITHUB_PATH.
       - name: Set up MSVC x64 dev environment
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1.13.0
         with:
           arch: x64
 
@@ -799,13 +805,13 @@ jobs:
       github.event.repository.private == false ||
       github.event_name == 'workflow_dispatch' ||
       inputs.full
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     # No continue-on-error: both failure modes should be red — findings (the step
     # exits 1 on a non-empty report) and cppcheck itself crashing/misconfigured
     # (a nonzero exit from the tool, distinguished from findings inside the step).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Install cppcheck
         run: ./tools/install_deps.sh cppcheck
@@ -841,10 +847,10 @@ jobs:
       github.event.repository.private == false ||
       github.event_name == 'workflow_dispatch' ||
       inputs.full
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Build a PATH with the optional toolchains removed
         run: |

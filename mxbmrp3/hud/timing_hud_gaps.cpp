@@ -58,6 +58,7 @@ int TimingHud::getOverallBestLapTime() const {
     return PluginData::getInstance().getOverallBestLapTime();
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void TimingHud::calculateAllGaps(int splitTime, int splitIndex, bool isLapComplete) {
     const PluginData& pluginData = PluginData::getInstance();
     const LapLogEntry* personalBest = pluginData.getBestLapEntry();

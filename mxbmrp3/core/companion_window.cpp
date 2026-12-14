@@ -300,6 +300,7 @@ LRESULT CALLBACK companionWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 }  // namespace
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void CompanionWindow::threadMain() {
     HINSTANCE hInst = GetModuleHandleW(nullptr);
     WNDCLASSW wc{};

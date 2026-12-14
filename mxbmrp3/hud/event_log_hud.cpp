@@ -243,6 +243,7 @@ int EventLogHud::getBackgroundWidthChars() const {
     return width;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void EventLogHud::rebuildRenderData() {
     m_quads.clear();
     clearStrings();

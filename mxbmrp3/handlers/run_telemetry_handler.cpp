@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void Handlers::handleRunTelemetry(Unified::TelemetryData* psTelemetryData) {
     // Update input telemetry data
     if (psTelemetryData) {

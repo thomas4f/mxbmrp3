@@ -73,8 +73,8 @@ DEP_GROUPS=(
     # table is what check_docs.py cross-checks a gate's TOOLS against, and because
     # "what does the toolchain need" should have exactly one answer.
     "codeql|||codeql"
-    "coverage||gcovr|gcovr"
-    "lint||ruff|ruff"
+    "coverage||-c tools/requirements.txt gcovr|gcovr"
+    "lint||-c tools/requirements.txt ruff|ruff"
     # Defers to tools/requirements.txt rather than repeating pandas/pyarrow:
     # that file is the authority for the TOOLS' runtime deps and carries the
     # version pins and the reasons for them (cairosvg is pinned EXACTLY because

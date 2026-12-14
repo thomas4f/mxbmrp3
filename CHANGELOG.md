@@ -18,7 +18,7 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
-## [1.37.1] - 2026-12-13
+## [1.37.1] - 2026-12-14
 
 The Map, Radar and Gap Bar follow the live order, MXBMRP3 fits into
 MXB-UI's menus, and the plugin's data ships as one file.
@@ -39,6 +39,7 @@ MXB-UI's menus, and the plugin's data ships as one file.
   the plugin, instead of the mxbmrp3_data folder. The first start
   clears the files an earlier version shipped there; a file you put in
   that folder still wins over the pack.
+- Updated vendored cpp-httplib to 0.70.0
 
 ### Fixed
 - A fresh install checks for updates on its first launch too, instead
@@ -50,6 +51,8 @@ MXB-UI's menus, and the plugin's data ships as one file.
 - Resetting the Appearance tab no longer resets the Pointer setting on
   the Widgets tab or the folded Toggles strip.
 - The More tab describes Delta Trace.
+- The Gloria Hallelujah font draws °, ² and ¹ in full instead of
+  blank or cut off.
 
 ## [1.37.0] - 2026-12-11
 

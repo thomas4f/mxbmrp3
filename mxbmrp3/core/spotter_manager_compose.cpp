@@ -442,6 +442,7 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
     places(pd.getSplitReferencePosition(me), v.positionsSinceSector);
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void SpotterManager::emitCue(const char* key, SpotterPhrase::Category cat,
                              SpotterVars::Vars vars, int sessionTimeMs,
                              int riderNum, int timeComposed, int timeTenths,

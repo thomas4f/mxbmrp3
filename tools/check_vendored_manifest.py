@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Vendored-manifest drift check: vendored.json vs the files actually vendored.
 
-The weekly vendored-deps workflow compares the manifest against UPSTREAM
-latest, but nothing stopped the other drift: re-vendoring a library and
-forgetting the manifest bump, after which the release SBOM (tools/gen_sbom.py)
-misreports what ships and the freshness check compares the wrong baseline —
-exactly the gap mxbmrp3/vendor/vendored.json exists to close.
+Renovate (renovate.json) compares the manifest against UPSTREAM and opens a
+PR that bumps `version`; tools/revendor.py then replaces the files. Nothing
+else stops the drift between the two: a bumped manifest with the old files (a
+Renovate PR merged before re-vendoring), or a re-vendored library with a
+forgotten manifest bump, after which the release SBOM (tools/gen_sbom.py)
+misreports what ships and Renovate compares the wrong baseline.
 
 This script closes it mechanically: each manifest entry's `version` is compared
 against the version the vendored source SELF-declares (its version macro, or
@@ -16,12 +17,21 @@ A manifest entry with no extractor registered below is reported loudly (and
 fails the check) rather than skipped, so a newly vendored library can't create
 a silent blind spot — add an extractor when you add the dependency.
 
+It also keeps Renovate from going blind, offline: every vendored library must
+have a tools/revendor.py SOURCES entry (or its Renovate PR can't be finished),
+one with `repoHasReleases: false` must be named in renovate.json (it needs its
+own datasource there), and every regex custom manager in renovate.json must
+still find a pin in its files (a reworded pin would otherwise silently drop out
+of Renovate's view).
+
 Usage: python3 tools/check_vendored_manifest.py   (from the repo root)
 Exit codes: 0 = manifest matches sources, 1 = drift (or uncheckable entry).
 """
 
+import fnmatch
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -63,9 +73,67 @@ EXTRACTORS = {
 }
 
 
-def main() -> int:
-    deps = json.loads(MANIFEST.read_text(encoding="utf-8"))["deps"]
+RENOVATE = ROOT / "renovate.json"
+
+
+def _js_to_py_regex(pattern: str) -> str:
+    """Renovate's JS named groups (?<n>...) are Python's (?P<n>...)."""
+    return re.sub(r"\(\?<(?=[A-Za-z])", "(?P<", pattern)
+
+
+def check_renovate(deps: list) -> bool:
+    """True when Renovate or revendor.py would miss something."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from revendor import SOURCES  # noqa: E402 - the tool's own table, one source
+    config = json.loads(RENOVATE.read_text(encoding="utf-8"))
+    raw = RENOVATE.read_text(encoding="utf-8")
+    # Renovate sees the committed tree, so match against tracked files only.
+    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True,
+                             text=True, check=True).stdout.splitlines()
     failed = False
+    for dep in deps:
+        if dep["name"] not in SOURCES:
+            print(f"FAIL  {dep['name']}: no SOURCES entry in tools/revendor.py")
+            failed = True
+        if dep.get("repoHasReleases") is False and f'\\"{dep["name"]}\\"' not in raw:
+            print(f"FAIL  {dep['name']}: has no releases, so renovate.json needs a "
+                  f"custom datasource and manager naming it")
+            failed = True
+    # config:recommended's default ignorePaths hide **/vendor/** and **/tests/**,
+    # which silently dropped vendored.json and tests/web from Renovate once.
+    must_see = ["mxbmrp3/vendor/vendored.json", "tests/web/package.json"]
+    ignore = config.get("ignorePaths")
+    if ignore is None:
+        print("FAIL  renovate.json: no `ignorePaths`, so config:recommended's default "
+              "hides " + ", ".join(must_see))
+        failed = True
+    else:
+        for f in must_see:
+            hit = [g for g in ignore if fnmatch.fnmatch(f, g.replace("**/", "*"))]
+            if hit:
+                print(f"FAIL  renovate.json: ignorePaths {hit} hides {f} from Renovate")
+                failed = True
+    for mgr in config.get("customManagers", []):
+
+        if mgr.get("customType") != "regex":
+            continue
+        files = [f for f in tracked if any(re.search(pat.strip("/"), f)
+                                           for pat in mgr["managerFilePatterns"])]
+        text = "\n".join((ROOT / f).read_text(encoding="utf-8", errors="replace") for f in files)
+        for ms in mgr["matchStrings"]:
+            if not re.search(_js_to_py_regex(ms), text):
+                print(f"FAIL  renovate.json: `{ms}` finds no pin in "
+                      f"{', '.join(mgr['managerFilePatterns'])} — the pin moved or was reworded")
+                failed = True
+            else:
+                print(f"ok    renovate.json: {ms}")
+    return failed
+
+
+def main() -> int:
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    deps = manifest["deps"]
+    failed = check_renovate(deps)
     for dep in deps:
         name, pinned = dep["name"], dep["version"]
         path = ROOT / dep["path"]

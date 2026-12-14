@@ -178,6 +178,7 @@ mxb_gate(docs fast 120 "python3" "python3 tools/check_docs.py")
 mxb_gate(pages-render fast 120 "ruby" "./tests/integration/check_pages_render.sh")
 mxb_gate(python-lint fast 120 "ruff" "ruff check .")
 mxb_gate(vendored-manifest fast 120 "python3" "python3 tools/check_vendored_manifest.py")
+mxb_gate(sbom fast 120 "python3" "python3 tools/gen_sbom.py --check")
 # The translation template is current with every TR() in the source, and every
 # shipped language pack passes msgfmt --check (core/i18n.h, tools/i18n/pot.sh).
 mxb_gate(i18n-template fast 120 "xgettext msgfmt" "./tools/i18n/pot.sh")

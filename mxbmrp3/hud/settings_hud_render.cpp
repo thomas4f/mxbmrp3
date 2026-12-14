@@ -371,6 +371,7 @@ int SettingsHud::moreGroupTabs(int* tabs, int cap, int* groupRow) const {
 //
 // Region emission ORDER is behaviour here -- clicks are hit-tested in order -- and
 // is pinned by tests/integration/tests/settings_layout_test.cpp's golden.
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void SettingsHud::buildTabBar(const ScaledDimensions& dim, const PanelPlan& plan,
                               const PanelBox::ColumnGeom& col, float tabStartX,
                               float tabWidth, float checkboxWidth) {

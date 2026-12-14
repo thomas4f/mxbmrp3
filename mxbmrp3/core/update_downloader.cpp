@@ -555,6 +555,7 @@ static bool isAllowedUpdateHost(const std::string& host) {
            endsWith(host, ".githubusercontent.com");
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 bool UpdateDownloader::downloadFile(std::vector<char>& outData, std::string& outError, int redirectDepth) {
     // Check redirect depth to prevent infinite redirect loops
     if (redirectDepth > MAX_REDIRECTS) {

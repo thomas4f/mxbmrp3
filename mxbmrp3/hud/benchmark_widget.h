@@ -177,6 +177,9 @@ private:
     void resetSessionStats();
     void beginStint();
     void appendSummary(std::string& out, const FrameTimeStats& fs) const;
+    // exportReport's member-reading sections (benchmark_widget_report.cpp).
+    void appendHudTables(std::string& out) const;
+    void appendAggregate(std::string& out, double drawAvgUs) const;
     void sampleFrameTime();
 
     void takeSnapshot();

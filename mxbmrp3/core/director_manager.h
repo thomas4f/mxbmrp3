@@ -279,6 +279,20 @@ private:
     // with variety dips. Terminal — it cuts as needed and evaluate() returns.
     void runNonRaceShow(long long now, bool currentPresent, int paceSetterNum,
                         const std::function<int(int, int)>& nextAirtimeSubject);
+    // The gates rung: false = no decision this eval (not spectating, throttled,
+    // manual camera / pick / grace, rider lock). On true, `now` and `seedOnly`
+    // are set for the rest of the ladder.
+    bool passDecisionGates(long long& now, bool& seedOnly);
+    // Refresh the edge-detected stories (overall fastest lap, overtake reward,
+    // drop window) every live eval. True = a fresh overall fastest lap, set by
+    // `fastestHolder`.
+    bool updateStoryEdges(const std::vector<director_detail::Rider>& riders, long long now,
+                          bool seedOnly, bool isRace, int& fastestHolder);
+    // The race rungs after the interrupts: story scoring, finish lock, pacing.
+    // Terminal, like runNonRaceShow.
+    void runRaceShow(const std::vector<director_detail::Rider>& riders, long long now,
+                     bool currentPresent,
+                     const std::function<int(int, int)>& nextAirtimeSubject);
 
     // One race decision pass's scored candidates. `best` is the highest-scoring
     // story overall; `alt` is the highest whose subject differs from the one we

@@ -3,16 +3,22 @@
 # This project is a Windows-only Visual Studio C++ plugin; Python is only used
 # for these helper tools. Install all:  python3 -m pip install -r tools/requirements.txt
 #
+# Every version is pinned EXACTLY (==) so a fresh runner installs what the
+# last green run did; Renovate (renovate.json) proposes each bump as a PR.
+# The CI-only lint/coverage tools at the bottom are installed through this file
+# as a constraints list (`pip install -c tools/requirements.txt gcovr`), so their
+# versions live here too.
+#
 # tools/mdmp_analyze.py (minidump triage) - runs fine WITHOUT its dep (degrades):
 #   - capstone: disassembles the faulting instruction (e.g. "mov edx,[rcx]")
 #               instead of printing only raw bytes.
-capstone>=5.0.9
+capstone==5.0.9
 
 # tools/icon_gen.py (SVG -> TGA icon generator):
 #   - Pillow:   REQUIRED for image processing. Pinned EXACTLY like cairosvg:
 #               its LANCZOS downscale moves edge pixels between releases too
-#               (13.0.0 changed two icons, so a floating >= pin turned the gate
-#               red on a fresh runner with no change in this repo).
+#               (13.0.0 moved two icons by up to 15/255, so a floating >= pin
+#               turned the gate red on a fresh runner with no change here).
 #   - cairosvg: the ONLY SVG renderer icon_gen.py uses. The version is pinned
 #               EXACTLY because the .tga output is byte-deterministic only for a
 #               fixed renderer version (edge anti-aliasing differs between
@@ -25,7 +31,7 @@ capstone>=5.0.9
 #               them and nothing else, so a copy in prose would silently drift.
 #               (rsvg-convert/system librsvg is deliberately unsupported - not
 #               pip-pinnable. See assets/icons/README.md.)
-Pillow==12.3.0
+Pillow==13.0.0
 cairosvg==2.9.1
 
 # tools/demo_reel/showcase.py (the README's showcase sheet): Pillow (above)
@@ -37,13 +43,19 @@ cairosvg==2.9.1
 #   - markdown-it-py: REQUIRED; renders REPORT.md into the interactive Pages
 #               copy, usage_survey/index.html (tools/analytics_page.py).
 #   The SVG charting (tools/analytics_svg.py) is pure-stdlib, no extra dep.
-pyarrow>=26.0.1
-pandas>=3.1.2
-markdown-it-py>=4.3.0
+pyarrow==26.0.1
+pandas==3.1.2
+markdown-it-py==4.3.0
 
 # tools/fontgen/outlines2ttf.py (glyph outline sheet .ai/.pdf/.svg -> .ttf):
 #   - pymupdf:   reads the sheet as vector paths (Illustrator .ai is PDF).
 #   - fonttools: writes the TrueType font mxbmrp3_fontgen then rasterises.
 #   Both REQUIRED; the `outlines2ttf` gate SKIPs without them.
-pymupdf>=2.2
-fonttools>=4.69.1
+pymupdf==2.2
+fonttools==4.69.1
+
+# Test gates (tools/install_deps.sh groups `coverage` and `lint`):
+#   - gcovr: the coverage gate (tests/coverage.sh).
+#   - ruff:  the Python lint gate; a new release can add findings on its own.
+gcovr==8.9
+ruff==0.17.7

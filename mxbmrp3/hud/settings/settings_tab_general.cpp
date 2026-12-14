@@ -250,13 +250,11 @@ bool SettingsHud::handleClickTabGeneral(const ClickRegion& region) {
     }
 }
 
-// Static member function of SettingsHud
-// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
-BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
-    ctx.addTabTooltip("general");
-
-    ColorConfig& colorConfig = ColorConfig::getInstance();
-
+// The General tab's two long sections, as free functions: they touch only
+// SettingsHud's public control types, so they need no member access (the
+// Profiles and Reset sections read the hud's own copy/reset state and stay in
+// renderTabGeneral).
+static void renderGeneralPreferences(SettingsLayoutContext& ctx, ColorConfig& colorConfig) {
     // === PREFERENCES SECTION ===
     // (Speed/fuel/temp units and clock format are on the Appearance tab; persisted
     // under [Display].)
@@ -451,7 +449,11 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
             nullptr, true, false, "general.controller", true, valueColor);
         ctx.setRowLabelChars(0);
     }
+}
 
+// colorConfig is unused in a game with none of the colour-coded rows.
+static void renderGeneralIntegrations(SettingsLayoutContext& ctx,
+                                      [[maybe_unused]] ColorConfig& colorConfig) {
 #if GAME_HAS_STEAM_FRIENDS || GAME_HAS_DISCORD || GAME_HAS_HTTP_SERVER || GAME_HAS_ANALYTICS
     // === INTEGRATIONS SECTION ===
     ctx.addSectionHeading(TR("Integrations"));
@@ -615,6 +617,16 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
         }
     }
 #endif
+}
+
+// Static member function of SettingsHud
+BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
+    ctx.addTabTooltip("general");
+
+    ColorConfig& colorConfig = ColorConfig::getInstance();
+
+    renderGeneralPreferences(ctx, colorConfig);
+    renderGeneralIntegrations(ctx, colorConfig);
 
     // === PROFILES SECTION ===
     ctx.addSectionHeading(TR("Profiles"));

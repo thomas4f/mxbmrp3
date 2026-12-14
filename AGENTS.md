@@ -29,7 +29,7 @@ it fires.
   commit message, the PR body, a test's header - not in terminal scrollback.
 - **Send wide searches to a subagent.** "Where is X done?" across many files
   comes back as a conclusion instead of filling this context with file dumps.
-- **Never fetch a whole object for one field.** Dependabot PR bodies carry the
+- **Never fetch a whole object for one field.** Renovate PR bodies carry the
   upstream release notes: two `pull_request_read` calls to learn
   `mergeable_state` cost ~7k tokens, where `list_pull_requests` + `fields` costs
   a few hundred.
@@ -43,12 +43,9 @@ that qualifies the one you read is how you save 3k tokens and lose an afternoon.
 
 **Default to the off-the-shelf tool.** Before adding a script that lints, runs,
 reports or gates something, check whether a standard tool already does it, and use
-it even when the homemade version looks shorter today. This is the single largest
-source of wasted effort this project has had: a hand-written test runner (deleted
-in the CTest/CMake/gcovr migration) grew a stage table, tool checks, skip semantics and an
-exit-code policy, then needed a lint to verify the skip semantics and a self-test
-to verify the lint - five commits reimplementing what CTest already ships, down to
-the `exit 3` = skip convention. `CMakeLists.txt`'s header has the full post-mortem.
+it even when the homemade version looks shorter today. This has been the project's
+largest waste of effort: a hand-written test runner reimplemented CTest, down to
+its `exit 3` = skip convention (post-mortem in `CMakeLists.txt`'s header).
 
 The pattern to recognise: **you are writing tests for your tooling.** One test for
 a gate is normal; a lint checking your lint means a maintained implementation
@@ -262,7 +259,7 @@ Regression traps where changing one thing silently rots another, across files no
 - **Background workers never read live game-thread members**: snapshot at task start, and never call cross-HUD methods that race shutdown (`HudManager::clear()` joins the records fetch thread - `RecordsFetcher`, via `RecordsHud::joinFetchThread` - *before* nulling HUD pointers; a worker serving any other HUD needs the same). **Enforced** (the join half) by `check_thread_join.sh` (CI); the snapshot half stays **Convention**.
 - **Callback-tape format change** (a `SPlugins*` struct, or the record layout): `core/event_recorder.{h,cpp}` and `tests/integration/harness/tape.h` `static_assert` the same literal sizes/offsets, so a one-sided edit fails to compile. A deliberate change updates both, bumps `FileHeader::version`, and re-records the golden tapes. **Enforced** at compile time; see TESTING.md.
 - **New `MXBMRP3_Test_*` hook**: add it to a `core/test_hooks*.cpp` (gated on `MXBMRP3_TEST_BUILD`, and named in `mxbmrp3/CMakeLists.txt`, which drops each from every shipping target) and expose it via `PluginHost`. Prefer a hook over routing plugin-logic tests through the live HTTP server - read `PluginHost::snapshot()` instead. **Enforced** by `check_test_hook_placement.sh` (CI; `friend` declarations and `// test-hook-exempt:` are the escape hatches).
-- **Vendored lib update** (`mxbmrp3/vendor/*`, `harness/doctest.h`): bump its `version` in `vendored.json`, the single source for the release SBOM and the weekly freshness check. A newly vendored lib needs an extractor registered in the checker. **Enforced** by `tools/check_vendored_manifest.py` (CI).
+- **Vendored lib update** (`mxbmrp3/vendor/*`, `harness/doctest.h`): bump its `version` in `vendored.json` (the source for the release SBOM and Renovate's update PRs), then `tools/revendor.py <name>`. A newly vendored lib needs an extractor in the checker and a `SOURCES` entry in revendor.py. **Enforced** by `tools/check_vendored_manifest.py` (CI).
 - **A folder the plugin owns on disk** (`mxbmrp3\`, `mxbmrp3_data\`): spell it with `core/plugin_names.h`'s macros. **Enforced** by `check_name_literals.sh` (CI; `// name-literal:` is the escape hatch).
 - **A HUD that skips work when hidden gates on `isVisibleAnySurface()`**, never `isVisible()`/`m_bVisible` - else a HUD enabled *only* on the companion renders stale. Legitimate game-surface reads carry a `// vis-gate: <reason>` annotation. **Enforced** by `check_visibility_gates.sh` (CI).
 - **A user-selectable asset is stored by NAME, not by discovery index** (themes, icons, packs): an index reassigns everyone's choice when a pack is added or renamed. An unknown name degrades to the shipped default *without* rewriting the stored value, so restoring the folder restores the choice. **Pinned** by `asset_pack_test.cpp`.
@@ -289,26 +286,18 @@ HUDs cache formatted render data (`m_quads`, `m_strings`), not raw game state, s
 `m_hudDefaults` (sparse-save baseline + base-section edits) is **not** a clean factory snapshot - don't point reset at `m_hudDefaults` or merge the two caches; that reintroduces stale-default-on-reset bugs (an upgraded default not taking effect). A new setting is covered for free once wired into save/load. **Pinned** by `reset_test.cpp` + `reset_tab_test.cpp` (a tab's Reset restores all that tab can change).
 
 **Widget vs HUD Distinction**
-Widgets (grep `_widget.h` for the set) are single-purpose displays with fewer
-settings and simpler rendering, though some have row toggles (LeanWidget's
-`m_enabledRows`). Full HUDs (StandingsHud, LapLogHud, TimingHud, StatsHud, etc.)
-carry data tables and extensive customization (column/row toggles, gap modes).
-ARCHITECTURE.md → *Two Types of Display Components* lists both.
+Widgets (`*_widget.h`) are single-purpose displays with few settings; HUDs carry
+tables and column/row toggles. ARCHITECTURE.md → *Two Types of Display Components* lists both.
 
 **Helmet Overlay (HelmetOverlayHud)**
-Full-screen immersion overlay - neither a widget nor a typical HUD:
-- Renders textured quads (helmet upper/lower) over the entire viewport
-- Telemetry-driven tilt (lean angle) and vibration (suspension deltas)
-- Registered first in HudManager so it draws behind all other HUDs
-- Global settings (not per-profile) - saved in its own `[HelmetOverlay]` INI section like `[Rumble]`
-- Hidden during spectate/replay/crash; no title, no dragging, no scaling
+Full-screen immersion overlay, neither widget nor typical HUD: registered first in HudManager so it draws behind all others; global (not per-profile) settings in its own `[HelmetOverlay]` section like `[Rumble]`; hidden during spectate/replay/crash; no title, dragging or scaling.
 
 **Companion Window (CompanionWindow + hud_sw_renderer)**
 Standalone OS window that renders the HUD on a second monitor - *not* a network mirror and unrelated to the web overlay:
 - Draws the plugin's live render primitives **in-process**: D3D11 (`[Advanced] hwAccel`), else `hud_sw_renderer` - see their headers. Both reproduce the game's texture stage, so per-quad **opacity** and white-icon **colorization** match; don't "simplify" the blit to a plain copy. **Pinned** by `test_hud_sw_renderer.cpp`.
 - **Own window thread** renders on its own cadence, so the window stays live **in menus** when the game issues no `Draw` (the constraint the HttpServer notes); the game thread only `submit()`s a frame copy (`companion_window.h`).
-- **Never takes focus**, and renders into the **full client** with a centered 16:9 *scale* viewport - not a letterbox, so HUD elements outside `[0,1]` use the whole window like in-game. Both, plus the geometry/maximized persistence and the cursor handling, are documented where they happen in `companion_window.{h,cpp}`.
-- Each HUD can **decouple** its on/off + position here (adding a per-surface setting: `companion_decouple_test.cpp`'s header); everything else is shared. Runtime `[Display]` target only (In-game / Companion / Both); analytics `feat_companion`. Render cadence is INI-only (`[Display] companionRefreshHz`, documented in `companion_window.h`). See ARCHITECTURE.md §13.
+- **Never takes focus**, and fills the **full client** with a centred 16:9 *scale* viewport (not a letterbox); focus, geometry and cursor handling are documented in `companion_window.{h,cpp}`.
+- Each HUD can **decouple** its on/off + position here (`companion_decouple_test.cpp`'s header); everything else is shared. See ARCHITECTURE.md §13.
 
 **Handler-to-API Event Mapping**
 Each handler corresponds to game API callback(s), but receives unified types:

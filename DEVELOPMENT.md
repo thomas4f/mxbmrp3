@@ -245,7 +245,11 @@ are pip-only. `codeql` is opt-in and the odd one out - no apt/pip package exists
 so the group fetches GitHub's ~1 GB CLI+query bundle into `/opt/codeql`; it is
 never pulled in by a default provision.
 
-### Merging a Dependabot PR
+### Merging a Renovate PR
+
+[Renovate](renovate.json) (the Mend-hosted app, on the private repo only) opens
+the update PRs, on Monday mornings UTC, and keeps a **Dependency Dashboard**
+issue with everything it tracks, including what is held on purpose.
 
 `tests.yml` deliberately skips every job on a PR in the **private** repo (metered
 Actions minutes - it runs automatically only in the free public mirror, on
@@ -260,16 +264,17 @@ minutes, locally, no Actions minutes at all:
 
 | What the PR touches | Run |
 |---|---|
-| `tests/web/package*.json` - playwright | `ctest --test-dir build/tests -R web-overlay` |
-| `tests/web/package*.json` - eslint | `ctest --test-dir build/tests -R eslint` |
-| `tools/requirements.txt` - cairosvg/Pillow | `ctest --test-dir build/tests -R icon-repro` |
-| `mxbmrp3/vendor/**` (a vendored C++ lib) | `ctest --test-dir build/tests -R "cross-build\|integration"` |
-| `.github/workflows/**` - a pinned action | `git ls-remote --tags <action repo> '<tag>*'`, and check the PR's SHA is the one the tag resolves to |
+| `tests/web/package*.json` (one grouped PR) | `ctest --test-dir build/tests -R "web-overlay\|eslint"` |
+| `tools/requirements.txt` - a plain pin | the gate its comment in requirements.txt names |
+| `tools/requirements.txt` - Pillow/cairosvg/fonttools/pymupdf (opens as a **draft**, label `needs-regen`) | regenerate the icons / fonts on the branch, then `ctest --test-dir build/tests -R "icon-repro\|fontgen\|outlines2ttf"` |
+| `mxbmrp3/vendor/vendored.json` (opens as a **draft**, label `needs-revendor`) | `python3 tools/revendor.py <name>` on the branch (stb: also `tools/fontgen/regen_shipped.sh`), push, then `ctest --test-dir build/tests -R "vendored-manifest\|cross-build\|integration"` (stb: `fontgen`) |
+| `.github/workflows/**` - actions (one grouped PR), runner label, Node/Python | `git ls-remote --tags <action repo> '<tag>*'` and check the PR's SHA is the one the tag resolves to |
+| WiX (held: approve it on the dashboard to get the PR) | the release workflow's `msi` job (a private dry run) |
 
-Two npm PRs open at once both rewrite `tests/web/package-lock.json`, so merging
-one leaves the other conflicted: merge, then `@dependabot rebase` the loser and
-re-run its gate against the REBASED head - the lockfile it ends up with is not
-the one you tested.
+Renovate rebases its own PR when it conflicts with `main` (tick the box on the
+PR to force one), and re-run the gate against the rebased head: the lockfile it
+ends up with is not the one you tested. Once you push to a `renovate/*` branch
+(re-vendoring, regenerating), Renovate stops touching it, so finish it yourself.
 
 ---
 
@@ -321,6 +326,7 @@ builds all three games with MSVC on a Windows runner, **smoke-loads each built
 MSVC artifact users actually run is ever executed before shipping; the test gate
 exercises the mingw build), and packages the zip + debug symbols + SBOM (generated
 by [`tools/gen_sbom.py`](tools/gen_sbom.py) from
+[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) and
 [`mxbmrp3/vendor/vendored.json`](mxbmrp3/vendor/vendored.json)), asserting the
 zip's release manifest. A Windows job builds and tests the **MSI installer**
 ([`packaging/msi/`](packaging/msi/README.md)). A third job then builds the
@@ -404,7 +410,10 @@ The end-to-end release flow (all buttons, no local git):
    `tests` says the commit is green, `release` only that it builds. Inspect the
    built zip/installer artifacts.
 3. **Private** → Actions → **mirror**, box **unticked** - preview
-   `git diff --stat public/main..HEAD` (the "verify before push" step).
+   `git diff --stat public/main..HEAD` (the "verify before push" step). Its
+   job summary also lists the Renovate PRs still open and links the
+   Dependency Dashboard (held updates such as WiX): decide on each before
+   mirroring.
 4. **Private** → Actions → **mirror**, box **ticked** - push the squashed tree
    to `public/main`, and tag private `vX.Y.Z` at the commit that was mirrored.
 5. **Public** → Actions → **release**, box **ticked** - build/test/tag/draft the

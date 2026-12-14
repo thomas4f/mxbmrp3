@@ -178,6 +178,7 @@ void SettingsManager::foldHudKey(int loadedVersion, const std::string& currentHu
     // Version < 3 settings are not supported (too old)
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* savePath) {
     std::string filePath = getSettingsFilePath(savePath);
     m_savePath = savePath ? savePath : "";

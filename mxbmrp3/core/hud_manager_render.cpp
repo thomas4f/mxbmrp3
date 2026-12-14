@@ -181,6 +181,7 @@ bool HudManager::isHeldBack(const BaseHud* hud) const {
     return heldByGroup(hud);
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void HudManager::produceFrame(int iState) {
     if (!m_bInitialized) {
         m_bSuppressInGame = false;

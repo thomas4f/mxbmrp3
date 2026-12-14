@@ -2,7 +2,7 @@
 // core/hud_gl_renderer.cpp
 // Implementation of the in-context GL backend - see hud_gl_renderer.h for the
 // design and, in particular, for why this is GL 1.1 only.
-// file-budget: 1050 render()'s save/draw/restore reads as one sequence; the asset cache (texture/font/prewarm) is the split when it next grows
+// file-budget: 1080 render()'s save/draw/restore reads as one sequence (its setup phases are Impl members); the asset cache (texture/font/prewarm) is the split when it next grows
 // ============================================================================
 #include "hud_gl_renderer.h"
 
@@ -242,6 +242,10 @@ struct Renderer::Impl {
     Tex* texture(const std::string& base, bool icon, const std::string& root);
     Font* font(const std::string& base, const std::string& root);
     void prewarm(const Warm& w, const hudsw::Frame& f);
+    // render()'s phases (each documented at its definition).
+    void beginFrame();
+    void isolateTextureUnits();
+    void setDrawState();
 };
 
 // Load at most ONE item of the warm list, and only on a frame that has loaded
@@ -584,7 +588,255 @@ bool Renderer::hasTexture(const std::string& renderName) const {
     return it != m_impl->texs.end() && it->second.ok;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
+// Per-frame preamble, before the save: reset the decode budget, drain errors
+// the game left queued, abandon caches a context change killed, and consume a
+// pending art reload.
+void Renderer::Impl::beginFrame() {
+    Gl& g = gl;
+    // CONTEXT LOSS. A resolution change destroys the game's GL context and makes
+    // a fresh one; every texture name we hold belonged to the dead one. After a
+    // resolution change the HUD comes back as white blocks, because a stale
+    // name binds to nothing (or, worse, to something else).
+    //
+    // The caches are ABANDONED, never deleted. glDeleteTextures here would be
+    // actively harmful: those numeric names are meaningless in the new context
+    // and may well have been handed out to the GAME's own textures by now, so
+    // deleting them would corrupt the game's rendering - the one failure this
+    // whole design is built to avoid. The dead context took its objects with it
+    // when it died; there is nothing left to free.
+    decodesThisFrame = 0;   // per-frame decode budget; see kMaxDecodesPerFrame
+
+    // DRAIN SOMEBODY ELSE'S ERRORS BEFORE WE DRAW.
+    //
+    // GL errors are a QUEUE and glGetError pops one at a time, so an error left
+    // behind by the game - or by an injected layer like ReShade, which replaces
+    // opengl32.dll and does its own GL work - is still sitting there when we
+    // arrive. The check at the end of render() would then read that error,
+    // conclude WE corrupted the context, and latch the backend off for the whole
+    // session: "render failed (GL error 0x0500)" on the first frame with no
+    // effects even enabled, and the feature silently doing nothing thereafter.
+    //
+    // Draining here makes the check at the bottom mean what it claims: an error
+    // raised BY OUR CALLS. It also makes the latch trustworthy enough to keep -
+    // it is a harsh response, and it should only fire for our own mistakes.
+    if (g.GetError) {
+        int stale = 0;
+        while (g.GetError() != GL_NO_ERROR_ && stale < 64) ++stale;
+        if (stale > 0 && !warnedStaleErrors) {
+            warnedStaleErrors = true;
+            // Worth one line: it says the errors are not ours, and a field report
+            // showing this is how we learn which layers a player is running.
+            DEBUG_INFO_F("hudgl: the GL context already had %d queued error(s) on entry "
+                         "(raised before our Draw, not by us) - drained so our own error "
+                         "check stays honest", stale);
+        }
+    }
+
+    const HGLRC nowCtx = g.wglGetCurrentContext ? g.wglGetCurrentContext() : nullptr;
+    if (nowCtx != ctx) {
+        DEBUG_INFO_F("hudgl: GL context changed (%p -> %p) - abandoning %zu cached "
+                     "textures and %zu fonts; they died with the old context",
+                     static_cast<void*>(ctx), static_cast<void*>(nowCtx),
+                     texs.size(), fonts.size());
+        texs.clear();
+        texCache.invalidate();
+        fonts.clear();
+        vramTex.set(0);    // gone with the old context
+        vramFont.set(0);
+        white = 0;
+        warmDone = 0;
+        ctx = nowCtx;
+    }
+
+    // Consume a pending art reload HERE: the game thread, with the context
+    // current, which is the only place glDeleteTextures is legal. Doing it at
+    // the request site would either race the render or have to abandon the
+    // names, and abandoning them leaks one set per reload - which an author
+    // iterating on a theme does dozens of times in a sitting.
+    if (artReload.exchange(false, std::memory_order_relaxed)) {
+        for (auto& kv : texs)
+            if (kv.second.id) g.DeleteTextures(1, &kv.second.id);
+        texs.clear();
+        vramTex.set(0);
+        texCache.invalidate();
+        warmDone = 0;
+        // Fonts are deliberately kept: a .fnt is not something anyone iterates
+        // on, and re-decoding an atlas per reload would be pure cost.
+    }
+}
+
+// Inside the save: unit 0 is the only texturing unit, and (once) the log of
+// what the game handed us.
+void Renderer::Impl::isolateTextureUnits() {
+    Gl& g = gl;
+    // ---- one texture unit, and it is unit 0 -------------------------------
+    // THE SECOND FAILURE THIS BACKEND CANNOT FEEL. Every texturing call below
+    // is PER-UNIT, and "unit 0" is an assumption about the game unless we make
+    // it a statement about our draw. Being wrong about it raises no GL error,
+    // so the error check at the bottom never fires and the HUD never falls back
+    // - it just comes out wrong.
+    //
+    // CLIENT_ACTIVE_TEXTURE is the vicious one. glTexCoordPointer feeds the
+    // CLIENT-active unit, so with the game leaving it on unit 1 our UVs go to a
+    // unit that is not drawing and unit 0 samples every quad at the CURRENT
+    // texcoord - ONE CONSTANT TEXEL for the whole frame. That does not read as a
+    // blank HUD, which would be obvious; it reads as a HUD in roughly the right
+    // colours in which every glyph and icon is a solid block, because a flat
+    // sprite survives being reduced to one of its own texels and a glyph atlas
+    // does not.
+    //
+    // Units ABOVE 0 matter too: fixed-function applies every ENABLED unit in
+    // turn, so one the game left on both modulates our fragments with its
+    // texture and reads its own coord array, which our vertices do not feed.
+    //
+    // All of it is inside render()'s two pushes - ACTIVE_TEXTURE belongs to
+    // GL_TEXTURE_BIT and CLIENT_ACTIVE_TEXTURE to GL_CLIENT_VERTEX_ARRAY_BIT -
+    // so it is ours to set and the pops put it back.
+    // Read for the LOG, not to restore from - both of render()'s pushes are verified to
+    // have taken, so putting these back is theirs. What the game leaves here is
+    // the single most useful thing a field report can carry about this backend,
+    // and it costs two queries a frame.
+    GLint prevClientUnit = static_cast<GLint>(GL_TEXTURE0);
+    GLint prevUnit = static_cast<GLint>(GL_TEXTURE0);
+    int enabledUnitMask = 0;     // diagnostics only; see the one-shot log below
+    if (activeTexture) {
+        g.GetIntegerv(GL_ACTIVE_TEXTURE, &prevUnit);
+        g.GetIntegerv(GL_CLIENT_ACTIVE_TEXTURE, &prevClientUnit);
+        // Descending, so both loops END with unit 0 selected.
+        for (int u = texUnits - 1; u >= 0; --u) {
+            activeTexture(static_cast<GLenum>(GL_TEXTURE0 + u));
+            if (u > 0) {
+                if (!loggedIncoming) {
+                    GLint on = 0;
+                    g.GetIntegerv(GL_TEXTURE_2D, &on);
+                    // Only the low bits are reportable: texUnits can be 64 now,
+                    // and shifting an int by >= 31 is undefined - on exactly the
+                    // drivers the clamp comment anticipates.
+                    if (on && u < 31) enabledUnitMask |= (1 << u);
+                }
+                g.Disable(GL_TEXTURE_2D);
+            }
+            // AND ITS COORD ARRAY. Disabling a unit's texturing does not stop
+            // glDrawArrays from DEREFERENCING an enabled GL_TEXTURE_COORD_ARRAY
+            // on it: enabled client arrays are fetched, and whether a driver
+            // skips a unit that is not texturing is an optimisation, not a
+            // promise. The game leaves CLIENT_ACTIVE_TEXTURE on unit 7 (measured,
+            // see the log line below), so its array is very likely enabled with a
+            // pointer into ITS vertex data - which our 36k-vertex draw would then
+            // read past the end of. Restored by the client-attrib pop.
+            clientActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + u));
+            if (u > 0) g.DisableClientState(GL_TEXTURE_COORD_ARRAY);
+        }
+    }
+
+    // Log ONCE what the game actually handed us, BEFORE the disables in setDrawState
+    // change any of it. None of this state announces itself - no error, no
+    // warning, just a wrong picture - so a machine unlike the author's has to be
+    // diagnosable from the log alone. Every value here is a "0" on a context
+    // that would have rendered correctly without the block above, which makes
+    // the line worth reading rather than noise.
+    if (!loggedIncoming) {
+        loggedIncoming = true;
+        GLint fog = 0, gen = 0, logic = 0, stip = 0, poly[2] = { 0, 0 };
+        // Whether the game gave us a MULTISAMPLE framebuffer to draw into, which
+        // is the only thing that decides if enabling GL_MULTISAMPLE below can do
+        // anything at all. sampleBuffers=0 means the player has AA off in the
+        // game and no amount of state-setting on our side will smooth the map
+        // ribbon's angled quads - the answer there is to feather the ribbon
+        // itself, which works on any renderer. Logged because "I can't see a
+        // difference" is otherwise indistinguishable between "it did nothing"
+        // and "there was nothing for it to do".
+        GLint sampleBufs = 0, samples = 0;
+        if (version >= 13) {
+            g.GetIntegerv(GL_SAMPLE_BUFFERS, &sampleBufs);
+            g.GetIntegerv(GL_SAMPLES, &samples);
+        }
+        // GetIntegerv rather than glIsEnabled: one fewer entry point to bind for
+        // a line that runs once, and it is already resolved.
+        g.GetIntegerv(GL_FOG, &fog);
+        g.GetIntegerv(GL_TEXTURE_GEN_S, &gen);
+        g.GetIntegerv(GL_COLOR_LOGIC_OP, &logic);
+        g.GetIntegerv(GL_POLYGON_STIPPLE, &stip);
+        g.GetIntegerv(GL_POLYGON_MODE, poly);
+        DEBUG_INFO_F("hudgl: incoming context state - activeUnit=%d clientActiveUnit=%d "
+                     "otherUnitsEnabled=0x%02x (of %d) clipPlanes=%d fog=%d texGenS=%d "
+                     "logicOp=%d polyStipple=%d polyMode=0x%04x sampleBuffers=%d samples=%d",
+                     static_cast<int>(prevUnit) - static_cast<int>(GL_TEXTURE0),
+                     static_cast<int>(prevClientUnit) - static_cast<int>(GL_TEXTURE0),
+                     enabledUnitMask, texUnits, clipPlanes,
+                     static_cast<int>(fog), static_cast<int>(gen),
+                     static_cast<int>(logic), static_cast<int>(stip),
+                     static_cast<unsigned>(poly[0]),
+                     static_cast<int>(sampleBufs), static_cast<int>(samples));
+    }
+}
+
+// Inside the save: every fixed-function cap our textured, blended draw
+// depends on, set rather than inherited.
+void Renderer::Impl::setDrawState() {
+    Gl& g = gl;
+    // ---- state for our draw ----------------------------------------------
+    // DepthMask and StencilMask matter more than the tests they pair with: with
+    // depth TEST off, depth WRITES still happen unless masked, which would
+    // punch a hole in a scene rendered after the callback.
+    g.Disable(GL_DEPTH_TEST);   g.DepthMask(0);
+    g.Disable(GL_STENCIL_TEST); g.StencilMask(0);
+    g.Disable(GL_CULL_FACE);
+    g.Disable(GL_LIGHTING);
+    g.Disable(GL_ALPHA_TEST);
+    g.Disable(GL_SCISSOR_TEST);
+    // Same class as the texture units: each of these alters a textured, blended
+    // triangle without raising a single GL error, so leaving it at "whatever the
+    // game had" is a silent-wrong, not a fallback. Fixed-function state we
+    // depend on is state we set - the list is the fragment pipeline, not the
+    // ones that have bitten us.
+    g.Disable(GL_FOG);              // tints every fragment toward the fog colour
+    g.Disable(GL_COLOR_LOGIC_OP);   // replaces blending outright
+    g.Disable(GL_POLYGON_STIPPLE);  // punches a pattern of holes through the HUD
+    g.Disable(GL_TEXTURE_GEN_S);    // texgen REPLACES the UVs we just supplied
+    g.Disable(GL_TEXTURE_GEN_T);
+    g.Disable(GL_TEXTURE_GEN_R);
+    g.Disable(GL_TEXTURE_GEN_Q);
+    for (int i = 0; i < clipPlanes; ++i)
+        g.Disable(static_cast<GLenum>(GL_CLIP_PLANE0 + i));   // clips our quads away
+    if (version >= 13) {         // GATED: the sample caps are GL 1.3
+        // ENABLED, where everything around it is disabled: this is the one
+        // piece of inherited state we would WANT rather than remove, and
+        // leaving it inherited means taking whatever the game had left set.
+        //
+        // MEASURED TO DO NOTHING IN MX BIKES, and that is worth knowing before
+        // anyone tries to smooth the map ribbon this way. The diagnostic line
+        // in isolateTextureUnits reports GL_SAMPLE_BUFFERS/GL_SAMPLES, and the field answer is
+        // sampleBuffers=0 samples=0 - in a WINDOW, in FULLSCREEN, and with the
+        // game's own antialiasing set to 16x. The game resolves its multisample
+        // target before the Draw callback, so the framebuffer we are handed has
+        // no samples to work with. Which also means the ENGINE path cannot
+        // antialias our quads either: it draws into the same buffer.
+        //
+        // Kept anyway, for three cheap reasons: it is one call against a
+        // frame budget it cannot measurably dent, it is the correct answer to
+        // an otherwise inherited cap (the class of bug the texture-unit block
+        // above exists for), and the other PiBoSo titles - or a
+        // later MX Bikes - may hand us a multisampled buffer. Do not read its
+        // presence as evidence the map ribbon is antialiased; it is not.
+        // Smoothing those quads needs geometry we emit ourselves (a full-alpha
+        // core plus fading edge strips), which is not built.
+        g.Enable(GL_MULTISAMPLE);
+        g.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);   // dithers glyph coverage into holes
+        g.Disable(GL_SAMPLE_ALPHA_TO_ONE);
+        g.Disable(GL_SAMPLE_COVERAGE);
+    }
+    g.PolygonMode(GL_FRONT_AND_BACK, GL_FILL);    // a wireframe HUD is still silent
+    g.ColorMask(1, 1, 1, 1);
+    g.Enable(GL_BLEND);
+    g.BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);   // straight alpha over an opaque frame
+    g.Enable(GL_TEXTURE_2D);
+    g.TexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    // The vertex colour array supplies per-vertex colour, but glColor is the
+    // fallback if a driver ignores the array; white keeps MODULATE neutral.
+    g.Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+}
+
 bool Renderer::render(const hudsw::Frame& frame, int w, int h,
                       float vx, float vy, float vw, float vh, const Warm* warm) {
     if (!ok() || w <= 0 || h <= 0) return false;
@@ -614,76 +866,7 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
         }
     } resolver(im);
 
-    // CONTEXT LOSS. A resolution change destroys the game's GL context and makes
-    // a fresh one; every texture name we hold belonged to the dead one. After a
-    // resolution change the HUD comes back as white blocks, because a stale
-    // name binds to nothing (or, worse, to something else).
-    //
-    // The caches are ABANDONED, never deleted. glDeleteTextures here would be
-    // actively harmful: those numeric names are meaningless in the new context
-    // and may well have been handed out to the GAME's own textures by now, so
-    // deleting them would corrupt the game's rendering - the one failure this
-    // whole design is built to avoid. The dead context took its objects with it
-    // when it died; there is nothing left to free.
-    im.decodesThisFrame = 0;   // per-frame decode budget; see kMaxDecodesPerFrame
-
-    // DRAIN SOMEBODY ELSE'S ERRORS BEFORE WE DRAW.
-    //
-    // GL errors are a QUEUE and glGetError pops one at a time, so an error left
-    // behind by the game - or by an injected layer like ReShade, which replaces
-    // opengl32.dll and does its own GL work - is still sitting there when we
-    // arrive. The check at the end of this function would then read that error,
-    // conclude WE corrupted the context, and latch the backend off for the whole
-    // session: "render failed (GL error 0x0500)" on the first frame with no
-    // effects even enabled, and the feature silently doing nothing thereafter.
-    //
-    // Draining here makes the check at the bottom mean what it claims: an error
-    // raised BY OUR CALLS. It also makes the latch trustworthy enough to keep -
-    // it is a harsh response, and it should only fire for our own mistakes.
-    if (g.GetError) {
-        int stale = 0;
-        while (g.GetError() != GL_NO_ERROR_ && stale < 64) ++stale;
-        if (stale > 0 && !im.warnedStaleErrors) {
-            im.warnedStaleErrors = true;
-            // Worth one line: it says the errors are not ours, and a field report
-            // showing this is how we learn which layers a player is running.
-            DEBUG_INFO_F("hudgl: the GL context already had %d queued error(s) on entry "
-                         "(raised before our Draw, not by us) - drained so our own error "
-                         "check stays honest", stale);
-        }
-    }
-
-    const HGLRC nowCtx = g.wglGetCurrentContext ? g.wglGetCurrentContext() : nullptr;
-    if (nowCtx != im.ctx) {
-        DEBUG_INFO_F("hudgl: GL context changed (%p -> %p) - abandoning %zu cached "
-                     "textures and %zu fonts; they died with the old context",
-                     static_cast<void*>(im.ctx), static_cast<void*>(nowCtx),
-                     im.texs.size(), im.fonts.size());
-        im.texs.clear();
-        im.texCache.invalidate();
-        im.fonts.clear();
-        im.vramTex.set(0);    // gone with the old context
-        im.vramFont.set(0);
-        im.white = 0;
-        im.warmDone = 0;
-        im.ctx = nowCtx;
-    }
-
-    // Consume a pending art reload HERE: the game thread, with the context
-    // current, which is the only place glDeleteTextures is legal. Doing it at
-    // the request site would either race the render or have to abandon the
-    // names, and abandoning them leaks one set per reload - which an author
-    // iterating on a theme does dozens of times in a sitting.
-    if (im.artReload.exchange(false, std::memory_order_relaxed)) {
-        for (auto& kv : im.texs)
-            if (kv.second.id) g.DeleteTextures(1, &kv.second.id);
-        im.texs.clear();
-        im.vramTex.set(0);
-        im.texCache.invalidate();
-        im.warmDone = 0;
-        // Fonts are deliberately kept: a .fnt is not something anyone iterates
-        // on, and re-decoding an atlas per reload would be pure cost.
-    }
+    im.beginFrame();
 
     // ---- save -------------------------------------------------------------
     // Verified, not assumed: the attrib stack is only guaranteed 16 deep, and a
@@ -711,106 +894,7 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
         return false;
     }
 
-    // ---- one texture unit, and it is unit 0 -------------------------------
-    // THE SECOND FAILURE THIS BACKEND CANNOT FEEL. Every texturing call below
-    // is PER-UNIT, and "unit 0" is an assumption about the game unless we make
-    // it a statement about our draw. Being wrong about it raises no GL error,
-    // so the error check at the bottom never fires and the HUD never falls back
-    // - it just comes out wrong.
-    //
-    // CLIENT_ACTIVE_TEXTURE is the vicious one. glTexCoordPointer feeds the
-    // CLIENT-active unit, so with the game leaving it on unit 1 our UVs go to a
-    // unit that is not drawing and unit 0 samples every quad at the CURRENT
-    // texcoord - ONE CONSTANT TEXEL for the whole frame. That does not read as a
-    // blank HUD, which would be obvious; it reads as a HUD in roughly the right
-    // colours in which every glyph and icon is a solid block, because a flat
-    // sprite survives being reduced to one of its own texels and a glyph atlas
-    // does not.
-    //
-    // Units ABOVE 0 matter too: fixed-function applies every ENABLED unit in
-    // turn, so one the game left on both modulates our fragments with its
-    // texture and reads its own coord array, which our vertices do not feed.
-    //
-    // All of it is inside the two pushes above - ACTIVE_TEXTURE belongs to
-    // GL_TEXTURE_BIT and CLIENT_ACTIVE_TEXTURE to GL_CLIENT_VERTEX_ARRAY_BIT -
-    // so it is ours to set and the pops put it back.
-    // Read for the LOG, not to restore from - both pushes above are verified to
-    // have taken, so putting these back is theirs. What the game leaves here is
-    // the single most useful thing a field report can carry about this backend,
-    // and it costs two queries a frame.
-    GLint prevClientUnit = static_cast<GLint>(GL_TEXTURE0);
-    GLint prevUnit = static_cast<GLint>(GL_TEXTURE0);
-    int enabledUnitMask = 0;     // diagnostics only; see the one-shot log below
-    if (im.activeTexture) {
-        g.GetIntegerv(GL_ACTIVE_TEXTURE, &prevUnit);
-        g.GetIntegerv(GL_CLIENT_ACTIVE_TEXTURE, &prevClientUnit);
-        // Descending, so both loops END with unit 0 selected.
-        for (int u = im.texUnits - 1; u >= 0; --u) {
-            im.activeTexture(static_cast<GLenum>(GL_TEXTURE0 + u));
-            if (u > 0) {
-                if (!im.loggedIncoming) {
-                    GLint on = 0;
-                    g.GetIntegerv(GL_TEXTURE_2D, &on);
-                    // Only the low bits are reportable: texUnits can be 64 now,
-                    // and shifting an int by >= 31 is undefined - on exactly the
-                    // drivers the clamp comment anticipates.
-                    if (on && u < 31) enabledUnitMask |= (1 << u);
-                }
-                g.Disable(GL_TEXTURE_2D);
-            }
-            // AND ITS COORD ARRAY. Disabling a unit's texturing does not stop
-            // glDrawArrays from DEREFERENCING an enabled GL_TEXTURE_COORD_ARRAY
-            // on it: enabled client arrays are fetched, and whether a driver
-            // skips a unit that is not texturing is an optimisation, not a
-            // promise. The game leaves CLIENT_ACTIVE_TEXTURE on unit 7 (measured,
-            // see the log line below), so its array is very likely enabled with a
-            // pointer into ITS vertex data - which our 36k-vertex draw would then
-            // read past the end of. Restored by the client-attrib pop.
-            im.clientActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + u));
-            if (u > 0) g.DisableClientState(GL_TEXTURE_COORD_ARRAY);
-        }
-    }
-
-    // Log ONCE what the game actually handed us, BEFORE the disables below
-    // change any of it. None of this state announces itself - no error, no
-    // warning, just a wrong picture - so a machine unlike the author's has to be
-    // diagnosable from the log alone. Every value here is a "0" on a context
-    // that would have rendered correctly without the block above, which makes
-    // the line worth reading rather than noise.
-    if (!im.loggedIncoming) {
-        im.loggedIncoming = true;
-        GLint fog = 0, gen = 0, logic = 0, stip = 0, poly[2] = { 0, 0 };
-        // Whether the game gave us a MULTISAMPLE framebuffer to draw into, which
-        // is the only thing that decides if enabling GL_MULTISAMPLE below can do
-        // anything at all. sampleBuffers=0 means the player has AA off in the
-        // game and no amount of state-setting on our side will smooth the map
-        // ribbon's angled quads - the answer there is to feather the ribbon
-        // itself, which works on any renderer. Logged because "I can't see a
-        // difference" is otherwise indistinguishable between "it did nothing"
-        // and "there was nothing for it to do".
-        GLint sampleBufs = 0, samples = 0;
-        if (im.version >= 13) {
-            g.GetIntegerv(GL_SAMPLE_BUFFERS, &sampleBufs);
-            g.GetIntegerv(GL_SAMPLES, &samples);
-        }
-        // GetIntegerv rather than glIsEnabled: one fewer entry point to bind for
-        // a line that runs once, and it is already resolved.
-        g.GetIntegerv(GL_FOG, &fog);
-        g.GetIntegerv(GL_TEXTURE_GEN_S, &gen);
-        g.GetIntegerv(GL_COLOR_LOGIC_OP, &logic);
-        g.GetIntegerv(GL_POLYGON_STIPPLE, &stip);
-        g.GetIntegerv(GL_POLYGON_MODE, poly);
-        DEBUG_INFO_F("hudgl: incoming context state - activeUnit=%d clientActiveUnit=%d "
-                     "otherUnitsEnabled=0x%02x (of %d) clipPlanes=%d fog=%d texGenS=%d "
-                     "logicOp=%d polyStipple=%d polyMode=0x%04x sampleBuffers=%d samples=%d",
-                     static_cast<int>(prevUnit) - static_cast<int>(GL_TEXTURE0),
-                     static_cast<int>(prevClientUnit) - static_cast<int>(GL_TEXTURE0),
-                     enabledUnitMask, im.texUnits, im.clipPlanes,
-                     static_cast<int>(fog), static_cast<int>(gen),
-                     static_cast<int>(logic), static_cast<int>(stip),
-                     static_cast<unsigned>(poly[0]),
-                     static_cast<int>(sampleBufs), static_cast<int>(samples));
-    }
+    im.isolateTextureUnits();
 
     // ---- build, INSIDE the save -------------------------------------------
     // The build is what triggers every decode and every glTexImage2D upload,
@@ -834,66 +918,7 @@ bool Renderer::render(const hudsw::Frame& frame, int w, int h,
     // No glOrtho: the batcher already emits NDC, and identity matrices are what
     // make that true for GL as well as D3D (both put clip-space y=+1 at the top).
 
-    // ---- state for our draw ----------------------------------------------
-    // DepthMask and StencilMask matter more than the tests they pair with: with
-    // depth TEST off, depth WRITES still happen unless masked, which would
-    // punch a hole in a scene rendered after the callback.
-    g.Disable(GL_DEPTH_TEST);   g.DepthMask(0);
-    g.Disable(GL_STENCIL_TEST); g.StencilMask(0);
-    g.Disable(GL_CULL_FACE);
-    g.Disable(GL_LIGHTING);
-    g.Disable(GL_ALPHA_TEST);
-    g.Disable(GL_SCISSOR_TEST);
-    // Same class as the texture units: each of these alters a textured, blended
-    // triangle without raising a single GL error, so leaving it at "whatever the
-    // game had" is a silent-wrong, not a fallback. Fixed-function state we
-    // depend on is state we set - the list is the fragment pipeline, not the
-    // ones that have bitten us.
-    g.Disable(GL_FOG);              // tints every fragment toward the fog colour
-    g.Disable(GL_COLOR_LOGIC_OP);   // replaces blending outright
-    g.Disable(GL_POLYGON_STIPPLE);  // punches a pattern of holes through the HUD
-    g.Disable(GL_TEXTURE_GEN_S);    // texgen REPLACES the UVs we just supplied
-    g.Disable(GL_TEXTURE_GEN_T);
-    g.Disable(GL_TEXTURE_GEN_R);
-    g.Disable(GL_TEXTURE_GEN_Q);
-    for (int i = 0; i < im.clipPlanes; ++i)
-        g.Disable(static_cast<GLenum>(GL_CLIP_PLANE0 + i));   // clips our quads away
-    if (im.version >= 13) {         // GATED: the sample caps are GL 1.3
-        // ENABLED, where everything around it is disabled: this is the one
-        // piece of inherited state we would WANT rather than remove, and
-        // leaving it inherited means taking whatever the game had left set.
-        //
-        // MEASURED TO DO NOTHING IN MX BIKES, and that is worth knowing before
-        // anyone tries to smooth the map ribbon this way. The diagnostic line
-        // above reports GL_SAMPLE_BUFFERS/GL_SAMPLES, and the field answer is
-        // sampleBuffers=0 samples=0 - in a WINDOW, in FULLSCREEN, and with the
-        // game's own antialiasing set to 16x. The game resolves its multisample
-        // target before the Draw callback, so the framebuffer we are handed has
-        // no samples to work with. Which also means the ENGINE path cannot
-        // antialias our quads either: it draws into the same buffer.
-        //
-        // Kept anyway, for three cheap reasons: it is one call against a
-        // frame budget it cannot measurably dent, it is the correct answer to
-        // an otherwise inherited cap (the class of bug the texture-unit block
-        // above exists for), and the other PiBoSo titles - or a
-        // later MX Bikes - may hand us a multisampled buffer. Do not read its
-        // presence as evidence the map ribbon is antialiased; it is not.
-        // Smoothing those quads needs geometry we emit ourselves (a full-alpha
-        // core plus fading edge strips), which is not built.
-        g.Enable(GL_MULTISAMPLE);
-        g.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);   // dithers glyph coverage into holes
-        g.Disable(GL_SAMPLE_ALPHA_TO_ONE);
-        g.Disable(GL_SAMPLE_COVERAGE);
-    }
-    g.PolygonMode(GL_FRONT_AND_BACK, GL_FILL);    // a wireframe HUD is still silent
-    g.ColorMask(1, 1, 1, 1);
-    g.Enable(GL_BLEND);
-    g.BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);   // straight alpha over an opaque frame
-    g.Enable(GL_TEXTURE_2D);
-    g.TexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    // The vertex colour array supplies per-vertex colour, but glColor is the
-    // fallback if a driver ignores the array; white keeps MODULATE neutral.
-    g.Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+    im.setDrawState();
 
     // Client arrays need no bound VBO and no bound VAO. Neither is covered by
     // glPushClientAttrib, and with a VBO bound glVertexPointer reads its pointer

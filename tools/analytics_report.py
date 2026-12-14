@@ -50,6 +50,7 @@ except ImportError:
     resource = None
 
 try:
+    import numpy as np
     import pandas as pd
 except ImportError:
     sys.exit("error: pandas is required (pip install -r tools/requirements.txt)")
@@ -980,6 +981,13 @@ def build(df, out_dir, snap_hist=None):
     tiles = [
         ("Unique installs", "{:,}".format(installs)),
     ]
+    # Monthly active players beside the lifetime total: the industry's headline
+    # "how many players" figure (MAU), from the last full 30-day window on the
+    # axis. Absent rather than wrong when no window is complete yet.
+    axis["active"] = active_players(started, axis)
+    mau_now = next((v for v in reversed(axis["active"][30]) if v is not None), None)
+    if mau_now is not None:
+        tiles.append(("Monthly active players", "{:,}".format(mau_now)))
     # Downloads beside Installs, as the two measures of reach: every download of
     # the plugin from GitHub (the in-plugin updater included) against every
     # install that ever reported. Releases says how long the project has been
@@ -1295,6 +1303,37 @@ def avg_active_per_day(started, axis):
     return sum(int(by_day.get(d, 0)) for d in plotted) / len(plotted)
 
 
+def active_players(started, axis, spans=(30, 7)):
+    """Distinct installs launching in the `span` days up to each day of the axis:
+    the monthly and weekly active players (MAU/WAU), as {span: [value per axis
+    day]}. A window counts only when every day in it is OBSERVED (axis["observed"]:
+    no collection gap, no partial edge day), so its value is None otherwise -- a
+    window that reaches into an outage or past the first export undercounts, and a
+    falling line there would read as players leaving. The daily figure is the
+    span-1 case and is not computed here: dau_all in _activity already has it.
+    """
+    observed = set(axis["observed"])
+    days = axis["days"]
+    if not len(started) or not days:
+        return {n: [None] * len(days) for n in spans}
+    codes, _ = pd.factorize(started["install_id"])
+    per_day = {}
+    for d, idx in started.groupby("date").indices.items():
+        per_day[d] = np.unique(codes[idx])
+    out = {}
+    for n in spans:
+        vals = []
+        for i in range(len(days)):
+            window = days[max(0, i - n + 1):i + 1]
+            if len(window) < n or any(w not in observed for w in window):
+                vals.append(None)
+                continue
+            vals.append(int(len(np.unique(np.concatenate([per_day.get(w, np.empty(0, dtype=codes.dtype))
+                                                           for w in window])))))
+        out[n] = vals
+    return out
+
+
 def breakdown(r, label, unit, pairs, total, note=None):
     """A breakdown -- category, count, share -- as a TABLE.
 
@@ -1436,6 +1475,34 @@ def _activity(r, df, started, sessions, axis):
                 "Active installs, new versus returning")
         r.w("> The first weeks are existing users upgrading, not new ones; averages use the "
             "last {} full days.".format(len(recent)), "")
+
+    # ACTIVE PLAYERS over time: the monthly and weekly distinct installs (MAU/WAU)
+    # beside the daily count, the three figures "active players" usually means.
+    # Weekly falls first and hardest in a dip, monthly barely moves: that gap is
+    # what tells regulars taking a break from players leaving. Same-unit series,
+    # so one linear axis; the figure line gives the latest full window and the
+    # stickiness ratio (average day over the month, DAU/MAU).
+    act = axis.get("active") or active_players(started, axis)
+    mau, wau = act[30], act[7]
+    last = next((i for i in range(len(days) - 1, -1, -1) if mau[i] is not None), None)
+    if last is not None:
+        month = days[last - 29:last + 1]
+        avg_day = sum(int(dau_all.get(d, 0)) for d in month) / len(month)
+        r.figures(("- **active players, last 30 days (to {}):** {:,} monthly" + FIG_SEP +
+                   "{:,} weekly (last 7 days)" + FIG_SEP + "{:,.0f} on an average day" +
+                   FIG_SEP + "DAU/MAU {:.2f}")
+                  .format(days[last].strftime("%m-%d"), mau[last], wau[last], avg_day,
+                          avg_day / mau[last]))
+        daily = [None if d in dark_days else int(dau_all.get(d, 0)) for d in days]
+        r.chart("activity_active_players.svg",
+                svg.lines("Active players", xlabels,
+                          [("Monthly (last 30 days)", mau, svg.PALETTE[0]),
+                           ("Weekly (last 7 days)", wau, svg.PALETTE[1]),
+                           ("Daily", daily, svg.PALETTE[2])],
+                          subtitle="distinct installs launching in the 30 days, the 7 days and the "
+                                   "day up to each date",
+                          gaps=gap_bands, annotate="ends", end_room=ACTIVITY_END_ROOM),
+                "Active players: monthly, weekly and daily")
 
     # DOWNLOADS, the second measure of reach, in the same two shapes as installs
     # above: the running total, then the day by day. Their own charts, not lines on
@@ -2670,6 +2737,16 @@ def selftest():
     # Twenty observed days: nobody has had 30 days to come back yet.
     assert curve_short == [] and n_short == 0, \
         "an install the window cannot yet measure must be left out, not read as churn"
+    # Active players over a window: distinct installs, each counted once however
+    # many days it launched, and no value for a window that is short or reaches
+    # an unobserved day (day 5 here), where an undercount would read as churn.
+    _days = [d0 + timedelta(days=i) for i in range(10)]
+    _st = pd.DataFrame({"install_id": ["a", "a", "b", "c", "a", "d"],
+                        "date": [_days[0], _days[1], _days[1], _days[2], _days[8], _days[9]]})
+    _act = active_players(_st, {"days": _days, "observed": [d for d in _days if d != _days[5]]},
+                          spans=(3,))
+    assert _act[3] == [None, None, 3, 3, 1, None, None, None, 1, 2], \
+        "active players must count distinct installs per full observed window: {}".format(_act[3])
     # One row per achievement somebody HOLDS - the fixture's Racer and Tinkerer, and
     # not the 80-odd listed rows nobody has, which were empty bars saying only that the
     # catalogue is new. The count line under the chart carries that instead.

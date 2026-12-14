@@ -6,10 +6,10 @@
 //
 // HOW TO READ evaluate(). It is a PRIORITY LADDER, and the order of its rungs is
 // the logic: each story is tried in turn, and the first one that wins cuts the
-// camera and returns. That is why it stays one long function rather than being
-// split further — the sequence IS the editorial policy, and breaking it into
-// pieces that call each other would hide the one thing a reader needs to see.
-// The rungs, in order:
+// camera and returns. The sequence IS the editorial policy, so evaluate() keeps
+// the ORDER in one place: the rungs too long to read inline are member functions
+// it calls in sequence (passDecisionGates, updateStoryEdges, runNonRaceShow,
+// runRaceShow), and none of them calls another rung. The rungs, in order:
 //
 //   gates            not spectating / throttled / manual camera / rider lock
 //   incident         a fresh crash or a followed rider in trouble (cuts instantly)
@@ -28,8 +28,8 @@
 //
 // What is NOT here, deliberately:
 //   * the self-contained blocks the ladder consults (collectRiders,
-//     detectIncidentSubject, updateSectorBests, runNonRaceShow, scoreRaceStories)
-//     are member functions above — they own the stateful per-rider caches;
+//     detectIncidentSubject, updateSectorBests, scoreRaceStories) are member
+//     functions above — they own the stateful per-rider caches;
 //   * every story-SCORE formula is in director_scoring.h and the overtake/drop
 //     comparisons are in director_detect.h, both pure and unit-tested without a
 //     game (test_director_scoring.cpp / test_director_detect.cpp). The relative
@@ -340,24 +340,22 @@ DirectorManager::StoryScores DirectorManager::scoreRaceStories(
     return out;
 }
 
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
-void DirectorManager::evaluate() {
+// The ladder's first rung: every reason not to decide at all (not spectating,
+// the decision throttle, a manual camera or takeover, a manual rider pick and
+// its grace, a rider lock). False = stop here; true = a live decision, with
+// `now` and `seedOnly` set for the rungs that follow.
+bool DirectorManager::passDecisionGates(long long& now, bool& seedOnly) {
     PluginData& pd = PluginData::getInstance();
 
     // Only direct while spectating/replaying.
     int ds = pd.getDrawState();
     if (ds != PluginConstants::ViewState::SPECTATE && ds != PluginConstants::ViewState::REPLAY) {
         m_wasPaused = true;   // not directing -> next live eval re-seeds, fires nothing stale
-        return;
+        return false;
     }
-    // Race vs non-race is the only session distinction the director cares about: a race
-    // has on-track position battles to ride; every non-race (practice/qualify/warmup) is
-    // a timing show handled identically below. The shared front matter (manual yield,
-    // rider snapshot, incidents) applies to both; the scoring branches on this.
-    const bool isRace = pd.isRaceSession();
 
-    long long now = nowMs();
-    if (now - m_lastDecisionMs < kDecisionIntervalMs) return;  // coalesce (throttles everything below)
+    now = nowMs();
+    if (now - m_lastDecisionMs < kDecisionIntervalMs) return false;  // coalesce (throttles everything below)
     m_lastDecisionMs = now;
 
     // seedOnly: was the director paused (manual cam / takeover / override / hold / not
@@ -367,7 +365,7 @@ void DirectorManager::evaluate() {
     // pessimistically here and cleared only once we reach live detection below, so any
     // early-return pause path leaves it set. (An explicit flag, not a time gap: a quiet
     // race stretch with no notifications is NOT a pause and must not swallow a real edge.)
-    const bool seedOnly = m_wasPaused;
+    seedOnly = m_wasPaused;
     m_wasPaused = true;
 
     // Yield while the broadcaster is hand-flying the camera (Orbit/Free/Free-Roam) or
@@ -376,7 +374,7 @@ void DirectorManager::evaluate() {
     // quiet); when resume fires there it sets m_reclaiming and calls evaluate() to make
     // the fresh cut - the only path that proceeds past a live manual camera.
     SpectateHandler& spectate = SpectateHandler::getInstance();
-    if ((spectate.isManualCameraActive() || m_takeoverActive) && !m_reclaiming) return;
+    if ((spectate.isManualCameraActive() || m_takeoverActive) && !m_reclaiming) return false;
     const bool reclaiming = m_reclaiming;
     m_reclaiming = false;
 
@@ -416,7 +414,7 @@ void DirectorManager::evaluate() {
             logDirectorEvent(msg);
         }
     }
-    if (now < m_manualOverrideUntilMs) return;  // respect the human
+    if (now < m_manualOverrideUntilMs) return false;  // respect the human
 
     // Forced rotation off means TV cameras only. pickShot pins every CUT to Auto/
     // Trackside, but two states hold a camera without ever cutting again: a rider lock
@@ -454,56 +452,19 @@ void DirectorManager::evaluate() {
                 DEBUG_INFO_F("Director: locked camera -> %s", cameraRoleName(next));
             }
         }
-        return;   // subject stays pinned either way
+        return false;   // subject stays pinned either way
     }
+    return true;
+}
 
-    // Snapshot racing riders.
-    const SessionData& sd = pd.getSessionData();
-    std::vector<Rider> riders = collectRiders();
-    if (riders.empty()) return;
-
-    // Lull round-robin. When the director has held a shot for the full max-shot but there's no
-    // real story to cut to (a quiet race sitting on the leader, or a non-race sitting on the
-    // pace-setter), it dips to the NEXT rider so the camera never gets stuck and everyone gets
-    // some airtime. Cycles through the field (skipping the current subject and the baseline we
-    // return to), advancing a cursor per dip. Returns -1 for a one-rider field. Only ever used
-    // as the last-resort variety pick — a real story always outranks it — and never during the
-    // finish lock (the caller gates that), so it can't pull the camera off anything that matters.
-    auto nextAirtimeSubject = [&](int currentSubject, int baselineNum) -> int {
-        // Round-robin by RACE NUMBER (stable rider identity), not by grid position:
-        // anchoring the cursor on a rider's *position* means a mid-race shuffle re-seeds
-        // the walk (a leader that drops to 2nd, say), so riders get re-shown or skipped.
-        // The walk itself lives in DirectorManager::pickNextAirtimeNum (header-only, so
-        // it's unit-tested in isolation). Only the last-resort variety pick calls this,
-        // and only on a lull dip (every several seconds at most), so gathering the race
-        // numbers here is off the hot path. See test_director_airtime.cpp.
-        std::vector<int> raceNums;
-        raceNums.reserve(riders.size());
-        for (const Rider& r : riders) raceNums.push_back(r.raceNum);
-        return DirectorManager::pickNextAirtimeNum(raceNums, currentSubject, baselineNum, m_lastAirtimeNum);
-    };
-
-    // Is the rider we are currently following still racing?
-    bool currentPresent = false;
-    bool currentFinished = false;
-    for (const Rider& r : riders) {
-        if (r.raceNum == m_currentSubject) { currentPresent = true; currentFinished = r.finished; break; }
-    }
-
-    const Rider& leader = riders.front();
-
-    // ---- Story interrupts (crashes, fastest lap) -------------------------------
-    // These steer the subject past the normal scoring. The per-rider caches below
-    // are refreshed every eval (seeded on first sight) so enabling a toggle
-    // mid-race never replays a backlog of earlier events. We have passed every pause
-    // gate, so this is a live decision: clear the pause flag (seedOnly captured it above).
-    m_wasPaused = false;
-    const int kTrackside = static_cast<int>(SpectateHandler::CameraRole::TRACKSIDE);
-
-    const int crashSubject = detectIncidentSubject(riders, now, seedOnly, currentPresent, currentFinished);
-
+// Refresh the edge-detected stories every live eval, whether or not they cut:
+// the overall fastest lap (returns true when it just improved, holder in
+// `fastestHolder`), the overtake reward and the drop window.
+bool DirectorManager::updateStoryEdges(const std::vector<Rider>& riders, long long now,
+                                       bool seedOnly, bool isRace, int& fastestHolder) {
     // Overall fastest lap: holder, and whether it just improved this eval.
-    int fastestHolder = -1, fastestMs = INT_MAX;
+    fastestHolder = -1;
+    int fastestMs = INT_MAX;
     for (const Rider& r : riders) {
         if (r.bestLapMs > 0 && r.bestLapMs < fastestMs) { fastestMs = r.bestLapMs; fastestHolder = r.raceNum; }
     }
@@ -571,88 +532,19 @@ void DirectorManager::evaluate() {
         m_dropBasePos.clear();
         m_dropWindowStartMs = 0;
     }
+    return freshFastest;
+}
 
-    // Incident interrupt (highest priority): a fresh crash cuts immediately (forced
-    // Trackside to frame the off) and pins the shot. While pinned, extend the hold
-    // as long as the rider stays a confirmed hazard (down / wrong-way on track), up
-    // to a hard cap so a rider stuck in the gravel can't trap the camera forever.
-    if (crashSubject >= 0) {
-        cutTo(crashSubject, false, now, kTrackside, SHOT_INCIDENT, -1, nullptr, "incident");
-        armHold(SHOT_INCIDENT, now, holdMs());
-        return;
-    }
-    if (holdActive(SHOT_INCIDENT, now, currentPresent)) {
-        // Hold the incident shot - the held rider is m_currentSubject (currentPresent
-        // dropping ends the hold and cuts away below). Extend while they stay a confirmed
-        // hazard (down / wrong-way), up to the hard cap from the shot's start.
-        bool stillHazard = m_followIncidents &&
-                           pd.getRiderHazardType(m_currentSubject) != HazardType::None;
-        if (stillHazard && (now - m_holdStartMs) < incidentMaxMs())
-            m_holdUntilMs = std::min(now + holdMs(), m_holdStartMs + incidentMaxMs());
-        return;
-    }
-
-    // Fastest-lap celebration (yields to incidents): flash to the rider who just set
-    // the overall fastest lap, then hold the shot briefly. Honors the Min-shot floor so
-    // a flurry of fastest laps (early race / qualifying) doesn't machine-gun the camera -
-    // only an incident cuts instantly. A skipped flash is fine: the rider keeps the lap.
-    if (m_followFastestLap && freshFastest && fastestHolder != m_currentSubject
-        && (now - m_shotStartMs) >= minShotMs()) {
-        cutTo(fastestHolder, false, now, kTrackside, SHOT_FASTEST, -1, nullptr, "fastest");
-        armHold(SHOT_FASTEST, now, holdMs());
-        return;
-    }
-    if (holdActive(SHOT_FASTEST, now, currentPresent)) return;  // hold the celebration (while trackable)
-
-    // ---- Hot-lap "fastest sectors" detection (baseline tracked in both session types) --
-    // A rider who just beat the SESSION best INDIVIDUAL sector time (S1, S2 or S3) is on
-    // a hot lap. Individual sectors come from the live cumulative splits: S1 = split1,
-    // S2 = split2-split1, S3 = split3-split2. RaceSplit fires field-wide, so the splits
-    // are available mid-lap in every session type. The deepest sector improved wins (most
-    // recent), best current rank breaks ties. The first sample in each sector only seeds
-    // the baseline (no cut), as does any eval after a pause (seedOnly). The baseline loop
-    // always runs (even for out-lap riders, and even when "Fastest sectors" is off) so the
-    // records stay current; only the *cut* is gated. A cut requires the rider to be on a
-    // genuine flying lap - past their out-lap (numLaps >= 1), which also guarantees the
-    // session already has a completed-lap reference - so nothing fires before there is a
-    // real time on the board. The resulting paceSubject only drives a CUT in the non-race
-    // branch below (fastest sectors is a non-race-only story); in a race the baseline is
-    // still tracked here so a session transition is seamless, but paceSubject goes unused.
-    int paceSplit = -1;
-    const int paceSubject = updateSectorBests(riders, seedOnly, paceSplit);
-    // NON-RACE ONLY: pace is THE story - a priority interrupt that rides the hot lap
-    // (Trackside) and preempts the pace-setter baseline below. It's a stopwatch session,
-    // so chasing session-best sectors IS the show. In a RACE it's deliberately not a
-    // story at all (too granular - see the race branch), so position battles own the
-    // camera and Finish lock owns the closing laps.
-    if (!isRace && m_followPace && paceSubject >= 0) {
-        // Swapping to a different hot-lap rider is a cut, so it honors the Min-shot floor
-        // (only an incident cuts instantly). Re-arming the hold on the SAME rider isn't a
-        // cut, so it always passes - we keep riding their lap as they string splits.
-        const bool wouldCut = (paceSubject != m_currentSubject || m_currentShotType != SHOT_PACE);
-        if (!wouldCut || (now - m_shotStartMs) >= minShotMs()) {
-            if (wouldCut) cutTo(paceSubject, false, now, kTrackside, SHOT_PACE, -1, nullptr, "pace");
-            armHold(SHOT_PACE, now, holdMs());
-            m_currentPaceSplit = paceSplit;  // remember which sector for the overlay caption
-            return;
-        }
-        // Too soon to swap riders - fall through and hold the current shot.
-    }
-    if (!isRace && m_followPace && holdActive(SHOT_PACE, now, currentPresent)) return;  // ride the hot lap
-
-    // ---- Non-race timing show -------------------------------------------------
-    // Practice/qualifying/warmup: no on-track battles for position (rank is by best
-    // lap), so after the shared stories above the director sits on the session
-    // pace-setter with the usual variety pacing, keeping a stopwatch session moving.
-    if (!isRace) {
-        // The pace-setter is the floor, unless forced rotation is off - then it's the
-        // broadcaster's own rider, and runNonRaceShow's "return" cut hands the camera
-        // back to them after each hot-lap story instead of to the fastest man on track.
-        runNonRaceShow(now, currentPresent,
-                       pickBaselineSubject(riders, forcedRotation(), m_homeSubject, leader.raceNum),
-                       nextAirtimeSubject);
-        return;
-    }
+// The race rungs after the interrupts: score the stories, apply the finish
+// lock, then the pacing (min-shot floor, max-shot variety, round-robin
+// airtime). Terminal, like runNonRaceShow: it cuts as needed and evaluate()
+// returns.
+void DirectorManager::runRaceShow(const std::vector<Rider>& riders, long long now,
+                                  bool currentPresent,
+                                  const std::function<int(int, int)>& nextAirtimeSubject) {
+    const SessionData& sd = PluginData::getInstance().getSessionData();
+    const Rider& leader = riders.front();
+    const int kTrackside = static_cast<int>(SpectateHandler::CameraRole::TRACKSIDE);
 
     // Score candidate stories. best = highest overall; alt = highest whose subject
     // differs from the current one (used to force variety past maxShot). The camera
@@ -822,4 +714,149 @@ void DirectorManager::evaluate() {
         cutTo(targetSubject, targetIsBattle, now, finishRole, shotFor(targetSubject), targetPartner,
               groupFor(targetSubject, targetIsBattle), reason);
     }
+}
+
+void DirectorManager::evaluate() {
+    PluginData& pd = PluginData::getInstance();
+
+    long long now = 0;
+    bool seedOnly = false;
+    if (!passDecisionGates(now, seedOnly)) return;
+
+    // Race vs non-race is the only session distinction the director cares about: a race
+    // has on-track position battles to ride; every non-race (practice/qualify/warmup) is
+    // a timing show handled identically below. The shared front matter (manual yield,
+    // rider snapshot, incidents) applies to both; the scoring branches on this.
+    const bool isRace = pd.isRaceSession();
+
+    // Snapshot racing riders.
+    std::vector<Rider> riders = collectRiders();
+    if (riders.empty()) return;
+
+    // Lull round-robin. When the director has held a shot for the full max-shot but there's no
+    // real story to cut to (a quiet race sitting on the leader, or a non-race sitting on the
+    // pace-setter), it dips to the NEXT rider so the camera never gets stuck and everyone gets
+    // some airtime. Cycles through the field (skipping the current subject and the baseline we
+    // return to), advancing a cursor per dip. Returns -1 for a one-rider field. Only ever used
+    // as the last-resort variety pick — a real story always outranks it — and never during the
+    // finish lock (the caller gates that), so it can't pull the camera off anything that matters.
+    auto nextAirtimeSubject = [&](int currentSubject, int baselineNum) -> int {
+        // Round-robin by RACE NUMBER (stable rider identity), not by grid position:
+        // anchoring the cursor on a rider's *position* means a mid-race shuffle re-seeds
+        // the walk (a leader that drops to 2nd, say), so riders get re-shown or skipped.
+        // The walk itself lives in DirectorManager::pickNextAirtimeNum (header-only, so
+        // it's unit-tested in isolation). Only the last-resort variety pick calls this,
+        // and only on a lull dip (every several seconds at most), so gathering the race
+        // numbers here is off the hot path. See test_director_airtime.cpp.
+        std::vector<int> raceNums;
+        raceNums.reserve(riders.size());
+        for (const Rider& r : riders) raceNums.push_back(r.raceNum);
+        return DirectorManager::pickNextAirtimeNum(raceNums, currentSubject, baselineNum, m_lastAirtimeNum);
+    };
+
+    // Is the rider we are currently following still racing?
+    bool currentPresent = false;
+    bool currentFinished = false;
+    for (const Rider& r : riders) {
+        if (r.raceNum == m_currentSubject) { currentPresent = true; currentFinished = r.finished; break; }
+    }
+
+    const Rider& leader = riders.front();
+
+    // ---- Story interrupts (crashes, fastest lap) -------------------------------
+    // These steer the subject past the normal scoring. The per-rider caches below
+    // are refreshed every eval (seeded on first sight) so enabling a toggle
+    // mid-race never replays a backlog of earlier events. We have passed every pause
+    // gate, so this is a live decision: clear the pause flag (seedOnly captured it above).
+    m_wasPaused = false;
+    const int kTrackside = static_cast<int>(SpectateHandler::CameraRole::TRACKSIDE);
+
+    const int crashSubject = detectIncidentSubject(riders, now, seedOnly, currentPresent, currentFinished);
+
+    int fastestHolder = -1;
+    const bool freshFastest = updateStoryEdges(riders, now, seedOnly, isRace, fastestHolder);
+
+    // Incident interrupt (highest priority): a fresh crash cuts immediately (forced
+    // Trackside to frame the off) and pins the shot. While pinned, extend the hold
+    // as long as the rider stays a confirmed hazard (down / wrong-way on track), up
+    // to a hard cap so a rider stuck in the gravel can't trap the camera forever.
+    if (crashSubject >= 0) {
+        cutTo(crashSubject, false, now, kTrackside, SHOT_INCIDENT, -1, nullptr, "incident");
+        armHold(SHOT_INCIDENT, now, holdMs());
+        return;
+    }
+    if (holdActive(SHOT_INCIDENT, now, currentPresent)) {
+        // Hold the incident shot - the held rider is m_currentSubject (currentPresent
+        // dropping ends the hold and cuts away below). Extend while they stay a confirmed
+        // hazard (down / wrong-way), up to the hard cap from the shot's start.
+        bool stillHazard = m_followIncidents &&
+                           pd.getRiderHazardType(m_currentSubject) != HazardType::None;
+        if (stillHazard && (now - m_holdStartMs) < incidentMaxMs())
+            m_holdUntilMs = std::min(now + holdMs(), m_holdStartMs + incidentMaxMs());
+        return;
+    }
+
+    // Fastest-lap celebration (yields to incidents): flash to the rider who just set
+    // the overall fastest lap, then hold the shot briefly. Honors the Min-shot floor so
+    // a flurry of fastest laps (early race / qualifying) doesn't machine-gun the camera -
+    // only an incident cuts instantly. A skipped flash is fine: the rider keeps the lap.
+    if (m_followFastestLap && freshFastest && fastestHolder != m_currentSubject
+        && (now - m_shotStartMs) >= minShotMs()) {
+        cutTo(fastestHolder, false, now, kTrackside, SHOT_FASTEST, -1, nullptr, "fastest");
+        armHold(SHOT_FASTEST, now, holdMs());
+        return;
+    }
+    if (holdActive(SHOT_FASTEST, now, currentPresent)) return;  // hold the celebration (while trackable)
+
+    // ---- Hot-lap "fastest sectors" detection (baseline tracked in both session types) --
+    // A rider who just beat the SESSION best INDIVIDUAL sector time (S1, S2 or S3) is on
+    // a hot lap. Individual sectors come from the live cumulative splits: S1 = split1,
+    // S2 = split2-split1, S3 = split3-split2. RaceSplit fires field-wide, so the splits
+    // are available mid-lap in every session type. The deepest sector improved wins (most
+    // recent), best current rank breaks ties. The first sample in each sector only seeds
+    // the baseline (no cut), as does any eval after a pause (seedOnly). The baseline loop
+    // always runs (even for out-lap riders, and even when "Fastest sectors" is off) so the
+    // records stay current; only the *cut* is gated. A cut requires the rider to be on a
+    // genuine flying lap - past their out-lap (numLaps >= 1), which also guarantees the
+    // session already has a completed-lap reference - so nothing fires before there is a
+    // real time on the board. The resulting paceSubject only drives a CUT in the non-race
+    // branch below (fastest sectors is a non-race-only story); in a race the baseline is
+    // still tracked here so a session transition is seamless, but paceSubject goes unused.
+    int paceSplit = -1;
+    const int paceSubject = updateSectorBests(riders, seedOnly, paceSplit);
+    // NON-RACE ONLY: pace is THE story - a priority interrupt that rides the hot lap
+    // (Trackside) and preempts the pace-setter baseline below. It's a stopwatch session,
+    // so chasing session-best sectors IS the show. In a RACE it's deliberately not a
+    // story at all (too granular - see the race branch), so position battles own the
+    // camera and Finish lock owns the closing laps.
+    if (!isRace && m_followPace && paceSubject >= 0) {
+        // Swapping to a different hot-lap rider is a cut, so it honors the Min-shot floor
+        // (only an incident cuts instantly). Re-arming the hold on the SAME rider isn't a
+        // cut, so it always passes - we keep riding their lap as they string splits.
+        const bool wouldCut = (paceSubject != m_currentSubject || m_currentShotType != SHOT_PACE);
+        if (!wouldCut || (now - m_shotStartMs) >= minShotMs()) {
+            if (wouldCut) cutTo(paceSubject, false, now, kTrackside, SHOT_PACE, -1, nullptr, "pace");
+            armHold(SHOT_PACE, now, holdMs());
+            m_currentPaceSplit = paceSplit;  // remember which sector for the overlay caption
+            return;
+        }
+        // Too soon to swap riders - fall through and hold the current shot.
+    }
+    if (!isRace && m_followPace && holdActive(SHOT_PACE, now, currentPresent)) return;  // ride the hot lap
+
+    // ---- Non-race timing show -------------------------------------------------
+    // Practice/qualifying/warmup: no on-track battles for position (rank is by best
+    // lap), so after the shared stories above the director sits on the session
+    // pace-setter with the usual variety pacing, keeping a stopwatch session moving.
+    if (!isRace) {
+        // The pace-setter is the floor, unless forced rotation is off - then it's the
+        // broadcaster's own rider, and runNonRaceShow's "return" cut hands the camera
+        // back to them after each hot-lap story instead of to the fastest man on track.
+        runNonRaceShow(now, currentPresent,
+                       pickBaselineSubject(riders, forcedRotation(), m_homeSubject, leader.raceNum),
+                       nextAirtimeSubject);
+        return;
+    }
+
+    runRaceShow(riders, now, currentPresent, nextAirtimeSubject);
 }

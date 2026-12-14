@@ -324,7 +324,7 @@ float StandingsHud::getColumnHeaderTextX(uint8_t columnIndex, float columnPositi
     return textX;
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
+// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void StandingsHud::renderRiderRow(const DisplayEntry& entry, bool isPlaceholder, float currentY, const ScaledDimensions& dim, int rowIndex) {
 
     const char* placeholder = Placeholders::GENERIC;

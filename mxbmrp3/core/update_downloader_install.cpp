@@ -422,6 +422,7 @@ std::string UpdateDownloader::mapToInstallPath(const std::string& zipFilename) c
     return MXB_DATA_DIR_NAME "\\" + zipFilename;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 bool UpdateDownloader::extractAndInstall(const std::vector<char>& zipData, std::string& outError) {
     std::string pluginDir;
     {

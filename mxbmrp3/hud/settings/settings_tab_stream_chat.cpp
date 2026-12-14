@@ -105,6 +105,7 @@ bool SettingsHud::handleClickTabStreamChat(const ClickRegion& region) {
     return true;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
     StreamChatHud* hud = &HudManager::getInstance().getStreamChatHud();
     TwitchChatManager& twitch = TwitchChatManager::getInstance();

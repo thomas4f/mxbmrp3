@@ -69,6 +69,9 @@ on:
 # one, which is why the tag is cut on this side rather than pushed back.
 permissions:
   contents: write
+  # Read-only, for the "dependency updates still open" summary below.
+  pull-requests: read
+  issues: read
 
 # Serialize mirror runs. Two overlapping pushes would race (the loser is
 # rejected as non-ff — safe, but noisy); queue instead of cancelling so an
@@ -85,7 +88,7 @@ env:
 
 jobs:
   mirror:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       # Guard: this ONLY ever publishes the default branch. workflow_dispatch
@@ -105,8 +108,35 @@ jobs:
             exit 1
           fi
 
+      # Every release passes through here (real releases run in the PUBLIC repo,
+      # which has no Renovate), so this is where a release lists what is still
+      # behind upstream: the open Renovate PRs plus the dashboard, which also
+      # holds the updates held on purpose (WiX). It warns, never fails: a
+      # deliberate hold must not block a release.
+      - name: Dependency updates still open (Renovate)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          prs=$(gh api "repos/$REPO/pulls?state=open&per_page=100" \
+                --jq '.[] | select(.head.ref | startswith("renovate/")) | "- #\(.number) \(.title)\(if .draft then " (draft)" else "" end)"') \
+            || prs="- (could not list pull requests)"
+          dash=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+                 --jq '[.[] | select(.title == "Dependency Dashboard")][0].html_url // empty') || dash=""
+          {
+            echo "## Dependency updates still open"
+            if [ -n "$prs" ]; then echo "$prs"; else echo "None open."; fi
+            echo
+            if [ -n "$dash" ]; then echo "Held and pending updates: [Dependency Dashboard]($dash)"
+            else echo "No Dependency Dashboard issue found (is the Renovate app installed on this repo?)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$prs" ]; then
+            echo "::warning::Renovate PRs are still open; see the job summary before releasing."
+          fi
+
       - name: Checkout the default branch
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # Only the tree of the tip commit is published, but a full checkout is
           # harmless and keeps `git` operations (diff, rev-parse) unrestricted.

@@ -118,6 +118,7 @@ unsigned long GForceWidget::getMagnitudeColor(float magnitude) const {
 }
 
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void GForceWidget::rebuildRenderData() {
     clearStrings();
     m_quads.clear();

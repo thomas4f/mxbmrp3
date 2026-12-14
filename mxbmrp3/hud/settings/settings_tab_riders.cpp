@@ -46,6 +46,7 @@ bool SettingsHud::handleClickTabRiders(const ClickRegion& region) {
 }
 
 // Static member function of SettingsHud
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 BaseHud* SettingsHud::renderTabRiders(SettingsLayoutContext& ctx) {
     ctx.addTabTooltip("riders");
 

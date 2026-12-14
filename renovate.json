@@ -1,0 +1,176 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "The one update bot for this repository (the Mend-hosted Renovate app, installed on the private repo only; inert in the public mirror).",
+    "`ignorePaths` replaces config:recommended's default, which hides **/vendor/** and **/tests/** and so would hide vendored.json and tests/web; check_vendored_manifest.py keeps it that way.",
+    "It raises a PR for every pin: actions (SHA + version comment), runner labels, Node/Python in CI, npm (tests/web), pip (tools/requirements.txt), the vendored C/C++ libraries (mxbmrp3/vendor/vendored.json) and WiX.",
+    "Not tracked, on purpose: NSIS (comes with the ubuntu runner image, which IS tracked), the CodeQL bundle (floats, see tools/install_deps.sh), Font Awesome (icons are taken one at a time, assets/icons/README.md).",
+    "tools/check_vendored_manifest.py checks offline that every regex below still finds its pin."
+  ],
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommitsDisabled"
+  ],
+  "timezone": "UTC",
+  "schedule": [
+    "before 7am on monday"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "ignorePaths": [
+    "**/node_modules/**"
+  ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 7am on the first day of the month"
+    ]
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": [
+      "dependencies",
+      "security"
+    ]
+  },
+  "customDatasources": {
+    "stb-truetype": {
+      "description": "stb tags no releases; its version lives only in the header's banner comment.",
+      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/nothings/stb/master/stb_truetype.h",
+      "format": "plain",
+      "transformTemplates": [
+        "{\"releases\": [releases[$contains(version, \"stb_truetype.h - v\")].{\"version\": $match(version, /v([0-9.]+)/).groups[0]}]}"
+      ]
+    }
+  },
+  "customManagers": [
+    {
+      "customType": "jsonata",
+      "description": "Vendored C/C++ libraries with GitHub releases (every vendored.json dep picks this up by itself).",
+      "fileFormat": "json",
+      "managerFilePatterns": [
+        "/^mxbmrp3/vendor/vendored\\.json$/"
+      ],
+      "matchStrings": [
+        "deps[$not(repoHasReleases = false)].{\"depName\": name, \"packageName\": repo, \"currentValue\": version}"
+      ],
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "jsonata",
+      "description": "stb_truetype (no releases): read through the stb-truetype custom datasource.",
+      "fileFormat": "json",
+      "managerFilePatterns": [
+        "/^mxbmrp3/vendor/vendored\\.json$/"
+      ],
+      "matchStrings": [
+        "deps[name = \"stb_truetype\"].{\"depName\": name, \"packageName\": \"stb-truetype\", \"currentValue\": version}"
+      ],
+      "datasourceTemplate": "custom.stb-truetype",
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "description": "WiX Toolset, pinned in the release workflow, the local MSI script and the licence notice.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/release\\.yml$/",
+        "/^packaging/msi/build_msi\\.ps1$/",
+        "/^THIRD_PARTY_LICENSES\\.md$/"
+      ],
+      "matchStrings": [
+        "dotnet tool install --global wix --version (?<currentValue>[0-9.]+)",
+        "from WiX Toolset (?<currentValue>[0-9.]+)",
+        "wixtoolset/wix/tree/v(?<currentValue>[0-9.]+)"
+      ],
+      "depNameTemplate": "wix",
+      "datasourceTemplate": "nuget"
+    },
+    {
+      "customType": "regex",
+      "description": "The two WiX extensions, installed beside the toolset.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/release\\.yml$/",
+        "/^packaging/msi/build_msi\\.ps1$/"
+      ],
+      "matchStrings": [
+        "(?<depName>WixToolset\\.(?:UI|Util)\\.wixext)/(?<currentValue>[0-9.]+)"
+      ],
+      "datasourceTemplate": "nuget"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "All actions in one PR.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDatasources": [
+        "github-tags",
+        "github-digest"
+      ],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "The web test tools in one PR.",
+      "matchManagers": [
+        "npm"
+      ],
+      "groupName": "web test tools"
+    },
+    {
+      "description": "windows-2022 carries Visual Studio 2022, which the MSVC build is pinned to; a newer image means a new compiler (warnings are errors).",
+      "matchDatasources": [
+        "github-runners"
+      ],
+      "matchPackageNames": [
+        "windows"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "WiX 6 and later need the Open Source Maintenance Fee EULA accepted; 5.0.2 is held on purpose. Approve on the dashboard to get the PR.",
+      "matchPackageNames": [
+        "wix",
+        "WixToolset.UI.wixext",
+        "WixToolset.Util.wixext"
+      ],
+      "groupName": "WiX Toolset",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "A vendored library: this PR bumps vendored.json only, so it opens as a draft until the files are replaced.",
+      "matchFileNames": [
+        "mxbmrp3/vendor/vendored.json"
+      ],
+      "draftPR": true,
+      "addLabels": [
+        "needs-revendor"
+      ],
+      "prBodyNotes": [
+        "**Draft: re-vendor before merging.** Run `python3 tools/revendor.py {{{depName}}}` on this branch and push. Until then the files at the library's `path` are still the old version and the `vendored-manifest` gate fails. stb_truetype: also run `tools/fontgen/regen_shipped.sh` and commit the changed `.fnt` (the `fontgen` gate). Add a changelog line if it ships in the plugin. Renovate stops updating this branch once you push to it."
+      ]
+    },
+    {
+      "description": "Renderer pins: the shipped .tga icons and .fnt fonts are regenerated output, so the PR needs the art regenerated too.",
+      "matchManagers": [
+        "pip_requirements"
+      ],
+      "matchPackageNames": [
+        "Pillow",
+        "cairosvg",
+        "fonttools",
+        "pymupdf"
+      ],
+      "draftPR": true,
+      "addLabels": [
+        "needs-regen"
+      ],
+      "prBodyNotes": [
+        "**Draft: regenerate before merging.** Pillow/cairosvg: rerun `tests/integration/check_icon_reproducibility.sh`'s recipe and commit the changed `mxbmrp3_data/icons/*.tga` (the `icon-repro` gate fails until then). fonttools/pymupdf: run the `outlines2ttf` and `fontgen` gates."
+      ]
+    }
+  ]
+}

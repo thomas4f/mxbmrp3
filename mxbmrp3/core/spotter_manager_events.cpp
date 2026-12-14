@@ -64,6 +64,7 @@ void SpotterManager::resetSessionState() {
     m_pendingFastest = PendingFastest{};
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void SpotterManager::onRaceEvent(EventLogType type, int raceNum,
                                  int focusedRaceNum, int sessionTimeMs,
                                  const EventNumbers& nums) {
@@ -547,6 +548,7 @@ static void debugLogStandingsAt(const PluginData& pd, const char* where) {
 }
 #endif
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void SpotterManager::onRaceSplit(int raceNum, int lapNum, int splitIndex,
                                  int splitTimeMs) {
     if (!m_enabled && !m_subtitles) return;

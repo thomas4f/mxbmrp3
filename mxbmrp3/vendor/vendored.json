@@ -1,5 +1,5 @@
 {
-  "_comment": "Third-party code vendored as COPIED SOURCE (not a package manager), so Dependabot cannot see or update it. The .github/workflows/vendored-deps.yml job checks each 'repo' latest release against 'version' weekly and opens a tracking issue when behind. To update: replace the file(s) at 'path' from upstream, then bump 'version' here. steam_api_minimal.h is a hand-authored minimal subset of the Steamworks SDK headers and is intentionally NOT tracked here.",
+  "_comment": "Third-party code vendored as COPIED SOURCE (not a package manager). Renovate (renovate.json) reads this file and opens a draft PR that bumps 'version' when upstream releases; tools/revendor.py then replaces the file(s) at 'path' on that branch. Drives the release SBOM (tools/gen_sbom.py, with THIRD_PARTY_LICENSES.md) and is checked offline against the vendored sources by tools/check_vendored_manifest.py. steam_api_minimal.h is a hand-authored minimal subset of the Steamworks SDK headers and is intentionally NOT tracked here.",
   "deps": [
     {
       "name": "nlohmann/json",
@@ -11,7 +11,7 @@
     {
       "name": "stb_truetype",
       "repo": "nothings/stb",
-      "version": "1.26",
+      "version": "1.28",
       "path": "mxbmrp3/vendor/stb/stb_truetype.h",
       "shipped": false,
       "repoHasReleases": false,
@@ -20,7 +20,7 @@
     {
       "name": "cpp-httplib",
       "repo": "yhirose/cpp-httplib",
-      "version": "0.67.0",
+      "version": "0.70.0",
       "path": "mxbmrp3/vendor/httplib/httplib.h",
       "shipped": true
     },

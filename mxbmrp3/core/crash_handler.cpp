@@ -111,6 +111,7 @@ int captureBacktrace(CONTEXT* ctxIn, CrashStack::Frame* frames, int maxFrames) {
 int captureBacktrace(CONTEXT*, CrashStack::Frame*, int) { return 0; }
 #endif
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
     // Prevent re-entry. If we're already mid-dump (e.g., MiniDumpWriteDump
     // faulted), bail to the next filter.

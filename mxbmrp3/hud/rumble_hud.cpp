@@ -170,6 +170,7 @@ RumbleHud::Notice RumbleHud::currentNotice() {
     return Notice::NONE;
 }
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void RumbleHud::rebuildRenderData() {
     m_quads.clear();
     clearStrings();

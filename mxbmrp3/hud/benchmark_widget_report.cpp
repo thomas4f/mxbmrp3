@@ -126,188 +126,140 @@ static void appendMachine(std::string& out, double startMemMB, double nowMemMB) 
     out += line;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
-bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPath) const {
-    if (!savePath || savePath[0] == '\0') return false;
-
-    // savePath/mxbmrp3/benchmarks/ -- reports get their own subfolder so they don't
-    // clutter the plugin config root (which holds settings/stats/log). Built by
-    // SettingsManager, which owns the save path; the render-probe sweep writes here too,
-    // through the same accessor rather than spelling the path itself.
-    const std::string dir = SettingsManager::getInstance().getBenchmarksDir();
-    if (dir.empty()) return false;
-
-    // Build file path with timestamp: savePath/mxbmrp3/benchmarks/benchmark_YYYYMMDD_HHMMSS.txt
-    time_t now = time(nullptr);
-    struct tm timeInfo;
-    // localtime_s writes timeInfo (output param); cppcheck can't model that.
-    // cppcheck-suppress uninitvar
-    localtime_s(&timeInfo, &now);
-    char timestamp[64];
-    strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", &timeInfo);
-    char fileTimestamp[20];
-    strftime(fileTimestamp, sizeof(fileTimestamp), "%Y%m%d_%H%M%S", &timeInfo);
-    // ONE FILE PER STINT, named when the stint began: the saves on leaving the
-    // track and at quit rewrite it with the stint so far, and turning the profiler
-    // off writes it a last time -- never a pile of partial copies.
-    const char* stamp = (m_reportStamp[0] != '\0') ? m_reportStamp : fileTimestamp;
-    std::string filePath = dir + "\\benchmark_" + stamp + ".txt";
-
-    // Build the whole report into a string, then hand it to the shared atomic writer (temp
-    // file + MoveFileExA replace) — the same path every persisted file uses. snprintf per line
-    // keeps the exact column formatting the analyzer parses.
-    std::string out;
+// --- RENDER PROBE, only when it is on. A probe run's numbers are meaningless
+// without its configuration, and the configuration lives in the INI, not in the
+// report -- so without it a sweep produces a stack of files that cannot be told
+// apart afterwards. Since the whole point of the probe is to compare runs, the run has
+// to carry its own settings. Off by default, so this block is absent from every
+// ordinary report.
+static void appendRenderProbe(std::string& out) {
     char line[256];
-
-    out += "MXBMRP3 Benchmark Report\n";
-    snprintf(line, sizeof(line), "Version: %s\n", PluginConstants::PLUGIN_VERSION); out += line;
-    snprintf(line, sizeof(line), "Date: %s\n", timestamp); out += line;
-    snprintf(line, sizeof(line), "Snapshot interval: %d frames\n", SNAPSHOT_INTERVAL_FRAMES); out += line;
-
-    // A copy, so the frame still waiting for its next sample can be counted (with
-    // the plugin time known so far) without the record itself changing.
-    FrameTimeStats fs = m_frameStats;
-    if (m_havePendingFrame) {
-        fs.add(m_pendingFrame);
-    }
-    appendSummary(out, fs);
-
-    // 480fps frame budget. Cost is expressed as a share of this so the report is
-    // self-describing — an analyzer doesn't have to know the target out of band.
-    // The shared target -- see PluginConstants::FRAME_BUDGET_US -- so this report, the
-    // graph, run_perf.sh and the docs cannot disagree. NOT re-declared under the same
-    // names: this file has `using namespace PluginConstants`, so a local TARGET_FPS
-    // shadows the global one and MSVC's C4459 is an error here (/WX).
-
-    // --- CONTEXT: makes two reports comparable and attributable to a scenario ----
-    const auto& sd = PluginData::getInstance().getSessionData();
-    int riders = static_cast<int>(PluginData::getInstance().getRaceEntries().size());
-    bool threaded = PluginThread::getInstance().enabled();
-    const char* trackName = (sd.trackName[0] != '\0') ? sd.trackName : "(unknown)";
-    out += "\n=== CONTEXT ===\n";
-    snprintf(line, sizeof(line), "Game: %s\n", GAME_NAME); out += line;
-    snprintf(line, sizeof(line), "Track: %s (%.0f m)\n", trackName, sd.trackLength); out += line;
-    snprintf(line, sizeof(line), "Riders: %d\n", riders); out += line;
-    snprintf(line, sizeof(line), "HUDs profiled: %d\n", m_hudSnapshotCount); out += line;
-    snprintf(line, sizeof(line), "Render mode: %s\n", threaded ? "threaded" : "synchronous"); out += line;
-    snprintf(line, sizeof(line), "Target: %d fps (%.0f us/frame budget)\n", PluginConstants::TARGET_FPS, PluginConstants::FRAME_BUDGET_US); out += line;
-    appendMachine(out, m_startMemMB, SystemInfo::processMemoryMB());
-
-    // --- RENDER PROBE, only when it is on. A probe run's numbers are meaningless
-    // without its configuration, and the configuration lives in the INI, not in the
-    // report -- so without it a sweep produces a stack of files that cannot be told
-    // apart afterwards. Since the whole point of the probe is to compare runs, the run has
-    // to carry its own settings. Off by default, so this block is absent from every
-    // ordinary report.
-    {
-        UiConfig& ui = UiConfig::getInstance();
-        const int probeN = ui.getRenderProbeQuads();
-        if (probeN > 0) {
-            const int type = ui.getRenderProbeType();
-            const char* typeName = (type == 2) ? "text string (glyph atlas)"
-                                 : (type == 1) ? "sprite quad (textured)"
-                                               : "solid-fill quad (untextured)";
-            out += "\n=== RENDER PROBE (synthetic engine load -- NOT an ordinary run) ===\n";
-            snprintf(line, sizeof(line), "Extra primitives/frame: %d\n", probeN); out += line;
-            snprintf(line, sizeof(line), "Type: %d = %s\n", type, typeName); out += line;
-            if (type != 2) {
-                snprintf(line, sizeof(line), "Geometry: %s\n",
-                         ui.getRenderProbeFullscreen() ? "FULL-SCREEN (fill-rate bound)"
-                                                       : "tiny 0.01 square (submit bound)");
-                out += line;
+    UiConfig& ui = UiConfig::getInstance();
+    const int probeN = ui.getRenderProbeQuads();
+    if (probeN > 0) {
+        const int type = ui.getRenderProbeType();
+        const char* typeName = (type == 2) ? "text string (glyph atlas)"
+                             : (type == 1) ? "sprite quad (textured)"
+                                           : "solid-fill quad (untextured)";
+        out += "\n=== RENDER PROBE (synthetic engine load -- NOT an ordinary run) ===\n";
+        snprintf(line, sizeof(line), "Extra primitives/frame: %d\n", probeN); out += line;
+        snprintf(line, sizeof(line), "Type: %d = %s\n", type, typeName); out += line;
+        if (type != 2) {
+            snprintf(line, sizeof(line), "Geometry: %s\n",
+                     ui.getRenderProbeFullscreen() ? "FULL-SCREEN (fill-rate bound)"
+                                                   : "tiny 0.01 square (submit bound)");
+            out += line;
+        }
+        if (type == 1) {
+            HudManager& hm = HudManager::getInstance();
+            const int pin = ui.getRenderProbeSprite();
+            const int have = hm.registeredSpriteCount();
+            if (pin > 0 && pin <= have) {
+                snprintf(line, sizeof(line), "Sprite: PINNED %d (%s) -- no texture switching\n",
+                         pin, hm.spriteName(pin));
+            } else if (pin > 0) {
+                snprintf(line, sizeof(line),
+                         "Sprite: %d OUT OF RANGE (%d registered) -- fell back to cycling\n",
+                         pin, have);
+            } else {
+                snprintf(line, sizeof(line),
+                         "Sprite: cycling all %d registered -- a texture switch per quad\n", have);
             }
-            if (type == 1) {
-                HudManager& hm = HudManager::getInstance();
-                const int pin = ui.getRenderProbeSprite();
-                const int have = hm.registeredSpriteCount();
-                if (pin > 0 && pin <= have) {
-                    snprintf(line, sizeof(line), "Sprite: PINNED %d (%s) -- no texture switching\n",
-                             pin, hm.spriteName(pin));
-                } else if (pin > 0) {
-                    snprintf(line, sizeof(line),
-                             "Sprite: %d OUT OF RANGE (%d registered) -- fell back to cycling\n",
-                             pin, have);
-                } else {
-                    snprintf(line, sizeof(line),
-                             "Sprite: cycling all %d registered -- a texture switch per quad\n", have);
-                }
-                out += line;
-            }
+            out += line;
         }
     }
+}
 
-    // --- FRAME RATE: min/avg/max PLUS the distribution tail that actually matters
-    // at high refresh (a single average hides stutter). Guard against
-    // m_sessionStart being default-constructed (export before any setVisible).
-    double durationSec = 0.0;
-    if (m_sessionStart != std::chrono::steady_clock::time_point{}) {
-        durationSec = std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - m_sessionStart).count();
-    }
-    // Every frame-rate figure below comes from the ONE whole-stint record, so the
-    // FPS min/max and the frame-time max can't disagree (they're the same frames).
-    const long long nSamples = fs.count();
+// The whole-stint frame-rate figures, shared by the FRAME RATE section and the
+// BENCH line so the two can never disagree.
+namespace {
+struct FrameRateFigures {
+    long long nSamples = 0;
     double ftP50 = 0.0, ftP99 = 0.0, ftMax = 0.0, low1Fps = 0.0;
     double fpsMin = 0.0, fpsAvg = 0.0, fpsMax = 0.0;
-    if (nSamples > 0) {
-        ftP50 = fs.percentileUs(0.50); ftP99 = fs.percentileUs(0.99); ftMax = fs.maxUs();
+    long long hitches50 = 0, hitches100 = 0;
+};
+}  // namespace
+
+static FrameRateFigures frameRateFigures(const FrameTimeStats& fs) {
+    FrameRateFigures f;
+    // Every frame-rate figure below comes from the ONE whole-stint record, so the
+    // FPS min/max and the frame-time max can't disagree (they're the same frames).
+    f.nSamples = fs.count();
+    if (f.nSamples > 0) {
+        f.ftP50 = fs.percentileUs(0.50); f.ftP99 = fs.percentileUs(0.99); f.ftMax = fs.maxUs();
         const double ftMin = fs.minUs(), ftMean = fs.meanUs();
-        fpsMax = (ftMin  > 0.0) ? 1.0e6 / ftMin  : 0.0;   // shortest frame = highest FPS
-        fpsMin = (ftMax  > 0.0) ? 1.0e6 / ftMax  : 0.0;   // longest frame  = lowest FPS
-        fpsAvg = (ftMean > 0.0) ? 1.0e6 / ftMean : 0.0;
-        low1Fps = (ftP99 > 0.0) ? 1.0e6 / ftP99  : 0.0;   // 1% low = FPS at the p99 frame
+        f.fpsMax = (ftMin  > 0.0) ? 1.0e6 / ftMin  : 0.0;   // shortest frame = highest FPS
+        f.fpsMin = (f.ftMax > 0.0) ? 1.0e6 / f.ftMax : 0.0;   // longest frame  = lowest FPS
+        f.fpsAvg = (ftMean > 0.0) ? 1.0e6 / ftMean : 0.0;
+        f.low1Fps = (f.ftP99 > 0.0) ? 1.0e6 / f.ftP99 : 0.0;   // 1% low = FPS at the p99 frame
     }
     // A frame past 50 ms (under 20 fps for that one frame) is what a player calls a
     // freeze; 100 ms is a visible skip.
-    const long long hitches50 = fs.hitchCount();   // exact, unlike countAbove
-    const long long hitches100 = fs.countAbove(100000.0);
+    f.hitches50 = fs.hitchCount();   // exact, unlike countAbove
+    f.hitches100 = fs.countAbove(100000.0);
+    return f;
+}
+
+// Each of the longest frames, when it happened (match it against a video of
+// the run), at most what the plugin spent inside it (an upper bound, see
+// sampleFrameTime -- hence "<="), and its longest single callback. A long
+// frame with a small plugin figure was not the plugin; a large figure made
+// of one long call points at that callback, while the same figure spread
+// over many short calls points at the PC pausing the game thread.
+static void appendWorstFrames(std::string& out, const FrameTimeStats& fs) {
+    char line[256];
+    const auto& bmw = PluginData::getInstance().getBenchmarkMetrics();
+    FrameTimeStats::Spike worst[FrameTimeStats::WORST_COUNT];
+    const int nWorst = fs.worst(worst, FrameTimeStats::WORST_COUNT);
+    out += "\n=== WORST FRAMES (longest first) ===\n";
+    snprintf(line, sizeof(line), "%10s %10s %10s %7s  %s\n", "At m:ss.s", "Frame ms", "Plugin<=ms", "Riders", "Longest call"); out += line;
+    snprintf(line, sizeof(line), "%10s %10s %10s %7s  %s\n", "----------", "----------", "----------", "-------", "------------"); out += line;
+    for (int i = 0; i < nWorst; ++i) {
+        const auto& w = worst[i];
+        // Rounded to tenths FIRST, so 59.96 s reads 1:00.0, never 0:60.0.
+        const long long tenths = std::llround(w.atSec * 10.0);
+        char atText[24];
+        snprintf(atText, sizeof(atText), "%lld:%02lld.%lld", tenths / 600, (tenths % 600) / 10, tenths % 10);
+        char callText[48] = "-";
+        if (w.maxCallIdx >= 0 && w.maxCallIdx < bmw.callbackCount) {
+            snprintf(callText, sizeof(callText), "%s %.2f ms",
+                     bmw.callbacks[w.maxCallIdx].name, static_cast<double>(w.maxCallUs) / 1000.0);
+        }
+        snprintf(line, sizeof(line), "%10s %10.1f %10.2f %7d  %s\n",
+                 atText, w.frameUs / 1000.0, static_cast<double>(w.pluginUs) / 1000.0, w.riders, callText); out += line;
+    }
+}
+
+static void appendFrameRate(std::string& out, const FrameTimeStats& fs,
+                            const FrameRateFigures& f, double durationSec) {
+    char line[256];
     out += "\n=== FRAME RATE (whole stint) ===\n";
-    snprintf(line, sizeof(line), "Duration: %.2f s (%lld frames)\n", durationSec, nSamples); out += line;
-    if (nSamples > 0) {
-        snprintf(line, sizeof(line), "FPS: min %.1f, avg %.1f, max %.1f\n", fpsMin, fpsAvg, fpsMax); out += line;
-        snprintf(line, sizeof(line), "Frame time: p50 %.0f us, p99 %.0f us, max %.0f us\n", ftP50, ftP99, ftMax); out += line;
-        snprintf(line, sizeof(line), "1%% low: %.1f fps  (FPS at the p99 frame time -- the stutter metric)\n", low1Fps); out += line;
-        snprintf(line, sizeof(line), "Hitches: %lld frames over 50 ms, %lld over 100 ms\n", hitches50, hitches100); out += line;
+    snprintf(line, sizeof(line), "Duration: %.2f s (%lld frames)\n", durationSec, f.nSamples); out += line;
+    if (f.nSamples > 0) {
+        snprintf(line, sizeof(line), "FPS: min %.1f, avg %.1f, max %.1f\n", f.fpsMin, f.fpsAvg, f.fpsMax); out += line;
+        snprintf(line, sizeof(line), "Frame time: p50 %.0f us, p99 %.0f us, max %.0f us\n", f.ftP50, f.ftP99, f.ftMax); out += line;
+        snprintf(line, sizeof(line), "1%% low: %.1f fps  (FPS at the p99 frame time -- the stutter metric)\n", f.low1Fps); out += line;
+        snprintf(line, sizeof(line), "Hitches: %lld frames over 50 ms, %lld over 100 ms\n", f.hitches50, f.hitches100); out += line;
         if (fs.gapCount() > 0) {
             snprintf(line, sizeof(line), "Gaps (no frames: menus/loading): %d, %.1f s -- left out of every figure\n",
                      fs.gapCount(), fs.gapSec()); out += line;
         }
 
-        // Each of the longest frames, when it happened (match it against a video of
-        // the run), at most what the plugin spent inside it (an upper bound, see
-        // sampleFrameTime -- hence "<="), and its longest single callback. A long
-        // frame with a small plugin figure was not the plugin; a large figure made
-        // of one long call points at that callback, while the same figure spread
-        // over many short calls points at the PC pausing the game thread.
-        const auto& bmw = PluginData::getInstance().getBenchmarkMetrics();
-        FrameTimeStats::Spike worst[FrameTimeStats::WORST_COUNT];
-        const int nWorst = fs.worst(worst, FrameTimeStats::WORST_COUNT);
-        out += "\n=== WORST FRAMES (longest first) ===\n";
-        snprintf(line, sizeof(line), "%10s %10s %10s %7s  %s\n", "At m:ss.s", "Frame ms", "Plugin<=ms", "Riders", "Longest call"); out += line;
-        snprintf(line, sizeof(line), "%10s %10s %10s %7s  %s\n", "----------", "----------", "----------", "-------", "------------"); out += line;
-        for (int i = 0; i < nWorst; ++i) {
-            const auto& w = worst[i];
-            // Rounded to tenths FIRST, so 59.96 s reads 1:00.0, never 0:60.0.
-            const long long tenths = std::llround(w.atSec * 10.0);
-            char atText[24];
-            snprintf(atText, sizeof(atText), "%lld:%02lld.%lld", tenths / 600, (tenths % 600) / 10, tenths % 10);
-            char callText[48] = "-";
-            if (w.maxCallIdx >= 0 && w.maxCallIdx < bmw.callbackCount) {
-                snprintf(callText, sizeof(callText), "%s %.2f ms",
-                         bmw.callbacks[w.maxCallIdx].name, static_cast<double>(w.maxCallUs) / 1000.0);
-            }
-            snprintf(line, sizeof(line), "%10s %10.1f %10.2f %7d  %s\n",
-                     atText, w.frameUs / 1000.0, static_cast<double>(w.pluginUs) / 1000.0, w.riders, callText); out += line;
-        }
+        appendWorstFrames(out, fs);
     } else {
         out += "FPS: (no samples)\n";
     }
+}
 
-    // Callback section. Avg = Total/Calls (per-call cost); %bud = peak call vs the
-    // 480fps budget (how close a single call comes to blowing a frame).
-    // Whole-stint, deliberately: this file is written when the widget is HIDDEN, so a
-    // last-interval table would report whichever ~0.25s you happened to stop on. The
-    // live HUD keeps the rolling interval — that is the view that makes sense on screen.
+// Callback section. Avg = Total/Calls (per-call cost); %bud = peak call vs the
+// 480fps budget (how close a single call comes to blowing a frame).
+// Whole-stint, deliberately: this file is written when the widget is HIDDEN, so a
+// last-interval table would report whichever ~0.25s you happened to stop on. The
+// live HUD keeps the rolling interval — that is the view that makes sense on screen.
+// Returns Draw's own stint average (0 if Draw never fired).
+static double appendCallbacks(std::string& out) {
+    char line[256];
     out += "\n=== CALLBACKS (whole stint) ===\n";
     snprintf(line, sizeof(line), "%-24s %12s %9s %10s %10s %6s\n", "Name", "Total us", "Avg us", "Peak us", "Calls", "%bud"); out += line;
     snprintf(line, sizeof(line), "%-24s %12s %9s %10s %10s %6s\n", "------------------------", "------------", "---------", "----------", "----------", "------"); out += line;
@@ -332,7 +284,17 @@ bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPat
         }
     }
     out += "\n";
+    return drawAvgUs;
+}
 
+// SHARE OF DRAW: a part over its own whole, so it holds between machines in
+// different states (see appendAggregate). 0 when Draw never fired.
+static double pctOfDraw(double v, double drawAvgUs) {
+    return (drawAvgUs > 0.0) ? 100.0 * v / drawAvgUs : 0.0;
+}
+
+void BenchmarkWidget::appendHudTables(std::string& out) const {
+    char line[256];
     // HUD rebuilds section
     // Per-HUD: rebuild cost (CPU build) AND primitives emitted (the render handoff —
     // which HUD hands the engine the most to draw). Sorted by strings desc, since text
@@ -410,7 +372,10 @@ bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPat
         }
         out += "\n";
     }
+}
 
+void BenchmarkWidget::appendAggregate(std::string& out, double drawAvgUs) const {
+    char line[256];
     // Render handoff: the primitives the ENGINE draws each frame — a cost the CPU
     // times above do NOT include (the engine renders after Draw() returns). Peak is
     // the session high-water mark. Count is the proxy; fill-rate (full-screen
@@ -433,7 +398,6 @@ bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPat
     // and background load; % of Draw is a part over its own whole, so it holds.
     // Comparing two reports from this profiler, updateHuds moved 33% in absolute
     // terms between them and 1.4% as a share.
-    const auto pctDraw = [&](float v) { return (drawAvgUs > 0.0) ? 100.0 * v / drawAvgUs : 0.0; };
     out += "=== AGGREGATE ===\n";
     snprintf(line, sizeof(line), "Total callback time: %.0f us (%.2f ms over the %d-frame interval)\n",
              m_totalCallbackTimeUs, m_totalCallbackTimeUs / 1000.0f, SNAPSHOT_INTERVAL_FRAMES); out += line;
@@ -442,7 +406,7 @@ bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPat
     // their primitives for the engine, and the input/hotkey/director polls around
     // them. Without the split a Draw regression has to be bisected instead of read.
     snprintf(line, sizeof(line), "Update HUDs time:    %.0f us/frame (%.1f%% of the 480fps budget, %.1f%% of Draw)\n",
-             m_updateHudsTimeUs, updatePct, pctDraw(m_updateHudsTimeUs)); out += line;
+             m_updateHudsTimeUs, updatePct, pctOfDraw(m_updateHudsTimeUs, drawAvgUs)); out += line;
     snprintf(line, sizeof(line), "  of which HUD input: %.0f us/frame (handleMouseInput + the drag-target search)\n",
              m_frameHudInputTimeUs); out += line;
     snprintf(line, sizeof(line), "  of which plan chain: %.0f us/frame over %lld calls (planPanel + addPlanBackground + addPlanTitle)\n",
@@ -450,13 +414,97 @@ bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPat
     snprintf(line, sizeof(line), "     planPanel %.0f / emit %.0f us/frame (compute vs quads+strings)\n",
              m_planPanelTimeUs, m_planChainTimeUs - m_planPanelTimeUs); out += line;
     snprintf(line, sizeof(line), "Collect render time: %.0f us/frame (%.1f%% of the 480fps budget, %.1f%% of Draw)\n",
-             m_collectRenderTimeUs, collectPct, pctDraw(m_collectRenderTimeUs)); out += line;
+             m_collectRenderTimeUs, collectPct, pctOfDraw(m_collectRenderTimeUs, drawAvgUs)); out += line;
     snprintf(line, sizeof(line), "Frame poll time:     %.0f us/frame (%.1f%% of the 480fps budget, %.1f%% of Draw)\n",
-             m_framePollTimeUs, pollPct, pctDraw(m_framePollTimeUs)); out += line;
+             m_framePollTimeUs, pollPct, pctOfDraw(m_framePollTimeUs, drawAvgUs)); out += line;
     snprintf(line, sizeof(line), "Frame head/tail:     %.0f / %.0f us/frame (draw-state+reveal / probe+display-target+companion)\n",
              m_frameHeadTimeUs, m_frameTailTimeUs); out += line;
 
     out += "\n";
+}
+
+bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPath) const {
+    if (!savePath || savePath[0] == '\0') return false;
+
+    // savePath/mxbmrp3/benchmarks/ -- reports get their own subfolder so they don't
+    // clutter the plugin config root (which holds settings/stats/log). Built by
+    // SettingsManager, which owns the save path; the render-probe sweep writes here too,
+    // through the same accessor rather than spelling the path itself.
+    const std::string dir = SettingsManager::getInstance().getBenchmarksDir();
+    if (dir.empty()) return false;
+
+    // Build file path with timestamp: savePath/mxbmrp3/benchmarks/benchmark_YYYYMMDD_HHMMSS.txt
+    time_t now = time(nullptr);
+    struct tm timeInfo;
+    // localtime_s writes timeInfo (output param); cppcheck can't model that.
+    // cppcheck-suppress uninitvar
+    localtime_s(&timeInfo, &now);
+    char timestamp[64];
+    strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", &timeInfo);
+    char fileTimestamp[20];
+    strftime(fileTimestamp, sizeof(fileTimestamp), "%Y%m%d_%H%M%S", &timeInfo);
+    // ONE FILE PER STINT, named when the stint began: the saves on leaving the
+    // track and at quit rewrite it with the stint so far, and turning the profiler
+    // off writes it a last time -- never a pile of partial copies.
+    const char* stamp = (m_reportStamp[0] != '\0') ? m_reportStamp : fileTimestamp;
+    std::string filePath = dir + "\\benchmark_" + stamp + ".txt";
+
+    // Build the whole report into a string, then hand it to the shared atomic writer (temp
+    // file + MoveFileExA replace) — the same path every persisted file uses. snprintf per line
+    // keeps the exact column formatting the analyzer parses.
+    std::string out;
+    char line[256];
+
+    out += "MXBMRP3 Benchmark Report\n";
+    snprintf(line, sizeof(line), "Version: %s\n", PluginConstants::PLUGIN_VERSION); out += line;
+    snprintf(line, sizeof(line), "Date: %s\n", timestamp); out += line;
+    snprintf(line, sizeof(line), "Snapshot interval: %d frames\n", SNAPSHOT_INTERVAL_FRAMES); out += line;
+
+    // A copy, so the frame still waiting for its next sample can be counted (with
+    // the plugin time known so far) without the record itself changing.
+    FrameTimeStats fs = m_frameStats;
+    if (m_havePendingFrame) {
+        fs.add(m_pendingFrame);
+    }
+    appendSummary(out, fs);
+
+    // 480fps frame budget. Cost is expressed as a share of this so the report is
+    // self-describing — an analyzer doesn't have to know the target out of band.
+    // The shared target -- see PluginConstants::FRAME_BUDGET_US -- so this report, the
+    // graph, run_perf.sh and the docs cannot disagree. NOT re-declared under the same
+    // names: this file has `using namespace PluginConstants`, so a local TARGET_FPS
+    // shadows the global one and MSVC's C4459 is an error here (/WX).
+
+    // --- CONTEXT: makes two reports comparable and attributable to a scenario ----
+    const auto& sd = PluginData::getInstance().getSessionData();
+    int riders = static_cast<int>(PluginData::getInstance().getRaceEntries().size());
+    bool threaded = PluginThread::getInstance().enabled();
+    const char* trackName = (sd.trackName[0] != '\0') ? sd.trackName : "(unknown)";
+    out += "\n=== CONTEXT ===\n";
+    snprintf(line, sizeof(line), "Game: %s\n", GAME_NAME); out += line;
+    snprintf(line, sizeof(line), "Track: %s (%.0f m)\n", trackName, sd.trackLength); out += line;
+    snprintf(line, sizeof(line), "Riders: %d\n", riders); out += line;
+    snprintf(line, sizeof(line), "HUDs profiled: %d\n", m_hudSnapshotCount); out += line;
+    snprintf(line, sizeof(line), "Render mode: %s\n", threaded ? "threaded" : "synchronous"); out += line;
+    snprintf(line, sizeof(line), "Target: %d fps (%.0f us/frame budget)\n", PluginConstants::TARGET_FPS, PluginConstants::FRAME_BUDGET_US); out += line;
+    appendMachine(out, m_startMemMB, SystemInfo::processMemoryMB());
+
+    appendRenderProbe(out);
+
+    // --- FRAME RATE: min/avg/max PLUS the distribution tail that actually matters
+    // at high refresh (a single average hides stutter). Guard against
+    // m_sessionStart being default-constructed (export before any setVisible).
+    double durationSec = 0.0;
+    if (m_sessionStart != std::chrono::steady_clock::time_point{}) {
+        durationSec = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - m_sessionStart).count();
+    }
+    const FrameRateFigures f = frameRateFigures(fs);
+    appendFrameRate(out, fs, f, durationSec);
+
+    const double drawAvgUs = appendCallbacks(out);
+    appendHudTables(out);
+    appendAggregate(out, drawAvgUs);
 
 #if defined(MXBMRP3_TEST_BUILD)
     // The call census, normalised by the rebuilds it was gathered over -- see
@@ -506,8 +554,8 @@ bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPat
             "dur_s=%.2f frames=%lld frames_sampled=%lld fps_min=%.1f fps_avg=%.1f fps_max=%.1f "
             "ft_p50_us=%.0f ft_p99_us=%.0f ft_max_us=%.0f lowfps_1pct=%.1f "
             "hitches_50ms=%lld hitches_100ms=%lld ",
-            durationSec, nSamples, nSamples, fpsMin, fpsAvg, fpsMax,
-            ftP50, ftP99, ftMax, low1Fps, hitches50, hitches100);
+            durationSec, f.nSamples, f.nSamples, f.fpsMin, f.fpsAvg, f.fpsMax,
+            f.ftP50, f.ftP99, f.ftMax, f.low1Fps, f.hitches50, f.hitches100);
         out += seg;
         snprintf(seg, sizeof(seg),
             "quads=%d quads_peak=%d strings=%d strings_peak=%d collect_us=%.0f "
@@ -523,8 +571,9 @@ bool BenchmarkWidget::exportReport(const char* savePath, std::string* writtenPat
             "cb_total_us=%.0f ",
             static_cast<double>(m_frameHudInputTimeUs), static_cast<double>(m_planChainTimeUs),
             static_cast<double>(m_planPanelTimeUs),
-            drawAvgUs, pctDraw(m_updateHudsTimeUs), pctDraw(m_collectRenderTimeUs),
-            pctDraw(m_framePollTimeUs),
+            drawAvgUs, pctOfDraw(m_updateHudsTimeUs, drawAvgUs),
+            pctOfDraw(m_collectRenderTimeUs, drawAvgUs),
+            pctOfDraw(m_framePollTimeUs, drawAvgUs),
             static_cast<double>(m_totalCallbackTimeUs));
         out += seg;
         // The probe's configuration, ALWAYS emitted (0 0 0 0 on an ordinary run).

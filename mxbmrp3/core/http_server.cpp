@@ -11,7 +11,7 @@
 //
 // The push/disable/pop is around the VENDORED header only — never edit
 // httplib.h itself, or the copy silently diverges from upstream and
-// vendored.json's freshness check is checking a fiction. MSVC's /W4 reports 6x
+// the next tools/revendor.py run silently undoes the edit. MSVC's /W4 reports 6x
 // C4127 (conditional expression is constant) from inside it; GCC at
 // -Wall -Wextra reports none, so this is MSVC-only. Scoped to the include
 // rather than the whole TU so this file's OWN code keeps the full bar.
@@ -323,6 +323,7 @@ void HttpServer::forceOverlayPanel(OverlayPanel panel) {
 // Server Thread
 // ============================================================================
 
+// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 void HttpServer::serverThread() {
     // m_server is created by start() on the game thread so that stop()
     // can safely call m_server->stop() without racing on the pointer.
