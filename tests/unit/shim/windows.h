@@ -156,3 +156,4 @@ struct RECT  { long left, top, right, bottom; };
 #define VK_OEM_5      0xDC
 #define VK_OEM_6      0xDD
 #define VK_OEM_7      0xDE
+#define VK_OEM_8      0xDF
