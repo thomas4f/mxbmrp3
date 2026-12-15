@@ -158,12 +158,13 @@ SOFTWARE.
 ## NSIS (Nullsoft Scriptable Install System)
 
 **License:** Zlib AND CPL-1.0
-**Ships in:** installer (Setup.exe)
+**Ships in:** development only
 **Project:** https://nsis.sourceforge.io
 **Author:** NSIS Contributors
-**Used for:** The Windows installer. Setup.exe and its uninstaller contain the
-NSIS installer stub, the nsDialogs, LangDLL and System plug-ins, the Modern UI
-icons and the LZMA decompression module
+**Used for:** The Windows installer up to 1.37.1, since replaced by the MSI;
+`packaging/mxbmrp3.nsi` is kept but no longer built. Setup.exe and its
+uninstaller contain the NSIS installer stub, the nsDialogs, LangDLL and System
+plug-ins, the Modern UI icons and the LZMA decompression module
 
 ```
 Copyright (C) 1999-2021 Nullsoft and Contributors

@@ -1464,59 +1464,60 @@ Function un.ShowUninstallSelectionPage
 
   !insertmacro MUI_HEADER_TEXT "$(MXB_UN_TITLE)" "$(MXB_UN_SUB)"
 
-  ; Track vertical position for dynamic layout
+  ; Every game gets its row, in the install page's order, so the page reads the
+  ; same whichever games are installed (and the same as the MSI's Remove page).
   StrCpy $R9 "0"  ; Current Y position in dialog units
 
-  ; MX Bikes section (only show if installed)
+  ; MX Bikes: ticked when installed; greyed and unticked when not
+  ${NSD_CreateCheckbox} 0 $R9u 300u 12u "MX Bikes"
+  Pop $MXBikesCheckbox
+  IntOp $R9 $R9 + 16
+  ${NSD_CreateText} 16u $R9u 284u 12u "$MXBikesInstallPath"
+  Pop $MXBikesPathCtrl
+  SendMessage $MXBikesPathCtrl ${EM_SETREADONLY} 1 0
   ${If} $MXBikesInstallPath != ""
-    ${NSD_CreateCheckbox} 0 $R9u 300u 12u "MX Bikes"
-    Pop $MXBikesCheckbox
     ${NSD_SetState} $MXBikesCheckbox ${BST_CHECKED}
     StrCpy $isMXBikesSelected "1"
     ${NSD_OnClick} $MXBikesCheckbox un.OnMXBikesCheckboxClick
-
-    ; MX Bikes path (read-only display)
-    IntOp $R9 $R9 + 16
-    ${NSD_CreateText} 16u $R9u 284u 12u "$MXBikesInstallPath"
-    Pop $MXBikesPathCtrl
-    SendMessage $MXBikesPathCtrl ${EM_SETREADONLY} 1 0
-
-    IntOp $R9 $R9 + 24
+  ${Else}
+    EnableWindow $MXBikesCheckbox 0
+    EnableWindow $MXBikesPathCtrl 0
   ${EndIf}
+  IntOp $R9 $R9 + 24
 
-  ; GP Bikes section (only show if installed)
+  ; GP Bikes: ticked when installed; greyed and unticked when not
+  ${NSD_CreateCheckbox} 0 $R9u 300u 12u "GP Bikes"
+  Pop $GPBikesCheckbox
+  IntOp $R9 $R9 + 16
+  ${NSD_CreateText} 16u $R9u 284u 12u "$GPBikesInstallPath"
+  Pop $GPBikesPathCtrl
+  SendMessage $GPBikesPathCtrl ${EM_SETREADONLY} 1 0
   ${If} $GPBikesInstallPath != ""
-    ${NSD_CreateCheckbox} 0 $R9u 300u 12u "GP Bikes"
-    Pop $GPBikesCheckbox
     ${NSD_SetState} $GPBikesCheckbox ${BST_CHECKED}
     StrCpy $isGPBikesSelected "1"
     ${NSD_OnClick} $GPBikesCheckbox un.OnGPBikesCheckboxClick
-
-    ; GP Bikes path (read-only display)
-    IntOp $R9 $R9 + 16
-    ${NSD_CreateText} 16u $R9u 284u 12u "$GPBikesInstallPath"
-    Pop $GPBikesPathCtrl
-    SendMessage $GPBikesPathCtrl ${EM_SETREADONLY} 1 0
-
-    IntOp $R9 $R9 + 24
+  ${Else}
+    EnableWindow $GPBikesCheckbox 0
+    EnableWindow $GPBikesPathCtrl 0
   ${EndIf}
+  IntOp $R9 $R9 + 24
 
-  ; Kart Racing Pro section (only show if installed)
+  ; Kart Racing Pro: ticked when installed; greyed and unticked when not
+  ${NSD_CreateCheckbox} 0 $R9u 300u 12u "Kart Racing Pro"
+  Pop $KRPCheckbox
+  IntOp $R9 $R9 + 16
+  ${NSD_CreateText} 16u $R9u 284u 12u "$KRPInstallPath"
+  Pop $KRPPathCtrl
+  SendMessage $KRPPathCtrl ${EM_SETREADONLY} 1 0
   ${If} $KRPInstallPath != ""
-    ${NSD_CreateCheckbox} 0 $R9u 300u 12u "Kart Racing Pro"
-    Pop $KRPCheckbox
     ${NSD_SetState} $KRPCheckbox ${BST_CHECKED}
     StrCpy $isKRPSelected "1"
     ${NSD_OnClick} $KRPCheckbox un.OnKRPCheckboxClick
-
-    ; Kart Racing Pro path (read-only display)
-    IntOp $R9 $R9 + 16
-    ${NSD_CreateText} 16u $R9u 284u 12u "$KRPInstallPath"
-    Pop $KRPPathCtrl
-    SendMessage $KRPPathCtrl ${EM_SETREADONLY} 1 0
-
-    IntOp $R9 $R9 + 24
+  ${Else}
+    EnableWindow $KRPCheckbox 0
+    EnableWindow $KRPPathCtrl 0
   ${EndIf}
+  IntOp $R9 $R9 + 24
 
   ; "Also remove settings and data" — only offered when a savepath data folder actually
   ; exists for one of the installed games (Documents\PiBoSo\[Game]\mxbmrp3).
@@ -1534,20 +1535,16 @@ Function un.ShowUninstallSelectionPage
       StrCpy $R8 "1"
   ${EndIf}
 
+  ; At 120u, the install page's hint line: the three rows fill the page down to it,
+  ; and this page needs no hint (Uninstall greys out while no game is ticked).
   ${If} $R8 == "1"
-    IntOp $R9 $R9 + 4
     ${NSD_CreateCheckbox} 0 $R9u 300u 20u "$(MXB_UN_DATA_CHECK)"
     Pop $removeUserDataCheckbox
     ${If} $removeUserDataSelected == "1"
       ${NSD_SetState} $removeUserDataCheckbox ${BST_CHECKED}
     ${EndIf}
     ${NSD_OnClick} $removeUserDataCheckbox un.OnRemoveUserDataCheckboxClick
-    IntOp $R9 $R9 + 24
   ${EndIf}
-
-  ; Info text (no extra padding - matches install page)
-  ${NSD_CreateLabel} 0 $R9u 300u 12u "$(MXB_UN_SELECT_ONE)"
-  Pop $R2
 
   ; Set initial button state
   Call un.UpdateUninstallButtonState

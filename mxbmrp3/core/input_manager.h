@@ -9,6 +9,8 @@
 // includes this one, so windows.h reached every HUD's TU through it.
 struct HWND__;
 typedef HWND__* HWND;
+struct HKL__;      // HKL the same way (the keyboard layout the key under Esc is read through)
+typedef HKL__* HKL;
 #include <array>
 #include <chrono>
 
@@ -100,6 +102,9 @@ public:
     // with testHoldKey() instead of asking Windows (the focus gate still applies).
     void testInjectKeys(bool on) { m_testKeysOn = on; m_testKeys.fill(false); }
     void testHoldKey(int vk, bool down) { if (vk >= 0 && vk < 256) m_testKeys[static_cast<size_t>(vk)] = down; }
+    // Stand in for the keyboard layout: the VK the key under Esc gives (UK's
+    // VK_OEM_8, French AZERTY's VK_OEM_7, ...); 0 = ask the real layout.
+    void testKeyUnderEscVk(int vk) { m_testKeyUnderEscVk = vk; }
 #endif
 
     void initialize();
@@ -150,6 +155,11 @@ public:
     const KeyboardKey& getF9Key() const { return m_f9Key; }
     const KeyboardKey& getOem3Key() const { return m_oem3Key; }  // VK_OEM_3: `~ on US, § on some EU layouts
     const KeyboardKey& getOem5Key() const { return m_oem5Key; }  // VK_OEM_5: \| on US layout
+    // The key under Esc (left of 1) by POSITION, whatever the layout calls it:
+    // VK_OEM_3 on US, VK_OEM_5 on German/Nordic, but VK_OEM_8 on UK and
+    // VK_OEM_7 on French AZERTY, which neither VK above catches. The settings
+    // menu's default key, and what its hint promises (formatOpenSettingsHint).
+    const KeyboardKey& getKeyUnderEsc() const { return m_keyUnderEsc; }
     bool isAnyModifierKeyPressed() const;  // Check if Shift/Ctrl/Alt are pressed
     // The mouse was used without moving (a wheel tick a list kept): the idle
     // cursor stays up, as after a move or a click.
@@ -205,6 +215,7 @@ private:
     mutable int m_testKeyReads = 0; // testKeyReads
     bool m_testKeysOn = false;      // testInjectKeys
     std::array<bool, 256> m_testKeys{};
+    int m_testKeyUnderEscVk = 0;    // testKeyUnderEscVk
 #endif
 
     // Frame state
@@ -232,6 +243,14 @@ private:
     KeyboardKey m_f9Key;
     KeyboardKey m_oem3Key;  // VK_OEM_3: `~ on US, § on some EU layouts
     KeyboardKey m_oem5Key;  // VK_OEM_5: \| on US layout
+    KeyboardKey m_keyUnderEsc;  // scan code 0x29 on the active layout (getKeyUnderEsc)
+
+    // The VK the active layout gives the key under Esc, looked up again only
+    // when the layout changes (a Win+Space mid-session), so a frame costs one
+    // GetKeyboardLayout and no MapVirtualKeyEx.
+    int keyUnderEscVk();
+    HKL m_keyUnderEscLayout = nullptr;
+    int m_keyUnderEscVkCached = 0;
 
     // Mouse movement tracking for auto-hide
     float m_fLastMouseX;

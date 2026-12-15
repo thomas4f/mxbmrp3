@@ -20,6 +20,9 @@
                "existing installation" page is shown.
     G_HASDATA  Documents\PiBoSo\<game>\mxbmrp3 exists: the uninstall pages
                offer to delete it.
+    G_RM       the Remove page's box: "1" = remove the plugin from this game.
+               Its own property, not G_SEL: MSI keys check boxes by property,
+               and G_SEL's box is the Games page's.
 -->
 <Include xmlns="http://wixtoolset.org/schemas/v4/wxs"
          xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
@@ -103,17 +106,18 @@
   <SetProperty Id="$(var.G)_FOUNDTEXT" Action="$(var.G)MissingText" Value="!(loc.MXB_NOT_DETECTED)" After="$(var.G)FoundText" Sequence="ui"
                Condition="NOT $(var.G)_FOUND" />
 
-  <!-- Maintenance (Change): each box shows whether the game is installed now,
-       whatever detection found. "Installed for this game" = G_MSI, the folder
-       this product remembers per game (removed with the game), read by
-       AppSearch; not the feature state !G, which Wine's msiexec does not
-       report for an installed feature. -->
-  <SetProperty Id="$(var.G)_SEL" Action="$(var.G)SelInstalled" Value="1" After="CostFinalize" Sequence="ui"
+  <!-- Installed (the Remove page): each installed game's box starts ticked,
+       as on the NSIS uninstall page; a game not installed stays unticked.
+       "Installed for this game" = G_MSI, the folder this product remembers
+       per game (removed with the game), read by AppSearch; not the feature
+       state !G, which Wine's msiexec does not report for an installed
+       feature. -->
+  <SetProperty Id="$(var.G)_RM" Action="$(var.G)RmInstalled" Value="1" After="CostFinalize" Sequence="ui"
                Condition="Installed AND $(var.G)_MSI" />
   <!-- Cleared, never "0": a check box shows TICKED for any value, so this also
        turns a command-line G_SEL=0 into an unticked box. -->
-  <SetProperty Id="$(var.G)_SEL" Action="$(var.G)SelAbsent" Value="{}" After="$(var.G)SelInstalled" Sequence="ui"
-               Condition="(Installed AND NOT $(var.G)_MSI) OR (NOT Installed AND $(var.G)_SEL&lt;&gt;&quot;1&quot;)" />
+  <SetProperty Id="$(var.G)_SEL" Action="$(var.G)SelAbsent" Value="{}" After="$(var.G)RmInstalled" Sequence="ui"
+               Condition="NOT Installed AND $(var.G)_SEL&lt;&gt;&quot;1&quot;" />
 
   <!-- Paths the util:RemoveFolderEx entries below delete. Each is set ONLY when
        that removal was asked for, and each RemoveFolderEx row is conditioned on its

@@ -472,6 +472,7 @@ public:
         m_keyReads          = sym<int(*)(int)>("MXBMRP3_Test_KeyReads");
         m_injectKeys        = sym<void(*)(int)>("MXBMRP3_Test_InjectKeys");
         m_holdKey           = sym<void(*)(int, int)>("MXBMRP3_Test_HoldKey");
+        m_keyUnderEscVk     = sym<void(*)(int)>("MXBMRP3_Test_KeyUnderEscVk");
         m_msgPosted         = sym<unsigned int(*)()>("MXBMRP3_Test_MessagesPosted");
         m_msgLast           = sym<void(*)(char*,int)>("MXBMRP3_Test_MessageLast");
         m_msgShowing        = sym<int(*)(char*,int)>("MXBMRP3_Test_MessageShowing");
@@ -2684,6 +2685,9 @@ public:
     int keyReads(bool reset) { return m_keyReads ? m_keyReads(reset ? 1 : 0) : -1; }
     void injectKeys(bool on) { if (m_injectKeys) m_injectKeys(on ? 1 : 0); }
     void holdKey(int vk, bool down) { if (m_holdKey) m_holdKey(vk, down ? 1 : 0); }
+    // The keyboard layout's VK for the key under Esc; 0 = the real layout.
+    bool hasKeyUnderEsc() const { return m_keyUnderEscVk != nullptr; }
+    void keyUnderEscVk(int vk) { if (m_keyUnderEscVk) m_keyUnderEscVk(vk); }
     unsigned int messagesPosted() { return m_msgPosted ? m_msgPosted() : 0u; }
     // "title|detail|icon|tab|severity" of the last toast posted.
     std::string lastMessage() {
@@ -4381,6 +4385,7 @@ private:
     int         (*m_keyReads)(int) = nullptr;
     void        (*m_injectKeys)(int) = nullptr;
     void        (*m_holdKey)(int, int) = nullptr;
+    void        (*m_keyUnderEscVk)(int) = nullptr;
     void        (*m_setStatsUnreadable)(int) = nullptr;
     int         (*m_takePrestige)() = nullptr;
     void        (*m_explorationSet)(const char*, double) = nullptr;

@@ -6926,3 +6926,9 @@ msgstr "Casi: %1"
 
 msgid "Your guesses: %1 of %2 right."
 msgstr "Tus apuestas: %1 de %2 acertadas."
+
+msgid "Toggles kept on"
+msgstr "Botones siguen activos"
+
+msgid "Bind a settings key to switch it off"
+msgstr "Asigna una tecla a los ajustes para apagarlos"

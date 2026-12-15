@@ -1,7 +1,8 @@
 [![Latest release](https://img.shields.io/github/v/release/thomas4f/mxbmrp3?sort=semver&label=release)](https://github.com/thomas4f/mxbmrp3/releases)
 [![Released](https://img.shields.io/github/release-date/thomas4f/mxbmrp3?label=released)](https://github.com/thomas4f/mxbmrp3/releases/latest)
 [![Unique installs](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fthomas4f%2Fmxbmrp3%2Fmain%2Fusage_survey%2Fbadge.json)](https://thomas4f.github.io/mxbmrp3/usage_survey/)
-[![MXB Facts](https://thomas4f.github.io/mxb-facts/badge/mxbmrp3/1.36.0.svg)](https://thomas4f.github.io/mxb-facts/mxbmrp3/)
+[![MXB Facts](https://thomas4f.github.io/mxb-facts/badge/mxbmrp3/badge.svg)](https://thomas4f.github.io/mxb-facts/mxbmrp3/)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/thomas4f/mxbmrp3/badge)](https://scorecard.dev/viewer/?uri=github.com/thomas4f/mxbmrp3)
 
 A free, [open-source](https://github.com/thomas4f/mxbmrp3) plugin for MX Bikes, GP Bikes, and Kart Racing Pro with customizable on-screen displays, immersion features, social tools, and streaming/broadcasting overlays.
 
@@ -25,9 +26,8 @@ MXBMRP3 works through the game's plugin interface. It never reads race data out 
 
 ## Get Started
 
-[![Download Installer (EXE)](https://img.shields.io/badge/Download-Installer_(EXE)-green?style=for-the-badge)](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.exe)
-[![Download Installer (MSI)](https://img.shields.io/badge/Download-Installer_(MSI)-purple?style=for-the-badge)](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi)
-[![Download ZIP Archive](https://img.shields.io/badge/Download-ZIP_Archive-6c757d?style=for-the-badge)](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3.zip)
+[![Download Installer](https://img.shields.io/badge/-Download_Installer-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0zIDNoOC41djguNUgzek0xMi41IDNIMjF2OC41aC04LjV6TTMgMTIuNWg4LjVWMjFIM3pNMTIuNSAxMi41SDIxVjIxaC04LjV6Ii8%2BPC9zdmc%2B)](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi)
+[![Download ZIP Archive](https://img.shields.io/badge/-Download_ZIP_Archive-6c757d?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik01IDNoMTRsMiA0djE0SDNWN3ptMS4yIDItMSAyaDEzLjZsLTEtMnpNNSA5djEwaDE0Vjl6bTQgMmg2djJIOXoiLz48L3N2Zz4%3D)](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3.zip)
 
 > **Quick Start**
 > 1. Download the installer above and run it
@@ -46,6 +46,7 @@ MXBMRP3 works through the game's plugin interface. It never reads race data out 
 - <a id="tips--tricks"></a>[Tips & Tricks](docs/tips.md) - streaming setup, INI tweaks, getting the most FPS, game settings that pair with the plugin
 - <a id="modding"></a>[Modding](docs/modding.md) - themes, packs, textures, fonts, icons, languages and the web overlay's files
 - <a id="troubleshooting"></a><a id="feedback--issues"></a>[Troubleshooting](docs/troubleshooting.md) - common problems, and how to report a bug or a crash
+- <a id="uninstallation"></a>[Uninstallation](docs/uninstall.md) - removing the plugin, installed with Setup or from the ZIP, and your settings
 - [Privacy](docs/privacy.md) - what the usage survey sends, and what it never does
 - [How MXBMRP3 works](docs/what-it-does.md) - what each feature uses, and whether it goes online
 
@@ -58,10 +59,10 @@ MXBMRP3 works through the game's plugin interface. It never reads race data out 
 
 ### Automatic Installation
 
-1. Download the latest installer [`mxbmrp3-Setup.exe`](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.exe)
-2. Run the installer - it finds your MX Bikes, GP Bikes and Kart Racing Pro installations (Steam or standalone), lets you pick which to install for, puts the files in each one's `plugins\` folder, and keeps your settings on an upgrade
+1. Download the latest installer [`mxbmrp3-Setup.msi`](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi)
+2. Run the installer - it opens in your Windows language, finds your MX Bikes, GP Bikes and Kart Racing Pro installations (Steam or standalone), lets you pick which to install for, puts the files in each one's `plugins\` folder, and keeps your settings on an upgrade
 
-The same installer is also offered as a Windows Installer package, [`mxbmrp3-Setup.msi`](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi). It opens in your Windows language and takes over an install made with the `.exe`. To go back from the `.msi` to the `.exe`, uninstall it first.
+Installed with the older `mxbmrp3-Setup.exe`? The `.msi` takes that install over. To add a game later, run a newer release's installer, or uninstall (your settings are kept) and install again.
 
 ### Manual Installation
 
@@ -110,33 +111,7 @@ The installer isn't code-signed, so Windows may show one or more "unknown publis
 - **Running the installer (Windows SmartScreen):** a blue **"Windows protected your PC"** box - click **More info** > **Run anyway**.
 - **Installing (User Account Control):** **"...app from an unknown publisher..."** - click **Yes**. Admin is required because the plugin is copied into the game's `plugins\` folder under `Program Files`.
 
-Installing manually from the [ZIP archive](#manual-installation) avoids most of these, since there's no installer to run. If you'd like to check the download anyway, each release's notes link both installers, the zip and each `.dlo` to their [VirusTotal](https://www.virustotal.com/) report.
-
-## Uninstallation
-
-### Automatic Uninstallation
-
-If you used the installer, remove the plugin like any other Windows app: open **Settings > Apps > Installed apps** (or **Control Panel > Programs and Features**), find **MXBMRP3**, and choose **Uninstall**. You can also run `mxbmrp3_uninstall.exe` directly from any game's `plugins\` folder. The uninstaller lets you pick which games to remove from, then deletes the plugin DLO, `mxbmrp3_data.pkz`, Setup's `mxbmrp3_install.ini`, the `mxbmrp3_data\` and `mxbmrp3_update_backup\` folders, and the registry entry.
-
-Installed with the `.msi`? **Uninstall** removes it from every game and keeps your settings; **Modify** lets you pick games or delete your settings too.
-
-### Manual Uninstallation
-
-If you installed from the ZIP, delete the files you added from each game's `plugins\` folder:
-
-- the plugin DLO (`mxbmrp3.dlo`, `mxbmrp3_gpb.dlo`, or `mxbmrp3_krp.dlo`)
-- `mxbmrp3_data.pkz`, and the `mxbmrp3_data\` folder if there is one (it holds only copies of your own files)
-- the `mxbmrp3_update_backup\` folder, if you've ever updated from inside the plugin
-
-**Leave the game's own files in place** - `proxy64.dlo`, `proxy_udp64.dlo`, `xinput64.dli`, and `telemetry64.dlo` (GP Bikes). They are not part of the plugin.
-
-### Settings & Data
-
-Both methods leave your settings, profiles, and stats untouched (unless you tick the uninstaller's option to remove them), so an upgrade or reinstall keeps them. To remove them by hand, delete the per-game folder:
-
-```
-Documents\PiBoSo\[Game]\mxbmrp3\
-```
+Installing manually from the [ZIP archive](#manual-installation) avoids most of these, since there's no installer to run. If you'd like to check the download anyway, each release's notes link the installer, the zip and each `.dlo` to their [VirusTotal](https://www.virustotal.com/) report.
 
 ## Privacy
 

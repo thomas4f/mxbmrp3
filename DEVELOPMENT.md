@@ -265,10 +265,11 @@ minutes, locally, no Actions minutes at all:
 | What the PR touches | Run |
 |---|---|
 | `tests/web/package*.json` (one grouped PR) | `ctest --test-dir build/tests -R "web-overlay\|eslint"` |
-| `tools/requirements.txt` - a plain pin | the gate its comment in requirements.txt names |
-| `tools/requirements.txt` - Pillow/cairosvg/fonttools/pymupdf (opens as a **draft**, label `needs-regen`) | regenerate the icons / fonts on the branch, then `ctest --test-dir build/tests -R "icon-repro\|fontgen\|outlines2ttf"` |
+| `tools/requirements*.in` + its regenerated hash lock `.txt` - a plain pin | the gate its comment in the `.in` names |
+| `tools/requirements.in` - Pillow/cairosvg/fonttools/pymupdf (opens as a **draft**, label `needs-regen`) | regenerate the icons / fonts on the branch, then `ctest --test-dir build/tests -R "icon-repro\|fontgen\|outlines2ttf"` |
 | `mxbmrp3/vendor/vendored.json` (opens as a **draft**, label `needs-revendor`) | `python3 tools/revendor.py <name>` on the branch (stb: also `tools/fontgen/regen_shipped.sh`), push, then `ctest --test-dir build/tests -R "vendored-manifest\|cross-build\|integration"` (stb: `fontgen`) |
 | `.github/workflows/**` - actions (one grouped PR), runner label, Node/Python | `git ls-remote --tags <action repo> '<tag>*'` and check the PR's SHA is the one the tag resolves to |
+| `tools/install_deps.sh` - `SCORECARD_VERSION` | `./tools/install_deps.sh scorecard` with the new version, then `ctest --test-dir build/tests -R scorecard` (a new release can grade stricter) |
 | WiX (held: approve it on the dashboard to get the PR) | the release workflow's `msi` job (a private dry run) |
 
 Renovate rebases its own PR when it conflicts with `main` (tick the box on the
@@ -329,22 +330,16 @@ by [`tools/gen_sbom.py`](tools/gen_sbom.py) from
 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) and
 [`mxbmrp3/vendor/vendored.json`](mxbmrp3/vendor/vendored.json)), asserting the
 zip's release manifest. A Windows job builds and tests the **MSI installer**
-([`packaging/msi/`](packaging/msi/README.md)). A third job then builds the
-**NSIS installer on Linux** over the MSVC payload and publishes the artifacts,
-both installers among them. It runs the **full test suite
+([`packaging/msi/`](packaging/msi/README.md)), the release's only installer. A
+third job, on Linux, attests, scans and publishes the artifacts; nothing is
+compiled there. It runs the **full test suite
 first** (via the reusable `tests.yml`) and `build-release needs: tests`, so nothing
 ships from a red commit.
 
-The installer job is on Linux because `Target AMD64-Unicode` needs an amd64 NSIS
-stub and the **official NSIS Windows distribution ships x86 stubs only** -
-`nsis-3.10.zip` has thirteen, all `-x86-`. Debian/Ubuntu build the amd64 ones from
-source, so `makensis` here can link what makensis on the Windows runner cannot
-(it fails with `reading stub ".../lzma_solid-amd64-unicode"`, which a version
-assert cannot catch because the runner genuinely has 3.10). Nothing is compiled
-on Linux; the `.dlo` files are the MSVC artifacts, downloaded verbatim. It also
-means the shipped installer is built by the same toolchain
-`run_installer_test.sh` exercises - shipping a differently-built artifact than
-the tested one is how the stub gap reached a release unnoticed.
+The NSIS `Setup.exe` no longer ships after 1.37.1. Its source,
+[`packaging/mxbmrp3.nsi`](packaging/mxbmrp3.nsi), and the `installer` gate stay
+for a few releases as a way back, then go; the MSI's takeover of an NSIS
+install stays as long as players may have one.
 
 - **Cut a release (recommended)**: Actions → **release** → **Run workflow**, tick
   **"Create draft release"**. It auto-creates the `vX.Y.Z` tag (from `resource.h`)
@@ -355,14 +350,14 @@ the tested one is how the stub gap reached a release unnoticed.
   left out when VirusTotal could not be reached; gate `virustotal-scan` pins
   its request pacing.
 - **Dry run**: same, box **unticked** - builds and uploads the artifacts (zip,
-  both installers, symbols, SBOM), no tag, no Release. Use it to validate.
+  MSI installer, symbols, SBOM), no tag, no Release. Use it to validate.
 
   The button is the **only** release trigger - there is no tag-push path. The
   `vX.Y.Z` tag is created *by* the release (from `resource.h`), so it can never
   drift from the version and you never hand-create tags.
 - **Locally**: [`packaging/make_release.bat`](packaging/make_release.bat) does the
-  same MSVC build + packaging into `dist\` (run it from anywhere - it cd's to the
-  repo root). It shares the release-notes template
+  same MSVC build + zip into `dist\` (run it from anywhere - it cd's to the
+  repo root); the MSI is built only by the workflow. It shares the release-notes template
   ([`packaging/release_readme.txt`](packaging/release_readme.txt)) and SBOM generator
   ([`tools/gen_sbom.py`](tools/gen_sbom.py)) with the workflow, so local and CI
   output match.

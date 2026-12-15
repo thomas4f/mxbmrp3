@@ -682,6 +682,9 @@ msgstr ""
 msgid "Bind a hotkey"
 msgstr ""
 
+msgid "Bind a settings key to switch it off"
+msgstr ""
+
 msgid "Black"
 msgstr ""
 
@@ -6075,6 +6078,9 @@ msgstr ""
 
 #. max 10 characters
 msgid "Toggles"
+msgstr ""
+
+msgid "Toggles kept on"
 msgstr ""
 
 msgid "Top"

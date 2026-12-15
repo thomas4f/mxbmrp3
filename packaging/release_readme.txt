@@ -4,9 +4,8 @@ A free, open-source plugin for MX Bikes, GP Bikes, and Kart Racing Pro
 with customizable on-screen displays, immersion features, social tools, and
 streaming/broadcasting overlays.
 
-If you'd rather use the guided installer, download mxbmrp3-Setup.exe
-(or the same installer as mxbmrp3-Setup.msi) from the GitHub releases page
-instead.
+If you'd rather use the guided installer, download mxbmrp3-Setup.msi
+from the GitHub releases page instead.
 
 ## Manual Installation
 

@@ -1,0 +1,10 @@
+# What the nightly usage-survey job (.github/workflows/usage-survey.yml) installs
+# to rebuild usage_survey/REPORT.md + index.html: tools/analytics_report.py and
+# tools/analytics_page.py, and none of the icon/font/minidump tools. Versions
+# are NOT repeated here: they come from requirements.in through the -c line, so
+# a bump there moves this lock too. requirements-survey.txt is the hash lock
+# generated from this file (command in its header).
+-c requirements.in
+pandas
+pyarrow
+markdown-it-py

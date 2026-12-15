@@ -84,7 +84,6 @@ void appendFilled(wchar_t* dst, size_t cap, const wchar_t* tmpl, const wchar_t* 
 extern "C" UINT __stdcall CheckGameFolders(MSIHANDLE h) {
     wchar_t text[2048] = {};
     wchar_t tmpl[512] = {};
-    wchar_t installed[16] = {};
     getProp(h, L"FOLDERWARN_TMPL", tmpl, _countof(tmpl));
     // Statement [tmpl, cut] (through the full stop), question after it.
     const wchar_t* question = L"";
@@ -92,7 +91,6 @@ extern "C" UINT __stdcall CheckGameFolders(MSIHANDLE h) {
     for (const wchar_t* p = tmpl; *p; ++p) {
         if (p[0] == L'.' && p[1] == L' ') { cut = p + 1; question = p + 2; }
     }
-    getProp(h, L"Installed", installed, _countof(installed));
     for (const Game& g : kGames) {
         wchar_t prop[32] = {};
         wchar_t value[MAX_PATH * 2] = {};
@@ -100,12 +98,6 @@ extern "C" UINT __stdcall CheckGameFolders(MSIHANDLE h) {
         append(prop, _countof(prop), L"_SEL");
         getProp(h, prop, value, _countof(value));
         if (wcscmp(value, L"1") != 0) continue;
-        // A game already installed (Change mode) keeps its folder: not asked.
-        prop[0] = L'\0';
-        append(prop, _countof(prop), g.key);
-        append(prop, _countof(prop), L"_MSI");
-        getProp(h, prop, value, _countof(value));
-        if (installed[0] && value[0]) continue;
         prop[0] = L'\0';
         append(prop, _countof(prop), g.key);
         append(prop, _countof(prop), L"_DIR");

@@ -58,6 +58,8 @@ DEP_GROUPS=(
     # rather than failing when either is missing.
     "pages|ruby ruby-kramdown ruby-kramdown-parser-gfm||ruby"
     "clang|clang clang-tidy||clang++ clang-tidy"
+    # libFuzzer's runtime (libclang_rt.fuzzer) lives outside the clang package.
+    "fuzz|clang libclang-rt-dev||clang++"
     "node|nodejs npm||node"
     # Headless screenshots of the REAL companion window
     # (tools/hud_window/companion_demo.sh): Xvfb supplies the display the
@@ -73,11 +75,17 @@ DEP_GROUPS=(
     # table is what check_docs.py cross-checks a gate's TOOLS against, and because
     # "what does the toolchain need" should have exactly one answer.
     "codeql|||codeql"
-    "coverage||-c tools/requirements.txt gcovr|gcovr"
-    "lint||-c tools/requirements.txt ruff|ruff"
+    # OpenSSF Scorecard's CLI for the offline `scorecard` gate: no apt/pip
+    # package either, so the fixup below fetches the pinned release.
+    "scorecard|||scorecard"
+    # Both groups install the gates' own hash lock (gcovr + ruff together; the
+    # other one is a few MB). Pins + reasons: tools/requirements-ci.in.
+    "coverage||-r tools/requirements-ci.txt|gcovr"
+    "lint||-r tools/requirements-ci.txt|ruff"
     # Defers to tools/requirements.txt rather than repeating pandas/pyarrow:
-    # that file is the authority for the TOOLS' runtime deps and carries the
-    # version pins and the reasons for them (cairosvg is pinned EXACTLY because
+    # that lock (generated from tools/requirements.in, which carries the
+    # version pins and the reasons for them) is the authority for the TOOLS'
+    # runtime deps (cairosvg is pinned EXACTLY because
     # the .tga output is only byte-deterministic per renderer version). Naming
     # the packages again here would have been unpinned copies of two of them.
     "analytics||-r tools/requirements.txt|"
@@ -125,7 +133,9 @@ fi
 
 if [ ${#PIP[@]} -gt 0 ]; then
     echo "==> pip: ${PIP[*]}"
-    python3 -m pip install --quiet "${PIP[@]}"
+    # Every group installs a hash lock (tools/requirements*.txt), so pip refuses
+    # any download whose hash differs from the lock.
+    python3 -m pip install --quiet --require-hashes "${PIP[@]}"
 fi
 
 # --- post-install fixups, only for the groups actually requested ------------
@@ -139,6 +149,24 @@ for c in "${CHOSEN[@]}"; do
             $SUDO update-alternatives --set "x86_64-w64-mingw32-${t}" \
                 "/usr/bin/x86_64-w64-mingw32-${t}-posix" >/dev/null 2>&1 || true
         done
+        ;;
+    scorecard)
+        # Pinned (Renovate bumps SCORECARD_VERSION from ossf/scorecard's GitHub
+        # releases) and checked against the sha256 that release publishes, so
+        # a damaged or swapped download fails here instead of grading the repo.
+        SCORECARD_VERSION=5.7.0
+        if ! command -v scorecard >/dev/null 2>&1; then
+            echo "==> scorecard: fetching v${SCORECARD_VERSION}"
+            base="https://github.com/ossf/scorecard/releases/download/v${SCORECARD_VERSION}"
+            tarball="scorecard_${SCORECARD_VERSION}_linux_amd64.tar.gz"
+            tmp="$(mktemp -d)"
+            curl -sSfL -o "${tmp}/${tarball}" "${base}/${tarball}"
+            curl -sSfL -o "${tmp}/checksums.txt" "${base}/scorecard_checksums.txt"
+            (cd "${tmp}" && grep " ${tarball}\$" checksums.txt | sha256sum -c -)
+            tar xzf "${tmp}/${tarball}" -C "${tmp}" scorecard
+            $SUDO install -m 0755 "${tmp}/scorecard" /usr/local/bin/scorecard
+            rm -rf "${tmp}"
+        fi
         ;;
     codeql)
         # The bundle (CLI + precompiled query packs) is what the codeql-action

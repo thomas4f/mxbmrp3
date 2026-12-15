@@ -61,6 +61,11 @@ __declspec(dllexport) void MXBMRP3_Test_InjectKeys(int on) {
 __declspec(dllexport) void MXBMRP3_Test_HoldKey(int vk, int down) {
     InputManager::getInstance().testHoldKey(vk, down != 0);
 }
+// The VK the layout gives the key under Esc (UK 0xDF VK_OEM_8, French 0xDE
+// VK_OEM_7); 0 = ask the real layout.
+__declspec(dllexport) void MXBMRP3_Test_KeyUnderEscVk(int vk) {
+    InputManager::getInstance().testKeyUnderEscVk(vk);
+}
 
 // The settings menu's keyboard binding: a VK code (0 = none) plus ModifierFlags
 // bits. Redraws every HUD so a welcome that names the key reads the new one.

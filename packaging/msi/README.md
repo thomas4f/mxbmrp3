@@ -1,9 +1,10 @@
 # MSI installer
 
-`mxbmrp3-Setup.msi`, built with WiX 5 from the same staging tree as the NSIS
-`mxbmrp3-Setup.exe` (`packaging/mxbmrp3.nsi`). It exists for its antivirus
-record: an unsigned NSIS Setup draws machine-learning detections that an MSI
-did not (VirusTotal, Nov 2026). It does what the NSIS Setup does, with the
+`mxbmrp3-Setup.msi`, built with WiX 5 from the release staging tree: the
+release's only installer after 1.37.1. It replaced the NSIS
+`mxbmrp3-Setup.exe` (`packaging/mxbmrp3.nsi`, kept for now but no longer
+built) for its antivirus record: an unsigned NSIS Setup draws machine-learning
+detections that an MSI did not (VirusTotal, Nov 2026). It does what the NSIS Setup does, with the
 differences listed below, using standard Windows Installer tables plus one
 small read-only DLL of ours, `ca/check_folders.cpp`, with two actions: the
 Games page's "not the plugins folder?" check (NSIS's guardrail, which plain
@@ -16,16 +17,15 @@ which deletes a folder tree.
 |---|---|
 | `mxbmrp3.wxs` | The package: properties, upgrade rules, the NSIS takeover |
 | `game.wxi` | Everything per game, included once for each of the three |
-| `ui.wxs`, `game_row.wxi`, `game_next.wxi` | The wizard pages |
+| `ui.wxs`, `game_row.wxi`, `game_next.wxi`, `remove_row.wxi`, `remove_go.wxi` | The wizard pages |
 | `gen_payload.py` | Staging tree → `payload.wxs` (the `.dlo` + `mxbmrp3_data.pkz` per game) |
 | `gen_wxl.py` | `packaging/lang/*.nsh` → one `.wxl` per language: one set of strings for both installers |
 | `build_msi.ps1` | Builds the ten language variants and folds them into one `.msi` |
 | `ca/` | The folder check, a native DLL (MSVC, static CRT), built by `build_msi.ps1` |
 | `test_msi.ps1` | Installs, takes over NSIS, uninstalls on real Windows Installer |
 
-It ships beside Setup.exe for a few releases. `release.yml`'s `msi` job
-builds and tests it on every run, and the `package` job attaches it to the
-Release.
+`release.yml`'s `msi` job builds and tests it on every run, and the
+`package` job attaches it to the Release.
 
 ## Same as NSIS Setup
 
@@ -56,8 +56,7 @@ after uninstalling one game. Every file is overwritten whatever its version,
 so a newer plugin left by a later release cannot stay beside this one's data.
 
 NSIS Setup does not look for an MSI install (it reads only its own entry),
-so going back from the MSI to Setup.exe means uninstalling the MSI first
-(README → Installation).
+so an old Setup.exe run over the MSI means uninstalling the MSI first.
 
 ## Different from NSIS Setup
 
@@ -66,9 +65,11 @@ so going back from the MSI to Setup.exe means uninstalling the MSI first
   A picker needs an `.exe` bootstrapper, which is what the MSI avoids.
 - **UAC always.** It asks once, at Install. NSIS asks only when the game
   folder needs admin.
-- **Add/Remove Programs "Uninstall" shows no pages**, so it always keeps the
-  player's data. "Modify" opens the full maintenance wizard (change games,
-  remove, delete data).
+- **Add/Remove Programs "Uninstall" shows no pages**, so it always removes
+  every game and keeps the player's data. "Modify", or running the `.msi`
+  again, opens the Remove page: NSIS's uninstall page, same games, same
+  data box. There is no Change or Repair page: a game is added by a newer
+  release's `.msi`, or by uninstalling (data kept) and installing again.
 - **No "Remove" choice on the existing-installation page.** An install
   cannot run another product's uninstaller without a custom action.
 - **The "not a plugins folder?" question is a page, not a pop-up**, listing
@@ -76,8 +77,8 @@ so going back from the MSI to Setup.exe means uninstalling the MSI first
   per game). A folder not named `plugins` gets `\plugins` appended first.
 - **Per-user NSIS entries** (HKCU, an NSIS install that needed no admin) are
   removed from the hive of whoever runs the MSI, as NSIS itself does.
-- WixUI's standard artwork, and WixUI's own maintenance welcome and
-  Change/Remove pages.
+- WixUI's standard artwork, and the Remove page's button is WixUI's
+  "Remove" (NSIS's says "Uninstall").
 
 ## Command line
 

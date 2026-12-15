@@ -1,0 +1,17 @@
+# libFuzzer dictionary for memory_safety_fuzz.cpp (run.sh --libfuzzer -dict).
+# Its inputs are little-endian floats and int32s, and the bugs it exists for sit
+# on exact values: a clamp's edge (trackPos 1.0 -> index 100 of a 100-array),
+# non-finite input, and integer extremes. Random mutation reaches none of these
+# in a minute; with this list it does in a few thousand runs (measured by
+# mutating the positionIndex clamp `<` to `<=`).
+float_one="\x00\x00\x80\x3f"
+float_just_below_one="\xff\xff\x7f\x3f"
+float_zero="\x00\x00\x00\x00"
+float_minus_one="\x00\x00\x80\xbf"
+float_nan="\x00\x00\xc0\x7f"
+float_inf="\x00\x00\x80\x7f"
+float_minus_inf="\x00\x00\x80\xff"
+float_max="\xff\xff\x7f\x7f"
+int_min_or_minus_zero="\x00\x00\x00\x80"
+int_max="\xff\xff\xff\x7f"
+int_minus_one="\xff\xff\xff\xff"

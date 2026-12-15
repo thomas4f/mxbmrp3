@@ -12,7 +12,7 @@ game multiplies in, so white takes the caller's tint in full, grey a darker
 tint, and the shading survives whatever colour the tile is given (the badge
 tiles take the tier's metal). The exception is a brand logo, which must keep
 its own colours and is drawn untinted (assets/textures/README.md). Same
-renderer as the icons (cairosvg, pinned in tools/requirements.txt), same TGA
+renderer as the icons (cairosvg, pinned in tools/requirements.in), same TGA
 encoding (icon_gen.write_tga), so the output is byte-reproducible for a fixed
 renderer version.
 

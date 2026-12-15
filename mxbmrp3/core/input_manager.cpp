@@ -91,6 +91,7 @@ void InputManager::updateFrame() {
     m_f9Key.wasPressed = m_f9Key.isPressed;
     m_oem3Key.wasPressed = m_oem3Key.isPressed;
     m_oem5Key.wasPressed = m_oem5Key.isPressed;
+    m_keyUnderEsc.wasPressed = m_keyUnderEsc.isPressed;
 
 #ifdef MXBMRP3_TEST_BUILD
     // The injected mouse (testInjectMouse): the frame's state is what the test
@@ -151,6 +152,7 @@ void InputManager::updateFrame() {
         m_f9Key.isPressed = false;
         m_oem3Key.isPressed = false;
         m_oem5Key.isPressed = false;
+        m_keyUnderEsc.isPressed = false;
         m_cursorPosition.isValid = false;
         m_bShouldShowCursor = false;
     }
@@ -381,6 +383,28 @@ void InputManager::updateKeyboardKeys() {
     m_f9Key.isPressed = isKeyDown(VK_F9);
     m_oem3Key.isPressed = isKeyDown(VK_OEM_3);  // `~ on US, § on some EU
     m_oem5Key.isPressed = isKeyDown(VK_OEM_5);  // \| on US
+    // On US, German and Nordic layouts the key under Esc IS one of the two
+    // above, so it costs no extra read; UK and French read their own VK.
+    const int underEsc = keyUnderEscVk();
+    m_keyUnderEsc.isPressed = underEsc == VK_OEM_3 ? m_oem3Key.isPressed
+                            : underEsc == VK_OEM_5 ? m_oem5Key.isPressed
+                            : underEsc != 0 && isKeyDown(underEsc);
+}
+
+int InputManager::keyUnderEscVk() {
+#ifdef MXBMRP3_TEST_BUILD
+    if (m_testKeyUnderEscVk > 0) return m_testKeyUnderEscVk;
+#endif
+    // The layout of the game window's thread: the one Windows switches when
+    // the player changes layout in game.
+    const DWORD thread = m_gameWindow ? GetWindowThreadProcessId(m_gameWindow, nullptr) : 0;
+    const HKL layout = GetKeyboardLayout(thread);
+    if (layout != m_keyUnderEscLayout) {
+        constexpr UINT SCAN_KEY_UNDER_ESC = 0x29;   // the same on every PC/AT keyboard
+        m_keyUnderEscLayout = layout;
+        m_keyUnderEscVkCached = static_cast<int>(MapVirtualKeyExA(SCAN_KEY_UNDER_ESC, MAPVK_VSC_TO_VK, layout));
+    }
+    return m_keyUnderEscVkCached;
 }
 
 void InputManager::refreshWindowInformation() {

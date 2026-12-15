@@ -6925,3 +6925,9 @@ msgstr "Nicht ganz: %1"
 
 msgid "Your guesses: %1 of %2 right."
 msgstr "Deine Tipps: %1 von %2 richtig."
+
+msgid "Toggles kept on"
+msgstr "Schalter bleiben an"
+
+msgid "Bind a settings key to switch it off"
+msgstr "Lege eine Taste für die Optionen fest, um sie auszuschalten"

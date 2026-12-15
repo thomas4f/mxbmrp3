@@ -6928,3 +6928,9 @@ msgstr "Net niet: %1"
 
 msgid "Your guesses: %1 of %2 right."
 msgstr "Je gokken: %1 van %2 goed."
+
+msgid "Toggles kept on"
+msgstr "Schakelaar blijft aan"
+
+msgid "Bind a settings key to switch it off"
+msgstr "Geef de instellingen een toets om hem uit te zetten"

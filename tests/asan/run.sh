@@ -8,6 +8,16 @@
 #
 #   ./tests/asan/run.sh
 #   CXX=clang++ ./tests/asan/run.sh        # clang's ASan works too
+#   ./tests/asan/run.sh --libfuzzer [SEC]  # coverage-guided: the same cases plus the
+#                                          # INI parsers under clang's libFuzzer, SEC s
+#                                          # per target (default 60)
+#
+# --libfuzzer builds two LLVMFuzzerTestOneInput targets: this harness (instead
+# of its main(), see the file's header) and settings_ini_fuzz.cpp. It needs
+# clang++ with libFuzzer's runtime (./tools/install_deps.sh fuzz). A finding
+# stops the run, prints the input (also saved under tests/asan/build/ as
+# <target>-crash-...), and fails; rerun that file with
+#   tests/asan/build/<target>_libfuzzer <file>
 #
 # Coverage boundary: this exercises the code that compiles natively (RaceEntryData
 # fixed buffers, the leader-timing index clamp, the crash-site container types).
@@ -19,6 +29,13 @@ ROOT="$(cd "${HERE}/../.." && pwd)"
 OUT="${HERE}/build"
 mkdir -p "${OUT}"
 
+MODE=deterministic
+FUZZ_SECONDS=60
+if [ "${1:-}" = "--libfuzzer" ]; then
+    MODE=libfuzzer
+    FUZZ_SECONDS="${2:-60}"
+    CXX=clang++
+fi
 CXX="${CXX:-g++}"
 
 # -include msvc_compat.h : strncpy_s/_TRUNCATE the portable headers need.
@@ -43,6 +60,58 @@ FLAGS=(-std=c++17 -O1 -g
        "-D__declspec(x)="
        "-I${ROOT}/mxbmrp3"
        "-I${ROOT}/tests/integration/harness")
+
+if [ "${MODE}" = libfuzzer ]; then
+    command -v clang++ >/dev/null || { echo "SKIP: clang++ not installed (./tools/install_deps.sh fuzz)"; exit 3; }
+    # clang ships without libFuzzer's runtime (libclang-rt-dev), and a link
+    # error would turn a missing tool into a red gate: probe with an empty
+    # target and SKIP like any other missing tool.
+    if ! printf 'extern "C" int LLVMFuzzerTestOneInput(const unsigned char*, unsigned long) { return 0; }\n' \
+            | clang++ -x c++ - -fsanitize=fuzzer -o "${OUT}/libfuzzer_probe" >/dev/null 2>&1; then
+        echo "SKIP: libFuzzer runtime missing (./tools/install_deps.sh fuzz)"
+        exit 3
+    fi
+    # Two targets, SEC seconds EACH:
+    #   memory_safety  - the harness above, its LLVMFuzzerTestOneInput.
+    #   settings_ini   - the INI parsers (settings_ini_fuzz.cpp's header). It
+    #                    includes settings_serde.h, so it builds the way the unit
+    #                    suite does: the Win32 type shims, a game picked, the
+    #                    Logger stub linked.
+    UNIT_FLAGS=(-DGAME_MXBIKES -DMXBMRP3_ALLOW_NO_ANALYTICS "-I${ROOT}/tests/unit/shim")
+    build_target() {  # <name> <extra args...>
+        local name="$1"; shift
+        echo "Compiling the ${name} libFuzzer target (clang++) ..."
+        if ! clang++ "${FLAGS[@]}" -fsanitize=fuzzer -DMXB_LIBFUZZER "$@" \
+                -o "${OUT}/${name}_libfuzzer"; then
+            echo "ERROR: build failed - if the linker can't find libclang_rt.fuzzer," >&2
+            echo "       install libFuzzer's runtime: ./tools/install_deps.sh fuzz" >&2
+            exit 1
+        fi
+    }
+    build_target memory_safety "${HERE}/memory_safety_fuzz.cpp"
+    build_target settings_ini "${UNIT_FLAGS[@]}" "${HERE}/settings_ini_fuzz.cpp" \
+        "${ROOT}/tests/unit/shim/logger_stub.cpp"
+
+    CORPUS="$(mktemp -d)"
+    trap 'rm -rf "${CORPUS}"' EXIT
+    for name in memory_safety settings_ini; do
+        echo "Fuzzing ${name} for ${FUZZ_SECONDS}s under ASan+UBSan ..."
+        # The corpus is scratch: every run starts from nothing and has the whole
+        # budget to grow its own, so no committed seed files go stale. -timeout:
+        # one input taking 10 s is a hang worth failing on. -dict: the values
+        # that sit on each target's edges (<name>.dict says why), which random
+        # bytes almost never hit inside a minute.
+        mkdir -p "${CORPUS}/${name}"
+        ASAN_OPTIONS="halt_on_error=1:abort_on_error=1:detect_leaks=1" \
+        UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1" \
+            "${OUT}/${name}_libfuzzer" "${CORPUS}/${name}" \
+                -max_total_time="${FUZZ_SECONDS}" -timeout=10 -rss_limit_mb=2048 \
+                -dict="${HERE}/${name}.dict" \
+                -artifact_prefix="${OUT}/${name}-" -print_final_stats=1
+    done
+    echo "LIBFUZZER RUN PASSED (2 targets, ${FUZZ_SECONDS}s each, no finding)"
+    exit 0
+fi
 
 echo "Compiling ASan memory-safety harness (${CXX}) ..."
 "${CXX}" "${FLAGS[@]}" "${HERE}/memory_safety_fuzz.cpp" -o "${OUT}/memory_safety_fuzz"

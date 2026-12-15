@@ -73,8 +73,9 @@ it is pinned by `tests/integration/tests/theme_icons_test.cpp`.
 ## Renderer: cairosvg, pinned
 
 `icon_gen.py` rasterises with **cairosvg only**, pinned to the exact version in
-[`tools/requirements.txt`](../../tools/requirements.txt) - the pin is the single
-place that number is written, so a bump can't leave a stale copy here. The output
+[`tools/requirements.in`](../../tools/requirements.in) - the pin is the single
+place that number is written (the hash lock `requirements.txt` is generated from
+it), so a bump can't leave a stale copy here. The output
 TGA carries no timestamp or metadata (fixed 18-byte header + raw BGRA pixels), so
 its content hash is fully deterministic - but **only for a fixed renderer +
 version** (edge anti-aliasing differs between releases). cairosvg is a pip

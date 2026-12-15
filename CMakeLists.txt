@@ -179,6 +179,9 @@ mxb_gate(pages-render fast 120 "ruby" "./tests/integration/check_pages_render.sh
 mxb_gate(python-lint fast 120 "ruff" "ruff check .")
 mxb_gate(vendored-manifest fast 120 "python3" "python3 tools/check_vendored_manifest.py")
 mxb_gate(sbom fast 120 "python3" "python3 tools/gen_sbom.py --check")
+# OpenSSF Scorecard's offline checks (token permissions, hash pins, dangerous
+# workflow patterns, committed binaries) must each score 10. See the script.
+mxb_gate(scorecard fast 180 "scorecard python3" "./tests/integration/check_scorecard.sh")
 # The translation template is current with every TR() in the source, and every
 # shipped language pack passes msgfmt --check (core/i18n.h, tools/i18n/pot.sh).
 mxb_gate(i18n-template fast 120 "xgettext msgfmt" "./tools/i18n/pot.sh")
@@ -206,6 +209,8 @@ if(TARGET unit_tests)
     mxb_gate(unit-asan fast 900 "g++" "cmake --build '${CMAKE_BINARY_DIR}' --target unit_tests_asan -j$(nproc) && '${CMAKE_BINARY_DIR}/tests/unit/unit_tests_asan'")
 endif()
 mxb_gate(asan-harness fast 600 "g++" "./tests/asan/run.sh")
+# The harness + the INI parsers as coverage-guided libFuzzer targets, 60 s each.
+mxb_gate(libfuzzer fast 300 "clang++" "./tests/asan/run.sh --libfuzzer 60")
 
 # The .fnt generator's regression test: builds fontgen and asserts the font it
 # regenerates is structurally identical to the shipped one. It ran in CI for a
@@ -262,7 +267,7 @@ mxb_gate(virustotal-scan fast 120 "jq" "./tools/virustotal_scan_test.sh")
 # match. Same pip-module probe shape as analytics-selftest above: the renderer
 # is a python package, which the TOOLS column cannot express. ~25s (the render
 # fans out across cores); it is the check that replaces "do not bump cairosvg
-# without regenerating the whole set" as prose in tools/requirements.txt.
+# without regenerating the whole set" as prose in tools/requirements.in.
 # numpy too: the glow, lens and vignette generators it also replays import it.
 mxb_gate(icon-repro fast 600 "python3"
          "python3 -c 'import cairosvg, PIL, numpy' >/dev/null 2>&1 || { echo 'SKIP: cairosvg/Pillow/numpy not installed (./tools/install_deps.sh analytics)'; exit 3; }; ./tests/integration/check_icon_reproducibility.sh")

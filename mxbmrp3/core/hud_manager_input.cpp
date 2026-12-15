@@ -155,14 +155,16 @@ void HudManager::processKeyboardInput() {
 
     if ((configuredKey == VK_OEM_3 || configuredKey == VK_OEM_5) &&
         settingsBinding.keyboard.modifiers == ModifierFlags::NONE) {
-        // For ` and \ keys without modifiers, use InputManager directly (handles keyboard layout differences)
-        // Check both keys as fallback, but only trigger if no modifiers are held
+        // For ` and \ keys without modifiers, use InputManager directly (handles keyboard layout differences):
+        // either VK, or the key under Esc by position, which on UK and French
+        // layouts is neither. Only trigger if no modifiers are held.
         const InputManager& input = InputManager::getInstance();
         const bool noModifiers = !input.isKeyDown(VK_CONTROL) &&
                                  !input.isKeyDown(VK_SHIFT) &&
                                  !input.isKeyDown(VK_MENU);  // VK_MENU = Alt
         if (noModifiers &&
-            (input.getOem3Key().isClicked() || input.getOem5Key().isClicked())) {
+            (input.getOem3Key().isClicked() || input.getOem5Key().isClicked() ||
+             input.getKeyUnderEsc().isClicked())) {
             settingsTriggered = true;
         }
     } else if (configuredKey != 0) {
@@ -180,6 +182,8 @@ void HudManager::processKeyboardInput() {
             DEBUG_INFO("Hotkey: Settings shown");
         }
     }
+
+    keepWayIntoSettings(configuredKey);
 
     if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_ALL_HUDS)) {
         m_bAllHudsToggledOff = !m_bAllHudsToggledOff;
@@ -557,6 +561,29 @@ static void formatHotkeyHint(HotkeyAction action, const char* format, char* out,
     else if (b.hasController()) snprintf(key, sizeof(key), "%s", getControllerButtonName(b.controller));
     if (key[0]) snprintf(out, cap, format, key);
     else out[0] = '\0';
+}
+
+// NEVER A DEAD END. With no keyboard key for the menu, the Toggles strip's
+// Settings icon is the only way in, so it cannot be off on the game window:
+// switching it off, clearing the key while it is off, a profile switch to one
+// where it is off, or a hand-edited INI all put it straight back, with a card
+// saying why. A player once had to reinstall (and lose every setting) to get
+// the menu back. Pinned by settings_lockout_test.cpp. Costs two tests a frame.
+void HudManager::keepWayIntoSettings(uint8_t settingsKey) {
+    if (settingsKey != 0 || !m_pToggleStrip) return;
+    if (m_pToggleStrip->isVisible()) return;   // vis-gate: the way in is the strip on the game window
+    m_pToggleStrip->setVisible(true);
+    SettingsManager::getInstance().markDirty();
+    if (m_pSettingsHud && m_pSettingsHud->isVisible()) m_pSettingsHud->setDataDirty();
+    DEBUG_INFO("Toggles strip switched back on: no key opens the settings menu without it");
+
+    SystemMessages::Toast t;
+    snprintf(t.title, sizeof(t.title), "%s", TR("Toggles kept on"));
+    snprintf(t.detail, sizeof(t.detail), "%s", TR("Bind a settings key to switch it off"));
+    snprintf(t.icon, sizeof(t.icon), "keyboard");
+    t.key = SystemMessages::KEY_SETTINGS_WAY_BACK;
+    t.tab = SettingsHud::TAB_HOTKEYS;
+    SystemMessages::getInstance().post(t);
 }
 
 // A HUD switched OFF by its hotkey vanishes, which leaves a player wondering

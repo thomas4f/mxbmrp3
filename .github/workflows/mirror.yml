@@ -62,16 +62,9 @@ on:
         type: boolean
         default: false
 
-# `write` only for the vX.Y.Z tag this pushes to THIS repo (release.yml carries
-# the same permission for the same reason). The push to the PUBLIC repo
-# authenticates with PUBLIC_REPO_TOKEN instead — the workflow's GITHUB_TOKEN has
-# no access there, and nothing here gives the public repo credentials to this
-# one, which is why the tag is cut on this side rather than pushed back.
+# Read-only by default; the one job asks for what it needs below.
 permissions:
-  contents: write
-  # Read-only, for the "dependency updates still open" summary below.
-  pull-requests: read
-  issues: read
+  contents: read
 
 # Serialize mirror runs. Two overlapping pushes would race (the loser is
 # rejected as non-ff — safe, but noisy); queue instead of cancelling so an
@@ -90,6 +83,16 @@ jobs:
   mirror:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    # `write` only for the vX.Y.Z tag this pushes to THIS repo (release.yml carries
+    # the same permission for the same reason). The push to the PUBLIC repo
+    # authenticates with PUBLIC_REPO_TOKEN instead — the workflow's GITHUB_TOKEN has
+    # no access there, and nothing here gives the public repo credentials to this
+    # one, which is why the tag is cut on this side rather than pushed back.
+    permissions:
+      contents: write
+      # Read-only, for the "dependency updates still open" summary below.
+      pull-requests: read
+      issues: read
     steps:
       # Guard: this ONLY ever publishes the default branch. workflow_dispatch
       # can be launched from any ref (the "Use workflow from" dropdown), and a

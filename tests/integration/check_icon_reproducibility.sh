@@ -7,7 +7,7 @@
 # match what is committed.
 #
 # It catches three drifts that nothing else did:
-#   1. A cairosvg bump that moves pixels. The pin in tools/requirements.txt
+#   1. A cairosvg bump that moves pixels. The pin in tools/requirements.in
 #      exists because edge anti-aliasing is only stable for a fixed renderer
 #      version, and the rule "do not bump it without regenerating (and
 #      reviewing) the whole set" was prose someone had to remember. It is a

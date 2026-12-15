@@ -262,16 +262,16 @@ Has   "$mxb\mxbmrp3.dlo"                  'MX Bikes kept'
 Has   "$mxbData\mxbmrp3.ini"              'MX Bikes data kept'
 Check (@(Arp).Count -eq 1)                'still listed in Add/Remove Programs'
 
-# The Change page's boxes: reduced UI runs the UI sequence (where they are
+# The Remove page's boxes (running the .msi again): reduced UI runs the UI sequence (where they are
 # set) but shows no wizard page, so the log's closing property dump says how
 # the page would open. A box is ticked for ANY value, so absent = unticked.
 $script:run++
-$log = Join-Path $logs ("{0:D2}-change-page-boxes.log" -f $script:run)
+$log = Join-Path $logs ("{0:D2}-remove-page-boxes.log" -f $script:run)
 $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$Msi`"", '/qr', '/norestart', '/l*v', "`"$log`"") -PassThru
-if (-not $p.WaitForExit(180000)) { $p.Kill(); Fail 'change page: reduced-UI run timed out' }
-$props = Get-Content -LiteralPath $log | Where-Object { $_ -match '^Property\(C\): (MXB|GPB|KRP)_SEL = ' }
-Check (@($props | Where-Object { $_ -match 'MXB_SEL = 1\s*$' }).Count -eq 1) "change page: MX Bikes box ticked (installed) [$($props -join '; ')]"
-Check (@($props | Where-Object { $_ -match '(GPB|KRP)_SEL = ' }).Count -eq 0) 'change page: GP Bikes and KRP boxes unticked (not installed)'
+if (-not $p.WaitForExit(180000)) { $p.Kill(); Fail 'remove page: reduced-UI run timed out' }
+$props = Get-Content -LiteralPath $log | Where-Object { $_ -match '^Property\(C\): (MXB|GPB|KRP)_RM = ' }
+Check (@($props | Where-Object { $_ -match 'MXB_RM = 1\s*$' }).Count -eq 1) "remove page: MX Bikes box ticked (installed) [$($props -join '; ')]"
+Check (@($props | Where-Object { $_ -match '(GPB|KRP)_RM = ' }).Count -eq 0) 'remove page: GP Bikes and KRP boxes unticked (not installed)'
 
 Uninstall 'uninstall'
 Has   "$mxbData\mxbmrp3.ini"              'MX Bikes data kept on plain uninstall'
@@ -329,6 +329,81 @@ Check ((Get-SessionProp 'FOLDERWARN') -eq '') 'an overlong folder is skipped, ne
 [Runtime.InteropServices.Marshal]::ReleaseComObject($session) | Out-Null
 $session = $null
 [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+
+Write-Host '== 9. the Remove page, clicked (running the .msi again)'
+# The page's button does the removing (ui.wxs: remove_go.wxi), and no silent
+# run shows it, so drive the real wizard: untick a game to keep it, or tick
+# the data box and confirm, then Remove and Finish. UI Automation finds the controls by their text, but an
+# MSI dialog's controls are bare panes with no Invoke or Toggle, so each is
+# clicked with a posted mouse click on its own window.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace MxbTest -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+'@
+$uiRoot = [Windows.Automation.AutomationElement]::RootElement
+$uiWizard = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, 'MXBMRP3 Setup')
+function Find-Ui([string] $name, [int] $seconds) {
+    $byName = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $w = $uiRoot.FindFirst([Windows.Automation.TreeScope]::Children, $uiWizard)
+        if ($w) {
+            $e = $w.FindFirst([Windows.Automation.TreeScope]::Descendants, $byName)
+            if ($e -and $e.Current.NativeWindowHandle) { return $e }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    return $null
+}
+function Click-Ui($e) {
+    $h = [IntPtr]$e.Current.NativeWindowHandle
+    $r = $e.Current.BoundingRectangle
+    $xy = [IntPtr](([int]($r.Height / 2) -shl 16) -bor [int]($r.Width / 2))
+    [MxbTest.Win]::PostMessage($h, 0x0201, [IntPtr]1, $xy) | Out-Null   # WM_LBUTTONDOWN
+    [MxbTest.Win]::PostMessage($h, 0x0202, [IntPtr]0, $xy) | Out-Null   # WM_LBUTTONUP
+    Start-Sleep -Milliseconds 500
+}
+function Remove-Ui([string] $what, [string[]] $clicks) {
+    $script:run++
+    $log = Join-Path $logs ("{0:D2}-{1}.log" -f $script:run, ($what -replace '[^\w]+', '-'))
+    $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$Msi`"", '/norestart', '/l*v', "`"$log`"") -PassThru
+    $steps = @($clicks | ForEach-Object { , @($_, 60) }) + @(, @('Finish', 300))
+    foreach ($st in $steps) {
+        $e = Find-Ui $st[0] $st[1]
+        if (-not $e) {
+            # Say what the wizard does show, so a missing control can be told
+            # apart from a page that never came.
+            $seen = ''
+            $w = $uiRoot.FindFirst([Windows.Automation.TreeScope]::Children, $uiWizard)
+            if ($w) {
+                $seen = @($w.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                          ForEach-Object { "'$($_.Current.Name)'" }) -join ', '
+            }
+            $p.Kill(); Fail "${what}: no '$($st[0])' on the wizard (log $log; shows: $seen)"; return
+        }
+        Click-Ui $e
+    }
+    if (-not $p.WaitForExit(60000)) { $p.Kill(); Fail "${what}: wizard did not close"; return }
+    Check ($p.ExitCode -eq 0) "$what (msiexec exit $($p.ExitCode), log $log)"
+}
+$uiMxb = 'C:\MxbmrpTest\UI\MX Bikes'; $uiGpb = 'C:\MxbmrpTest\UI\GP Bikes'
+foreach ($g in @(@($uiMxb, 'mxbikes.exe'), @($uiGpb, 'gpbikes.exe'))) {
+    New-Item -ItemType Directory -Force -Path "$($g[0])\plugins" | Out-Null
+    Set-Content -Path (Join-Path $g[0] $g[1]) -Value 'game'
+}
+Install 'install MX Bikes + GP Bikes for the Remove page' @("MXB_DIR=`"$uiMxb\plugins\`"", "GPB_DIR=`"$uiGpb\plugins\`"", 'KRP_SEL=0', 'PRIVACY_ASKED=1')
+Plant-Data $mxbData
+Remove-Ui 'Remove page: keep GP Bikes, remove MX Bikes' @('GP Bikes', 'Remove')
+Hasnt "$uiMxb\plugins\mxbmrp3.dlo"         'MX Bikes removed from the Remove page'
+Has   "$uiGpb\plugins\mxbmrp3_gpb.dlo"     'GP Bikes kept (unticked)'
+Has   "$mxbData\mxbmrp3.ini"                'data kept (box not ticked)'
+Check (@(Arp).Count -eq 1)                  'still listed in Add/Remove Programs'
+Plant-Data $gpbData
+Remove-Ui 'Remove page: remove the rest, delete data' @('Also delete settings and data (Documents\PiBoSo\[Game]\mxbmrp3)', 'Next', 'Remove')
+Hasnt "$uiGpb\plugins\mxbmrp3_gpb.dlo"     'GP Bikes removed'
+Hasnt "$gpbData"                            'GP Bikes data deleted (box ticked, confirmed)'
+Has   "$mxbData\mxbmrp3.ini"                'MX Bikes data kept (MX Bikes was not being removed)'
+Check (@(Arp).Count -eq 0)                  'Add/Remove Programs entry gone'
 
 Remove-Item -Recurse -Force 'C:\MxbmrpTest', "$docs\PiBoSo" -ErrorAction SilentlyContinue
 Write-Host "== $($script:fails) failure(s)"

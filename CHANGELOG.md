@@ -18,6 +18,23 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.37.2] - 2026-12-15
+
+### Changed
+- The installer is now `mxbmrp3-Setup.msi` only: `mxbmrp3-Setup.exe` is
+  no longer offered, as antivirus scanners kept flagging it. The `.msi`
+  takes over an install made with the `.exe`, and in-game updates work
+  as before.
+- Running the `.msi` again, or Modify in Windows' installed apps, opens
+  one page to pick which games to remove, like the old uninstaller. To
+  add a game, install a newer release, or uninstall (your data is kept)
+  and install again.
+
+### Fixed
+- The settings key, the one under Esc, now also works on UK and French
+  keyboards. And the **Toggles** widget stays on while no key is bound to
+  open settings, so the menu can no longer be lost.
+
 ## [1.37.1] - 2026-12-14
 
 The Map, Radar and Gap Bar follow the live order, MXBMRP3 fits into

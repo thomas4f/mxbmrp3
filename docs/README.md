@@ -1,6 +1,6 @@
 # MXBMRP3 documentation
 
-Installation, uninstalling and the short privacy note are on the [front page](../README.md). Everything else is here.
+Installation and the short privacy note are on the [front page](../README.md). Everything else is here.
 
 ## Using the plugin
 
@@ -9,6 +9,7 @@ Installation, uninstalling and the short privacy note are on the [front page](..
 - [More Features](features.md) - web overlay, languages, achievements, spotter, auto-director, companion window, track records, segment timing and Steam friends
 - [Tips & Tricks](tips.md) - streaming setup, INI tweaks, getting the most FPS, and game settings that pair with the plugin
 - [Troubleshooting](troubleshooting.md) - common problems and their fixes, and how to report a bug or a crash
+- [Uninstallation](uninstall.md) - removing the plugin, installed with Setup or from the ZIP, and your settings
 
 ## Feature guides
 

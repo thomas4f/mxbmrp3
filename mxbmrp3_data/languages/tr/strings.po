@@ -6927,3 +6927,9 @@ msgstr "Tam değil: %1"
 
 msgid "Your guesses: %1 of %2 right."
 msgstr "Tahminlerin: %1 / %2 doğru."
+
+msgid "Toggles kept on"
+msgstr "Anahtarlar açık kaldı"
+
+msgid "Bind a settings key to switch it off"
+msgstr "Kapatmak için ayarlara bir tuş ata"

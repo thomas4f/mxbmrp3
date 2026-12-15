@@ -20,6 +20,8 @@ REM   - mxbmrp3.dlo (MX Bikes)
 REM   - mxbmrp3_gpb.dlo (GP Bikes)
 REM   - mxbmrp3_krp.dlo (Kart Racing Pro)
 REM   - mxbmrp3_data.pkz (shared data, one stored zip: tools\datapack\pack.py)
+REM The installer (mxbmrp3-Setup.msi) is built only by release.yml's msi job,
+REM which needs WiX: see packaging\msi\build_msi.ps1.
 REM
 REM Options:
 REM   /y  Skip confirmation when overwriting existing release
@@ -29,7 +31,7 @@ set "SKIP_CONFIRM=0"
 if /i "%~1"=="/y" set "SKIP_CONFIRM=1"
 
 REM Derive the version: MAJOR.MINOR.PATCH from resource.h + BUILD from the git commit
-REM count. This mirrors cmake/stamp_version.cmake, so the zip/installer
+REM count. This mirrors cmake/stamp_version.cmake, so the zip
 REM version always matches the auto-stamped DLL FILEVERSION.
 for /f "tokens=3" %%i in ('findstr /b /c:"#define VER_MAJOR " mxbmrp3\resource.h') do set "VMAJOR=%%i"
 for /f "tokens=3" %%i in ('findstr /b /c:"#define VER_MINOR " mxbmrp3\resource.h') do set "VMINOR=%%i"
@@ -42,8 +44,6 @@ if not defined VMAJOR (
 )
 set "VERSION=%VMAJOR%.%VMINOR%.%VPATCH%.%VBUILD%"
 set "RELEASE_NAME=mxbmrp3"
-REM Absolute so makensis (which resolves paths relative to the .nsi's dir, not CWD)
-REM writes/reads the right place from packaging\mxbmrp3.nsi.
 set "VERSION_DIR=%CD%\dist\%RELEASE_NAME%-v%VERSION%"
 set "STAGING_DIR=%CD%\dist\staging"
 
@@ -139,14 +139,7 @@ echo Creating ZIP archive...
 echo.
 echo ZIP complete: %VERSION_DIR%\%RELEASE_NAME%.zip
 
-REM 11) Build NSIS installer to version directory
-echo.
-echo Building installer...
-makensis -DPLUGIN_VERSION="%VERSION%" -DOUTPUT_DIR="%VERSION_DIR%" -DPLUGIN_SOURCE_PATH="%STAGING_DIR%" "%SCRIPT_DIR%mxbmrp3.nsi" || exit /b %ERRORLEVEL%
-echo.
-echo Installer built: %VERSION_DIR%\%RELEASE_NAME%-Setup.exe
-
-REM 11b) Archive debug symbols (.pdb + .map) next to the release. A crash reported by
+REM 11) Archive debug symbols (.pdb + .map) next to the release. A crash reported by
 REM      the analytics dashboard is just "mxbmrp3.dlo+0xNNNN" — an RVA that only maps
 REM      to a function against the symbols for THIS exact build. The next rebuild
 REM      overwrites build\*-Release\*.pdb, so capture them now (zipped; not shipped to
@@ -160,14 +153,14 @@ echo Archiving debug symbols...
 echo.
 echo Symbols archived: %VERSION_DIR%\%RELEASE_NAME%-symbols-v%VERSION%.zip
 
-REM 11c) Generate CycloneDX SBOM (third-party components inside the DLL) from
+REM 12) Generate CycloneDX SBOM (third-party components inside the DLL) from
 REM      mxbmrp3\vendor\vendored.json — same generator the release workflow uses.
 echo.
 echo Generating SBOM...
 python tools\gen_sbom.py --version "%VERSION%" --out "%VERSION_DIR%\%RELEASE_NAME%.cdx.json" || exit /b %ERRORLEVEL%
 echo SBOM written: %VERSION_DIR%\%RELEASE_NAME%.cdx.json
 
-REM 12) Clean up staging folder
+REM 13) Clean up staging folder
 rmdir /s /q "%STAGING_DIR%"
 
 echo.
@@ -175,7 +168,6 @@ echo === Release build complete ===
 echo.
 echo Output:
 echo   %VERSION_DIR%\%RELEASE_NAME%.zip         ^(Manual install^)
-echo   %VERSION_DIR%\%RELEASE_NAME%-Setup.exe   ^(Installer^)
 echo.
 
 pause

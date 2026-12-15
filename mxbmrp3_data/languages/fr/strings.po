@@ -6923,3 +6923,9 @@ msgstr "Pas tout à fait : %1"
 
 msgid "Your guesses: %1 of %2 right."
 msgstr "Tes paris : %1 sur %2 justes."
+
+msgid "Toggles kept on"
+msgstr "Boutons laissés actifs"
+
+msgid "Bind a settings key to switch it off"
+msgstr "Attribue une touche aux réglages pour les masquer"

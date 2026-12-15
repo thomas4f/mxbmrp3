@@ -72,6 +72,7 @@ public:
         KEY_WEB_OVERLAY_FAILED,
         KEY_SETTINGS_UNREADABLE,
         KEY_BRAPPED_READY,
+        KEY_SETTINGS_WAY_BACK,
         KEY_HOTKEY_BASE = 1000,
     };
 

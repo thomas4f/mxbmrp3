@@ -13,8 +13,9 @@ Please report security issues **privately** - do not open a public issue for a
 suspected vulnerability.
 
 - Preferred: use GitHub's private vulnerability reporting on this repository -
-  **Security → Report a vulnerability**
-  ([Privately reporting a security vulnerability](https://docs.github.com/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability)).
+  **[Report a vulnerability](https://github.com/thomas4f/mxbmrp3/security/advisories/new)**
+  (or **Security → Report a vulnerability**; see
+  [Privately reporting a security vulnerability](https://docs.github.com/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability)).
   This opens a private advisory only the maintainer can see.
 
 When reporting, please include:

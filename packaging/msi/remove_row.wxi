@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- packaging/msi/remove_row.wxi - one game's row on RemoveDlg (ui.wxs), the
+     NSIS uninstall page's row: the box (ticked = remove) and the folder it is
+     installed in, read only. Included once per game with G, GameName, RowY
+     and PathY defined, at GamesDlg's rows. A game this product did not install
+     (no G_MSI) is greyed and unticked (G_RM, game.wxi). -->
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Control Id="$(var.G)Check" Type="CheckBox" X="20" Y="$(var.RowY)" Width="330" Height="14"
+           Property="$(var.G)_RM" CheckBoxValue="1" Text="$(var.GameName)"
+           DisableCondition="NOT $(var.G)_MSI" EnableCondition="$(var.G)_MSI" />
+  <Control Id="$(var.G)Path" Type="Edit" X="36" Y="$(var.PathY)" Width="314" Height="17"
+           Property="$(var.G)_MSI" Disabled="yes" />
+</Include>

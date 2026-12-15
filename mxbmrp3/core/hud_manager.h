@@ -541,6 +541,8 @@ private:
 
     void updateHuds();
     void processKeyboardInput();
+    // The Toggles strip back on when no keyboard key opens the menu; hud_manager_input.cpp.
+    void keepWayIntoSettings(uint8_t settingsKey);
     // System toasts for the hotkeys (core/system_messages.h); hud_manager_input.cpp.
     void announceHudToggle(HotkeyAction action, const BaseHud& hud, int tab);
     void announceMasterToggle(HotkeyAction action, bool nowShown);

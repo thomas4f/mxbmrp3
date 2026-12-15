@@ -69,6 +69,22 @@ graph:
   `map<string,double>`): build / mutate / prune / clear, mirroring the erase
   pattern in `updateRealTimeGaps`.
 
+**(c) The same harness, coverage-guided** (`run.sh --libfuzzer [seconds]`, the
+`libfuzzer` gate; needs `./tools/install_deps.sh fuzz`). The cases above are
+per-input functions, so the harness also builds as a libFuzzer target: libFuzzer
+turns its input bytes into a race number + rider/bike names and a sequence of
+`(trackPos, elapsed, action)` steps, and keeps mutating towards inputs that reach
+code the fixed seed never did. A finding fails the run and leaves the input in
+the script's `build` folder (beside `run.sh`) to replay.
+
+**(d) The INI parsers, coverage-guided** (`settings_ini_fuzz.cpp`, built and run
+by the same `--libfuzzer` mode, the same time per target). Each input is one ini
+file; every line goes through the pack/theme/layout line parser and the settings
+file's section, value, key and enum parsers, and each parser's stated contract is
+asserted (a broken one aborts like a sanitizer finding). The settings FILE loop
+itself sits beside the SettingsManager singleton and cannot build natively; the
+file's header says where that is covered instead.
+
 The compat shim (`msvc_compat.h`, `-include`d) supplies `strncpy_s`/`_TRUNCATE`;
 `-D'__declspec(x)='` neutralizes the game header's dllexport. Both are test-only -
 no shipped TU is affected.

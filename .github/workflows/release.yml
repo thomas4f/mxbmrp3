@@ -6,13 +6,14 @@
 #   build-release (windows-2022, VS 2022 / v143 toolset — see its runs-on):
 #       compiles all three games with MSVC, stages the payload, and packages the
 #       zip + debug symbols. This is the job that produces what users run.
-#   package (ubuntu-26.04): downloads that staging tree verbatim, builds the
-#       NSIS installer over it, and publishes the artifacts / draft Release.
+#   msi (windows-2022): builds the MSI installer over that staging tree with
+#       WiX and tests it on real Windows Installer.
+#   package (ubuntu-26.04): collects the zip and the MSI, attests, scans and
+#       publishes the artifacts / draft Release. Nothing is compiled there.
 #
-# The split is NOT arbitrary and not a cost optimisation: `Target AMD64-Unicode`
-# needs an amd64 NSIS stub, and the official NSIS Windows distribution ships x86
-# stubs only. See the `package` job's header for the full reasoning. Nothing is
-# compiled on Linux — it only runs the packager over the MSVC artifacts.
+# Setup.exe (NSIS) no longer ships: the MSI is the one installer.
+# packaging/mxbmrp3.nsi and its `installer` ctest gate stay for a few releases
+# as a way back; this job does not build it.
 #
 # A REAL release runs the full test matrix first (the `tests` job below calls
 # tests.yml) and build-release is gated on it — so a Release can NEVER be cut from
@@ -34,7 +35,7 @@
 # an OUTPUT of releasing, not a precondition, so it can never drift from resource.h):
 #   • DRY RUN  — "Run workflow" (workflow_dispatch) with "Create draft release"
 #                OFF. SKIPS the tests; builds, packages, uploads the zip +
-#                installer + symbols as workflow ARTIFACTS. No Release, no tag.
+#                MSI installer + symbols as workflow ARTIFACTS. No Release, no tag.
 #   • RELEASE  — "Run workflow" with "Create draft release" ON. Runs the full test
 #                matrix, then everything above, PLUS
 #                it auto-creates the vX.Y.Z tag (derived from resource.h) at the
@@ -64,8 +65,11 @@ on:
         type: boolean
         default: false
 
+# Read-only by default. The two jobs that create the tag + GitHub Release
+# (build-release, package) ask for `contents: write` themselves, so every other
+# job, including the reusable tests workflow, runs with a read-only token.
 permissions:
-  contents: write   # needed to create the tag + GitHub Release
+  contents: read
 
 # Two simultaneous release dispatches would race the tag-existence check and could
 # double-create the tag/artifacts. Queue them instead (never cancel a running
@@ -110,8 +114,8 @@ jobs:
     # point.
     runs-on: windows-2022
     timeout-minutes: 40
-    # Job-level permissions REPLACE the workflow-level block, so contents: write is
-    # restated. The other two are the build provenance attestation's (see the
+    # contents: write creates the tag + GitHub Release (the workflow default is
+    # read-only). The other two are the build provenance attestation's (see the
     # "Attest build provenance" step): id-token to get a Sigstore signing cert,
     # attestations to store it. No artifact-metadata: that is only for
     # push-to-registry, which a file attestation does not use.
@@ -348,7 +352,7 @@ jobs:
       # trust, and a repackaged or modified copy fails it. The .dlo files are
       # attested as well as the zip because the auto-updater and manual installs put
       # the bare DLL on disk, and that is the file people hand to a disassembler.
-      # The two installers are attested in the package job, which publishes them.
+      # The MSI installer is attested in the package job, which publishes it.
       #
       # FIRST RUN IS A REAL RELEASE: both conditions below keep it out of every dry
       # run, so a mistake here fails the release before the tag/draft are made
@@ -359,6 +363,7 @@ jobs:
       # REPO ONLY: attestations on a private repo need GitHub Enterprise Cloud, so
       # there the step would fail the release.
       - name: Attest build provenance
+        id: attest
         if: inputs.release && !github.event.repository.private
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
@@ -367,6 +372,20 @@ jobs:
             build/GPB-Release/mxbmrp3_gpb.dlo
             build/KRP-Release/mxbmrp3_krp.dlo
             dist/mxbmrp3-v${{ steps.ver.outputs.version }}/mxbmrp3.zip
+
+      # The same signature as a FILE, attached to the Release by the package job
+      # (mxbmrp3-build.sigstore.json). The attestation store above needs a GitHub
+      # sign-in to query; the file lets anyone verify offline
+      # (`gh attestation verify <file> --bundle <it>`), and is what OpenSSF
+      # Scorecard's Signed-Releases check looks for among a release's assets.
+      - name: Keep the signature bundle (build)
+        if: inputs.release && !github.event.repository.private
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-sigstore-v${{ steps.ver.outputs.version }}
+          path: ${{ steps.attest.outputs.bundle-path }}
+          if-no-files-found: error
+          retention-days: 1
 
       # Archive the debug symbols (.pdb) + linker maps (.map) for all three games.
       # A crash reported by the analytics dashboard is just "mxbmrp3.dlo+0xNNNN" — an
@@ -397,12 +416,12 @@ jobs:
           $out = "${{ steps.pkg.outputs.outdir }}"
           python tools\gen_sbom.py --version $ver --out "$out\mxbmrp3.cdx.json"
 
-      # INTERNAL handoff to the `package` job, not the user-facing artifact — that
-      # one is published there, once Setup.exe exists. Two paths: the built outputs
-      # (zip + SBOM) and the staging tree makensis packages. Staging is the MSVC
-      # payload verbatim: the three .dlo files this job just compiled, plus
-      # mxbmrp3_data.pkz and the docs. Nothing is rebuilt downstream; Linux only runs
-      # the packager over these exact bytes.
+      # INTERNAL handoff to the `msi` and `package` jobs, not the user-facing
+      # artifact — that one is published by `package`, once the MSI exists. Two
+      # paths: the built outputs (zip + SBOM) and the staging tree the MSI
+      # packages. Staging is the MSVC payload verbatim: the three .dlo files this
+      # job just compiled, plus mxbmrp3_data.pkz and the docs. Nothing is rebuilt
+      # downstream; the MSI is packed from these exact bytes.
       - name: Upload payload for packaging
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -432,16 +451,16 @@ jobs:
 
 
   # ---------------------------------------------------------------------------
-  # The MSI installer (packaging/msi/), built from the same staging tree as
-  # Setup.exe and then installed, upgraded over a fake NSIS install, and
-  # uninstalled on this runner's real Windows Installer (test_msi.ps1).
+  # The MSI installer (packaging/msi/), built from the staging tree and then
+  # installed, upgraded over a fake NSIS install (players who installed with
+  # the old Setup.exe), and uninstalled on this runner's real Windows Installer
+  # (test_msi.ps1).
   #
-  # WINDOWS, unlike the NSIS job below: WiX's cabinet and MSI back end are
-  # native Windows code, and real msiexec is the point of the test.
+  # WINDOWS: WiX's cabinet and MSI back end are native Windows code, and real
+  # msiexec is the point of the test.
   #
-  # Ships BESIDE Setup.exe: the package job downloads it from here and
-  # attaches it to the Release, so a failed MSI build or test stops the release
-  # (his pick: the MSI is part of every release). WiX comes from NuGet, so its
+  # The release's only installer: the package job downloads it from here and
+  # attaches it to the Release, so a failed MSI build or test stops the release. WiX comes from NuGet, so its
   # install is retried and bounded rather than left to hang on an outage.
   msi:
     needs: build-release
@@ -501,39 +520,26 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # Package the installer and publish. LINUX, deliberately.
+  # Collect the zip and the MSI, attest, scan and publish. Nothing is COMPILED
+  # or packed here: the .dlo files are the MSVC artifacts from build-release and
+  # the MSI comes from the msi job, both downloaded verbatim.
   #
-  # WHY NOT ON THE WINDOWS JOB, where the payload is built: `Target AMD64-Unicode`
-  # needs an amd64 stub, and the OFFICIAL NSIS Windows distribution does not ship
-  # one. nsis-3.10.zip contains thirteen stubs and every one is `-x86-`; the
-  # `Target` directive is understood by makensis, but the stub it needs has to be
-  # cross-compiled from source. Debian/Ubuntu DO build them, which is why the
-  # installer test has always produced a working amd64 Setup.exe here while the
-  # Windows release job failed with:
-  #     Error: reading stub ".../Stubs/lzma_solid-amd64-unicode"
-  # A version assert cannot catch that — the runner really does have NSIS 3.10.
-  #
-  # Nothing is COMPILED here. The .dlo files are the MSVC artifacts from
-  # build-release, downloaded verbatim; this job only runs the packager over them.
-  # The mingw cross-build is a test configuration and never ships.
-  #
-  # Bonus property worth keeping: this is now the same toolchain
-  # tests/integration/run_installer_test.sh exercises, so the installer we ship is
-  # built the way the installer we test is built. Shipping a differently-built
-  # artifact than the tested one is exactly how the amd64 stub gap reached a
-  # release unnoticed.
+  # It used to build the NSIS Setup.exe here (Linux, because only Debian/Ubuntu
+  # ship the amd64 NSIS stub `Target AMD64-Unicode` needs). Setup.exe no longer
+  # ships; packaging/mxbmrp3.nsi and tests/integration/run_installer_test.sh stay
+  # for a few releases as a way back.
   package:
     needs: [build-release, msi]
     # Same transitive-skip guard build-release carries, for the same reason: a
     # job with no `if` defaults to success(), which looks at the whole needs
     # CHAIN — and on a dry run `tests` is skipped, so this job silently skipped
     # too and the dry run validated everything except the installer it exists
-    # to validate (observed: run #15 uploaded no Setup.exe).
+    # to publish (observed: run #15 uploaded no installer).
     if: ${{ !cancelled() && needs.build-release.result == 'success' && needs.msi.result == 'success' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 40   # 20 for packaging + up to ~17 for the VirusTotal scan
-    # Job-level permissions REPLACE the workflow-level block, so contents: write is
-    # restated. The other two are the build provenance attestation's (see the
+    timeout-minutes: 40   # 20 for publishing + up to ~17 for the VirusTotal scan
+    # contents: write creates the tag + GitHub Release (the workflow default is
+    # read-only). The other two are the build provenance attestation's (see the
     # "Attest build provenance" step): id-token to get a Sigstore signing cert,
     # attestations to store it. No artifact-metadata: that is only for
     # push-to-registry, which a file attestation does not use.
@@ -543,23 +549,6 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - name: Install NSIS
-        run: ./tools/install_deps.sh nsis
-
-      # Fail with the REASON rather than NSIS's "reading stub" mid-compile error,
-      # which reads like file corruption and cost a release to diagnose.
-      - name: Verify the amd64 stub exists
-        run: |
-          stub=/usr/share/nsis/Stubs/lzma_solid-amd64-unicode
-          if [ ! -f "$stub" ]; then
-            echo "ERROR: $stub is missing - this NSIS build has no amd64 stub," >&2
-            echo "       so 'Target AMD64-Unicode' in packaging/mxbmrp3.nsi cannot link." >&2
-            echo "       Official NSIS ships x86 stubs ONLY; Debian/Ubuntu build the" >&2
-            echo "       amd64 ones from source, which is why this job runs here." >&2
-            exit 1
-          fi
-          echo "amd64 stub present: $(makensis -VERSION)"
 
       - name: Download staging tree (MSVC payload)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -580,9 +569,9 @@ jobs:
           name: mxbmrp3-msi-v${{ needs.build-release.outputs.version }}
           path: dist
 
-      # Sanity-check the handoff before packaging: an artifact round-trip that
-      # silently dropped the payload would otherwise produce a valid-looking
-      # installer containing nothing.
+      # Sanity-check the handoff: the .dlo files are scanned on VirusTotal from
+      # here, and an artifact round-trip that silently dropped them would
+      # otherwise scan nothing without a word.
       - name: Verify staging survived the round-trip
         run: |
           for f in mxbmrp3.dlo mxbmrp3_gpb.dlo mxbmrp3_krp.dlo mxbmrp3_data.pkz; do
@@ -590,27 +579,33 @@ jobs:
           done
           echo "staging ok: $(du -sh staging | cut -f1)"
 
-      - name: Build NSIS installer
-        run: |
-          ver="${{ needs.build-release.outputs.version }}"
-          # NSIS resolves File/OutFile relative to the .nsi's own dir (packaging/),
-          # not CWD - so pass ABSOLUTE paths for the staging source and output dir.
-          makensis "-DPLUGIN_VERSION=$ver" \
-                   "-DOUTPUT_DIR=$(pwd)/dist" \
-                   "-DPLUGIN_SOURCE_PATH=$(pwd)/staging" \
-                   packaging/mxbmrp3.nsi
-          [ -f dist/mxbmrp3-Setup.exe ] || { echo "ERROR: Setup.exe not produced" >&2; exit 1; }
-          file dist/mxbmrp3-Setup.exe
-
-      # Same provenance as the build-release job's attestation, for the two
-      # installers; that step's comment has the why and the two conditions.
-      - name: Attest build provenance (installers)
+      # Same provenance as the build-release job's attestation, for the
+      # installer; that step's comment has the why and the two conditions.
+      - name: Attest build provenance (installer)
+        id: attest
         if: inputs.release && !github.event.repository.private
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
-          subject-path: |
-            dist/mxbmrp3-Setup.exe
-            dist/mxbmrp3-Setup.msi
+          subject-path: dist/mxbmrp3-Setup.msi
+
+      # Both signature bundles as release files, named for what they sign; the
+      # build job's "Keep the signature bundle" step has the why.
+      - name: Download the build signature bundle
+        if: inputs.release && !github.event.repository.private
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release-sigstore-v${{ needs.build-release.outputs.version }}
+          path: ${{ runner.temp }}/sigstore-build
+
+      - name: Name the signature bundles
+        if: inputs.release && !github.event.repository.private
+        env:
+          INSTALLER_BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          build=$(find "$RUNNER_TEMP/sigstore-build" -type f | head -n 1)
+          [ -n "$build" ] || { echo "ERROR: build signature bundle missing" >&2; exit 1; }
+          cp "$build" dist/mxbmrp3-build.sigstore.json
+          cp "$INSTALLER_BUNDLE" dist/mxbmrp3-installer.sigstore.json
 
       # Scan what ships on VirusTotal, so the draft release notes link each file's
       # report and the job summary shows each verdict BEFORE you press Publish.
@@ -631,19 +626,18 @@ jobs:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: |
           tools/virustotal_scan.sh "$RUNNER_TEMP/virustotal.md" \
-            dist/mxbmrp3-Setup.exe dist/mxbmrp3-Setup.msi dist/mxbmrp3.zip \
+            dist/mxbmrp3-Setup.msi dist/mxbmrp3.zip \
             staging/mxbmrp3.dlo staging/mxbmrp3_gpb.dlo staging/mxbmrp3_krp.dlo
 
       # Always publish the zip + installer as downloadable workflow artifacts. This is
       # what makes a manual (workflow_dispatch) run on a branch a real DRY RUN: it
-      # validates the whole MSVC build + NSIS packaging and hands you the files to
+      # validates the whole MSVC build + MSI packaging and hands you the files to
       # inspect / test-install, without creating a Release or a tag.
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: mxbmrp3-v${{ needs.build-release.outputs.version }}
           path: |
-            dist/mxbmrp3-Setup.exe
             dist/mxbmrp3-Setup.msi
             dist/mxbmrp3.zip
             dist/mxbmrp3.cdx.json
@@ -711,7 +705,7 @@ jobs:
           # Built line-by-line rather than as one triple-quoted literal: YAML
           # block scalars strip the block's own indentation, so a multi-line
           # string here reads differently in the file than Python receives it.
-          # Download buttons, the README's three without its "latest": each
+          # Download buttons, the README's two without its "latest": each
           # links this release's own file, so an older page never hands out a
           # newer build. They sit under the section's intro or tagline (the
           # text before its first `### `) and above Added/Changed/Fixed, so the
@@ -720,12 +714,15 @@ jobs:
           # show up as text there.
           dl = "https://github.com/%s/releases/download/%s/" % (
               os.environ["REPO"], os.environ["TAG"])
-          badge = "https://img.shields.io/badge/Download-%s-%s?style=for-the-badge"
-          buttons = " ".join("[![Download %s](%s)](%s%s)" % (alt, badge % (label, colour), dl, name)
-              for alt, label, colour, name in [
-                  ("Installer (EXE)", "Installer_(EXE)", "green", "mxbmrp3-Setup.exe"),
-                  ("Installer (MSI)", "Installer_(MSI)", "purple", "mxbmrp3-Setup.msi"),
-                  ("ZIP Archive", "ZIP_Archive", "6c757d", "mxbmrp3.zip"),
+          # The icons are small white SVGs inline in the badge link (the
+          # badge service has no Windows logo), the same as the README's.
+          badge = "https://img.shields.io/badge/-Download_%s-%s?style=for-the-badge&logo=data:image/svg%%2Bxml;base64,%s"
+          icon_window = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0zIDNoOC41djguNUgzek0xMi41IDNIMjF2OC41aC04LjV6TTMgMTIuNWg4LjVWMjFIM3pNMTIuNSAxMi41SDIxVjIxaC04LjV6Ii8%2BPC9zdmc%2B"
+          icon_box = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik01IDNoMTRsMiA0djE0SDNWN3ptMS4yIDItMSAyaDEzLjZsLTEtMnpNNSA5djEwaDE0Vjl6bTQgMmg2djJIOXoiLz48L3N2Zz4%3D"
+          buttons = " ".join("[![Download %s](%s)](%s%s)" % (alt, badge % (label, colour, icon), dl, name)
+              for alt, label, colour, icon, name in [
+                  ("Installer", "Installer", "0078D4", icon_window, "mxbmrp3-Setup.msi"),
+                  ("ZIP Archive", "ZIP_Archive", "6c757d", icon_box, "mxbmrp3.zip"),
               ])
           parts = re.split(r"^(?=### )", notes, maxsplit=1, flags=re.M)
           head, rest = ("", notes)
@@ -740,12 +737,10 @@ jobs:
               "",
               "| File | For |",
               "|------|-----|",
-              "| `mxbmrp3-Setup.exe` | Guided installer (recommended) |",
-              "| `mxbmrp3-Setup.msi` | The same installer as a Windows Installer "
-              "package |",
+              "| `mxbmrp3-Setup.msi` | Guided installer (recommended) |",
               "| `mxbmrp3.zip` | Manual install |",
-              "| `mxbmrp3.cdx.json` | CycloneDX SBOM — third-party components "
-              "inside the DLL |",
+              "| `mxbmrp3.cdx.json` | CycloneDX SBOM — every third-party "
+              "component these files ship |",
               "",
               # Plain text under a heading, no emoji: the house style is
               # formal, and the in-game notes stop at "Downloads" above, so
@@ -759,10 +754,13 @@ jobs:
           if os.environ["ATTESTED"] == "true":
               body += "\n".join([
                   "",   # body ends in one newline: a blank line starts a new paragraph
-                  "Each installer, the zip and each `.dlo` carries a signed build "
+                  "The installer, the zip and each `.dlo` carry a signed build "
                   "attestation. To check that a copy came from this build, run "
                   "`gh attestation verify <file> -R %s` (GitHub CLI, signed in)."
                   % os.environ["REPO"],
+                  "The same signatures are attached as `mxbmrp3-build.sigstore.json` "
+                  "(zip and `.dlo` files) and `mxbmrp3-installer.sigstore.json`; "
+                  "add `--bundle <that file>` to check without signing in.",
                   "",
               ])
 
@@ -795,6 +793,24 @@ jobs:
       # above (changelog section + assets + build provenance), and
       # fail_on_unmatched_files means the job errors rather than shipping a
       # release missing a file.
+      # The release files, plus the two signature bundles whenever they exist
+      # (same condition as the attestations). A list rather than a glob, so
+      # fail_on_unmatched_files still catches a missing bundle on a real
+      # public release instead of a glob quietly matching nothing.
+      - name: List the release files
+        id: assets
+        env:
+          ATTESTED: ${{ inputs.release && !github.event.repository.private }}
+        run: |
+          {
+            echo "files<<EOF"
+            printf '%s\n' dist/mxbmrp3-Setup.msi dist/mxbmrp3.zip dist/mxbmrp3.cdx.json
+            if [ "$ATTESTED" = "true" ]; then
+              printf '%s\n' dist/mxbmrp3-build.sigstore.json dist/mxbmrp3-installer.sigstore.json
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Create draft GitHub Release
         if: inputs.release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
@@ -815,9 +831,5 @@ jobs:
           # SECOND .zip on the release, and the in-plugin auto-updater's asset
           # selector picked it (it sorts before mxbmrp3.zip), so every client's
           # update aborted with "Release not for this game". Keep this list free of
-          # any .zip other than mxbmrp3.zip.
-          files: |
-            dist/mxbmrp3-Setup.exe
-            dist/mxbmrp3-Setup.msi
-            dist/mxbmrp3.zip
-            dist/mxbmrp3.cdx.json
+          # any .zip other than mxbmrp3.zip (the step above builds the list).
+          files: ${{ steps.assets.outputs.files }}

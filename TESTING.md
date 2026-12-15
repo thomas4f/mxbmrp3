@@ -98,6 +98,7 @@ enforcement. A `--self-test` flag, where a script has one, is its own gate.
 - `check_pages_render.sh` - every tracked `.md` through **kramdown**, the GitHub PAGES renderer, failing on output that silently degrades there (SKIPs without the gem)
 - `check_session_hook.sh` - the SessionStart hook's own behaviour across eight configurations
 - `tools/check_vendored_manifest.py` - vendored.json vs the vendored sources
+- `check_scorecard.sh` - OpenSSF Scorecard's offline checks (token permissions, hash pins, dangerous workflows, binaries) each at 10; the full score, API checks included, is published weekly from the public mirror by [`scorecard.yml`](.github/workflows/scorecard.yml) (README badge)
 - `tools/gen_sbom.py --check` (`sbom`) - every THIRD_PARTY_LICENSES.md entry carries the **License:** and **Ships in:** lines the release SBOM is built from, and every vendored dep has an entry
 - `tools/check_docs.py` - path references in the .md files **and** in first-party source comments, plus the rest of its docstring's list
 
@@ -508,6 +509,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `pack_texture_variant_test.cpp` | a **pack HUD keeps its artwork across an upgrade** despite a stale `textureVariant=1` in the INI. |
 | `stats_test.cpp` | player **personal-best lap** persists to the stats JSON (faster-replaces-only) + top speed and the `finiteOrZero` +Inf write guard. |
 | `hotkey_capture_test.cpp` | **the hotkey-capture lockout** never outlives the settings menu; no key read unfocused. |
+| `settings_lockout_test.cpp` | the key under Esc opens settings on UK/French layouts; Toggles stays on with no settings key. |
 | `achievements_test.cpp` | **Achievements** end to end: tiers, one toast each, silent grant on upgrade, `visible=0` |
 | `messages_test.cpp` | **System messages**: hotkey toasts, the hide-all card, startup messages on the Dash, Reset's Confirm |
 | `tooltip_coverage_test.cpp` | every settings row on every tab has a **tooltip with text** |
@@ -770,7 +772,8 @@ not a single asserted outcome.
 
 ### Installer mechanics (`run_installer_test.sh`)
 
-It tests the **packaging**, not the plugin: on-disk + registry outcomes (DLO +
+The NSIS `Setup.exe` no longer ships (the MSI does); this gate stays while
+`packaging/mxbmrp3.nsi` is kept as a way back. It tests the **packaging**, not the plugin: on-disk + registry outcomes (DLO +
 pack, Add/Remove and per-game path keys, the `/FRESH=1` and `/UDATA=1` wipes,
 partial-uninstall repoint, full key removal, no stray write-probe key).
 

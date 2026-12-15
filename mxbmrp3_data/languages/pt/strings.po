@@ -6925,3 +6925,9 @@ msgstr "Quase: %1"
 
 msgid "Your guesses: %1 of %2 right."
 msgstr "Seus palpites: %1 de %2 certos."
+
+msgid "Toggles kept on"
+msgstr "Botões mantidos ativos"
+
+msgid "Bind a settings key to switch it off"
+msgstr "Defina uma tecla para as configurações para desligá-los"

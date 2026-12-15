@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- packaging/msi/remove_go.wxi - what removes, on the Remove page's last
+     button (ui.wxs: RemoveDlg's Remove, or ConfirmWipeDlg's when the data is
+     deleted too). Included with Base (the first Order) defined.
+
+     Every installed game ticked = remove the product (REMOVE=ALL, and its
+     Add/Remove Programs entry goes); only some = remove those features, and
+     the product stays for the rest, as after NSIS's partial uninstall. A game
+     not installed has no G_MSI and counts as ticked. WixUI_InstallMode picks
+     the "Removing" wording on WixUI's progress page. "ALL" in capitals:
+     Windows takes any case, Wine's msi.dll only this one. -->
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Publish Property="WixUI_InstallMode" Value="Remove" Order="$(var.Base)1" />
+  <Publish Event="Remove" Value="ALL" Order="$(var.Base)2"
+           Condition="(NOT MXB_MSI OR MXB_RM=&quot;1&quot;) AND (NOT GPB_MSI OR GPB_RM=&quot;1&quot;) AND (NOT KRP_MSI OR KRP_RM=&quot;1&quot;)" />
+  <Publish Event="Remove" Value="MXB" Order="$(var.Base)3"
+           Condition="MXB_RM=&quot;1&quot; AND NOT ((NOT MXB_MSI OR MXB_RM=&quot;1&quot;) AND (NOT GPB_MSI OR GPB_RM=&quot;1&quot;) AND (NOT KRP_MSI OR KRP_RM=&quot;1&quot;))" />
+  <Publish Event="Remove" Value="GPB" Order="$(var.Base)4"
+           Condition="GPB_RM=&quot;1&quot; AND NOT ((NOT MXB_MSI OR MXB_RM=&quot;1&quot;) AND (NOT GPB_MSI OR GPB_RM=&quot;1&quot;) AND (NOT KRP_MSI OR KRP_RM=&quot;1&quot;))" />
+  <Publish Event="Remove" Value="KRP" Order="$(var.Base)5"
+           Condition="KRP_RM=&quot;1&quot; AND NOT ((NOT MXB_MSI OR MXB_RM=&quot;1&quot;) AND (NOT GPB_MSI OR GPB_RM=&quot;1&quot;) AND (NOT KRP_MSI OR KRP_RM=&quot;1&quot;))" />
+  <Publish Event="EndDialog" Value="Return" Order="$(var.Base)6" />
+</Include>

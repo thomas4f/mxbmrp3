@@ -6929,3 +6929,9 @@ msgstr "Ikke helt: %1"
 
 msgid "Your guesses: %1 of %2 right."
 msgstr "Gjetningene dine: %1 av %2 riktige."
+
+msgid "Toggles kept on"
+msgstr "Brytere forblir på"
+
+msgid "Bind a settings key to switch it off"
+msgstr "Gi innstillingene en tast for å slå dem av"

@@ -1,0 +1,8 @@
+# Python tools the TEST GATES use (tools/install_deps.sh groups `coverage` and
+# `lint`): kept out of requirements.in, which is what the dev tools themselves
+# need. Pinned EXACTLY; requirements-ci.txt is the hash lock generated from this
+# file (command in its header; see requirements.in for the scheme).
+#   - gcovr: the coverage gate (tests/coverage.sh).
+#   - ruff:  the Python lint gate; a new release can add findings on its own.
+gcovr==8.9
+ruff==0.17.7

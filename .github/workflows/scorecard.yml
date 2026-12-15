@@ -1,0 +1,63 @@
+# ============================================================================
+# OpenSSF Scorecard, published.
+#
+# The offline `scorecard` CTest gate (tests/integration/check_scorecard.sh)
+# already fails a PR that breaks the file-based checks. This workflow is the
+# OTHER half: it runs the full Scorecard (the API checks too: Code-Review,
+# Branch-Protection, Signed-Releases, Vulnerabilities, ...) against the public
+# repo and publishes the result to api.scorecard.dev, which is what the README
+# badge and https://scorecard.dev/viewer/?uri=github.com/thomas4f/mxbmrp3 show.
+# The SARIF also lands in the public repo's Security tab, beside CodeQL's.
+#
+# WHERE THIS RUNS: the PUBLIC mirror only (thomas4f/mxbmrp3) - Scorecard rates
+# the repo people download from, and code scanning is free only there. Gated on
+# the repo NAME for the same reason as codeql.yml (a schedule event carries no
+# event.repository payload). In the private repo every run skips.
+#
+# The publishing API enforces rules on this file (scorecard-action README,
+# "Workflow Restrictions"): no top-level env/defaults or write permissions;
+# the scorecard job has no env, defaults, container or `run:` steps, runs on a
+# GitHub Ubuntu runner, uses only approved actions, and is the only job with
+# id-token: write. Break one and the result is rejected; fail_on_publish_error
+# turns that into a red run instead of a silently stale badge.
+# ============================================================================
+name: scorecard
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 3"     # Wednesdays 06:00 UTC - re-rates API checks between releases
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    if: github.repository == 'thomas4f/mxbmrp3'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      id-token: write          # sign the published result (api.scorecard.dev)
+      security-events: write   # upload the SARIF to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
+        with:
+          results_file: scorecard.sarif
+          results_format: sarif
+          publish_results: true
+          fail_on_publish_error: true
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          sarif_file: scorecard.sarif
+          category: scorecard

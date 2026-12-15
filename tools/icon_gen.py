@@ -14,7 +14,7 @@ Two icon "roles" in this project:
   * Status/marker icons (flag-checkered, clock, ...) are drawn over the track
     with no shadow, so they want the outline -> e.g. --outline 2.
 
-Renderer: cairosvg ONLY (pinned in tools/requirements.txt). The .tga output is
+Renderer: cairosvg ONLY (pinned in tools/requirements.in). The .tga output is
 byte-reproducible only for a fixed renderer + version; cairosvg pins cleanly via
 pip, whereas rsvg-convert/system librsvg cannot be pinned (its output drifts
 between librsvg releases), so it is deliberately not used. Image processing uses

@@ -146,6 +146,14 @@ jobs:
       - name: SBOM sources are complete
         run: python3 tools/gen_sbom.py --check
 
+      # OpenSSF Scorecard's offline checks: least-privilege workflow tokens,
+      # hash-pinned installs, no dangerous workflow pattern, no committed
+      # binaries. The script's header has why it is a gate.
+      - name: Scorecard checks
+        run: |
+          ./tools/install_deps.sh scorecard
+          ./tests/integration/check_scorecard.sh
+
       # The translation template (mxbmrp3_data/languages/template.pot) must be
       # current with every TR() in the source, and every shipped language pack
       # must pass msgfmt --check. See core/i18n.h.
@@ -283,7 +291,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       inputs.full
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 15   # +1 min of libFuzzer and its clang install
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -302,6 +310,14 @@ jobs:
       # index clamp, the crash-site container types).
       - name: Targeted memory-safety harness
         run: ./tests/asan/run.sh
+
+      # The same cases, plus the INI parsers (settings_ini_fuzz.cpp), under
+      # libFuzzer, coverage-guided, one minute per target: it mutates towards
+      # inputs that reach new code instead of replaying a fixed seed.
+      - name: Coverage-guided fuzzing (libFuzzer)
+        run: |
+          ./tools/install_deps.sh fuzz
+          ./tests/asan/run.sh --libfuzzer 60
 
   web-overlay:
     name: Web overlay (Playwright)

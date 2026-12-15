@@ -6926,3 +6926,9 @@ msgstr "Non proprio: %1"
 
 msgid "Your guesses: %1 of %2 right."
 msgstr "Le tue risposte: %1 su %2 giuste."
+
+msgid "Toggles kept on"
+msgstr "Pulsanti lasciati attivi"
+
+msgid "Bind a settings key to switch it off"
+msgstr "Assegna un tasto alle impostazioni per spegnerli"

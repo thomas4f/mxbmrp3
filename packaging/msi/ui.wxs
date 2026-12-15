@@ -6,10 +6,14 @@
   language.
 
   Install:   Welcome > [Existing installation] > Privacy > Games > [Confirm wipe] > Ready
-  Modify:    Maintenance > Change  > Games (+ delete data) > [Confirm wipe] > Ready
-                         > Remove  > [Remove (+ delete data)] > [Confirm wipe] > Ready
-  Add/Remove Programs' plain "Uninstall" shows no pages, and so keeps the
-  player's data: deleting it is always something they ask for.
+  Installed: Remove (games + delete data) > [Confirm wipe]
+  Running the .msi again, or Add/Remove Programs' "Modify", opens the Remove
+  page, the NSIS uninstaller's page: every installed game ticked, untick one to
+  keep it. There is no Change or Repair: a game is added by a newer release's
+  .msi, or by uninstalling (data kept) and installing again, and Repair would
+  put back files an in-plugin update has replaced. Add/Remove Programs' plain
+  "Uninstall" shows no pages, and so keeps the player's data: deleting it is
+  always something they ask for.
 
   Layout: every page is 370x270 dialog units, the WixUI size, with the banner
   above y=44 and the buttons below y=234. Text controls clip rather than
@@ -118,19 +122,13 @@
         </Control>
       </Dialog>
 
-      <!-- ===== Games (NSIS's ShowGameSelectionPage; in Change mode also its
-           uninstall selection page) ========================================= -->
+      <!-- ===== Games (NSIS's ShowGameSelectionPage) ========================= -->
       <Dialog Id="GamesDlg" Width="370" Height="270" Title="!(loc.WelcomeDlg_Title)">
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.CustomizeDlgBannerBitmap)" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}!(loc.MXB_GAMES_TITLE)" />
-        <!-- Change mode reuses this page to remove games, so the two texts
-             that speak of installing get a removal wording there. -->
-        <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.MXB_GAMES_SUB)"
-                 ShowCondition="NOT Installed" HideCondition="Installed" />
-        <Control Id="DescriptionChange" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.MXB_CHANGE_SUB)"
-                 ShowCondition="Installed" HideCondition="NOT Installed" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.MXB_GAMES_SUB)" />
 
         <?define G = "MXB"?><?define GameName = "MX Bikes"?><?define RowY = "54"?><?define PathY = "70"?>
         <?include game_row.wxi?>
@@ -142,21 +140,13 @@
         <?include game_row.wxi?>
         <?undef G?><?undef GameName?><?undef RowY?><?undef PathY?>
 
-        <!-- Change mode: delete data for the games being unticked (removed). -->
-        <Control Id="WipeData" Type="CheckBox" X="20" Y="176" Width="330" Height="24" Property="WIPEDATA" CheckBoxValue="1" Text="!(loc.MXB_UN_DATA_CHECK)"
-                 ShowCondition="Installed AND (MXB_HASDATA OR GPB_HASDATA OR KRP_HASDATA)"
-                 HideCondition="NOT Installed OR NOT (MXB_HASDATA OR GPB_HASDATA OR KRP_HASDATA)" />
-        <Control Id="SelectOne" Type="Text" X="20" Y="206" Width="330" Height="20" NoPrefix="yes" Text="!(loc.MXB_SELECT_ONE)"
-                 ShowCondition="NOT Installed" HideCondition="Installed" />
-        <Control Id="SelectOneChange" Type="Text" X="20" Y="206" Width="330" Height="20" NoPrefix="yes" Text="!(loc.MXB_CHANGE_SELECT_ONE)"
-                 ShowCondition="Installed" HideCondition="NOT Installed" />
+        <Control Id="SelectOne" Type="Text" X="20" Y="206" Width="330" Height="20" NoPrefix="yes" Text="!(loc.MXB_SELECT_ONE)" />
 
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
           <Publish Event="NewDialog" Value="PrivacyDlg" Order="1"
-                   Condition="NOT Installed AND (FRESH=&quot;1&quot; OR NOT (MXB_PREV OR GPB_PREV OR KRP_PREV))" />
+                   Condition="FRESH=&quot;1&quot; OR NOT (MXB_PREV OR GPB_PREV OR KRP_PREV)" />
           <Publish Event="NewDialog" Value="ExistDlg" Order="2"
-                   Condition="NOT Installed AND FRESH&lt;&gt;&quot;1&quot; AND (MXB_PREV OR GPB_PREV OR KRP_PREV)" />
-          <Publish Event="NewDialog" Value="MaintenanceTypeDlg" Order="3" Condition="Installed" />
+                   Condition="FRESH&lt;&gt;&quot;1&quot; AND (MXB_PREV OR GPB_PREV OR KRP_PREV)" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)"
                  DisableCondition="MXB_SEL&lt;&gt;&quot;1&quot; AND GPB_SEL&lt;&gt;&quot;1&quot; AND KRP_SEL&lt;&gt;&quot;1&quot;"
@@ -175,35 +165,60 @@
           <Publish Event="DoAction" Value="CheckGameFolders" Order="80" />
           <Publish Event="NewDialog" Value="FolderWarnDlg" Order="89" Condition="FOLDERWARN=&quot;1&quot;" />
           <Publish Event="NewDialog" Value="ConfirmWipeDlg" Order="90"
-                   Condition="FOLDERWARN&lt;&gt;&quot;1&quot; AND ((NOT Installed AND FRESH=&quot;1&quot;) OR (Installed AND WIPEDATA=&quot;1&quot;))" />
+                   Condition="FOLDERWARN&lt;&gt;&quot;1&quot; AND FRESH=&quot;1&quot;" />
           <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="91"
-                   Condition="FOLDERWARN&lt;&gt;&quot;1&quot; AND NOT ((NOT Installed AND FRESH=&quot;1&quot;) OR (Installed AND WIPEDATA=&quot;1&quot;))" />
+                   Condition="FOLDERWARN&lt;&gt;&quot;1&quot; AND FRESH&lt;&gt;&quot;1&quot;" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
         </Control>
       </Dialog>
 
-      <!-- ===== Remove (NSIS's uninstall selection page, whole-product case) ==
-           Shown only when there is data to offer deleting; otherwise Remove
-           goes straight to Ready. Removing one game is Change. -->
+      <!-- ===== Remove (NSIS's uninstall selection page) ======================
+           What an installed MSI opens on: run again, or Add/Remove Programs'
+           "Modify". Same rows, strings and defaults as the NSIS page: every
+           installed game ticked (G_RM, game.wxi), untick one to keep it; a
+           game not installed stays greyed. Its button is the last step, as
+           NSIS's Uninstall is: no Ready page. -->
       <Dialog Id="RemoveDlg" Width="370" Height="270" Title="!(loc.WelcomeDlg_Title)">
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.CustomizeDlgBannerBitmap)" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}!(loc.MXB_UN_TITLE)" />
-        <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.MXB_NOTE_UNINSTALL)" />
-        <!-- Its own property: MSI keys the CheckBox table by property, so
-             two boxes cannot share WIPEDATA. Next copies it across. -->
-        <Control Id="WipeData" Type="CheckBox" X="20" Y="60" Width="330" Height="24" Property="WIPEDATA_REMOVE" CheckBoxValue="1" Text="!(loc.MXB_UN_DATA_CHECK)" />
-        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
-          <Publish Event="NewDialog" Value="MaintenanceTypeDlg" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.MXB_UN_SUB)" />
+
+        <?define G = "MXB"?><?define GameName = "MX Bikes"?><?define RowY = "54"?><?define PathY = "70"?>
+        <?include remove_row.wxi?>
+        <?undef G?><?undef GameName?><?undef RowY?><?undef PathY?>
+        <?define G = "GPB"?><?define GameName = "GP Bikes"?><?define RowY = "94"?><?define PathY = "110"?>
+        <?include remove_row.wxi?>
+        <?undef G?><?undef GameName?><?undef RowY?><?undef PathY?>
+        <?define G = "KRP"?><?define GameName = "Kart Racing Pro"?><?define RowY = "134"?><?define PathY = "150"?>
+        <?include remove_row.wxi?>
+        <?undef G?><?undef GameName?><?undef RowY?><?undef PathY?>
+
+        <!-- Deletes the data of the games being removed only (game.wxi);
+             offered only when one of them has a data folder. -->
+        <Control Id="WipeData" Type="CheckBox" X="20" Y="176" Width="330" Height="24" Property="WIPEDATA" CheckBoxValue="1" Text="!(loc.MXB_UN_DATA_CHECK)"
+                 ShowCondition="MXB_HASDATA OR GPB_HASDATA OR KRP_HASDATA"
+                 HideCondition="NOT (MXB_HASDATA OR GPB_HASDATA OR KRP_HASDATA)" />
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="!(loc.WixUIBack)" />
+        <!-- Two buttons in one place: Remove, or Next when the data box is
+             ticked (the confirmation page then carries Remove). -->
+        <Control Id="Remove" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" ElevationShield="yes" Text="!(loc.VerifyReadyDlgRemove)"
+                 HideCondition="WIPEDATA=&quot;1&quot;" ShowCondition="WIPEDATA&lt;&gt;&quot;1&quot;"
+                 DisableCondition="MXB_RM&lt;&gt;&quot;1&quot; AND GPB_RM&lt;&gt;&quot;1&quot; AND KRP_RM&lt;&gt;&quot;1&quot;"
+                 EnableCondition="MXB_RM=&quot;1&quot; OR GPB_RM=&quot;1&quot; OR KRP_RM=&quot;1&quot;">
+          <?define Base = "1"?>
+          <?include remove_go.wxi?>
+          <?undef Base?>
         </Control>
-        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
-          <Publish Property="WIPEDATA" Value="1" Order="1" Condition="WIPEDATA_REMOVE=&quot;1&quot;" />
-          <Publish Property="WIPEDATA" Value="{}" Order="2" Condition="WIPEDATA_REMOVE&lt;&gt;&quot;1&quot;" />
-          <Publish Event="NewDialog" Value="ConfirmWipeDlg" Order="3" Condition="WIPEDATA_REMOVE=&quot;1&quot;" />
-          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="4" Condition="WIPEDATA_REMOVE&lt;&gt;&quot;1&quot;" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Text="!(loc.WixUINext)"
+                 HideCondition="WIPEDATA&lt;&gt;&quot;1&quot;" ShowCondition="WIPEDATA=&quot;1&quot;"
+                 DisableCondition="MXB_RM&lt;&gt;&quot;1&quot; AND GPB_RM&lt;&gt;&quot;1&quot; AND KRP_RM&lt;&gt;&quot;1&quot;"
+                 EnableCondition="MXB_RM=&quot;1&quot; OR GPB_RM=&quot;1&quot; OR KRP_RM=&quot;1&quot;">
+          <Publish Event="NewDialog" Value="ConfirmWipeDlg" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
@@ -217,10 +232,8 @@
           <Publish Event="NewDialog" Value="GamesDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Text="!(loc.WixUINext)">
-          <Publish Event="NewDialog" Value="ConfirmWipeDlg" Order="1"
-                   Condition="(NOT Installed AND FRESH=&quot;1&quot;) OR (Installed AND WIPEDATA=&quot;1&quot;)" />
-          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="2"
-                   Condition="NOT ((NOT Installed AND FRESH=&quot;1&quot;) OR (Installed AND WIPEDATA=&quot;1&quot;))" />
+          <Publish Event="NewDialog" Value="ConfirmWipeDlg" Order="1" Condition="FRESH=&quot;1&quot;" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="2" Condition="FRESH&lt;&gt;&quot;1&quot;" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
@@ -251,11 +264,20 @@
         <Control Id="Wipe" Type="Text" X="54" Y="56" Width="296" Height="80" NoPrefix="yes" Text="!(loc.MXB_UN_DATA_CONFIRM)"
                  ShowCondition="Installed" HideCondition="NOT Installed" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
-          <Publish Event="NewDialog" Value="GamesDlg" Order="1" Condition="NOT Installed OR WixUI_InstallMode=&quot;Change&quot;" />
-          <Publish Event="NewDialog" Value="RemoveDlg" Order="2" Condition="Installed AND WixUI_InstallMode=&quot;Remove&quot;" />
+          <Publish Event="NewDialog" Value="GamesDlg" Order="1" Condition="NOT Installed" />
+          <Publish Event="NewDialog" Value="RemoveDlg" Order="2" Condition="Installed" />
         </Control>
-        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+        <!-- Removing: this is the last page, so its button removes (as the
+             NSIS message box's Yes did). Installing: on to Ready. -->
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)"
+                 HideCondition="Installed" ShowCondition="NOT Installed">
           <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+        </Control>
+        <Control Id="Remove" Type="PushButton" X="236" Y="243" Width="56" Height="17" ElevationShield="yes" Text="!(loc.VerifyReadyDlgRemove)"
+                 HideCondition="NOT Installed" ShowCondition="Installed">
+          <?define Base = "1"?>
+          <?include remove_go.wxi?>
+          <?undef Base?>
         </Control>
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
@@ -269,11 +291,11 @@
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="40" Transparent="yes" NoPrefix="yes" Text="!(loc.ExitDialogTitle)" />
         <Control Id="DoneInstall" Type="Text" X="135" Y="70" Width="225" Height="140" Transparent="yes" NoPrefix="yes" Text="!(loc.MXB_FINISH)"
-                 ShowCondition="WixUI_InstallMode&lt;&gt;&quot;Remove&quot;" HideCondition="WixUI_InstallMode=&quot;Remove&quot;" />
+                 ShowCondition="NOT Installed" HideCondition="Installed" />
         <Control Id="DoneRemove" Type="Text" X="135" Y="70" Width="225" Height="140" Transparent="yes" NoPrefix="yes" Text="!(loc.MXB_UN_FINISH)"
-                 ShowCondition="WixUI_InstallMode=&quot;Remove&quot; AND WIPEDATA&lt;&gt;&quot;1&quot;" HideCondition="WixUI_InstallMode&lt;&gt;&quot;Remove&quot; OR WIPEDATA=&quot;1&quot;" />
+                 ShowCondition="Installed AND WIPEDATA&lt;&gt;&quot;1&quot;" HideCondition="NOT Installed OR WIPEDATA=&quot;1&quot;" />
         <Control Id="DoneWiped" Type="Text" X="135" Y="70" Width="225" Height="140" Transparent="yes" NoPrefix="yes" Text="!(loc.MXB_UN_FINISH_WIPED)"
-                 ShowCondition="WixUI_InstallMode=&quot;Remove&quot; AND WIPEDATA=&quot;1&quot;" HideCondition="WixUI_InstallMode&lt;&gt;&quot;Remove&quot; OR WIPEDATA&lt;&gt;&quot;1&quot;" />
+                 ShowCondition="Installed AND WIPEDATA=&quot;1&quot;" HideCondition="NOT Installed OR WIPEDATA&lt;&gt;&quot;1&quot;" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="!(loc.WixUIBack)" />
         <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIFinish)">
           <Publish Event="EndDialog" Value="Return" />
@@ -283,28 +305,16 @@
 
       <InstallUISequence>
         <Show Dialog="MxbWelcomeDlg" Before="ProgressDlg" Condition="NOT Installed" />
+        <Show Dialog="RemoveDlg" Before="ProgressDlg" Condition="Installed AND NOT RESUME AND NOT Preselected AND NOT PATCH" />
         <Show Dialog="MxbExitDlg" OnExit="success" />
       </InstallUISequence>
       <AdminUISequence>
         <Show Dialog="MxbExitDlg" OnExit="success" />
       </AdminUISequence>
 
-      <!-- WixUI's own pages, wired into the flow above. -->
-      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
-      <Publish Dialog="MaintenanceTypeDlg" Control="ChangeButton" Event="NewDialog" Value="GamesDlg" />
-      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="RemoveDlg"
-               Condition="MXB_HASDATA OR GPB_HASDATA OR KRP_HASDATA" />
-      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg"
-               Condition="NOT (MXB_HASDATA OR GPB_HASDATA OR KRP_HASDATA)" />
-      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ConfirmWipeDlg" Order="1"
-               Condition="(NOT Installed AND FRESH=&quot;1&quot;) OR (Installed AND WIPEDATA=&quot;1&quot;)" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="GamesDlg" Order="2"
-               Condition="(NOT Installed AND FRESH&lt;&gt;&quot;1&quot;) OR (WixUI_InstallMode=&quot;Change&quot; AND WIPEDATA&lt;&gt;&quot;1&quot;)" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="RemoveDlg" Order="3"
-               Condition="WixUI_InstallMode=&quot;Remove&quot; AND WIPEDATA&lt;&gt;&quot;1&quot; AND (MXB_HASDATA OR GPB_HASDATA OR KRP_HASDATA)" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="4"
-               Condition="WixUI_InstallMode=&quot;Remove&quot; AND NOT (MXB_HASDATA OR GPB_HASDATA OR KRP_HASDATA)" />
+      <!-- WixUI's own Ready page, wired into the install flow above. -->
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ConfirmWipeDlg" Order="1" Condition="FRESH=&quot;1&quot;" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="GamesDlg" Order="2" Condition="FRESH&lt;&gt;&quot;1&quot;" />
     </UI>
     <UIRef Id="WixUI_Common" />
   </Fragment>

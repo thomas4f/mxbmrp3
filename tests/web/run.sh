@@ -17,8 +17,9 @@ cd "${HERE}"
 
 command -v node >/dev/null || { echo "ERROR: Node.js not found"; exit 1; }
 
-# Install deps once. Skip the auto browser download — we resolve Chromium below.
-[ -d node_modules ] || PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-audit --no-fund
+# Install deps once, exactly as package-lock.json pins them (`npm ci`). Skip the
+# auto browser download — we resolve Chromium below.
+[ -d node_modules ] || PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
 
 # Resolve a browser BEFORE reaching for the network. Playwright's `install` step
 # pins an exact build and downloads it from cdn.playwright.dev, which is blocked

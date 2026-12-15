@@ -24,6 +24,15 @@
 //
 //   ./tests/asan/run.sh          # build + run (see that script for flags)
 // Survival = process exits 0 with no ASan/UBSan report.
+//
+// TWO DRIVERS, ONE SET OF CASES. Each check below is a per-input case function
+// (raceEntryCase, indexCase, trackerStep); two entry points feed them:
+//   - main(): the deterministic pass - hand-picked hostile values plus a
+//     fixed-seed PRNG sweep, so a failure reproduces byte-for-byte.
+//   - LLVMFuzzerTestOneInput() (built with -DMXB_LIBFUZZER and clang's
+//     -fsanitize=fuzzer): libFuzzer decodes its input bytes into the same
+//     cases and keeps mutating towards inputs that reach new code, finding the
+//     combinations a fixed seed never tries. run.sh runs it time-boxed.
 // ============================================================================
 #include "core/plugin_data.h"
 #include "core/live_gap_engine.h"
@@ -36,6 +45,8 @@
 #include <array>
 #include <climits>
 #include <cmath>
+#include <cstddef>
+#include <cstring>
 
 // Deterministic PRNG (xorshift32) — fixed seed so any failure reproduces byte-
 // for-byte, matching the callback fuzzer's convention.
@@ -49,6 +60,17 @@ static uint32_t rnd() { uint32_t x = g_state; x ^= x << 13; x ^= x >> 17; x ^= x
 //    an adjacent RaceEntryData/heap block — exactly the corruption class we're
 //    ruling out. Feed hostile names and numbers; ASan validates every write.
 // ----------------------------------------------------------------------------
+static void raceEntryCase(int num, const char* name, const char* bike, uint32_t color) {
+    RaceEntryData e(num, name, bike, "abbr", "brand", color);
+    // Read every fixed buffer back so ASan checks the terminator write too.
+    volatile char sink = 0;
+    sink ^= e.formattedRaceNum[0];
+    sink ^= e.truncatedName[0];
+    sink ^= e.name[sizeof(e.name) - 1];
+    sink ^= e.bikeName[sizeof(e.bikeName) - 1];
+    (void)sink;
+}
+
 static int fuzzRaceEntryData() {
     static const char* kNames[] = {
         "", "A", "AB", "ABC", "ABCD", "ABCDE",
@@ -70,24 +92,14 @@ static int fuzzRaceEntryData() {
     // to keep values changing across a large iteration count.
     for (int a = 0; a < nN; ++a) {
         for (int b = 0; b < nM; ++b) {
-            RaceEntryData e(kNums[b], kNames[a], kNames[(a + 3) % nN],
-                            "abbr", "brand", 0xDEADBEEFu);
-            // Read every fixed buffer back so ASan checks the terminator write too.
-            volatile char sink = 0;
-            sink ^= e.formattedRaceNum[0];
-            sink ^= e.truncatedName[0];
-            sink ^= e.name[sizeof(e.name) - 1];
-            sink ^= e.bikeName[sizeof(e.bikeName) - 1];
-            (void)sink;
+            raceEntryCase(kNums[b], kNames[a], kNames[(a + 3) % nN], 0xDEADBEEFu);
             ++built;
         }
     }
     for (long i = 0; i < 200000; ++i) {
         const char* nm = kNames[rnd() % nN];
         int num = (rnd() & 1) ? kNums[rnd() % nM] : (int)rnd();
-        RaceEntryData e(num, nm, kNames[rnd() % nN], "a", "b", rnd());
-        volatile char sink = e.formattedRaceNum[0] ^ e.truncatedName[0];
-        (void)sink;
+        raceEntryCase(num, nm, kNames[rnd() % nN], rnd());
         ++built;
     }
     return (int)(built & 0x7fffffff);
@@ -108,6 +120,16 @@ static int fuzzRaceEntryData() {
 // ----------------------------------------------------------------------------
 static constexpr int N = static_cast<int>(LiveGap::NUM_TIMING_POINTS);
 
+using TimingTrail = std::array<LiveGap::TimingPoint, N>;
+
+// The production index into the REAL array type, written on the stack and on
+// the heap: an index the clamp failed to bound is an ASan-checked OOB write.
+static void indexCase(float f, TimingTrail& onStack, TimingTrail& onHeap) {
+    int idx = LiveGap::positionIndex(f);
+    onStack[idx] = LiveGap::TimingPoint{12345, f == f ? f : 0.0f};
+    onHeap[idx].time = idx;
+}
+
 static int fuzzLeaderTimingIndex() {
     std::array<LiveGap::TimingPoint, N> arr{};   // heap-adjacent when boxed below
     auto* boxed = new std::array<LiveGap::TimingPoint, N>();  // exercise the heap block too
@@ -125,9 +147,7 @@ static int fuzzLeaderTimingIndex() {
 
     long writes = 0;
     for (int i = 0; i < nF; ++i) {
-        int idx = LiveGap::positionIndex(kFloats[i]);
-        arr[idx]   = LiveGap::TimingPoint{12345, 3.0f};   // ASan-checked indexed write
-        (*boxed)[idx] = LiveGap::TimingPoint{idx, static_cast<float>(i)};
+        indexCase(kFloats[i], arr, *boxed);
         ++writes;
     }
     // Random float bit patterns — reinterpret raw uint32 as float to hit the
@@ -135,9 +155,7 @@ static int fuzzLeaderTimingIndex() {
     for (long i = 0; i < 500000; ++i) {
         uint32_t bits = rnd();
         float f; std::memcpy(&f, &bits, sizeof(f));
-        int idx = LiveGap::positionIndex(f);
-        arr[idx] = LiveGap::TimingPoint{(int)bits, static_cast<float>(idx)};
-        (*boxed)[idx].time = idx;
+        indexCase(f, arr, *boxed);
         ++writes;
     }
     delete boxed;
@@ -192,6 +210,24 @@ static int churnCrashSiteContainers() {
 //    the gap at the same positions -- an unbounded slot would fault under ASan,
 //    a NaN reaching the cast under UBSan.
 // ----------------------------------------------------------------------------
+// One step of the tracker as the game drives it, then the state change
+// `action` names (0-4; anything else changes nothing, as most frames don't).
+static void trackerStep(PbGapTracker& t, float f, int elapsed, bool reanchor,
+                        uint32_t action, int lapTime, bool lapValid) {
+    t.onTrackPosition(f, elapsed, reanchor);
+    bool ok = false;
+    (void)t.gapAt(f, elapsed, &ok);
+    (void)t.bestLapProgressAt(elapsed);
+    switch (action) {
+        case 0: t.onLapCompleted(lapTime, lapValid); break;
+        case 1: t.clearCurrentLap(); break;
+        case 2: t.onGridStart(); break;
+        case 3: t.forgetBestLap(); break;
+        case 4: t.reset(); break;
+        default: break;
+    }
+}
+
 static int fuzzPbGapTracker() {
     auto* t = new PbGapTracker();   // heap-boxed so an OOB slot write is a red zone hit
     static const float kFloats[] = {
@@ -222,24 +258,62 @@ static int fuzzPbGapTracker() {
         uint32_t bits = rnd();
         float f; std::memcpy(&f, &bits, sizeof(f));
         const int elapsed = (int)(rnd() % 3u == 0 ? (int)rnd() : (int)(rnd() % 120000u) - 1);
-        t->onTrackPosition(f, elapsed, (bits & 0x10u) != 0);
-        bool ok = false;
-        (void)t->gapAt(f, elapsed, &ok);
-        (void)t->bestLapProgressAt(elapsed);
-        switch (bits % 977u) {
-            case 0: t->onLapCompleted((int)(rnd() % 200000u), (bits & 0x20u) != 0); break;
-            case 1: t->clearCurrentLap(); break;
-            case 2: t->onGridStart(); break;
-            case 3: t->forgetBestLap(); break;
-            case 4: t->reset(); break;
-            default: break;
-        }
+        trackerStep(*t, f, elapsed, (bits & 0x10u) != 0, bits % 977u,
+                    static_cast<int>((bits >> 8) % 200000u), (bits & 0x20u) != 0);
         ++ops;
     }
     delete t;
     return (int)(ops & 0x7fffffff);
 }
 
+#ifdef MXB_LIBFUZZER
+// libFuzzer entry point (its runtime provides main()). The input is read as:
+//   [4 race number][1 name length][name bytes][1 bike length][bike bytes]
+// then 9-byte records [4 float bits][4 elapsed][1 op] until it runs out, each
+// fed to indexCase and to one PbGapTracker that lives for the whole input, so
+// libFuzzer can grow a SEQUENCE of laps/positions that reaches new state.
+namespace {
+struct Reader {
+    const uint8_t* p; size_t n;
+    bool take(void* out, size_t k) {
+        if (n < k) return false;
+        std::memcpy(out, p, k); p += k; n -= k; return true;
+    }
+    std::string str() {
+        uint8_t len = 0;
+        if (!take(&len, 1)) return std::string();
+        const size_t k = len < n ? len : n;
+        std::string s(reinterpret_cast<const char*>(p), k);   // may hold NULs: fine,
+        p += k; n -= k;                                       // c_str() stops there
+        return s;
+    }
+};
+}  // namespace
+
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
+    Reader in{data, size};
+    int32_t num = 0;
+    in.take(&num, sizeof(num));
+    const std::string name = in.str();
+    const std::string bike = in.str();
+    raceEntryCase(num, name.c_str(), bike.c_str(), static_cast<uint32_t>(num) * 2654435761u);
+
+    TimingTrail onStack{};
+    auto* onHeap = new TimingTrail();
+    auto* tracker = new PbGapTracker();
+    float f = 0.0f; int32_t elapsed = 0; uint8_t op = 0;
+    while (in.take(&f, sizeof(f)) && in.take(&elapsed, sizeof(elapsed)) && in.take(&op, 1)) {
+        indexCase(f, onStack, *onHeap);
+        // op: bit 4 re-anchors, bit 5 marks the lap valid, the low 3 bits pick
+        // a state change (5-7 = none), so every transition is one byte away.
+        trackerStep(*tracker, f, elapsed, (op & 0x10u) != 0, op & 0x7u, elapsed,
+                    (op & 0x20u) != 0);
+    }
+    delete tracker;
+    delete onHeap;
+    return 0;
+}
+#else
 int main() {
     long r1 = fuzzRaceEntryData();
     long r2 = fuzzLeaderTimingIndex();
@@ -249,3 +323,4 @@ int main() {
            r1, r2, r3, r4);
     return 0;
 }
+#endif  // MXB_LIBFUZZER

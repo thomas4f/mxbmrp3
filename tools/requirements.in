@@ -1,0 +1,64 @@
+# Python dependencies for the standalone tools in this directory.
+#
+# This project is a Windows-only Visual Studio C++ plugin; Python is only used
+# for these helper tools. Install all:  python3 -m pip install -r tools/requirements.txt
+#
+# THIS file is the one to edit: every version is pinned EXACTLY (==) here, with
+# the reason next to it. requirements.txt is GENERATED from it, with every
+# sub-dependency pinned too and a SHA-256 hash for each download, so pip refuses
+# a package that differs from what the last green run installed. Regenerate it
+# after an edit (the command is in its header):
+#   cd tools && uv pip compile --universal --generate-hashes --python-version=3.11 requirements.in --output-file=requirements.txt
+# (the `=` forms are what Renovate's pip-compile manager can parse back out
+# of the header)
+# Renovate (renovate.json, `pip-compile`) bumps a pin here and regenerates the
+# lock in the same PR; the `vendored-manifest` gate fails if the two disagree.
+# Two smaller locks sit beside this one, for installs that need only part of it:
+#   requirements-ci.in     gcovr + ruff, the test gates' Python tools
+#   requirements-survey.in the nightly usage-survey job (its pins come from here)
+#
+# tools/mdmp_analyze.py (minidump triage) - runs fine WITHOUT its dep (degrades):
+#   - capstone: disassembles the faulting instruction (e.g. "mov edx,[rcx]")
+#               instead of printing only raw bytes.
+capstone==5.0.9
+
+# tools/icon_gen.py (SVG -> TGA icon generator):
+#   - Pillow:   REQUIRED for image processing. Pinned EXACTLY like cairosvg:
+#               its LANCZOS downscale moves edge pixels between releases too
+#               (13.0.0 moved two icons by up to 15/255, so a floating >= pin
+#               turned the gate red on a fresh runner with no change here).
+#   - cairosvg: the ONLY SVG renderer icon_gen.py uses. The version is pinned
+#               EXACTLY because the .tga output is byte-deterministic only for a
+#               fixed renderer version (edge anti-aliasing differs between
+#               releases). The two pins below are the versions that produced the
+#               current byte-identical mxbmrp3_data/icons/*.tga. ENFORCED by the
+#               `icon-repro` gate (tests/integration/check_icon_reproducibility.sh):
+#               a bump that moves any pixel turns it red, and the fix is to
+#               regenerate the whole set in that same PR and review the diff.
+#               Those pins (and the lock generated from them) are the ONLY
+#               place the numbers appear: a bump edits them and nothing else,
+#               so a copy in prose would silently drift.
+#               (rsvg-convert/system librsvg is deliberately unsupported - not
+#               pip-pinnable. See assets/icons/README.md.)
+Pillow==13.0.0
+cairosvg==2.9.1
+
+# tools/demo_reel/showcase.py (the README's showcase sheet): Pillow (above)
+# and numpy (comes with pandas, below) to cut and compose the frames.
+
+# tools/analytics_report.py (Aptabase export -> usage_survey/REPORT.md + SVG charts):
+#   - pyarrow: only needed for PARQUET exports; CSV exports need pandas alone.
+#   - pandas:  REQUIRED for the aggregations.
+#   - markdown-it-py: REQUIRED; renders REPORT.md into the interactive Pages
+#               copy, usage_survey/index.html (tools/analytics_page.py).
+#   The SVG charting (tools/analytics_svg.py) is pure-stdlib, no extra dep.
+pyarrow==26.0.1
+pandas==3.1.2
+markdown-it-py==4.3.0
+
+# tools/fontgen/outlines2ttf.py (glyph outline sheet .ai/.pdf/.svg -> .ttf):
+#   - pymupdf:   reads the sheet as vector paths (Illustrator .ai is PDF).
+#   - fonttools: writes the TrueType font mxbmrp3_fontgen then rasterises.
+#   Both REQUIRED; the `outlines2ttf` gate SKIPs without them.
+pymupdf==2.2
+fonttools==4.69.1
