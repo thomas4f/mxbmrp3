@@ -343,7 +343,8 @@ void DeckHud::computeMoreKey(int (&key)[KEY_SIZE]) const {
         break;
     }
     case Kind::Standings: {
-        // Who is in each row, and each gap at the hundredth it is shown at.
+        // Who is in each row, and each gap at the step it is shown at (a live
+        // one in tenths, a frozen one in hundredths).
         // Mostly belt-and-braces: a new classification and a moved live gap
         // both notify Standings, which dirties the deck anyway. Not quite all:
         // a rider leaving the track-position batch swaps their live gap for
@@ -355,12 +356,14 @@ void DeckHud::computeMoreKey(int (&key)[KEY_SIZE]) const {
         uint32_t who = 2166136261u, gaps = 2166136261u, pens = 2166136261u;
         for (int r = 0; r < n; ++r) {
             int laps = 0;
-            const int gap = gapToPlayer(places[r], &laps);
+            bool live = false;
+            const int gap = gapToPlayer(places[r], &laps, &live);
             const int num = order[static_cast<size_t>(places[r] - 1)];
             who = (who ^ static_cast<uint32_t>(num)) * 16777619u;
             const StandingsData* s = pd.getStanding(num);
             // Outside a race each row shows its best lap instead
-            const int shown = !pd.isRaceSession() ? (s ? s->bestLap : -1) : (gap == INT_MAX ? laps * 7 + 3 : gap / 10);
+            const int step = gap == INT_MAX ? 0 : live ? gap / 100 * 2 + 1 : gap / 10 * 2;
+            const int shown = !pd.isRaceSession() ? (s ? s->bestLap : -1) : (gap == INT_MAX ? laps * 7 + 3 : step);
             gaps = (gaps ^ static_cast<uint32_t>(shown)) * 16777619u;
             pens = (pens ^ static_cast<uint32_t>(s ? s->penalty * 8 + s->state : 0)) * 16777619u;   // and the state word
         }
@@ -414,8 +417,8 @@ void DeckHud::computeMoreKey(int (&key)[KEY_SIZE]) const {
         break;
     case Kind::Spin:
         key[0] = spinPercent(m_spinShown);
-        key[1] = static_cast<int>(m_spell.t * 10.0f);
-        key[2] = static_cast<int>(m_spell.max * 10.0f);
+        key[1] = roundedKey(m_spell.t, 0.1f);   // as formatSeconds prints it
+        key[2] = roundedKey(m_spell.max, 0.1f);
         key[3] = bike.isValid ? 1 : 0;
         key[4] = m_spell.active ? 1 : 0;
         break;
@@ -530,8 +533,9 @@ void DeckHud::gatherGap() {
 
 // The gaps to the riders either side (-1: none) and the one shown for the
 // rival: in a race live (held at the player's splits), else between best laps
-int DeckHud::gapToPlayer(int p, int* laps) const {
+int DeckHud::gapToPlayer(int p, int* laps, bool* live) const {
     *laps = 0;
+    if (live) *live = false;
     const PluginData& pd = PluginData::getInstance();
     const std::vector<int>& order = runningOrder();
     const int raceNum = pd.getDisplayRaceNum();
@@ -554,6 +558,7 @@ int DeckHud::gapToPlayer(int p, int* laps) const {
         *laps = plan.value;
         return INT_MAX;
     }
+    if (live) *live = plan.style == StandingsGap::Style::LIVE;
     return plan.kind == StandingsGap::Kind::TimeDiff && plan.value != 0 ? plan.value : INT_MAX;
 }
 

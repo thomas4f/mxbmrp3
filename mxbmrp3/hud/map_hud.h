@@ -6,6 +6,7 @@
 
 #include "base_hud.h"
 #include "marker_label.h"
+#include "track_marker_layout.h"
 #include "rider_flag_icons.h"
 #include "../core/lap_delta_profile.h"
 #include "hud_defaults.h"
@@ -14,6 +15,10 @@
 #include <algorithm>
 #include <array>
 #include <vector>
+
+struct RaceEntryData;
+struct TrackedRiderConfig;
+class RunningOrder;
 
 class MapHud : public BaseHud {
 public:
@@ -318,6 +323,8 @@ public:
     friend int MXBMRP3_Test_MapLapDeltaQuadsImpl(int*, int*, int*);
     // Test-only: reads the ribbon cache and the clip rect (test_hooks_map_view.cpp).
     friend int MXBMRP3_Test_MapViewQuadsImpl(float*, int*, int*, float*);
+    // Test-only: the rotation the map turns by (test_hooks_map_view.cpp).
+    friend float MXBMRP3_Test_MapRotationAngleImpl();
 
 protected:
     void rebuildRenderData() override;
@@ -626,6 +633,25 @@ private:
     // Update anchor position from current HUD position
     void updateAnchorFromCurrentPosition();
 
+    // rebuildRenderData's steps, in the order it takes them; map_hud_rebuild.cpp.
+    // The world-view values a zoomed rebuild overrides, restored when it is done.
+    struct SavedView {
+        float minX, maxX, minY, maxY, baseMapWidth, baseMapHeight, trackScale;
+    };
+    struct MapClip { float left, top, right, bottom; };
+    void squareMapArea(float& squareWidth, float& squareHeight) const;
+    SavedView saveView() const;
+    void restoreView(const SavedView& v);
+    bool applyZoomView(float squareWidth, float squareHeight);
+    void placeMapPanel(float x, float y, float width, float height);
+    float effectiveOutlineMultiplier() const;
+    MapClip mapClipRect(float x, float y, float squareWidth, float squareHeight) const;
+    TrackRibbonKey makeRibbonKey(const RotationCache& rotation, const MapClip& clip,
+                                 unsigned long outlineColor, unsigned long fillColor);
+    size_t addTrackRibbon(const RotationCache& rotation, const MapClip& clip,
+                          const TrackRibbonKey& ribbonKey);
+    void logQuadCountOnce(size_t trackQuads) const;
+
     // Helper: Calculate track screen bounds at given rotation
     void calculateTrackScreenBounds(const RotationCache& rotation, float& minX, float& maxX, float& minY, float& maxY) const;
 
@@ -649,11 +675,13 @@ private:
                      float clipLeft, float clipTop, float clipRight, float clipBottom,
                      bool lapDelta = false, bool tint = false);
 
-    // Render start marker (takes pre-calculated rotation cache and clip bounds)
+    // Start/finish: a chequered strip behind the line and the direction arrow ahead
+    // of it (shapes and their frame: hud/track_marker_layout.h).
     void renderStartMarker(const RotationCache& rotation,
                           float clipLeft, float clipTop, float clipRight, float clipBottom);
 
-    // Render split + holeshot direction-arrow triangles (takes pre-calculated rotation cache and clip bounds)
+    // Split + holeshot direction arrows, then their block-letter labels (S1, S2, HS)
+    // behind them, each left out where it would crowd another marker.
     void renderRaceMarkers(const RotationCache& rotation,
                            float clipLeft, float clipTop, float clipRight, float clipBottom);
 
@@ -668,9 +696,46 @@ private:
                              const RotationCache& rotation,
                              float clipLeft, float clipTop, float clipRight, float clipBottom);
 
+    // A marker's frame for the boxes of track_marker_layout.h: its point, unit
+    // vectors ahead and to the rider's right, and the track fill width (metres).
+    struct MarkerFrame { float x, y, fx, fy, rx, ry, width; };
+    MarkerFrame markerFrame(const RaceMarker& marker) const;
+    // The track fill width in metres, as renderTrack draws it.
+    float markerTrackWidth() const;
+    // A frame point (along/across in track widths) in HUD screen space, offset included.
+    void markerToScreen(const MarkerFrame& f, float along, float across,
+                        const RotationCache& rotation, float& sx, float& sy) const;
+    // A box as a quad in the corner order a sprite reads (TL, BL, BR, TR, TL = ahead
+    // on the rider's left), or the arrow as a triangle (point, base right, base
+    // left twice). False when a corner leaves the clip: the caller drops the piece.
+    bool markerBoxQuad(const MarkerFrame& f, const TrackMarkerLayout::Box& box, const RotationCache& rotation,
+                       float clipLeft, float clipTop, float clipRight, float clipBottom, SPluginQuad_t& quad) const;
+    bool markerArrowQuad(const MarkerFrame& f, const RotationCache& rotation,
+                         float clipLeft, float clipTop, float clipRight, float clipBottom, SPluginQuad_t& quad) const;
+
     // Walk segments to compute world XY + tangent angle at the given distance along
     // the centerline. Returns false if distance is out of range or track empty.
     bool centerlinePositionAt(float meters, float& outX, float& outY, float& outAngleDeg) const;
+
+    // renderRiders' per-pass values, and its per-rider steps; map_hud_riders.cpp.
+    struct RiderPass {
+        const RotationCache* rotation = nullptr;
+        const ScaledDimensions* dim = nullptr;
+        const RunningOrder* running = nullptr;
+        float clipLeft = 0.0f, clipTop = 0.0f, clipRight = 0.0f, clipBottom = 0.0f;
+        float scaledConeSize = 0.0f;
+        int displayRaceNum = -1;
+        int leaderRaceNum = -1;
+    };
+    void renderRider(const Unified::TrackPositionData& pos, bool isLocalPlayer, const RiderPass& pass);
+    unsigned long riderMarkerColor(const Unified::TrackPositionData& pos, const RaceEntryData& entry,
+                                   const TrackedRiderConfig* trackedConfig, bool isLocalPlayer,
+                                   const RiderPass& pass) const;
+    void applyRiderFlagIcon(const Unified::TrackPositionData& pos, int leaderRaceNum,
+                            int& spriteIndex, int& shapeIndex, unsigned long& riderColor);
+    void addRiderClickRegion(float screenX, float screenY, float spriteHalfSize, int raceNum);
+    void addRiderLabel(int raceNum, float screenX, float screenY, float spriteHalfSize,
+                       float playerBoost, float edgeAlpha, const RiderPass& pass);
 
     // Render rider positions as strings (takes pre-calculated rotation cache and clip bounds)
     void renderRiders(const RotationCache& rotation,

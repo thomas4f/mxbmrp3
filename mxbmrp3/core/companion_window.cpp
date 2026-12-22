@@ -5,6 +5,7 @@
 #include <windows.h>
 #include "stats_manager.h"
 #include "thread_detach_grace.h"
+#include "thread_start.h"
 #include "ui_viewport.h"
 
 #include "hud_sw_renderer.h"
@@ -104,7 +105,7 @@ void CompanionWindow::setEnabled(bool enabled) {
     warmUpGdiOnce();
     m_threadFinished.store(false, std::memory_order_release);
     m_run.store(true);
-    m_thread = std::thread([this] {
+    const bool started = ThreadStart::start(m_thread, "CompanionWindow", [this] {
         try { threadMain(); }
         catch (...) {
             DEBUG_WARN("CompanionWindow: thread terminated by exception");
@@ -124,6 +125,14 @@ void CompanionWindow::setEnabled(bool enabled) {
         // code runs. See ~CompanionWindow.
         m_threadFinished.store(true, std::memory_order_release);
     });
+    if (!started) {
+        // Refused (thread_start.h): closed as if by the player, so HudManager's
+        // user-closed fallback keeps the HUD in game.
+        m_enabled.store(false);
+        m_run.store(false);
+        m_userClosed.store(true);
+        m_threadFinished.store(true, std::memory_order_release);
+    }
 }
 
 void CompanionWindow::requestClose() {
@@ -590,4 +599,5 @@ void CompanionWindow::threadMain() {
 
 #else  // non-Windows: the plugin is Windows-only, so this is just a link stub.
 void CompanionWindow::threadMain() { m_run.store(false); }
+bool CompanionWindow::isCompanionHwnd(void*) { return false; }   // no window of its own here
 #endif

@@ -3,6 +3,7 @@
 // Main entry point and coordinator for all plugin lifecycle events
 // ============================================================================
 #include "plugin_manager.h"
+#include "first_send_gate.h"
 #include "html_ui_bridge.h"
 #include "plugin_constants.h"
 #include "plugin_data.h"
@@ -249,6 +250,7 @@ void PluginManager::initialize(const char* savePath) {
         // DLL unload (the game does that on our -1 return) crashes the host
         // when the thread next executes any instruction — much worse than
         // a swallowed shutdown exception.
+        FirstSendGate::getInstance().open();   // release web workers before their joins
         try { PluginThread::getInstance().stop(); } catch (...) {}
         try { XInputReader::getInstance().stopIoThread(); } catch (...) {}
 #if GAME_HAS_ANALYTICS
@@ -286,6 +288,11 @@ void PluginManager::shutdown() {
     // Overlays opened mid-session (an overlay's hotkey) load after the first
     // frame's module list; name them while the log is still open.
     EnvironmentReport::logLateModules();
+
+    // Before any worker is joined: a web worker waiting its turn behind the
+    // process's first request (first_send_gate.h) is released now, so no join
+    // below sits out that wait.
+    FirstSendGate::getInstance().open();
 
     // Stop the plugin worker thread FIRST (before any singleton it touches is torn
     // down). stop() joins it and then drains any still-queued callbacks inline, so

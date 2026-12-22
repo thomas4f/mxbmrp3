@@ -116,3 +116,14 @@ TEST_CASE("text edit: the field shows the tail, scrolled back to keep the cursor
         CHECK(cursor - from < 10);
     }
 }
+
+// Ctrl+V into the web port field once let any printable text in, up to 256
+// characters: letters showed in a number field and the caret drew far right of
+// its box (review of #1009). A paste keeps what typing would have.
+TEST_CASE("text edit: a paste into a digits-only field keeps the digits, up to its length") {
+    CHECK(TextEdit::digitsOnly("8080", 5) == "8080");
+    CHECK(TextEdit::digitsOnly("port: 9001!", 5) == "9001");
+    CHECK(TextEdit::digitsOnly("1234567", 5) == "12345");
+    CHECK(TextEdit::digitsOnly("abc", 5).empty());
+    CHECK(TextEdit::digitsOnly("", 5).empty());
+}

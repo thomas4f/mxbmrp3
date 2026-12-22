@@ -289,7 +289,7 @@ TEST_CASE("drop shadow: the Dash's page icons take one, like a title icon") {
     REQUIRE(host.loaded());
     const char* save = "Z:\\tmp\\mxbmrp3-tests\\dash_icon_shadow\\";
     // The strip's icons, which the harness does not ship (a missing one draws
-    // its page's letters): from a discovery tree of this case's own, for the
+    // nothing): from a discovery tree of this case's own, for the
     // length of Startup -- dash_test's startDash says why not the save dir.
     {
         const std::filesystem::path tree = "Z:\\tmp\\mxbmrp3-tests\\dash_icon_shadow_tree";
@@ -389,59 +389,69 @@ TEST_CASE("drop shadow: an icon beside shadowed text takes one, like a title ico
 // THE TOGGLES STRIP'S ICONS TAKE THE SHADOW, ONE QUAD EACH.
 //
 // The strip floats bare over the scene, so its icons were the one set left flat
-// beside a shadowed hover name and shadowed letters (UI icons off). The settings
-// sidebar's icons sit on the menu's panel and stay flat. With every other HUD
-// hidden (showAllHuds leaves the strip and the pointer alone), the shadow's
-// extra quads with UI icons on, less those with them off (the strip then draws
-// letters, no quads), must be exactly one per strip icon.
+// beside a shadowed hover name. The settings sidebar's
+// icons sit on the menu's panel and stay flat. With every other HUD hidden
+// (showAllHuds leaves the strip and the pointer alone), the shadow's extra
+// quads with every icon installed, less those with none (the strip then draws
+// no icon quads, as for a broken install), must be exactly one per strip
+// icon.
 // ============================================================================
+namespace {
+// Shadow quads, and the strip's own quads, on a host already started.
+std::pair<int, int> stripShadowQuads(PluginHost& host) {
+    host.showAllHuds(false);
+    host.showSettings(false);
+    openSession(host);
+    // Wake the cursor away from the strip, so it shows with no row hovered.
+    host.injectMouse(true, 0.45f, 0.5f, 0); host.draw();
+    host.injectMouse(true, 0.5f, 0.5f, 0); host.draw();
+    REQUIRE(host.toggleStripRow(0) > 10);
+    const int off = quadsWithShadow(host, false);
+    const int quads = static_cast<int>(host.hudQuadRects("toggle_strip_widget").size());
+    const int on = quadsWithShadow(host, true);
+    host.injectMouse(false);
+    return std::make_pair(on - off, quads);
+}
+}  // namespace
+
 TEST_CASE("drop shadow: the Toggles strip's icons take one, like a title icon") {
-    PluginHost host(dllPath());
-    REQUIRE(host.loaded());
-    const char* save = "Z:\\tmp\\mxbmrp3-tests\\toggle_icon_shadow\\";
-    // Every shipped icon, which the harness does not ship (a missing one draws
-    // its switch's letters), for the length of Startup.
+    std::pair<int, int> withIcons, without;
+    int rows = 0;
     {
-        const std::filesystem::path tree = "Z:\\tmp\\mxbmrp3-tests\\toggle_icon_shadow_tree";
-        const std::filesystem::path icons = tree / "plugins" / "mxbmrp3_data" / "icons";
-        std::filesystem::create_directories(icons);
-        for (const auto& e : std::filesystem::directory_iterator(MXB_REPO_DATA_DIR "/icons")) {
-            if (e.path().extension() != ".tga") continue;
-            REQUIRE(CopyFileA(e.path().string().c_str(), (icons / e.path().filename()).string().c_str(),
-                              FALSE) != 0);
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        // Every shipped icon, which the harness does not ship (a missing one draws
+        // nothing), for the length of Startup.
+        {
+            const std::filesystem::path tree = "Z:\\tmp\\mxbmrp3-tests\\toggle_icon_shadow_tree";
+            const std::filesystem::path icons = tree / "plugins" / "mxbmrp3_data" / "icons";
+            std::filesystem::create_directories(icons);
+            for (const auto& e : std::filesystem::directory_iterator(MXB_REPO_DATA_DIR "/icons")) {
+                if (e.path().extension() != ".tga") continue;
+                REQUIRE(CopyFileA(e.path().string().c_str(), (icons / e.path().filename()).string().c_str(),
+                                  FALSE) != 0);
+            }
+            const std::filesystem::path prev = std::filesystem::current_path();
+            std::filesystem::current_path(tree);
+            host.startup("Z:\\tmp\\mxbmrp3-tests\\toggle_icon_shadow\\");
+            std::filesystem::current_path(prev);   // integration_main's sentinel is CWD-relative
         }
-        const std::filesystem::path prev = std::filesystem::current_path();
-        std::filesystem::current_path(tree);
-        host.startup(save);
-        std::filesystem::current_path(prev);   // integration_main's sentinel is CWD-relative
+        REQUIRE_MESSAGE((host.hasInjectedMouse() && host.hasToggleStrip()), "build without the hooks");
+        withIcons = stripShadowQuads(host);
+        rows = host.toggleStripRow(0);
+        host.shutdown();
     }
-    REQUIRE_MESSAGE((host.hasInjectedMouse() && host.hasToggleStrip()), "build without the hooks");
-    // Shadow quads, and the strip's own quads, with UI icons on or off.
-    auto shadowQuads = [&](bool uiIcons) {
-        host.writeSettingsFile(save, std::string("[Settings]\nversion=11\n\n[Display]\ntitleIcons=") +
-                                     (uiIcons ? "1" : "0") + "\n");
-        host.loadSettings(save);
-        host.showAllHuds(false);
-        host.showSettings(false);
-        openSession(host);
-        // Wake the cursor away from the strip, so it shows with no row hovered.
-        host.injectMouse(true, 0.45f, 0.5f, 0); host.draw();
-        host.injectMouse(true, 0.5f, 0.5f, 0); host.draw();
-        REQUIRE(host.toggleStripRow(0) > 10);
-        const int off = quadsWithShadow(host, false);
-        const int quads = static_cast<int>(host.hudQuadRects("toggle_strip_widget").size());
-        const int on = quadsWithShadow(host, true);
-        return std::make_pair(on - off, quads);
-    };
-    const auto withIcons = shadowQuads(true);
-    const auto without = shadowQuads(false);
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup("Z:\\tmp\\mxbmrp3-tests\\toggle_icon_shadow_none\\");   // the shared tree: no icons
+        without = stripShadowQuads(host);
+        host.shutdown();
+    }
     const int icons = withIcons.second - without.second;
-    REQUIRE_MESSAGE(icons == host.toggleStripRow(0), "the strip drew " << icons << " icons for "
-                    << host.toggleStripRow(0) << " rows - an icon is missing from the tree");
+    REQUIRE_MESSAGE(icons == rows, "the strip drew " << icons << " icons for "
+                    << rows << " rows - an icon is missing from the tree");
     CHECK_MESSAGE(withIcons.first - without.first == icons,
                   "drop shadow added " << (withIcons.first - without.first) << " quads for " << icons
                   << " strip icons - each takes one shadow quad");
-
-    host.injectMouse(false);
-    host.shutdown();
 }

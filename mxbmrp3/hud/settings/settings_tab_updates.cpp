@@ -8,6 +8,7 @@
 #include "../../core/plugin_constants.h"
 #include "../../core/update_checker.h"
 #include "../../core/update_downloader.h"
+#include "../../core/platform_caps.h"
 #include "../../core/color_config.h"
 #include "../../core/settings_manager.h"
 #include "../../game/game_config.h"
@@ -20,22 +21,6 @@ using namespace PluginConstants;
 // Member function of SettingsHud - handles click events for Updates tab
 bool SettingsHud::handleClickTabUpdates(const ClickRegion& region) {
     switch (region.type) {
-        case ClickRegion::UPDATE_CHECK_TOGGLE:
-            {
-                UpdateChecker& checker = UpdateChecker::getInstance();
-                bool newState = !checker.isEnabled();
-                checker.setEnabled(newState);
-                if (newState && !checker.isChecking()) {
-                    // Trigger an update check when enabled
-                    checker.setCompletionCallback([this]() {
-                        setDataDirty();
-                    });
-                    checker.checkForUpdates();
-                }
-                setDataDirty();
-            }
-            return true;
-
         case ClickRegion::UPDATE_CHECK_NOW:
             {
                 UpdateChecker& checker = UpdateChecker::getInstance();
@@ -81,18 +66,6 @@ bool SettingsHud::handleClickTabUpdates(const ClickRegion& region) {
             }
             return true;
 
-        case ClickRegion::UPDATE_DEBUG_MODE:
-            {
-                UpdateChecker& checker = UpdateChecker::getInstance();
-                UpdateDownloader& downloader = UpdateDownloader::getInstance();
-                bool newState = !checker.isDebugMode();
-                checker.setDebugMode(newState);
-                downloader.setDebugMode(newState);
-                DEBUG_INFO_F("Update debug mode: %s", newState ? "enabled" : "disabled");
-                setDataDirty();
-            }
-            return true;
-
         default:
             return false;
     }
@@ -111,12 +84,19 @@ BaseHud* SettingsHud::renderTabUpdates(SettingsLayoutContext& ctx) {
 
     ctx.addSectionHeading(TR("Settings"));
 
+    // No internet to ask (no WinHTTP; the browser build): the tab's controls
+    // grey, like Steam without Steam (core/platform_caps.h). The version rows
+    // below still say what is installed.
+    const bool online = PlatformCaps::has(PlatformCaps::Cap::Internet);
+
     // Debug mode toggle (for testing updates) - developer mode only
     if (SettingsManager::getInstance().isDeveloperMode()) {
-        bool isDebugMode = UpdateChecker::getInstance().isDebugMode();
-        ctx.addToggleControl(TR("Debug mode (test)"), isDebugMode,
-                            SettingsHud::ClickRegion::UPDATE_DEBUG_MODE, nullptr,
-                            nullptr, 0, true, "updates.debug_mode");
+        ctx.addToggleControl(TR("Debug mode (test)"),
+            SettingsHud::CycleControl::onOff([]() { return UpdateChecker::getInstance().isDebugMode(); }, [](bool on) {
+                UpdateChecker::getInstance().setDebugMode(on);
+                UpdateDownloader::getInstance().setDebugMode(on);
+            }),
+            true, "updates.debug_mode");
     }
 
     // Update channel selector (Stable / Prerelease)
@@ -139,16 +119,16 @@ BaseHud* SettingsHud::renderTabUpdates(SettingsLayoutContext& ctx) {
                 checker.checkForUpdates();
             }
         };
-        channel.repeat = false;   // a step starts an update check
+        channel.nameOf = [](int i) { return std::string(i == 1 ? TR("Prerelease") : TR("Stable")); };
         ctx.addCycleControl(TR("Update channel"), channelText, channel,
-                            nullptr, true, false, "updates.channel");
+                            nullptr, online, false, "updates.channel");
     }
 
-    // Check for Updates toggle using < > cycle control
-    bool updatesEnabled = UpdateChecker::getInstance().isEnabled();
-    ctx.addToggleControl(TR("Check for updates"), updatesEnabled,
-                        SettingsHud::ClickRegion::UPDATE_CHECK_TOGGLE, nullptr,
-                        nullptr, 0, true, "updates.check_enabled");
+    // Check for updates (the sidebar's switch too)
+    ctx.addToggleControl(TR("Check for updates"),
+        ctx.parent->updateCheckToggle(),
+        online, "updates.check_enabled", online ? nullptr : PluginConstants::Placeholders::NOT_AVAILABLE,
+        ColorConfig::getInstance().getMuted());
 
     ctx.addSpacing();
 
@@ -157,7 +137,7 @@ BaseHud* SettingsHud::renderTabUpdates(SettingsLayoutContext& ctx) {
         UpdateChecker& checkerForButton = UpdateChecker::getInstance();
         bool isChecking = checkerForButton.isChecking();
         bool isOnCooldown = checkerForButton.isOnCooldown() && !isChecking;
-        bool isDisabled = isChecking || isOnCooldown;  // Disabled while checking or on cooldown
+        bool isDisabled = isChecking || isOnCooldown || !online;  // checking, on cooldown, or offline
         const char* buttonText = isChecking ? "   ...   " : TR("Check Now");   // both 9 chars (button is 11 wide -> 1ch padding)
         // POSITIVE: this is the confirming action of the tab -- fetch and install.
         // Paired with the red on Reset in the General tab.

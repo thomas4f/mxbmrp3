@@ -5,16 +5,16 @@
 # toolchain: mingw 13-posix (runtime 11.0.1) / wine-9.0 (Ubuntu 9.0~repack-4build3)
 defaults tape_hash c8d45a81a9be1bf0
 defaults replay.frames 35519
-defaults replay.quads 4070734
-defaults replay.quads_max 271
-defaults replay.strings 793561
+defaults replay.quads 4064539
+defaults replay.quads_max 269
+defaults replay.strings 786282
 defaults replay.strings_max 100
-defaults replay.glyphs 1772470
+defaults replay.glyphs 1755385
 defaults replay.sprite_switches 0
-defaults replay.engine_us_per_frame 123.4
-defaults replay.draw_allocs 179
-defaults replay.draw_alloc_bytes 843583
-defaults replay.draw_alloc_frames 127
+defaults replay.engine_us_per_frame 123.2
+defaults replay.draw_allocs 177
+defaults replay.draw_alloc_bytes 853455
+defaults replay.draw_alloc_frames 124
 defaults replay.draw_allocs_max 12
 defaults idle.frames 1201
 defaults idle.quads 82869
@@ -44,8 +44,8 @@ defaults cb.RaceSessionState.calls 4
 defaults cb.RaceSessionState.allocs 3
 defaults cb.RaceSessionState.alloc_bytes 1152
 defaults cb.RaceSplit.calls 238
-defaults cb.RaceSplit.allocs 141
-defaults cb.RaceSplit.alloc_bytes 5656
+defaults cb.RaceSplit.allocs 148
+defaults cb.RaceSplit.alloc_bytes 6672
 defaults cb.RaceTrackPosition.calls 35520
 defaults cb.RaceTrackPosition.allocs 153
 defaults cb.RaceTrackPosition.alloc_bytes 490808
@@ -61,30 +61,30 @@ defaults cb.RunStop.alloc_bytes 90747
 defaults cb.RunTelemetry.calls 29600
 defaults cb.RunTelemetry.allocs 0
 defaults cb.RunTelemetry.alloc_bytes 0
-defaults heap.net_live_bytes 889480
+defaults heap.net_live_bytes 886440
 defaults http.snapshot_builds 0
-defaults frame_hash 08374aa4e39b728c
+defaults frame_hash 78e9cdd2d8a24c46
 all tape_hash c8d45a81a9be1bf0
 all replay.frames 35519
-all replay.quads 71436397
-all replay.quads_max 3219
-all replay.strings 66233460
-all replay.strings_max 1968
-all replay.glyphs 286003150
+all replay.quads 71645485
+all replay.quads_max 3225
+all replay.strings 65728915
+all replay.strings_max 1954
+all replay.glyphs 282040097
 all replay.sprite_switches 4686867
-all replay.engine_us_per_frame 3518.3
+all replay.engine_us_per_frame 3504.4
 all replay.draw_allocs 196877
-all replay.draw_alloc_bytes 92538349
+all replay.draw_alloc_bytes 92455765
 all replay.draw_alloc_frames 2825
 all replay.draw_allocs_max 618
 all idle.frames 1201
-all idle.quads 1928845
-all idle.quads_max 1626
-all idle.strings 2297300
-all idle.strings_max 1919
-all idle.glyphs 11633786
+all idle.quads 1939654
+all idle.quads_max 1635
+all idle.strings 2280486
+all idle.strings_max 1905
+all idle.glyphs 11600158
 all idle.sprite_switches 154627
-all idle.engine_us_per_frame 3400.4
+all idle.engine_us_per_frame 3404.5
 all idle.draw_allocs 674
 all idle.draw_alloc_bytes 81870
 all idle.draw_alloc_frames 11
@@ -105,8 +105,8 @@ all cb.RaceSessionState.calls 4
 all cb.RaceSessionState.allocs 477
 all cb.RaceSessionState.alloc_bytes 313451
 all cb.RaceSplit.calls 238
-all cb.RaceSplit.allocs 320
-all cb.RaceSplit.alloc_bytes 160129
+all cb.RaceSplit.allocs 327
+all cb.RaceSplit.alloc_bytes 161145
 all cb.RaceTrackPosition.calls 35520
 all cb.RaceTrackPosition.allocs 153
 all cb.RaceTrackPosition.alloc_bytes 490808
@@ -122,12 +122,12 @@ all cb.RunStop.alloc_bytes 90747
 all cb.RunTelemetry.calls 29600
 all cb.RunTelemetry.allocs 22384
 all cb.RunTelemetry.alloc_bytes 12730498
-all heap.net_live_bytes 3239014
+all heap.net_live_bytes 3234806
 all http.snapshot_builds 2160
-all frame_hash 4f7a9ba521a7e8f6
+all frame_hash 681d4b9b821e1ecf
 all HUD helmet_overlay rebuilds=37322 quads=0 strings=0
 all HUD impact_vignette rebuilds=0 quads=0 strings=0
-all HUD standings_hud rebuilds=10051 quads=150 strings=452
+all HUD standings_hud rebuilds=10138 quads=150 strings=452
 all HUD map_hud rebuilds=34501 quads=219 strings=5
 all HUD radar_hud rebuilds=34499 quads=6 strings=4
 all HUD lap_log_hud rebuilds=32131 quads=41 strings=157
@@ -137,7 +137,7 @@ all HUD telemetry_hud rebuilds=29206 quads=44 strings=12
 all HUD performance_hud rebuilds=37322 quads=58 strings=20
 all HUD delta_trace_hud rebuilds=945 quads=44 strings=5
 all HUD pitboard_hud rebuilds=10281 quads=0 strings=0
-all HUD records_hud rebuilds=289 quads=82 strings=26
+all HUD records_hud rebuilds=289 quads=91 strings=22
 all HUD session_charts_hud rebuilds=121 quads=93 strings=16
 all HUD fmx_hud rebuilds=29206 quads=85 strings=12
 all HUD stats_hud rebuilds=440 quads=41 strings=44
@@ -149,7 +149,7 @@ all HUD time_widget rebuilds=287 quads=18 strings=2
 all HUD session_widget rebuilds=287 quads=41 strings=4
 all HUD speed_widget rebuilds=37321 quads=9 strings=3
 all HUD gear_widget rebuilds=37321 quads=9 strings=2
-all HUD crash_widget rebuilds=37323 quads=36 strings=3
+all HUD crash_widget rebuilds=37322 quads=36 strings=3
 all HUD rpm_widget rebuilds=29208 quads=24 strings=1
 all HUD gl_confirm rebuilds=0 quads=0 strings=0
 all HUD speedo_widget rebuilds=37321 quads=21 strings=2
@@ -161,7 +161,7 @@ all HUD breakout_hud rebuilds=0 quads=0 strings=0
 all HUD notices_hud rebuilds=1 quads=0 strings=0
 all HUD spotter_widget rebuilds=0 quads=0 strings=0
 all HUD fuel_widget rebuilds=29225 quads=27 strings=7
-all HUD dash_hud rebuilds=92 quads=41 strings=9
+all HUD dash_hud rebuilds=92 quads=41 strings=4
 all HUD rumble_hud rebuilds=29206 quads=41 strings=3
 all HUD achievement_widget rebuilds=0 quads=0 strings=0
 all HUD gamepad_widget rebuilds=29206 quads=17 strings=0
@@ -181,10 +181,10 @@ all HUD wheelie_deck rebuilds=288 quads=36 strings=6
 all HUD slide_deck rebuilds=288 quads=27 strings=6
 all HUD combo_deck rebuilds=287 quads=17 strings=15
 all HUD gap_deck rebuilds=830 quads=8 strings=8
-all HUD rival_deck rebuilds=21548 quads=9 strings=8
+all HUD rival_deck rebuilds=20343 quads=9 strings=8
 all HUD spin_deck rebuilds=289 quads=19 strings=6
 all HUD inputs_deck rebuilds=29208 quads=8 strings=1
-all HUD standings_deck rebuilds=29540 quads=21 strings=36
+all HUD standings_deck rebuilds=22190 quads=21 strings=36
 all HUD session_deck rebuilds=292 quads=4 strings=6
 all HUD notice_deck rebuilds=293 quads=0 strings=0
 all HUD fuel_deck rebuilds=333 quads=5 strings=7

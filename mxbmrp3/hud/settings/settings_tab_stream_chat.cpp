@@ -26,6 +26,8 @@
 #include "../../core/text_edit.h"
 #include "../../core/color_config.h"
 #include "../../core/plugin_utils.h"
+#include "../../core/platform_caps.h"
+#include "../../core/plugin_constants.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -33,53 +35,7 @@
 
 using namespace PluginConstants;
 
-namespace {
-
-SettingsHud::CycleControl boolCycle(bool* value, BaseHud* hud) {
-    SettingsHud::CycleControl c;
-    c.get = [value]() { return *value ? 1 : 0; };
-    c.set = [value](int v) { *value = (v != 0); };
-    c.count = 2;
-    c.dirtyHud = hud;
-    return c;
-}
-
-}  // namespace
-
 bool SettingsHud::handleClickTabStreamChat(const ClickRegion& region) {
-    const bool twitchToggle = region.type == ClickRegion::TWITCH_ENABLED_TOGGLE;
-    const bool youtubeToggle = region.type == ClickRegion::YOUTUBE_ENABLED_TOGGLE;
-    if (twitchToggle || youtubeToggle) {
-        TwitchChatManager& twitch = TwitchChatManager::getInstance();
-        YouTubeChatManager& youtube = YouTubeChatManager::getInstance();
-        const bool enabling = twitchToggle ? !twitch.isEnabled() : !youtube.isEnabled();
-        if (twitchToggle) twitch.setEnabled(enabling);
-        else youtube.setEnabled(enabling);
-        if (enabling) {
-            // Switching a chat on is asking to SEE it: show the HUD on the
-            // surface the menu is on, if it is not already. (Switching off does
-            // not hide it -- the panel then says so -- and hiding never
-            // disconnects: the switches are independent after this.)
-            StreamChatHud* hud = &HudManager::getInstance().getStreamChatHud();
-            if (!hud->isVisibleOnActiveSurface()) toggleHudOnActiveSurface(hud);
-            // On with no channel cannot connect: open the field so the next
-            // thing typed is the name (the row reads "No channel" in warning).
-            const bool noChannel = twitchToggle ? twitch.getChannel().empty() : youtube.getChannel().empty();
-            if (noChannel) {
-                HotkeyManager& hk = HotkeyManager::getInstance();
-                hk.cancelCapture();
-                if (twitchToggle) {
-                    m_textField = TextField::TWITCH_CHANNEL;
-                    hk.startTextCapture("", TwitchIrc::MAX_CHANNEL_LEN, TextKeys::NAME);
-                } else {
-                    m_textField = TextField::YOUTUBE_CHANNEL;
-                    hk.startTextCapture("", YouTubeChat::MAX_CHANNEL_LEN - 1, TextKeys::HANDLE);
-                }
-            }
-        }
-        setDataDirty();
-        return true;
-    }
     const bool twitchEdit = region.type == ClickRegion::TWITCH_CHANNEL_EDIT;
     const bool youtubeEdit = region.type == ClickRegion::YOUTUBE_CHANNEL_EDIT;
     if (!twitchEdit && !youtubeEdit) return false;
@@ -116,19 +72,50 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
 
     ctx.addTabTooltip("stream_chat");
 
+    // A platform's on/off, its Enabled box (with the connection status beside it).
+    SettingsHud* settings = ctx.parent;
+    const auto chatSwitch = [settings, hud](bool isTwitch) {
+        return SettingsHud::CycleControl::onOff([isTwitch]() {
+            return isTwitch ? TwitchChatManager::getInstance().isEnabled()
+                            : YouTubeChatManager::getInstance().isEnabled();
+        }, [settings, hud, isTwitch](bool on) {
+            TwitchChatManager& tw = TwitchChatManager::getInstance();
+            YouTubeChatManager& yt = YouTubeChatManager::getInstance();
+            if (isTwitch) tw.setEnabled(on);
+            else yt.setEnabled(on);
+            if (!on) return;
+            // Switching a chat on is asking to SEE it: show the HUD on the
+            // surface the menu is on, if it is not already. (Switching off does
+            // not hide it -- the panel then says so -- and hiding never
+            // disconnects: the switches are independent after this.)
+            if (!hud->isVisibleOnActiveSurface()) settings->toggleHudOnActiveSurface(hud);
+            // On with no channel cannot connect: open the field so the next
+            // thing typed is the name (the row reads "No channel" in warning).
+            const bool noChannel = isTwitch ? tw.getChannel().empty() : yt.getChannel().empty();
+            if (!noChannel) return;
+            HotkeyManager& keys = HotkeyManager::getInstance();
+            keys.cancelCapture();
+            if (isTwitch) {
+                settings->m_textField = TextField::TWITCH_CHANNEL;
+                keys.startTextCapture("", TwitchIrc::MAX_CHANNEL_LEN, TextKeys::NAME);
+            } else {
+                settings->m_textField = TextField::YOUTUBE_CHANNEL;
+                keys.startTextCapture("", YouTubeChat::MAX_CHANNEL_LEN - 1, TextKeys::HANDLE);
+            }
+        });
+    };
+
+    // Both chats come off the internet: with nothing to connect with (no
+    // WinHTTP; the browser build) the channel rows grey and read N/A, like Steam
+    // without Steam (core/platform_caps.h). The chat panel's look stays editable.
+    const bool online = PlatformCaps::has(PlatformCaps::Cap::Internet);
+
     // One "<Platform> [name]" row. `editing` = the running text capture is this
     // field's; `handlePrefix` = YouTube's fixed '@' in front of a typed handle.
     auto addChannelField = [&](const char* label, bool editing, const std::string& channel,
                                SettingsHud::ClickRegion::Type regionType, const char* tooltipId,
                                bool handlePrefix) {
-        const float cw = PluginUtils::calculateMonospaceTextWidth(1, ctx.fontSize);
-
-        ctx.parent->addString(label, ctx.labelX, ctx.currentY, Justify::LEFT,
-            Fonts::getNormal(), colors.getSecondary(), ctx.fontSize);
-
-        // The field's own region goes in BEFORE the row-wide tooltip region: hover
-        // resolves to the FIRST region under the pointer, so a row region pushed
-        // first would shadow the field and it would never light up.
+        // The field's region is the next one pushed (SettingsLayoutContext::addTextField).
         const size_t fieldRegion = ctx.parent->m_clickRegions.size();
         const bool hovered = ctx.parent->m_hoveredRegionIndex == static_cast<int>(fieldRegion);
 
@@ -136,7 +123,7 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
         // starts and ends where a dropdown box does and the text sits on the value
         // column. The longest Twitch name (25) fits; a longer handle or pasted URL
         // shows its tail while editing.
-        const int fieldChars = ctx.valueChars() + 1;
+        const int fieldChars = ctx.textFieldChars();
         char inner[64];
         unsigned long color;
         int cursorColumn = -1;  // editing: the caret's column in the field
@@ -161,19 +148,13 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
             snprintf(inner, sizeof(inner), "%.*s", fieldChars, channel.c_str());
             color = hovered ? colors.getAccent() : colors.getPrimary();
         }
-        const float fx = ctx.controlX + cw;
-        ctx.addInputField(fx, fieldChars, inner, color, editing, cursorColumn);
-        SettingsHud::ClickRegion field(fx, ctx.currentY, cw * (fieldChars + 1), ctx.lineHeightNormal,
-            regionType, nullptr);
-        field.tooltipId = tooltipId;
-        ctx.parent->m_clickRegions.push_back(field);
-        ctx.parent->m_clickRegions.push_back(SettingsHud::ClickRegion(
-            ctx.labelX, ctx.currentY, ctx.rowSpanWidth(), ctx.lineHeightNormal, tooltipId));
+        if (!online) color = colors.getMuted();
+        ctx.addTextField(label, inner, color, editing, cursorColumn, regionType, tooltipId, online);
         // An outside page's field (settings_outline.h): what it sends is taken as a
         // paste is (printable ASCII, a URL's length), and set as a commit sets it.
         const bool isTwitch = regionType == SettingsHud::ClickRegion::TWITCH_CHANNEL_EDIT;
         const int outlined = ctx.parent->m_outline.custom(SettingsOutline::Kind::Text, label, channel.c_str(),
-            tooltipId, true, [isTwitch](const nlohmann::json& ev) {
+            tooltipId, online, [isTwitch](const nlohmann::json& ev) {
                 const auto value = ev.find("value");
                 if (value == ev.end() || !value->is_string()) return;
                 const std::string text = HotkeyManager::pastedText(value->get_ref<const std::string&>().c_str());
@@ -181,7 +162,6 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
                 else YouTubeChatManager::getInstance().setChannel(text);
             });
         if (outlined >= 0) ctx.parent->m_outline.items[static_cast<size_t>(outlined)].maxLen = 256;
-        ctx.nextLine();
     };
 
     // === APPEARANCE ===
@@ -203,8 +183,8 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
         addChannelField(TR("Twitch"), editingTwitch, twitchChannel, SettingsHud::ClickRegion::TWITCH_CHANNEL_EDIT,
             "twitch.channel", /*handlePrefix=*/false);
 
-        // Status: the Discord row's shape and colour language -- a < value >
-        // toggle whose value is the live state (muted off, primary while working
+        // Status: the Discord row's shape and colour language -- a tick box
+        // with a status whose text is the live state (muted off, primary while working
         // on it, green connected, warning when something is wrong). Clicking it
         // switches the CONNECTION, which is independent of the HUD's visibility:
         // a hidden chat keeps its conversation, and Show mode only hides.
@@ -225,9 +205,9 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
             case TwitchChatManager::Status::RETRYING:   statusText = TR("Retrying"); statusColor = colors.getWarning(); break;
             }
         }
-        ctx.addCycleControl(TR("Status"), statusText,
-            SettingsHud::ClickRegion::TWITCH_ENABLED_TOGGLE, SettingsHud::ClickRegion::TWITCH_ENABLED_TOGGLE,
-            nullptr, /*enabled=*/true, /*isOff=*/false, "twitch.status", statusColor);
+        if (!online) { statusText = PluginConstants::Placeholders::NOT_AVAILABLE; statusColor = colors.getMuted(); }
+        ctx.addToggleControl(TR("Enabled"), chatSwitch(true), online,
+            "twitch.status", statusText, statusColor);
     }
     {
         // The Twitch rows' shape; the states YouTube adds are "not live", which
@@ -254,9 +234,9 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
             case YouTubeChatManager::Status::UNAVAILABLE: statusText = TR("Can't read"); statusColor = colors.getWarning(); break;
             }
         }
-        ctx.addCycleControl(TR("Status"), statusText,
-            SettingsHud::ClickRegion::YOUTUBE_ENABLED_TOGGLE, SettingsHud::ClickRegion::YOUTUBE_ENABLED_TOGGLE,
-            nullptr, /*enabled=*/true, /*isOff=*/false, "youtube.status", statusColor);
+        if (!online) { statusText = PluginConstants::Placeholders::NOT_AVAILABLE; statusColor = colors.getMuted(); }
+        ctx.addToggleControl(TR("Enabled"), chatSwitch(false), online,
+            "youtube.status", statusText, statusColor);
     }
     {
         // The one note: the field being edited, else what to do about the first
@@ -296,75 +276,70 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
     const bool modeOff = (hud->m_displayMode == StreamChatHud::DisplayMode::OFF);
     ctx.addCycleControl(TR("Show mode"), cycleName(kModes, static_cast<int>(hud->m_displayMode)),
         SettingsHud::CycleControl::enumMember(hud, &StreamChatHud::m_displayMode, 3, hud, kModes),
-        hud, true, modeOff, "stream_chat.display_mode", /*tooltipOnArrows=*/false);
+        hud, true, modeOff, "stream_chat.display_mode");
 
     char buf[16];
     snprintf(buf, sizeof(buf), "%ds", hud->m_autoHideDurationMs / 1000);
     ctx.addSteppedControl(TR("Duration"), buf,
-        SettingsHud::SteppedControl::wrapInt(&hud->m_autoHideDurationMs,
+        SettingsHud::SteppedControl::intRange(&hud->m_autoHideDurationMs,
             StreamChatHud::AUTO_HIDE_STEP_MS, StreamChatHud::MIN_AUTO_HIDE_MS,
             StreamChatHud::MAX_AUTO_HIDE_MS, hud),
         hud, hud->m_displayMode == StreamChatHud::DisplayMode::AUTO_HIDE, false,
-        "stream_chat.duration", /*tooltipOnArrows=*/false);
+        "stream_chat.duration");
 
     // Display order: Newest / Oldest, the Event Log's row
     const char* orderStr = (hud->m_displayOrder == StreamChatHud::DisplayOrder::NEWEST_FIRST)
         ? TR("Newest") : TR("Oldest");
+    static const char* const kOrderNames[] = { N_("Oldest"), N_("Newest") };   // OLDEST_FIRST, NEWEST_FIRST
     ctx.addCycleControl(TR("Display order"), orderStr,
-        SettingsHud::CycleControl::enumMember(hud, &StreamChatHud::m_displayOrder, 2, hud),
-        hud, true, false, "stream_chat.order", /*tooltipOnArrows=*/false);
+        SettingsHud::CycleControl::enumMember(hud, &StreamChatHud::m_displayOrder, 2, hud, kOrderNames),
+        hud, true, false, "stream_chat.order");
 
     snprintf(buf, sizeof(buf), "%d", hud->m_maxRows);
     ctx.addSteppedControl(TR("Lines to show"), buf,
-        SettingsHud::SteppedControl::clampInt(&hud->m_maxRows, 1,
+        SettingsHud::SteppedControl::intRange(&hud->m_maxRows, 1,
             StreamChatHud::MIN_ROWS, StreamChatHud::MAX_ROWS, hud),
-        hud, true, false, "stream_chat.max_lines", /*tooltipOnArrows=*/false);
+        hud, true, false, "stream_chat.max_lines");
 
     // Characters, not Gap Bar's percent: the wrap counts characters, so the
     // number shown is exactly how long a line of chat can be.
     snprintf(buf, sizeof(buf), "%d", hud->m_widthChars);
     ctx.addSteppedControl(TR("Width"), buf,
-        SettingsHud::SteppedControl::clampInt(&hud->m_widthChars, 1,
+        SettingsHud::SteppedControl::intRange(&hud->m_widthChars, 1,
             StreamChatHud::MIN_WIDTH_CHARS, StreamChatHud::MAX_WIDTH_CHARS, hud),
-        hud, true, false, "stream_chat.width", /*tooltipOnArrows=*/false);
+        hud, true, false, "stream_chat.width");
 
-    ctx.addCycleControl(TR("Timestamp"), hud->m_showTimestamps ? TR("Clock") : TR("Off"),
-        boolCycle(&hud->m_showTimestamps, hud), hud, true, !hud->m_showTimestamps,
-        "stream_chat.timestamp", /*tooltipOnArrows=*/false);
+    SettingsHud::CycleControl timestamps = SettingsHud::CycleControl::boolMember(&hud->m_showTimestamps, hud);
+    timestamps.nameOf = [](int i) { return std::string(i == 1 ? TR("Clock") : TR("Off")); };
+    ctx.addCycleControl(TR("Timestamp"), hud->m_showTimestamps ? TR("Clock") : TR("Off"), timestamps,
+        hud, true, !hud->m_showTimestamps, "stream_chat.timestamp");
 
     ctx.endColumns();
 
     // === MESSAGES ===
     ctx.addSectionHeading(TR("Messages"));
-    ctx.beginColumns(2, 8);
+    ctx.beginToggles(7);
     auto addBool = [&](const char* label, bool* value, const char* tooltipId) {
-        ctx.addCycleControl(label, *value ? TR("On") : TR("Off"), boolCycle(value, hud),
-            hud, true, !*value, tooltipId, /*tooltipOnArrows=*/false);
+        ctx.addToggleControl(label, SettingsHud::CycleControl::boolMember(value, hud), true, tooltipId);
     };
+    addBool(TR("Name colors"), &hud->m_nameColors, "stream_chat.name_colors");
+    addBool(TR("Message colors"), &hud->m_textColors, "stream_chat.text_colors");
+    // One switch for every role icon; the INI keeps the per-role bits.
+    ctx.addToggleControl(TR("Role icons"), SettingsHud::CycleControl::onOff([hud]() { return hud->m_roleMask != 0; },
+        [hud](bool on) { hud->m_roleMask = on ? StreamChatHud::ROLES_ALL : 0; }, hud), true, "stream_chat.roles");
+    addBool(TR("Emote names"), &hud->m_showEmotes, "stream_chat.emotes");
+    addBool(TR("Hide commands"), &hud->m_hideCommands, "stream_chat.hide_commands");
+    addBool(TR("Hide bots"), &hud->m_hideBots, "stream_chat.hide_bots");
+    addBool(TR("Hide links"), &hud->m_hideLinks, "stream_chat.hide_links");
+    ctx.endColumns();
+    ctx.beginColumns(2, 1);
     {
         static const char* const kIcons[] = { N_("Off"), N_("On"), N_("Auto") };
         ctx.addCycleControl(TR("Platform icons"), cycleName(kIcons, static_cast<int>(hud->m_platformIcons)),
             SettingsHud::CycleControl::enumMember(hud, &StreamChatHud::m_platformIcons, 3, hud, kIcons),
             hud, true, hud->m_platformIcons == StreamChatHud::PlatformIcons::OFF,
-            "stream_chat.platform_icons", /*tooltipOnArrows=*/false);
+            "stream_chat.platform_icons");
     }
-    addBool(TR("Name colors"), &hud->m_nameColors, "stream_chat.name_colors");
-    addBool(TR("Message colors"), &hud->m_textColors, "stream_chat.text_colors");
-    {
-        // One switch for every role icon; the INI keeps the per-role bits.
-        SettingsHud::CycleControl roles;
-        roles.get = [hud]() { return hud->m_roleMask != 0 ? 1 : 0; };
-        roles.set = [hud](int v) { hud->m_roleMask = v ? StreamChatHud::ROLES_ALL : 0; };
-        roles.count = 2;
-        roles.dirtyHud = hud;
-        const bool on = hud->m_roleMask != 0;
-        ctx.addCycleControl(TR("Role icons"), on ? TR("On") : TR("Off"), roles, hud, true, !on,
-            "stream_chat.roles", /*tooltipOnArrows=*/false);
-    }
-    addBool(TR("Emote names"), &hud->m_showEmotes, "stream_chat.emotes");
-    addBool(TR("Hide commands"), &hud->m_hideCommands, "stream_chat.hide_commands");
-    addBool(TR("Hide bots"), &hud->m_hideBots, "stream_chat.hide_bots");
-    addBool(TR("Hide links"), &hud->m_hideLinks, "stream_chat.hide_links");
     ctx.endColumns();
 
     return hud;

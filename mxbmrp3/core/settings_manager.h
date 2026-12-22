@@ -75,7 +75,9 @@ public:
     bool isDirty() const { return m_settingsDirty; }
 
     // The last load found the INI THERE but could not open it (locked by a sync
-    // tool or antivirus, permissions), and ran on defaults. Not a missing file,
+    // tool or antivirus, permissions) or found no section in it (empty or
+    // zero-filled, as a power loss right after a save leaves it), and ran on
+    // defaults. Not a missing file,
     // which is a fresh install. Before any save could replace it, it was copied
     // aside, or, when even that failed, every settings write is off for the
     // session so the player's file stays as it is. See keepUnreadableFile().
@@ -207,6 +209,66 @@ public:
     // above every other export and looked lost. A path spelled in two places is a path
     // that disagrees with itself the first time either is edited.
     std::string getBenchmarksDir() const;
+
+    // ---- Layout presets (settings_presets.cpp) ----
+    // A preset is a pack (presets\<id>\preset.ini, shipped in the data pack or
+    // synced from the player's Documents like any pack) holding only how one layout differs from
+    // this build's factory defaults: the per-HUD sections (positions, on/off,
+    // tweaks) plus the global keys of whatever else draws on screen: the look keys
+    // of [Display], [Colors] and [Fonts], [HelmetOverlay], and the card and chat
+    // keys of [Achievements] and [StreamChat] (isPresetGlobalKey). Picking one replays factory defaults with the preset
+    // laid over them, through the same appliers the settings file loads with.
+    // Everything else (hotkeys, units, language, accounts, rumble...) is the
+    // player's and no preset touches it.
+    //
+    // NEVER LOSES A LAYOUT: before a pick, or Reset Everything, replaces the layout
+    // the player made themselves, it is written to mxbmrp3_my_layout.ini, in the
+    // preset format, and the dropdown offers it back as "My layout". A changed
+    // preset is not kept: it would overwrite that one slot.
+    //
+    // ONE ENTRY FOR THE PLAYER'S OWN: the list is My layout, then the presets; the
+    // factory layout has no entry of its own. It is where everyone's own layout
+    // starts, so until a copy is kept My layout IS the factory layout, and after
+    // that the factory layout is what Reset gives.
+    struct PresetInfo {
+        std::string id;     // the pack's folder name, stored in [Presets] active=
+        std::string name;   // [pack] name=, shown as is (a person's name: never translated)
+    };
+    enum class PresetState : uint8_t {
+        DEFAULT,         // the factory layout, untouched (listed as My layout)
+        MY_SETUP,        // the player's own layout, changed from the factory one
+        PRESET,          // a preset, unchanged
+        PRESET_CUSTOM,   // a preset the player has changed since: "Aiden (custom)"
+    };
+    // The id applyPreset() takes for the kept own layout ("" = the factory layout).
+    static constexpr const char* MY_SETUP_ID = "*my-setup";
+
+    // The installed presets, by folder name. Listed on first use, and again after
+    // rescanPresets() (RELOAD_CONFIG, once the pack sync has copied new ones in).
+    const std::vector<PresetInfo>& presets();
+    void rescanPresets() { m_presetsScanned = false; m_presetStateValid = false; m_mySetupKnown = false; }
+    // The kept own layout is on disk. Probed once, then known from the writes;
+    // rescanPresets() probes again.
+    bool hasMySetup() const;
+    // Where the current layout stands against the active preset (or the defaults).
+    // Compares captured state to what the preset would give, so changing a value
+    // back clears "(custom)". Cached: recomputed only after a settings change
+    // (changeSerial), never per frame.
+    PresetState presetState(const HudManager& hudManager);
+    // The active preset (null = none, or its file has gone).
+    const PresetInfo* activePresetInfo();
+    // Pick: MY_SETUP_ID = the kept own layout (the factory one while none is
+    // kept), else a preset's id; "" = the factory layout, which no list entry
+    // offers. Applies live to every profile and marks the settings dirty. False
+    // (and nothing changed) when the preset cannot be read or the own layout
+    // could not be kept first.
+    bool applyPreset(HudManager& hudManager, const std::string& id);
+    // The current layout as a preset file: what differs from the factory
+    // defaults, plus the place, size and on/off of every HUD that shows (so a
+    // later change of default cannot move it). What My layout is written as, and
+    // how a shipped preset is made from a player's settings file
+    // (tools/presets/make_preset.sh).
+    std::string buildPresetText(HudManager& hudManager, const std::string& name);
 
     // Developer mode - shows debug options in UI when enabled via INI
     bool isDeveloperMode() const { return m_developerMode; }
@@ -341,6 +403,9 @@ private:
     void writeHotkeysSettings(std::ostream& out, const HudManager& hudManager) const;
     void applyHotkeysLine(const std::string& key, const std::string& value, HudManager& hudManager);
     void applyFingerprintLine(const std::string& key, const std::string& value, HudManager& hudManager);
+    // [Presets]: which preset is active (settings_presets.cpp).
+    void writePresetsSettings(std::ostream& out, const HudManager& hudManager) const;
+    void applyPresetsLine(const std::string& key, const std::string& value, HudManager& hudManager);
 
     // [StreamChat]: the whole StreamChatHud (a GLOBAL HUD, so its geometry lives
     // here rather than in the per-profile cache).
@@ -444,6 +509,23 @@ private:
     // 1.36's one deck Opacity and Scale in [Decks] handed to every deck's own
     // section, in every profile cache and the base. See settings_hud_registry_decks.cpp.
     void migrateSharedDeckLook();
+
+    // Layout presets (settings_presets.cpp): the active preset's id ("" = none),
+    // the installed list (read on first use), and presetState()'s cache.
+    std::string m_activePreset;
+    std::vector<PresetInfo> m_presets;
+    bool m_presetsScanned = false;
+    bool m_presetStateValid = false;
+    uint32_t m_presetStateSerial = 0;
+    PresetState m_presetState = PresetState::DEFAULT;
+    mutable bool m_mySetupKnown = false;   // hasMySetup()'s cache
+    mutable bool m_mySetupOnDisk = false;
+    std::string mySetupPath() const;
+    // Writes the live layout to the My layout file when it is the player's own
+    // (MY_SETUP); true when there was nothing to keep. Before a pick, and before
+    // Reset Everything replaces it.
+    bool keepOwnLayout(HudManager& hudManager);
+    bool readPresetText(const std::string& id, std::string& out) const;
 
     // The last load read a pre-v10 file: settlePrestigeDefault() has work to do.
     bool m_prestigeDefaultPending = false;

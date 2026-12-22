@@ -21,7 +21,7 @@ namespace FreezeDuration {
     constexpr int DEFAULT_MS = 5000;  // 5 seconds default
     constexpr int STEP_MS = 1000;     // 1 second steps
     // "Default": follow the General tab's Freeze. One step below Off, so the
-    // slider runs Default, Off, 1 s ... 10 s and the arrows step through it too.
+    // slider runs Default, Off, 1 s ... 10 s.
     constexpr int FOLLOW_DEFAULT = MIN_MS - STEP_MS;
 
     // The Pitboard's At Splits hold (and the Standings' Show mode): no Off, and its own default

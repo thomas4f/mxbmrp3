@@ -33,37 +33,31 @@ BaseHud* SettingsHud::renderTabTelemetry(SettingsLayoutContext& ctx) {
         char rowsBuf[8];
         snprintf(rowsBuf, sizeof(rowsBuf), "%d", hud->m_graphRows);
         ctx.addSteppedControl(TR("Graph height"), rowsBuf,
-            SettingsHud::SteppedControl::clampInt(&hud->m_graphRows, 1,
+            SettingsHud::SteppedControl::intRange(&hud->m_graphRows, 1,
                 TelemetryHud::MIN_GRAPH_ROWS, TelemetryHud::MAX_GRAPH_ROWS, hud),
             hud, true, false, "telemetry.graph_rows");
     }
     // === CONTENT SECTION ===
     ctx.addSectionHeading(TR("Content"));
 
-    ctx.addToggleControl(TR("Throttle"), (hud->m_enabledElements & TelemetryHud::ELEM_THROTTLE) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, TelemetryHud::ELEM_THROTTLE, true,
-        "telemetry.throttle");
-    ctx.addToggleControl(TR("Front brake"), (hud->m_enabledElements & TelemetryHud::ELEM_FRONT_BRAKE) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, TelemetryHud::ELEM_FRONT_BRAKE, true,
-        "telemetry.front_brake");
-    ctx.addToggleControl(TR("Rear brake"), (hud->m_enabledElements & TelemetryHud::ELEM_REAR_BRAKE) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, TelemetryHud::ELEM_REAR_BRAKE, true,
-        "telemetry.rear_brake");
-    ctx.addToggleControl(TR("Clutch"), (hud->m_enabledElements & TelemetryHud::ELEM_CLUTCH) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, TelemetryHud::ELEM_CLUTCH, true,
-        "telemetry.clutch");
-    ctx.addToggleControl(TR("RPM"), (hud->m_enabledElements & TelemetryHud::ELEM_RPM) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, TelemetryHud::ELEM_RPM, true,
-        "telemetry.rpm");
-    ctx.addToggleControl(TR("Front suspension"), (hud->m_enabledElements & TelemetryHud::ELEM_FRONT_SUSP) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, TelemetryHud::ELEM_FRONT_SUSP, true,
-        "telemetry.front_susp");
-    ctx.addToggleControl(TR("Rear suspension"), (hud->m_enabledElements & TelemetryHud::ELEM_REAR_SUSP) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, TelemetryHud::ELEM_REAR_SUSP, true,
-        "telemetry.rear_susp");
-    ctx.addToggleControl(TR("Gear indicator"), (hud->m_enabledElements & TelemetryHud::ELEM_GEAR) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, TelemetryHud::ELEM_GEAR, true,
-        "telemetry.gear");
+    ctx.beginToggles(8);
+    ctx.addToggleControl(TR("Throttle"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, TelemetryHud::ELEM_THROTTLE, hud), true, "telemetry.throttle");
+    ctx.addToggleControl(TR("Front brake"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, TelemetryHud::ELEM_FRONT_BRAKE, hud), true, "telemetry.front_brake");
+    ctx.addToggleControl(TR("Rear brake"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, TelemetryHud::ELEM_REAR_BRAKE, hud), true, "telemetry.rear_brake");
+    ctx.addToggleControl(TR("Clutch"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, TelemetryHud::ELEM_CLUTCH, hud), true, "telemetry.clutch");
+    ctx.addToggleControl(TR("RPM"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, TelemetryHud::ELEM_RPM, hud), true, "telemetry.rpm");
+    ctx.addToggleControl(TR("Front suspension"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, TelemetryHud::ELEM_FRONT_SUSP, hud), true, "telemetry.front_susp");
+    ctx.addToggleControl(TR("Rear suspension"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, TelemetryHud::ELEM_REAR_SUSP, hud), true, "telemetry.rear_susp");
+    ctx.addToggleControl(TR("Gear indicator"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, TelemetryHud::ELEM_GEAR, hud), true, "telemetry.gear");
+    ctx.endColumns();
 
     return hud;
 }

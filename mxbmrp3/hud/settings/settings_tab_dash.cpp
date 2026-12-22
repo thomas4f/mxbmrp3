@@ -21,17 +21,18 @@ BaseHud* SettingsHud::renderTabDash(SettingsLayoutContext& ctx) {
     ctx.addStandardHudControls(hud);
     // How the card behaves, apart from the page list below so they do not
     // read as pages to switch on.
+    ctx.beginToggles(2);
+    ctx.addToggleControl(TR("Page names"),
+        SettingsHud::CycleControl::bits(&hud->m_options, DashHud::OPT_PAGE_NAMES, hud), true, "dash.page_names");
+    ctx.addToggleControl(TR("Notice focus"),
+        SettingsHud::CycleControl::bits(&hud->m_options, DashHud::OPT_NOTICE_TAKEOVER, hud), true, "dash.notice_takeover");
+    ctx.endColumns();
+
     static const char* const kStripPlaces[] = { N_("Top"), N_("Right"), N_("Bottom"), N_("Left"), N_("Off") };
     ctx.addCycleControl(TR("Page strip"), I18n::tr(kStripPlaces[static_cast<int>(hud->m_stripPlace)]),
         SettingsHud::CycleControl::enumMember(hud, &DashHud::m_stripPlace,
                                               static_cast<int>(DashHud::StripPlace::COUNT), hud, kStripPlaces),
-        hud, true, hud->m_stripPlace == DashHud::StripPlace::OFF, "dash.strip", /*tooltipOnArrows=*/false);
-    ctx.addToggleControl(TR("Page names"), (hud->m_options & DashHud::OPT_PAGE_NAMES) != 0,
-                         SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_options, DashHud::OPT_PAGE_NAMES,
-                         true, "dash.page_names");
-    ctx.addToggleControl(TR("Notice focus"), (hud->m_options & DashHud::OPT_NOTICE_TAKEOVER) != 0,
-                         SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_options, DashHud::OPT_NOTICE_TAKEOVER,
-                         true, "dash.notice_takeover");
+        hud, true, hud->m_stripPlace == DashHud::StripPlace::OFF, "dash.strip");
 
     // === PAGES SECTION ===
     // The card's pages, in cycle order. The last one left on is locked,
@@ -56,12 +57,11 @@ BaseHud* SettingsHud::renderTabDash(SettingsLayoutContext& ctx) {
         { DashHud::Page::NOW_PLAYING, N_("Now Playing"), "dash.page_nowplaying" },
     };
     const bool lastOne = (hud->m_enabledPages & (hud->m_enabledPages - 1)) == 0;
-    ctx.beginColumns(2, static_cast<int>(sizeof(kRows) / sizeof(kRows[0])));
+    ctx.beginToggles(static_cast<int>(sizeof(kRows) / sizeof(kRows[0])));
     for (const PageRow& row : kRows) {
         const bool on = hud->pageEnabled(row.page);
-        ctx.addToggleControl(I18n::tr(row.label), on, SettingsHud::ClickRegion::CHECKBOX, hud,
-                             &hud->m_enabledPages, DashHud::pageBit(row.page), !(on && lastOne),
-                             row.tooltip);
+        ctx.addToggleControl(I18n::tr(row.label),
+            SettingsHud::CycleControl::bits(&hud->m_enabledPages, DashHud::pageBit(row.page), hud), !(on && lastOne), row.tooltip);
     }
     ctx.endColumns();
 

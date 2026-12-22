@@ -6,6 +6,7 @@
 #include "analytics_manager_internal.h"
 #include "analytics_remote_config.h"
 #include "analytics_endpoint.h"
+#include "thread_start.h"
 #include "plugin_constants.h"
 #include "settings_manager.h"
 #include "hud_manager.h"
@@ -841,17 +842,21 @@ void AnalyticsManager::initialize(const char* savePath) {
     m_shutdownRequested = false;
     // The custom-event worker (trackEvent) only makes sense when Aptabase is
     // active — custom events go there, not to the GoatCounter headcount hit.
-    if (haveApt) {
-        m_eventWorker = std::thread(&AnalyticsManager::eventWorkerLoop, this);
-    }
-    m_thread = std::thread(&AnalyticsManager::postBeacon, this,
-                           haveApt ? aptHost : std::wstring(),
-                           haveApt ? aptBody : std::string());
+    // Refused (thread_start.h): no session, so nothing queues for a worker
+    // that does not exist (trackEvent and queueSessionEnd need the id).
+    bool eventWorker = haveApt &&
+        ThreadStart::start(m_eventWorker, "AnalyticsManager events", [this] { eventWorkerLoop(); });
+    if (haveApt && !eventWorker) m_sessionId.clear();
+    // Refused: this launch is simply not counted.
+    ThreadStart::start(m_thread, "AnalyticsManager",
+                       [this, host = haveApt ? aptHost : std::wstring(), body = haveApt ? aptBody : std::string()] {
+                           postBeacon(host, body);
+                       });
 
     // If a previous launch crashed, the crash handler left a marker: report it
     // now (fault module+offset, code, recovered duration) under this session.
     // Requires the event worker + session id, so only when Aptabase is active.
-    if (haveApt) sendPendingCrashReport();
+    if (eventWorker) sendPendingCrashReport();
 }
 
 void AnalyticsManager::shutdown() {

@@ -80,6 +80,10 @@ msgid "%d new"
 msgstr ""
 
 #, c-format
+msgid "%s (custom)"
+msgstr ""
+
+#, c-format
 msgid "%s + %d lap"
 msgstr ""
 
@@ -253,6 +257,10 @@ msgctxt "tooltip"
 msgid "A soft halo behind the lights that call for action: RPM, gear at shift, warnings, Dash RPM and fuel."
 msgstr ""
 
+msgctxt "tooltip"
+msgid "A whole layout in one pick: HUDs, places and look. Your own layout is kept as My layout."
+msgstr ""
+
 msgid "ACHIEVEMENT"
 msgstr ""
 
@@ -285,7 +293,7 @@ msgstr ""
 msgid "Above Your Weight"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Accent"
 msgstr ""
 
@@ -295,7 +303,7 @@ msgstr ""
 msgid "Achievement toasts appear here"
 msgstr ""
 
-#. max 12 characters
+#. max 15 characters
 msgid "Achievements"
 msgstr ""
 
@@ -310,11 +318,11 @@ msgctxt "tooltip"
 msgid "Adapt density to the on-screen map, so every track looks and costs about the same."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Adaptive detail"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Adaptive range"
 msgstr ""
 
@@ -363,7 +371,7 @@ msgstr ""
 msgid "Airborne is all your time with both wheels off the ground, tricks or not."
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Alert distance"
 msgstr ""
 
@@ -377,19 +385,19 @@ msgstr ""
 msgid "All HUDs hidden"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "All-time"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "All-time PB"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Alongside back"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Alongside front"
 msgstr ""
 
@@ -434,19 +442,19 @@ msgstr ""
 msgid "Armchair Marshal"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Arrow colors"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Arrow icon"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Arrow mode"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Arrow scale"
 msgstr ""
 
@@ -471,7 +479,7 @@ msgctxt "tooltip"
 msgid "At splits: how long the board shows after each split and the line."
 msgstr ""
 
-#. max 17 characters
+#. max 19 characters
 msgid "Auto"
 msgstr ""
 
@@ -488,14 +496,14 @@ msgstr ""
 msgid "Auto-director resumed"
 msgstr ""
 
-#. max 23 characters
+#. max 58 characters
 msgid "Auto-fetch"
 msgstr ""
 
 msgid "Auto-hide"
 msgstr ""
 
-#. max 12 characters
+#. max 26 characters
 msgid "Auto-save"
 msgstr ""
 
@@ -503,7 +511,7 @@ msgctxt "tooltip"
 msgid "Auto-saves on leaving the track (never while riding); use Save anytime. Disable to edit INI."
 msgstr ""
 
-#. max 23 characters
+#. max 58 characters
 msgid "Auto-switch"
 msgstr ""
 
@@ -532,7 +540,7 @@ msgstr ""
 msgid "Avg speed"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Axis labels"
 msgstr ""
 
@@ -549,7 +557,6 @@ msgstr ""
 msgid "BLUE FLAG"
 msgstr ""
 
-#. max 56 characters
 msgid "Back"
 msgstr ""
 
@@ -559,14 +566,10 @@ msgstr ""
 msgid "Back Marker"
 msgstr ""
 
-msgctxt "tooltip"
-msgid "Back to the More page."
-msgstr ""
-
 msgid "Backflips"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Background"
 msgstr ""
 
@@ -591,7 +594,7 @@ msgstr ""
 msgid "Baker's Dozen"
 msgstr ""
 
-#. max 11 characters
+#. max 26 characters
 msgid "Bars"
 msgstr ""
 
@@ -603,11 +606,11 @@ msgstr ""
 msgid "Battle %s vs %s"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Battle gap"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Battles"
 msgstr ""
 
@@ -618,7 +621,7 @@ msgstr ""
 msgid "Beat a PB by a second or more"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Behind distance"
 msgstr ""
 
@@ -626,7 +629,7 @@ msgctxt "tooltip"
 msgid "Behind the Companion HUD. Green, Blue or Magenta: an OBS Chroma Key filter of that colour shows only the HUD."
 msgstr ""
 
-#. max 23 characters
+#. max 58 characters
 msgid "Benchmark profiler"
 msgstr ""
 
@@ -639,12 +642,8 @@ msgstr ""
 msgid "Best lap"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Best lap time"
-msgstr ""
-
-#. max 42 characters
-msgid "Best sectors combined"
 msgstr ""
 
 #. max 4 characters
@@ -669,7 +668,7 @@ msgctxt "tooltip"
 msgid "Bike heading dial with N/E/S/W labels (classic needle or modern rotating-card style)."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Bike model"
 msgstr ""
 
@@ -691,7 +690,7 @@ msgstr ""
 msgid "Blue"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Blue flag"
 msgstr ""
 
@@ -745,7 +744,7 @@ msgstr ""
 msgid "Brown"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Bumps"
 msgstr ""
 
@@ -799,7 +798,7 @@ msgstr ""
 msgid "Carbon Footprint"
 msgstr ""
 
-#. max 11 characters
+#. max 14 characters
 msgid "Carousel"
 msgstr ""
 
@@ -834,7 +833,7 @@ msgstr ""
 msgid "Charger"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Chart height"
 msgstr ""
 
@@ -863,7 +862,7 @@ msgctxt "tooltip"
 msgid "Check for a new version now."
 msgstr ""
 
-#. max 23 characters
+#. max 58 characters
 msgid "Check for updates"
 msgstr ""
 
@@ -883,7 +882,7 @@ msgstr ""
 msgid "Circle Chevron Up"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Class"
 msgstr ""
 
@@ -909,11 +908,10 @@ msgstr ""
 msgid "Click Compare to load records"
 msgstr ""
 
-#, c-format
-msgid "Click here to get %s"
+msgid "Click here to see what's new"
 msgstr ""
 
-msgid "Click here to see what's new"
+msgid "Click here to update the plugin"
 msgstr ""
 
 msgid "Click or tap to go on"
@@ -945,11 +943,11 @@ msgstr ""
 msgid "Climb %s places from the first split"
 msgstr ""
 
-#. max 11 characters
+#. max 23 characters
 msgid "Clock"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Clock format"
 msgstr ""
 
@@ -957,7 +955,7 @@ msgctxt "tooltip"
 msgid "Clock time format. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
 msgstr ""
 
-#. max 50 characters
+#. max 47 characters
 msgid "Close"
 msgstr ""
 
@@ -973,7 +971,7 @@ msgstr ""
 msgid "Clu"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Clutch"
 msgstr ""
 
@@ -1002,11 +1000,11 @@ msgctxt "tooltip"
 msgid "Color of the tint."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Colored moves"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Colors"
 msgstr ""
 
@@ -1014,32 +1012,32 @@ msgctxt "tooltip"
 msgid "Colours the track green where you gain and red where you lose. Default follows General."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Column headers"
 msgstr ""
 
-#. max 11 characters
+#. max 22 characters
 msgid "Combo"
 msgstr ""
 
 msgid "Combo & Score"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Combo arc & score"
 msgstr ""
 
 msgid "Come back after a crash to desktop"
 msgstr ""
 
-#. max 13 characters
+#. max 26 characters
 msgid "Compact times"
 msgstr ""
 
 msgid "Companion"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Companion bg"
 msgstr ""
 
@@ -1061,7 +1059,7 @@ msgstr ""
 msgid "Comparisons"
 msgstr ""
 
-#. max 11 characters
+#. max 31 characters
 msgid "Compass"
 msgstr ""
 
@@ -1121,7 +1119,7 @@ msgctxt "tooltip"
 msgid "Continue rumble effects while the rider is crashed."
 msgstr ""
 
-#. max 12 characters
+#. max 14 characters
 msgid "Controller"
 msgstr ""
 
@@ -1147,7 +1145,7 @@ msgstr ""
 msgid "Copy failed"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Copy profile to"
 msgstr ""
 
@@ -1205,7 +1203,7 @@ msgstr ""
 msgid "Crash three times in a row in one place"
 msgstr ""
 
-#. max 11 characters
+#. max 15 characters
 msgid "Crashes"
 msgstr ""
 
@@ -1327,18 +1325,18 @@ msgstr ""
 msgid "Date"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Date recorded"
 msgstr ""
 
 msgid "Debug"
 msgstr ""
 
-#. max 23 characters
+#. max 58 characters
 msgid "Debug mode (test)"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Debug values"
 msgstr ""
 
@@ -1350,7 +1348,7 @@ msgstr ""
 msgid "Deck -"
 msgstr ""
 
-#. max 17 characters
+#. max 26 characters
 msgid "Deck names"
 msgstr ""
 
@@ -1380,7 +1378,7 @@ msgstr ""
 msgid "Default (Session PB)"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Default setup"
 msgstr ""
 
@@ -1398,14 +1396,14 @@ msgstr ""
 msgid "Delta"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Delta Trace"
 msgstr ""
 
 msgid "Descriptions"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Detail"
 msgstr ""
 
@@ -1432,7 +1430,7 @@ msgstr ""
 msgid "Digging a Hole"
 msgstr ""
 
-#. max 7 characters
+#. max 9 characters
 msgid "Digits"
 msgstr ""
 
@@ -1465,7 +1463,7 @@ msgctxt "tooltip"
 msgid "Display mode. Graphs shows visual meters, Numbers shows text values, Both shows both."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Display order"
 msgstr ""
 
@@ -1521,11 +1519,11 @@ msgctxt "tooltip"
 msgid "Drop a segment boundary: 2 points time a section, close the loop for a full lap."
 msgstr ""
 
-#. max 13 characters
+#. max 26 characters
 msgid "Drop shadow"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Drops"
 msgstr ""
 
@@ -1533,7 +1531,7 @@ msgctxt "tooltip"
 msgid "Drops the leading 0: for times under a minute. The web overlay also uses tenths for gaps."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Duration"
 msgstr ""
 
@@ -1567,7 +1565,7 @@ msgstr ""
 msgid "Edit the stats file by hand"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Effect profile"
 msgstr ""
 
@@ -1575,7 +1573,7 @@ msgstr ""
 msgid "Effects"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Emote names"
 msgstr ""
 
@@ -1597,7 +1595,7 @@ msgctxt "tooltip"
 msgid "Enable the helmet overlay."
 msgstr ""
 
-#. max 15 characters
+#. max 23 characters
 msgid "Enabled"
 msgstr ""
 
@@ -1630,7 +1628,7 @@ msgstr ""
 msgid "Events"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Events to show"
 msgstr ""
 
@@ -1735,7 +1733,7 @@ msgstr ""
 msgid "Fastest"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Fastest lap"
 msgstr ""
 
@@ -1750,7 +1748,7 @@ msgstr ""
 msgid "Fastest laps"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Fastest sectors"
 msgstr ""
 
@@ -1763,11 +1761,7 @@ msgstr ""
 msgid "Feather Touch"
 msgstr ""
 
-#. max 42 characters
-msgid "Feed of race events"
-msgstr ""
-
-#. max 15 characters
+#. max 17 characters
 msgid "Fender"
 msgstr ""
 
@@ -1775,14 +1769,14 @@ msgctxt "tooltip"
 msgid "Fender onboards to allow: Off, Front (rider ahead), Rear (a chaser), or Both."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Field cutoff"
 msgstr ""
 
 msgid "Filter"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Filter outliers"
 msgstr ""
 
@@ -1793,7 +1787,7 @@ msgctxt "deck"
 msgid "Final"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Final lap"
 msgstr ""
 
@@ -1860,7 +1854,7 @@ msgstr ""
 msgid "Finish beside a rival thrice in a sitting"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Finish lock"
 msgstr ""
 
@@ -1874,7 +1868,7 @@ msgstr ""
 msgid "Finish on the podium %s times"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Finished"
 msgstr ""
 
@@ -1889,7 +1883,7 @@ msgstr ""
 msgid "Five laps in a row, all within a tenth"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Flat Map"
 msgstr ""
 
@@ -1948,7 +1942,7 @@ msgstr ""
 msgid "Format"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Format & state"
 msgstr ""
 
@@ -1958,11 +1952,7 @@ msgstr ""
 msgid "Frame Rate"
 msgstr ""
 
-#. max 42 characters
-msgid "Frame rate and plugin time"
-msgstr ""
-
-#. max 23 characters
+#. max 26 characters
 msgid "Frames per second"
 msgstr ""
 
@@ -1970,7 +1960,7 @@ msgctxt "tooltip"
 msgid "Freestyle trick detection with scoring, chain combos, and rotation visualization."
 msgstr ""
 
-#. max 12 characters
+#. max 14 characters
 msgid "Freeze"
 msgstr ""
 
@@ -1997,11 +1987,11 @@ msgstr ""
 msgid "Front and rear"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Front brake"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Front suspension"
 msgstr ""
 
@@ -2014,7 +2004,7 @@ msgstr ""
 msgid "Fue"
 msgstr ""
 
-#. max 11 characters
+#. max 14 characters
 msgid "Fuel"
 msgstr ""
 
@@ -2024,18 +2014,18 @@ msgstr ""
 msgid "Fuel burnt adds up every bike and session. Spectating is time spent watching others and replays."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Fuel laps left"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Fuel unit"
 msgstr ""
 
 msgid "Full lap"
 msgstr ""
 
-#. max 11 characters
+#. max 31 characters
 msgid "G-Force"
 msgstr ""
 
@@ -2057,7 +2047,7 @@ msgctxt "deck"
 msgid "GAP"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Gained/lost"
 msgstr ""
 
@@ -2071,7 +2061,7 @@ msgstr ""
 msgid "Gamepad"
 msgstr ""
 
-#. max 11 characters
+#. max 22 characters
 msgid "Gap"
 msgstr ""
 
@@ -2079,34 +2069,30 @@ msgstr ""
 msgid "Gap Bar"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Gap Chart"
 msgstr ""
 
 msgid "Gap Jumper"
 msgstr ""
 
-#. max 42 characters
-msgid "Gap across the whole lap"
-msgstr ""
-
 msgctxt "tooltip"
 msgid "Gap chart: seconds behind the leader (best lap in practice/qual)."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Gap column"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Gap compare"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Gap freeze"
 msgstr ""
 
-#. max 13 characters
+#. max 14 characters
 msgid "Gap reference"
 msgstr ""
 
@@ -2114,7 +2100,7 @@ msgctxt "tooltip"
 msgid "Gap reference: Leader shows gaps to P1, Player relative to you, Auto alternates the two."
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Gap row"
 msgstr ""
 
@@ -2124,20 +2110,14 @@ msgstr ""
 msgid "Gap to Leader"
 msgstr ""
 
-msgid "Gaps"
-msgstr ""
-
-msgid "Gaps+order"
-msgstr ""
-
 msgid "Gea"
 msgstr ""
 
-#. max 11 characters
+#. max 14 characters
 msgid "Gear"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Gear indicator"
 msgstr ""
 
@@ -2145,7 +2125,7 @@ msgctxt "tooltip"
 msgid "Gear, speed and revs, and whether you sit or stand."
 msgstr ""
 
-#. max 9 characters
+#. max 15 characters
 msgid "General"
 msgstr ""
 
@@ -2162,7 +2142,7 @@ msgctxt "tooltip"
 msgid "Ghost: your best lap marker. Opponents: other riders. Both: all of them. Off: no markers at all."
 msgstr ""
 
-#. max 16 characters
+#. max 19 characters
 msgid "Global"
 msgstr ""
 
@@ -2173,7 +2153,7 @@ msgstr ""
 msgid "Globetrotter"
 msgstr ""
 
-#. max 13 characters
+#. max 26 characters
 msgid "Glow"
 msgstr ""
 
@@ -2199,7 +2179,7 @@ msgstr ""
 msgid "Grand Tour"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Graph height"
 msgstr ""
 
@@ -2215,11 +2195,11 @@ msgstr ""
 msgid "Green"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Grid lines"
 msgstr ""
 
-#. max 12 characters
+#. max 26 characters
 msgid "Grid snap"
 msgstr ""
 
@@ -2235,7 +2215,7 @@ msgstr ""
 msgid "HIGH"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "HUD display"
 msgstr ""
 
@@ -2252,7 +2232,7 @@ msgstr ""
 msgid "Hardest hit is the biggest jolt you have taken, in g. Most in one session is your most crashes in a single session."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Hazards"
 msgstr ""
 
@@ -2294,7 +2274,7 @@ msgstr ""
 msgid "Help"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Hide DNS riders"
 msgstr ""
 
@@ -2302,15 +2282,15 @@ msgctxt "tooltip"
 msgid "Hide bot commands: messages starting with !."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Hide bots"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Hide commands"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Hide links"
 msgstr ""
 
@@ -2359,7 +2339,7 @@ msgstr ""
 msgid "Hot Lapper"
 msgstr ""
 
-#. max 12 characters
+#. max 15 characters
 msgid "Hotkeys"
 msgstr ""
 
@@ -2467,7 +2447,7 @@ msgctxt "tooltip"
 msgid "Icon shape used for rider markers on the bar."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Ideal"
 msgstr ""
 
@@ -2487,7 +2467,7 @@ msgstr ""
 msgid "Impact"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Impact vignette"
 msgstr ""
 
@@ -2499,7 +2479,7 @@ msgid "In Progress"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
+msgid "In races: live gaps and a live order, between the splits."
 msgstr ""
 
 msgid "In someone's roost"
@@ -2515,11 +2495,11 @@ msgstr ""
 msgid "Incident %s"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Incidents"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Info"
 msgstr ""
 
@@ -2530,7 +2510,7 @@ msgstr ""
 msgid "Input"
 msgstr ""
 
-#. max 11 characters
+#. max 22 characters
 msgid "Inputs"
 msgstr ""
 
@@ -2717,7 +2697,7 @@ msgstr ""
 msgid "Land an oppo"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Language"
 msgstr ""
 
@@ -2725,7 +2705,7 @@ msgctxt "tooltip"
 msgid "Language of the menus and HUDs. System follows Windows; untranslated text stays English."
 msgstr ""
 
-#. max 11 characters
+#. max 14 characters
 msgid "Lap"
 msgstr ""
 
@@ -2748,7 +2728,7 @@ msgctxt "tooltip"
 msgid "Lap and sector timing display with comparisons to session best and personal records."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Lap chart"
 msgstr ""
 
@@ -2756,15 +2736,15 @@ msgctxt "tooltip"
 msgid "Lap chart: running order over the laps, one row per rider. Shows overtakes."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Lap delta"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Lap dots"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Lap number"
 msgstr ""
 
@@ -2784,14 +2764,14 @@ msgctxt "tooltip"
 msgid "Lap the gap row is measured against. All-time PB is saved; Server best is anyone's fastest. Default follows General."
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Lap times"
 msgstr ""
 
 msgid "Lapped the Field"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Lapper ahead"
 msgstr ""
 
@@ -2810,12 +2790,8 @@ msgctxt "tooltip"
 msgid "Laps of fuel left, the fuel and the average a lap."
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Laps to show"
-msgstr ""
-
-#. max 42 characters
-msgid "Laps, crashes, top speed"
 msgstr ""
 
 msgid "Last"
@@ -2828,19 +2804,23 @@ msgstr ""
 msgid "Last Lap"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Last lap"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Last lap time"
 msgstr ""
 
 msgid "Launch the game via Steam"
 msgstr ""
 
-#. max 60 characters
+#. max 15 characters
 msgid "Layout"
+msgstr ""
+
+#. max 60 characters
+msgid "Layouts"
 msgstr ""
 
 msgctxt "tooltip"
@@ -2866,11 +2846,11 @@ msgstr ""
 msgid "Leader"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Leader change"
 msgstr ""
 
-#. max 11 characters
+#. max 31 characters
 msgid "Lean"
 msgstr ""
 
@@ -2917,7 +2897,7 @@ msgstr ""
 msgid "Lime"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Line labels"
 msgstr ""
 
@@ -2925,15 +2905,14 @@ msgctxt "tooltip"
 msgid "Lines of chat to show. Long messages wrap onto several lines."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Lines to show"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Live gap row"
 msgstr ""
 
-#. max 15 characters
 msgid "Live overlay"
 msgstr ""
 
@@ -2941,7 +2920,7 @@ msgctxt "tooltip"
 msgid "Live race standings showing position, gaps, and rider information for all competitors."
 msgstr ""
 
-#. max 12 characters
+#. max 26 characters
 msgid "Live updates"
 msgstr ""
 
@@ -2964,7 +2943,7 @@ msgstr ""
 msgid "Locked on %s"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Lockup"
 msgstr ""
 
@@ -2976,7 +2955,7 @@ msgctxt "tooltip"
 msgid "Log session lifecycle: started (with format), pre-start, ended, cancelled, complete."
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Log telemetry"
 msgstr ""
 
@@ -3073,11 +3052,11 @@ msgctxt "tooltip"
 msgid "Lower helmet texture (chin bar)."
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Lower offset"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Lower texture"
 msgstr ""
 
@@ -3139,23 +3118,23 @@ msgstr ""
 msgid "Marathon"
 msgstr ""
 
-#. max 7 characters
+#. max 9 characters
 msgid "Marker"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Marker colors"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Marker icon"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Marker labels"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Marker scale"
 msgstr ""
 
@@ -3167,7 +3146,7 @@ msgstr ""
 msgid "Max"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Max shot"
 msgstr ""
 
@@ -3191,18 +3170,18 @@ msgstr ""
 msgid "Media"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Memory"
 msgstr ""
 
 msgid "Message"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Message colors"
 msgstr ""
 
-#. max 13 characters
+#. max 26 characters
 msgid "Messages"
 msgstr ""
 
@@ -3213,16 +3192,12 @@ msgstr ""
 msgid "Min"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Min shot"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Mode"
-msgstr ""
-
-#. max 9 characters
-msgid "More"
 msgstr ""
 
 msgid "Most in one session"
@@ -3234,7 +3209,7 @@ msgstr ""
 msgid "Most ridden bike"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Motion"
 msgstr ""
 
@@ -3249,8 +3224,11 @@ msgctxt "tooltip"
 msgid "Music from Windows' media controls, for Now Playing. Spotify: turn on its desktop overlay for media keys."
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Muted"
+msgstr ""
+
+msgid "My layout"
 msgstr ""
 
 msgid "N/C"
@@ -3268,7 +3246,7 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Name colors"
 msgstr ""
 
@@ -3278,14 +3256,14 @@ msgstr ""
 msgid "Navy"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Negative"
 msgstr ""
 
 msgid "Nemesis"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Neutral"
 msgstr ""
 
@@ -3336,7 +3314,7 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#. max 7 characters
+#. max 9 characters
 msgid "Normal"
 msgstr ""
 
@@ -3359,7 +3337,7 @@ msgstr ""
 msgid "Note: YouTube chat is unofficial."
 msgstr ""
 
-#. max 17 characters
+#. max 26 characters
 msgid "Notice focus"
 msgstr ""
 
@@ -3377,11 +3355,11 @@ msgstr ""
 msgid "Now"
 msgstr ""
 
-#. max 11 characters
+#. max 22 characters
 msgid "Now Playing"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Now playing"
 msgstr ""
 
@@ -3409,7 +3387,7 @@ msgstr ""
 msgid "OVERTIME"
 msgstr ""
 
-#. max 3 characters
+#. max 13 characters
 msgid "Off"
 msgstr ""
 
@@ -3477,7 +3455,7 @@ msgstr ""
 msgid "Onboard Variety"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Onboard every"
 msgstr ""
 
@@ -3502,11 +3480,11 @@ msgstr ""
 msgid "Only %1 of riders get there."
 msgstr ""
 
-#. max 8 characters
+#. max 9 characters
 msgid "Opacity"
 msgstr ""
 
-#. max 15 characters
+#. max 18 characters
 msgid "Open Brapped"
 msgstr ""
 
@@ -3527,7 +3505,7 @@ msgstr ""
 msgid "Oppo"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Opponents"
 msgstr ""
 
@@ -3569,11 +3547,11 @@ msgstr ""
 msgid "Overtake %s on %s"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Overtakes"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Overtime"
 msgstr ""
 
@@ -3591,7 +3569,7 @@ msgstr ""
 msgid "PAUSED"
 msgstr ""
 
-#. max 12 characters
+#. max 14 characters
 msgid "PB scope"
 msgstr ""
 
@@ -3619,7 +3597,7 @@ msgstr ""
 msgid "PREVIEW"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Pace"
 msgstr ""
 
@@ -3631,7 +3609,7 @@ msgctxt "tooltip"
 msgid "Pace chart: hide the opening lap, invalid laps, and slow outliers."
 msgstr ""
 
-#. max 15 characters
+#. max 58 characters
 msgid "Pad takeover"
 msgstr ""
 
@@ -3639,11 +3617,11 @@ msgstr ""
 msgid "Page Settings"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Page names"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Page strip"
 msgstr ""
 
@@ -3682,7 +3660,7 @@ msgstr ""
 msgid "Peace Out"
 msgstr ""
 
-#. max 23 characters
+#. max 58 characters
 msgid "Peaks"
 msgstr ""
 
@@ -3697,7 +3675,7 @@ msgstr ""
 msgid "Penalties"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Penalty"
 msgstr ""
 
@@ -3721,11 +3699,8 @@ msgstr ""
 msgid "Perfect Race"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Performance"
-msgstr ""
-
-msgid "Performance (threaded)"
 msgstr ""
 
 msgid "Personal Best"
@@ -3760,7 +3735,7 @@ msgstr ""
 msgid "Pit"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Pit activity"
 msgstr ""
 
@@ -3782,7 +3757,7 @@ msgctxt "tooltip"
 msgid "Placeholders, grid lines, and unavailable data."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Platform icons"
 msgstr ""
 
@@ -3815,7 +3790,7 @@ msgstr ""
 msgid "Plugin VRAM"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Plugin time"
 msgstr ""
 
@@ -3833,7 +3808,7 @@ msgstr ""
 msgid "Podiums (1/2/3)"
 msgstr ""
 
-#. max 11 characters
+#. max 14 characters
 msgid "Pointer"
 msgstr ""
 
@@ -3841,23 +3816,23 @@ msgctxt "tooltip"
 msgid "Popup cards when a hotkey hides a HUD, a profile switches, a report is saved, or a file or the web overlay fails."
 msgstr ""
 
+#. max 14 characters
+msgid "Port"
+msgstr ""
+
 msgctxt "tooltip"
 msgid "Port for the web server. Change if the default is in use by another application."
 msgstr ""
 
-#. max 11 characters
+#. max 14 characters
 msgid "Position"
 msgstr ""
 
-#. max 42 characters
-msgid "Position and gap charts"
-msgstr ""
-
-#. max 11 characters
+#. max 13 characters
 msgid "Positive"
 msgstr ""
 
-#. max 8 characters
+#. max 18 characters
 msgid "Practice"
 msgstr ""
 
@@ -3916,18 +3891,18 @@ msgstr ""
 msgid "Press key"
 msgstr ""
 
-#. max 11 characters
+#. max 31 characters
 msgid "Prestige"
 msgstr ""
 
 msgid "Preview"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Primary"
 msgstr ""
 
-#. max 16 characters
+#. max 41 characters
 msgid "Profile"
 msgstr ""
 
@@ -3948,10 +3923,6 @@ msgid "Profiler report saved"
 msgstr ""
 
 #. max 60 characters
-msgid "Profiles"
-msgstr ""
-
-#. max 60 characters
 msgid "Progress"
 msgstr ""
 
@@ -3963,11 +3934,11 @@ msgctxt "tooltip"
 msgid "Progression charts: running order, race trace, gap to leader, and pace."
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Provider"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Proximity"
 msgstr ""
 
@@ -4042,7 +4013,7 @@ msgstr ""
 msgid "REACT %.2f"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "RET/DSQ/DNS"
 msgstr ""
 
@@ -4058,11 +4029,11 @@ msgstr ""
 msgid "ROUND"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "RPM"
 msgstr ""
 
-#. max 11 characters
+#. max 14 characters
 msgid "Race"
 msgstr ""
 
@@ -4102,14 +4073,14 @@ msgctxt "tooltip"
 msgid "Race notices, achievements and messages, one by one."
 msgstr ""
 
-#. max 11 characters
+#. max 12 characters
 msgid "Race number"
 msgstr ""
 
 msgid "Race sessions only"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Race trace"
 msgstr ""
 
@@ -4147,7 +4118,7 @@ msgstr ""
 msgid "Radar"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Radar range"
 msgstr ""
 
@@ -4160,7 +4131,7 @@ msgstr ""
 msgid "Rainy"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Range"
 msgstr ""
 
@@ -4186,11 +4157,11 @@ msgstr ""
 msgid "Rear"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Rear brake"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Rear suspension"
 msgstr ""
 
@@ -4201,7 +4172,7 @@ msgstr ""
 msgid "Rebind in Settings > Hotkeys"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Record"
 msgstr ""
 
@@ -4213,14 +4184,14 @@ msgstr ""
 msgid "Records"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Records to show"
 msgstr ""
 
 msgid "Red"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Reference line"
 msgstr ""
 
@@ -4288,7 +4259,7 @@ msgstr ""
 msgid "Restart %s to apply."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Resume after"
 msgstr ""
 
@@ -4304,7 +4275,7 @@ msgstr ""
 msgid "Rev"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Rev limiter"
 msgstr ""
 
@@ -4385,7 +4356,7 @@ msgctxt "tooltip"
 msgid "Rider marker colors. Uniform uses same color, Brand uses bike colors, Position by relative pos."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Rider name"
 msgstr ""
 
@@ -4393,12 +4364,8 @@ msgctxt "tooltip"
 msgid "Rider name display. Off hides the column, Short shows 3-letter abbreviation, Long shows full name."
 msgstr ""
 
-#. max 12 characters
+#. max 15 characters
 msgid "Riders"
-msgstr ""
-
-#. max 42 characters
-msgid "Riders around you"
 msgstr ""
 
 msgctxt "tooltip"
@@ -4411,11 +4378,11 @@ msgstr ""
 msgid "Right!"
 msgstr ""
 
-#. max 11 characters
+#. max 22 characters
 msgid "Rival"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Role icons"
 msgstr ""
 
@@ -4429,14 +4396,14 @@ msgstr ""
 msgid "Roost"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Rotate map"
 msgstr ""
 
 msgid "Rotation Arcs"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Rotation arcs"
 msgstr ""
 
@@ -4450,7 +4417,7 @@ msgctxt "deck"
 msgid "Round"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Rows to show"
 msgstr ""
 
@@ -4566,11 +4533,11 @@ msgstr ""
 msgid "Sandbagger"
 msgstr ""
 
-#. max 34 characters
+#. max 31 characters
 msgid "Save"
 msgstr ""
 
-#. max 34 characters
+#. max 31 characters
 msgid "Saved"
 msgstr ""
 
@@ -4593,7 +4560,7 @@ msgstr ""
 msgid "Score %s points in one chain"
 msgstr ""
 
-#. max 12 characters
+#. max 26 characters
 msgid "Screen clamp"
 msgstr ""
 
@@ -4621,18 +4588,18 @@ msgstr ""
 msgid "Second Screen"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Secondary"
 msgstr ""
 
 msgid "Sector"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Sector points"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Sector times"
 msgstr ""
 
@@ -4672,7 +4639,7 @@ msgstr ""
 msgid "Serve %s of penalty time"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Server"
 msgstr ""
 
@@ -4682,11 +4649,11 @@ msgstr ""
 msgid "Server Players"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Server best"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Server name"
 msgstr ""
 
@@ -4697,20 +4664,24 @@ msgstr ""
 msgid "Session"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Session PB"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Session format"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Session info"
 msgstr ""
 
 msgctxt "tooltip"
 msgid "Session information including track, server details, player count, and password display."
+msgstr ""
+
+#. max 19 characters
+msgid "Session profiles"
 msgstr ""
 
 msgctxt "tooltip"
@@ -4917,11 +4888,11 @@ msgctxt "tooltip"
 msgid "Show front suspension travel."
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Show gap"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Show gap bar"
 msgstr ""
 
@@ -4937,16 +4908,12 @@ msgctxt "tooltip"
 msgid "Show grid lines behind the chart, with a line at each lap."
 msgstr ""
 
-#. max 15 characters
+#. max 58 characters
 msgid "Show icons"
 msgstr ""
 
 msgctxt "tooltip"
 msgid "Show icons next to each row. Off displays text only."
-msgstr ""
-
-msgctxt "tooltip"
-msgid "Show icons on HUD titles, settings tabs and controls, and the Toggles strip. Off uses text like [x]."
 msgstr ""
 
 msgctxt "tooltip"
@@ -4969,15 +4936,15 @@ msgctxt "tooltip"
 msgid "Show live gap to personal best below the current lap time."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Show markers"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Show mode"
 msgstr ""
 
-#. max 23 characters
+#. max 58 characters
 msgid "Show myself"
 msgstr ""
 
@@ -5293,7 +5260,7 @@ msgstr ""
 msgid "Sld"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Slide"
 msgstr ""
 
@@ -5305,7 +5272,7 @@ msgctxt "tooltip"
 msgid "Slower times, losses, and critical alerts."
 msgstr ""
 
-#. max 7 characters
+#. max 9 characters
 msgid "Small"
 msgstr ""
 
@@ -5339,15 +5306,15 @@ msgstr ""
 msgid "Spectating"
 msgstr ""
 
-#. max 11 characters
+#. max 14 characters
 msgid "Speed"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Speed unit"
 msgstr ""
 
-#. max 11 characters
+#. max 31 characters
 msgid "Speedo"
 msgstr ""
 
@@ -5359,7 +5326,7 @@ msgstr ""
 msgid "Spend %s on track"
 msgstr ""
 
-#. max 11 characters
+#. max 22 characters
 msgid "Spin"
 msgstr ""
 
@@ -5370,7 +5337,7 @@ msgstr ""
 msgid "Split Decision"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Splits"
 msgstr ""
 
@@ -5381,7 +5348,7 @@ msgstr ""
 msgid "Spn"
 msgstr ""
 
-#. max 23 characters
+#. max 58 characters
 msgid "Spoken audio"
 msgstr ""
 
@@ -5396,7 +5363,7 @@ msgstr ""
 msgid "Spotless"
 msgstr ""
 
-#. max 9 characters
+#. max 10 characters
 msgid "Spotter"
 msgstr ""
 
@@ -5410,18 +5377,18 @@ msgctxt "tooltip"
 msgid "Stable only shows final releases. Prerelease includes test builds."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Stack forces"
 msgstr ""
 
 msgid "Stalker"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Stamps"
 msgstr ""
 
-#. max 11 characters
+#. max 31 characters
 msgid "Stance"
 msgstr ""
 
@@ -5449,11 +5416,11 @@ msgstr ""
 msgid "Stats not saved"
 msgstr ""
 
-#. max 23 characters
+#. max 60 characters
 msgid "Status"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Status icon"
 msgstr ""
 
@@ -5478,7 +5445,7 @@ msgstr ""
 msgid "Steam not available"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Steering"
 msgstr ""
 
@@ -5486,7 +5453,7 @@ msgctxt "tooltip"
 msgid "Steps to the next deck on its own this often."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Stopped rider"
 msgstr ""
 
@@ -5497,7 +5464,7 @@ msgstr ""
 msgid "Stories"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Story hold"
 msgstr ""
 
@@ -5507,7 +5474,7 @@ msgstr ""
 msgid "Straight Rhythm"
 msgstr ""
 
-#. max 12 characters
+#. max 15 characters
 msgid "Stream Chat"
 msgstr ""
 
@@ -5518,11 +5485,11 @@ msgctxt "tooltip"
 msgid "Strength of the tint."
 msgstr ""
 
-#. max 7 characters
+#. max 9 characters
 msgid "Strong"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Style"
 msgstr ""
 
@@ -5539,7 +5506,7 @@ msgstr ""
 msgid "Submit by playing on %s servers"
 msgstr ""
 
-#. max 15 characters
+#. max 58 characters
 msgid "Subtitles"
 msgstr ""
 
@@ -5554,7 +5521,7 @@ msgctxt "tooltip"
 msgid "Supporting text for live data, telemetry values, and descriptions."
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Surface"
 msgstr ""
 
@@ -5608,7 +5575,7 @@ msgstr ""
 msgid "TRACK"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "TTS voice"
 msgstr ""
 
@@ -5618,7 +5585,7 @@ msgstr ""
 msgid "Tabs"
 msgstr ""
 
-#. max 11 characters
+#. max 31 characters
 msgid "Tacho"
 msgstr ""
 
@@ -5630,7 +5597,7 @@ msgstr ""
 msgid "Take a %sG hit"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Target"
 msgstr ""
 
@@ -5638,11 +5605,11 @@ msgstr ""
 msgid "Telemetry"
 msgstr ""
 
-#. max 13 characters
+#. max 15 characters
 msgid "Temp unit"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Tertiary"
 msgstr ""
 
@@ -5660,7 +5627,7 @@ msgctxt "deck"
 msgid "Testing"
 msgstr ""
 
-#. max 8 characters
+#. max 10 characters
 msgid "Texture"
 msgstr ""
 
@@ -5781,10 +5748,6 @@ msgctxt "tooltip"
 msgid "The leader, then the riders around you: gaps to you."
 msgstr ""
 
-msgctxt "tooltip"
-msgid "The less-used HUDs and tools. Click a name to open its settings."
-msgstr ""
-
 msgid "The list ranks tracks by time ridden, not by laps."
 msgstr ""
 
@@ -5838,10 +5801,6 @@ msgid "Theme"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "Theme None draws every deck upright. Pick a theme to lean them."
-msgstr ""
-
-msgctxt "tooltip"
 msgid "Thickness of the track outline line."
 msgstr ""
 
@@ -5856,7 +5815,10 @@ msgstr ""
 msgid "Thr"
 msgstr ""
 
-#. max 23 characters
+msgid "Threaded"
+msgstr ""
+
+#. max 26 characters
 msgid "Throttle"
 msgstr ""
 
@@ -5864,23 +5826,19 @@ msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr ""
 
-#. max 42 characters
-msgid "Throttle, brake, suspension"
-msgstr ""
-
 msgctxt "tooltip"
 msgid "Ticks at the bar's edges where the track's splits are."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Tilt"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Tilt strength"
 msgstr ""
 
-#. max 11 characters
+#. max 23 characters
 msgid "Time"
 msgstr ""
 
@@ -5890,15 +5848,15 @@ msgstr ""
 msgid "Time a segment"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Time elapsed"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Time expired"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Time left"
 msgstr ""
 
@@ -5910,11 +5868,11 @@ msgctxt "tooltip"
 msgid "Time the plugin itself spends per frame, in ms. Not system CPU."
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Timer"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Timestamp"
 msgstr ""
 
@@ -5925,11 +5883,11 @@ msgstr ""
 msgid "Tinkerer"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Tint color"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Tint opacity"
 msgstr ""
 
@@ -5945,7 +5903,7 @@ msgstr ""
 msgid "Tip: select your controller in the General tab."
 msgstr ""
 
-#. max 7 characters
+#. max 8 characters
 msgid "Title"
 msgstr ""
 
@@ -6086,7 +6044,7 @@ msgstr ""
 msgid "Top"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Top positions"
 msgstr ""
 
@@ -6103,7 +6061,7 @@ msgctxt "tooltip"
 msgid "Total rider lines shown: the top-N plus a window centered on you."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Track"
 msgstr ""
 
@@ -6111,7 +6069,7 @@ msgstr ""
 msgid "Track %s riders"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Track change"
 msgstr ""
 
@@ -6119,11 +6077,11 @@ msgctxt "tooltip"
 msgid "Track detail 20-200%. Higher = smoother ribbon, more quads = more CPU/GPU cost."
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Track name"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Track outline"
 msgstr ""
 
@@ -6135,12 +6093,8 @@ msgctxt "tooltip"
 msgid "Track specific riders with custom colors and icons. Highlighted on standings, map, and radar."
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Track width"
-msgstr ""
-
-#. max 42 characters
-msgid "Track, server and players"
 msgstr ""
 
 #. max 60 characters
@@ -6169,19 +6123,15 @@ msgstr ""
 msgid "Trick mix"
 msgstr ""
 
-#. max 42 characters
-msgid "Trick scoring and combos"
-msgstr ""
-
-#. max 23 characters
+#. max 25 characters
 msgid "Trick stack"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Trick stats"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Tricks"
 msgstr ""
 
@@ -6250,15 +6200,8 @@ msgstr ""
 msgid "Tyre Temp"
 msgstr ""
 
-#. max 13 characters
-msgid "UI icons"
-msgstr ""
-
-#. max 13 characters
+#. max 15 characters
 msgid "UI scale"
-msgstr ""
-
-msgid "UPDATE AVAILABLE"
 msgstr ""
 
 #, c-format
@@ -6318,7 +6261,7 @@ msgstr ""
 msgid "Update"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Update channel"
 msgstr ""
 
@@ -6328,7 +6271,7 @@ msgstr ""
 msgid "Update installed!"
 msgstr ""
 
-#. max 12 characters
+#. max 15 characters
 msgid "Updates"
 msgstr ""
 
@@ -6336,11 +6279,11 @@ msgctxt "tooltip"
 msgid "Upper helmet texture (visor rim and top)."
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Upper offset"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Upper texture"
 msgstr ""
 
@@ -6403,11 +6346,11 @@ msgctxt "tooltip"
 msgid "Vibration near the rev limiter. Min/Max set the range in percent of limiter RPM. Muted off-throttle."
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Vibration sensitivity"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Vibration strength"
 msgstr ""
 
@@ -6427,7 +6370,7 @@ msgctxt "tooltip"
 msgid "Vibration while the pit-lane speed limiter is active. Light/Heavy set the intensity."
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Vignette fade"
 msgstr ""
 
@@ -6451,11 +6394,11 @@ msgstr ""
 msgid "Voice"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Voice pack"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Volume"
 msgstr ""
 
@@ -6488,7 +6431,7 @@ msgctxt "deck"
 msgid "Warmup"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Warning"
 msgstr ""
 
@@ -6503,7 +6446,7 @@ msgstr ""
 msgid "Weakest Link"
 msgstr ""
 
-#. max 23 characters
+#. max 26 characters
 msgid "Weather & temp"
 msgstr ""
 
@@ -6538,10 +6481,6 @@ msgstr ""
 msgid "Web server"
 msgstr ""
 
-#. max 23 characters
-msgid "Web server port"
-msgstr ""
-
 msgid "Weekend Warrior"
 msgstr ""
 
@@ -6552,14 +6491,14 @@ msgctxt "tooltip"
 msgid "What this plugin is, where it came from, and who is behind it."
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Wheelie"
 msgstr ""
 
 msgid "Wheelie King"
 msgstr ""
 
-#. max 11 characters
+#. max 13 characters
 msgid "Wheelspin"
 msgstr ""
 
@@ -6567,7 +6506,7 @@ msgctxt "tooltip"
 msgid "When On, the map rotates so your heading is always up. When Off, the map stays fixed to track."
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "When crashed"
 msgstr ""
 
@@ -6638,14 +6577,14 @@ msgstr ""
 msgid "Whl"
 msgstr ""
 
-#. max 9 characters
+#. max 10 characters
 msgid "Widgets"
 msgstr ""
 
 msgid "Widgets hidden"
 msgstr ""
 
-#. max 15 characters
+#. max 17 characters
 msgid "Width"
 msgstr ""
 
@@ -6692,11 +6631,11 @@ msgstr ""
 msgid "Wire to Wire"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Wrong way"
 msgstr ""
 
-#. max 15 characters
+#. max 26 characters
 msgid "Wrong way rider"
 msgstr ""
 
@@ -6837,7 +6776,7 @@ msgstr ""
 msgid "Your year on the bike"
 msgstr ""
 
-#. max 23 characters
+#. max 25 characters
 msgid "Zoom"
 msgstr ""
 

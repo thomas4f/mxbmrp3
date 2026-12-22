@@ -839,11 +839,11 @@ mxbmrp3/hud/settings/
 | Method | Purpose |
 |--------|---------|
 | `addSectionHeading(title)` | Section divider with label |
-| `addToggleControl(label, value, ...)` | On/Off toggle with `< value >` arrows |
-| `addCycleControl(label, value, ...)` | Multi-value cycle control |
+| `addToggleControl(label, control, ...)` | On/Off tick box (a two-state `CycleControl`) |
+| `addCycleControl(label, value, ...)` | Dropdown of a `CycleControl`'s entries |
 | `addStandardHudControls(hud)` | Common controls (Visible, Title, Texture, Opacity, Scale) |
 | `addWidgetRow(name, hud, ...)` | Table row for Widgets tab |
-| `addSpacing(factor)` | Vertical spacing |
+| `addSpacing()` | One `panelGap` of vertical spacing |
 
 #### Tooltip System
 

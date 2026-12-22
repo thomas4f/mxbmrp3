@@ -18,7 +18,9 @@
 #include "../../core/ui_config.h"
 #include "../../core/system_messages.h"
 #include "../../core/i18n.h"
+#include "../../core/hotkey_manager.h"
 #include "../../core/media_manager.h"
+#include "../../core/platform_caps.h"
 #if GAME_HAS_DISCORD
 #include "../../core/discord_manager.h"
 #endif
@@ -33,6 +35,7 @@
 #endif
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>  // strtol (the typed port)
 #include <cstring>  // strlen (link URL width)
 #include <memory>
 #include <string>
@@ -40,152 +43,51 @@
 
 using namespace PluginConstants;
 
+#if GAME_HAS_HTTP_SERVER
+// A typed port (the field's commit, or an outside page's): digits in 1024-65535,
+// else nothing changes. A new port restarts a running server on it.
+void SettingsHud::commitWebPort(const std::string& text) {
+    if (text.empty() || text.size() > 5 ||
+        text.find_first_not_of("0123456789") != std::string::npos) return;
+    const int port = static_cast<int>(std::strtol(text.c_str(), nullptr, 10));
+    if (port < 1024 || port > 65535) return;
+    HttpServer& server = HttpServer::getInstance();
+    if (port == server.getPort()) return;
+    if (server.isRunning()) server.stop();
+    server.setPort(port);
+    if (server.isEnabled()) server.start();
+    setDataDirty();
+}
+#endif
+
 // Member function of SettingsHud - handles click events for General tab
 bool SettingsHud::handleClickTabGeneral(const ClickRegion& region) {
     switch (region.type) {
-        case ClickRegion::AUTOSAVE_TOGGLE:
-            {
-                bool current = UiConfig::getInstance().getAutoSave();
-                UiConfig::getInstance().setAutoSave(!current);
-                setDataDirty();
-            }
-            return true;
-
-        case ClickRegion::GRID_SNAP_TOGGLE:
-            {
-                // grid-snap-exempt: TOGGLES the gate from its own checkbox.
-                bool current = UiConfig::getInstance().getGridSnapping();
-                UiConfig::getInstance().setGridSnapping(!current);
-                setDataDirty();
-            }
-            return true;
-
-        case ClickRegion::DIRECT_GL_TOGGLE:
-            {
-                // Toggling is the retry gesture after a latched GL failure,
-                // which is why clearGlFailLatch is here: a backend that stood
-                // down needs a way back without a restart, and the row that
-                // reports "Failed" is the obvious place to ask for it.
-                UiConfig& uiConfig = UiConfig::getInstance();
-                const bool turningOn = !uiConfig.getGlInGame();
-                uiConfig.setGlInGame(turningOn);
-                HudManager::getInstance().clearGlFailLatch();
-                rebuildRenderData();
-                // ARM THE DEAD-MAN'S SWITCH on the way ON, and only then. This is
-                // the moment a user can strand themselves: if the backend renders
-                // wrongly on their driver, the HUD stays laid out and clickable but
-                // becomes unreadable, so they cannot find this row again to undo it.
-                // See hud/gl_confirm_hud.h. Turning it OFF needs no confirmation -
-                // they are on their way back to the renderer that works.
-                if (turningOn) HudManager::getInstance().getGlConfirmHud().arm();
-                else           HudManager::getInstance().getGlConfirmHud().cancel();
-            }
-            return true;
-
-        case ClickRegion::SCREEN_CLAMP_TOGGLE:
-            {
-                bool current = UiConfig::getInstance().getScreenClamping();
-                UiConfig::getInstance().setScreenClamping(!current);
-                setDataDirty();
-            }
-            return true;
-
-#if GAME_HAS_STEAM_FRIENDS
-        case ClickRegion::STEAM_FRIENDS_TOGGLE:
-            {
-                bool current = SteamFriendsManager::getInstance().isEnabled();
-                SteamFriendsManager::getInstance().setEnabled(!current);
-                setDataDirty();
-            }
-            return true;
-#endif
-
-#if GAME_HAS_DISCORD
-        case ClickRegion::DISCORD_TOGGLE:
-            {
-                bool current = DiscordManager::getInstance().isEnabled();
-                DiscordManager::getInstance().setEnabled(!current);
-                setDataDirty();
-            }
-            return true;
-#endif
-
-        case ClickRegion::NOW_PLAYING_TOGGLE:
-            MediaManager::getInstance().setEnabled(!MediaManager::getInstance().isEnabled());
-            setDataDirty();
-            return true;
-
-#if GAME_HAS_ANALYTICS
-        case ClickRegion::ANALYTICS_TOGGLE:
-            {
-                // Off takes effect at once (no further events this run); On starts
-                // with the next launch's app_started.
-                bool current = AnalyticsManager::getInstance().isEnabled();
-                // When opting OUT, send the event BEFORE flipping the flag off:
-                // trackEvent() no-ops once m_enabled is false, so a post-disable
-                // call would be silently dropped and we'd never learn opt-outs.
-                if (current) {
-                    AnalyticsManager::getInstance().trackEvent("analytics_disabled");
-                }
-                AnalyticsManager::getInstance().setEnabled(!current);
-                setDataDirty();
-            }
-            return true;
-#endif
-
 #if GAME_HAS_HTTP_SERVER
-        case ClickRegion::WEB_SERVER_TOGGLE:
+        case ClickRegion::WEB_SERVER_PORT_EDIT:
             {
-                bool current = HttpServer::getInstance().isEnabled();
-                HttpServer::getInstance().setEnabled(!current);
-                setDataDirty();
-            }
-            return true;
-        case ClickRegion::WEB_SERVER_PORT_DOWN:
-        case ClickRegion::WEB_SERVER_PORT_UP:
-            {
-                auto& server = HttpServer::getInstance();
-                int port = server.getPort();
-                int step = getHoldStepMultiplier();
-                port += (region.type == ClickRegion::WEB_SERVER_PORT_UP) ? step : -step;
-                port = std::clamp(port, 1024, 65535);
-                if (port != server.getPort()) {
-                    if (server.isRunning()) server.stop();
-                    server.setPort(port);
-                    setDataDirty();
+                // A click types the port; a second click (or Enter) commits it
+                // (commitWebPort), Esc leaves it as it was -- the channel fields' way.
+                HotkeyManager& hk = HotkeyManager::getInstance();
+                if (hk.isCapturing() && hk.getCaptureType() == CaptureType::TEXT &&
+                    m_textField == TextField::WEB_PORT) {
+                    hk.commitTextCapture();
+                } else {
+                    hk.cancelCapture();
+                    m_textField = TextField::WEB_PORT;
+                    hk.startTextCapture(std::to_string(HttpServer::getInstance().getPort()), 5, TextKeys::DIGITS);
                 }
+                setDataDirty();
             }
             return true;
 #endif
-
-        case ClickRegion::PB_SCOPE_TOGGLE:
-            {
-                auto current = UiConfig::getInstance().getPBScope();
-                UiConfig::getInstance().setPBScope(
-                    current == PBScope::BIKE ? PBScope::CATEGORY : PBScope::BIKE);
-                HudManager::getInstance().markAllHudsDirty();
-                rebuildRenderData();
-            }
-            return true;
-
-        // Note: CLOCK_FORMAT_TOGGLE is in common handlers (works from all tabs)
-
-        // Note: PROFILE_CYCLE_UP/DOWN moved to common handlers (work from all tabs)
-
-        case ClickRegion::AUTO_SWITCH_TOGGLE:
-            {
-                bool current = ProfileManager::getInstance().isAutoSwitchEnabled();
-                ProfileManager::getInstance().setAutoSwitchEnabled(!current);
-                setDataDirty();
-            }
-            return true;
 
         // ARM, then PERFORM. These two region types are the buttons themselves: an
         // unarmed click arms (and disarms its opposite), an armed click does the
         // thing. The two-step is the whole
         // protection -- neither of these is undoable -- so a handler that ever
         // performs on the first click has removed it.
-        case ClickRegion::RESET_PROFILE_CHECKBOX:
+        case ClickRegion::RESET_PROFILE_BUTTON:
             if (m_resetProfileConfirmed) {
                 resetCurrentProfile();
                 m_resetProfileConfirmed = false;
@@ -196,7 +98,7 @@ bool SettingsHud::handleClickTabGeneral(const ClickRegion& region) {
             }
             return true;
 
-        case ClickRegion::RESET_ALL_CHECKBOX:
+        case ClickRegion::RESET_ALL_BUTTON:
             if (m_resetAllConfirmed) {
                 resetToDefaults();
                 m_resetAllConfirmed = false;
@@ -239,16 +141,16 @@ bool SettingsHud::handleClickTabGeneral(const ClickRegion& region) {
             }
             return true;
 
-        // No shared Reset button: each outcome has its own button and performs from
-        // its own case above. The type stays in the enum so no region
-        // ordinal moves (settings_layout_test's golden encodes them raw).
-        case ClickRegion::RESET_BUTTON:
-            return true;
-
         default:
             return false;
     }
 }
+
+// The label column of General's side-by-side choices (Preferences, and the
+// web port beside its address), with room for "All-time PB" clear of the
+// dropdown caret (a value filling its field runs under it). One value, so the
+// port's field lines up under Gap reference's.
+static constexpr int GENERAL_LABEL_CHARS = 13;
 
 // The General tab's two long sections, as free functions: they touch only
 // SettingsHud's public control types, so they need no member access (the
@@ -259,24 +161,40 @@ static void renderGeneralPreferences(SettingsLayoutContext& ctx, ColorConfig& co
     // (Speed/fuel/temp units and clock format are on the Appearance tab; persisted
     // under [Display].)
     ctx.addSectionHeading(TR("Preferences"));
-    // The short switches side by side (beginColumns), with room for "All-time PB"
-    // clear of the dropdown caret (a value filling its field runs under it); the
-    // controller row stays full width below them, since its value is a device name.
-    constexpr int PREFERENCE_LABEL_CHARS = 13;
-    ctx.beginColumns(2, 8, PREFERENCE_LABEL_CHARS);
+    // The boxes (beginToggles), then the short choices side by side (beginColumns,
+    // GENERAL_LABEL_CHARS); the controller row stays full width below them, since
+    // its value is a device name.
+    ctx.beginToggles(4);
+    ctx.addToggleControl(TR("Auto-save"),
+        SettingsHud::CycleControl::onOff(&UiConfig::getInstance(), &UiConfig::getAutoSave, &UiConfig::setAutoSave),
+        true, "general.auto_save");
 
-    // PB scope. Both arrows drive the same 2-state toggle.
-    {
-        // "Class" is what the game calls this grouping (MX1, MX2, …). The plugin's
-        // internals follow the PiBoSo API, which names the same field m_szCategory —
-        // so PBScope::CATEGORY and the persisted pbScope=CATEGORY value keep the API
-        // spelling while every user-facing string says Class.
-        const bool isCategory = UiConfig::getInstance().getPBScope() == PBScope::CATEGORY;
-        ctx.addCycleControl(TR("PB scope"), isCategory ? TR("Class") : TR("Bike"),
-            SettingsHud::ClickRegion::PB_SCOPE_TOGGLE,
-            SettingsHud::ClickRegion::PB_SCOPE_TOGGLE,
-            nullptr, true, false, "general.pb_scope");
-    }
+    // Note: the menu-only-cursor toggle is the Pointer row on the Widgets tab
+    // (rendered as the pointer's On/Off, since it controls whether the pointer shows
+    // during play). Persisted under [Display] as menuOnlyCursor.
+
+    // HUD placement toggles (persisted under [Display])
+    ctx.addToggleControl(TR("Grid snap"),
+        // grid-snap-exempt: the setting's own checkbox -- it reads the gate to
+        // DISPLAY it, which is the one place that legitimately does.
+        SettingsHud::CycleControl::onOff(&UiConfig::getInstance(), &UiConfig::getGridSnapping, &UiConfig::setGridSnapping),
+        true, "general.grid_snap");
+    ctx.addToggleControl(TR("Screen clamp"),
+        SettingsHud::CycleControl::onOff(&UiConfig::getInstance(), &UiConfig::getScreenClamping, &UiConfig::setScreenClamping),
+        true, "general.screen_clamp");
+
+    // Live updates in races: one box for every reader -- the Standings HUD and
+    // deck, the Position widget, Timing, the Dash and the rider markers' places,
+    // colours and crown (Map, Radar, Gap Bar). It was a list (Off / Gaps /
+    // Gaps+order); the middle choice, live gaps under an official order, was
+    // folded into on, so the box asks one question.
+    ctx.addToggleControl(TR("Live updates"), SettingsHud::CycleControl::onOff(
+        []() { return UiConfig::getInstance().getLiveUpdates(); }, [](bool on) {
+            UiConfig::getInstance().setLiveUpdates(on);
+            HudManager::getInstance().markAllHudsDirty();
+        }), true, "general.live_updates");
+    ctx.endColumns();
+    ctx.beginColumns(2, 4, GENERAL_LABEL_CHARS);
 
     // The defaults every HUD set to "Default" follows (hud_defaults.h): the
     // reference lap, and how long an official gap is held.
@@ -303,43 +221,22 @@ static void renderGeneralPreferences(SettingsLayoutContext& ctx, ColorConfig& co
         ctx.addSteppedControl(TR("Freeze"), freezeValue, freeze, nullptr, true, freezeMs == 0, "general.freeze");
     }
 
-    // Live updates in races (Off / Gaps / Gaps+order): one setting for every
-    // reader -- the Standings HUD and deck, and with the order live too the
-    // Position widget, Timing, the Dash and the rider markers' places, colours
-    // and crown (Map, Radar, Gap Bar). The third was "Both",
-    // which named a second thing the list never showed.
+    // PB scope: Bike or Class.
     {
-        static const char* const kLiveModes[] = { N_("Off"), N_("Gaps"), N_("Gaps+order") };
-        static_assert(sizeof(kLiveModes) / sizeof(kLiveModes[0]) ==
-                      static_cast<size_t>(LiveUpdates::COUNT), "one name per live mode");
-        const LiveUpdates live = UiConfig::getInstance().getLiveUpdates();
-        SettingsHud::CycleControl liveCycle;
-        liveCycle.count = static_cast<int>(LiveUpdates::COUNT);
-        liveCycle.get = []() { return static_cast<int>(UiConfig::getInstance().getLiveUpdates()); };
-        liveCycle.set = [](int v) { UiConfig::getInstance().setLiveUpdates(static_cast<LiveUpdates>(v)); };
-        liveCycle.nameOf = [](int v) { return std::string(I18n::tr(kLiveModes[v])); };
-        liveCycle.postStep = []() { HudManager::getInstance().markAllHudsDirty(); };
-        ctx.addCycleControl(TR("Live updates"), I18n::tr(kLiveModes[static_cast<int>(live)]), liveCycle,
-                            nullptr, true, live == LiveUpdates::OFF, "general.live_updates");
+        // "Class" is what the game calls this grouping (MX1, MX2, …). The plugin's
+        // internals follow the PiBoSo API, which names the same field m_szCategory —
+        // so PBScope::CATEGORY and the persisted pbScope=CATEGORY value keep the API
+        // spelling while every user-facing string says Class.
+        const bool isCategory = UiConfig::getInstance().getPBScope() == PBScope::CATEGORY;
+        SettingsHud::CycleControl pbScope = SettingsHud::CycleControl::onOff(
+            []() { return UiConfig::getInstance().getPBScope() == PBScope::CATEGORY; }, [](bool category) {
+                UiConfig::getInstance().setPBScope(category ? PBScope::CATEGORY : PBScope::BIKE);
+                HudManager::getInstance().markAllHudsDirty();
+            });
+        pbScope.nameOf = [](int i) { return std::string(i == 1 ? TR("Class") : TR("Bike")); };
+        ctx.addCycleControl(TR("PB scope"), isCategory ? TR("Class") : TR("Bike"), pbScope,
+            nullptr, true, false, "general.pb_scope");
     }
-
-    ctx.addToggleControl(TR("Auto-save"), UiConfig::getInstance().getAutoSave(),
-        SettingsHud::ClickRegion::AUTOSAVE_TOGGLE, nullptr, nullptr, 0, true,
-        "general.auto_save");
-
-    // Note: the menu-only-cursor toggle is the Pointer row on the Widgets tab
-    // (rendered as the pointer's On/Off, since it controls whether the pointer shows
-    // during play). Persisted under [Display] as menuOnlyCursor.
-
-    // HUD placement toggles (persisted under [Display])
-    // grid-snap-exempt: renders the setting's own checkbox -- it reads the gate to
-    // DISPLAY it, which is the one place that legitimately does.
-    ctx.addToggleControl(TR("Grid snap"), UiConfig::getInstance().getGridSnapping(),
-        SettingsHud::ClickRegion::GRID_SNAP_TOGGLE, nullptr, nullptr, 0, true,
-        "general.grid_snap");
-    ctx.addToggleControl(TR("Screen clamp"), UiConfig::getInstance().getScreenClamping(),
-        SettingsHud::ClickRegion::SCREEN_CLAMP_TOGGLE, nullptr, nullptr, 0, true,
-        "general.screen_clamp");
 
     // Direct GL Rendering: draw the in-game HUD ourselves, inside the GAME'S OWN
     // GL context, instead of handing primitives to the engine. Each word of the
@@ -363,9 +260,16 @@ static void renderGeneralPreferences(SettingsLayoutContext& ctx, ColorConfig& co
     {
         HudManager& hm = HudManager::getInstance();
         const bool glOn = UiConfig::getInstance().getGlInGame();
+        // No GL in this process (the game is not drawing with it, or no game:
+        // the browser build) leaves the backend nothing to join: N/A, greyed,
+        // like Steam without Steam (core/platform_caps.h).
+        const bool glAvailable = PlatformCaps::has(PlatformCaps::Cap::OpenGl);
         const char* glStatus;
         uint32_t glColor;
-        if (!glOn) {
+        if (!glAvailable) {
+            glStatus = Placeholders::NOT_AVAILABLE;
+            glColor = colorConfig.getMuted();
+        } else if (!glOn) {
             glStatus = TR("Off");
             glColor = colorConfig.getMuted();
         } else if (hm.glLatchedOff()) {
@@ -386,16 +290,26 @@ static void renderGeneralPreferences(SettingsLayoutContext& ctx, ColorConfig& co
             glStatus = TR("On");
             glColor = colorConfig.getMuted();
         }
-        ctx.addCycleControl(TR("Direct GL"), glStatus,
-            SettingsHud::ClickRegion::DIRECT_GL_TOGGLE,
-            SettingsHud::ClickRegion::DIRECT_GL_TOGGLE,
-            nullptr, /*enabled=*/true, /*isOff=*/false,
-            "general.direct_gl", glColor);
+        // Switching is also the retry after a latched GL failure (clearGlFailLatch):
+        // a backend that stood down needs a way back without a restart, and the
+        // row that reports "Failed" is where to ask. ON arms the dead-man's switch
+        // (hud/gl_confirm_hud.h): a backend that renders wrongly on this driver
+        // leaves the menu unreadable, so the player could not find this row again.
+        // OFF needs no confirmation: it goes back to the renderer that works.
+        const SettingsHud::CycleControl directGl = SettingsHud::CycleControl::onOff(
+            []() { return UiConfig::getInstance().getGlInGame(); }, [](bool on) {
+                UiConfig::getInstance().setGlInGame(on);
+                HudManager& manager = HudManager::getInstance();
+                manager.clearGlFailLatch();
+                if (on) manager.getGlConfirmHud().arm();
+                else    manager.getGlConfirmHud().cancel();
+            });
+        ctx.addToggleControl(TR("Direct GL"), directGl, glAvailable, "general.direct_gl", glStatus, glColor);
     }
     ctx.endColumns();
 
     // Controller selector (used by both Gamepad Widget and Rumble)
-    // Cycles: Off -> 1 -> 2 -> 3 -> 4 -> Off
+    // A dropdown: Off, 1, 2, 3, 4
     {
         RumbleConfig& rumbleConfig = XInputReader::getInstance().getRumbleConfig();
         int controllerIdx = rumbleConfig.controllerIndex;
@@ -443,21 +357,82 @@ static void renderGeneralPreferences(SettingsLayoutContext& ctx, ColorConfig& co
             const bool connected = XInputReader::getInstance().isControllerConnectedCached(i - 1);
             return std::to_string(i) + ": " + (!name.empty() ? name : (connected ? TR("OK") : TR("N/C")));
         };
-        // Full width for the device name, its arrows in the switches' column above.
-        ctx.setRowLabelChars(PREFERENCE_LABEL_CHARS);
+        // Full width for the device name, its box on the column the choices above use.
+        // N/A, greyed, where controllers cannot work at all (core/platform_caps.h).
+        const bool pads = PlatformCaps::has(PlatformCaps::Cap::Controllers);
+        if (!pads) snprintf(displayStr, sizeof(displayStr), "%s", Placeholders::NOT_AVAILABLE);
+        ctx.setRowLabelChars(GENERAL_LABEL_CHARS);
         ctx.addCycleControl(TR("Controller"), displayStr, controller,
-            nullptr, true, false, "general.controller", true, valueColor);
+            nullptr, pads, false, "general.controller", pads ? valueColor : colorConfig.getMuted());
         ctx.setRowLabelChars(0);
     }
 }
 
 // colorConfig is unused in a game with none of the colour-coded rows.
-static void renderGeneralIntegrations(SettingsLayoutContext& ctx,
-                                      [[maybe_unused]] ColorConfig& colorConfig) {
+#if GAME_HAS_HTTP_SERVER
+    // Port: a typed number, the desktop field for a value with no useful
+    // range to slide along (1024-65535). Typed only while the field has it.
+void SettingsHud::renderWebPortRow(SettingsLayoutContext& ctx, bool serverEnabled, bool available) {
+    ColorConfig& colorConfig = ColorConfig::getInstance();
+    const HotkeyManager& hk = HotkeyManager::getInstance();
+    const bool editing = hk.isCapturing() && hk.getCaptureType() == CaptureType::TEXT &&
+                         ctx.parent->m_textField == SettingsHud::TextField::WEB_PORT;
+    const bool hovered = ctx.parent->m_hoveredRegionIndex ==
+                         static_cast<int>(ctx.parent->m_clickRegions.size());   // addTextField's field
+    char portBuf[8];
+    snprintf(portBuf, sizeof(portBuf), "%d", HttpServer::getInstance().getPort());
+    const unsigned long portColor = editing ? colorConfig.getAccent()
+        : hovered ? colorConfig.getAccent() : serverEnabled ? colorConfig.getPrimary() : colorConfig.getMuted();
+    ctx.addTextField(TR("Port"), editing ? hk.getCaptureText().c_str() : portBuf, portColor,
+                     editing, editing ? static_cast<int>(hk.getCaptureCursor()) : -1,
+                     SettingsHud::ClickRegion::WEB_SERVER_PORT_EDIT, "general.web_port", available);
+    SettingsHud* settings = ctx.parent;
+    ctx.parent->m_outline.custom(SettingsOutline::Kind::Text, TR("Port"), portBuf,
+        "general.web_port", available, [settings](const nlohmann::json& ev) {
+            const auto value = ev.find("value");
+            if (value != ev.end() && value->is_string())
+                settings->commitWebPort(value->get_ref<const std::string&>());
+        });
+}
+#endif
+
+void SettingsHud::renderGeneralIntegrations(SettingsLayoutContext& ctx,
+                                            [[maybe_unused]] ColorConfig& colorConfig) {
 #if GAME_HAS_STEAM_FRIENDS || GAME_HAS_DISCORD || GAME_HAS_HTTP_SERVER || GAME_HAS_ANALYTICS
     // === INTEGRATIONS SECTION ===
     ctx.addSectionHeading(TR("Integrations"));
 #endif
+
+    // The section's plain on/offs open it as boxes (beginToggles); the switches
+    // that report a connection state (Steam, Discord, Web server) follow as boxes
+    // with their status beside them, a row each, so "Connected" or "Error" has room.
+    ctx.beginToggles(1 + (GAME_HAS_ANALYTICS ? 1 : 0));
+
+    // Now playing: a greyed box in a build without WinRT, like Steam's N/A row.
+    // What is playing shows on the widget and the Dash page.
+    const bool mediaSupported = MediaManager::isSupported();
+    ctx.addToggleControl(TR("Now playing"), SettingsHud::CycleControl::onOff(
+        []() { return MediaManager::isSupported() && MediaManager::getInstance().isEnabled(); },
+        [](bool on) { MediaManager::getInstance().setEnabled(on); }),
+        mediaSupported, "general.now_playing");
+
+#if GAME_HAS_ANALYTICS
+    // Anonymous usage analytics (opt-out). "Usage survey" rather than
+    // "Analytics", matching the installer's Privacy page (and Debian popcon,
+    // which both borrow from). The INI key stays `analytics=` -- it is
+    // persisted, and renaming it would orphan every existing setting for a
+    // cosmetic gain. Opting OUT reports first: trackEvent() no-ops once
+    // disabled, so a later call would be dropped and opt-outs never counted.
+    // Off takes effect at once; On starts with the next launch's app_started.
+    ctx.addToggleControl(TR("Usage survey"), SettingsHud::CycleControl::onOff(
+        []() { return AnalyticsManager::getInstance().isEnabled(); }, [](bool on) {
+            AnalyticsManager& analytics = AnalyticsManager::getInstance();
+            if (!on && analytics.isEnabled()) analytics.trackEvent("analytics_disabled");
+            analytics.setEnabled(on);
+        }), true, "general.analytics");
+#endif
+    ctx.endColumns();
+
 
 #if GAME_HAS_STEAM_FRIENDS
     // Steam Friends toggle (broadcast presence + read friends in-game)
@@ -471,9 +446,8 @@ static void renderGeneralIntegrations(SettingsLayoutContext& ctx,
         // Value: Off (muted) / Connected green when actually hooked (the word the
         // Twitch/YouTube rows use) / On muted when enabled but Steam isn't ready
         // — a third state the primary/muted pair can't express, hence the colour
-        // override. When the runtime is absent entirely the row renders disabled
-        // (muted label + arrows, no click regions), which is what `enabled`
-        // already does.
+        // override. When the runtime is absent entirely the box renders disabled
+        // (muted, no click region), which is what `enabled` already does.
         const char* statusText = Placeholders::NOT_AVAILABLE;
         unsigned long valueColor = colorConfig.getMuted();
         if (steamAvailable) {
@@ -484,28 +458,26 @@ static void renderGeneralIntegrations(SettingsLayoutContext& ctx,
             if (steamEnabled && hooked) valueColor = colorConfig.getPositive();
         }
 
-        ctx.addCycleControl(TR("Steam"), statusText,
-            SettingsHud::ClickRegion::STEAM_FRIENDS_TOGGLE,
-            SettingsHud::ClickRegion::STEAM_FRIENDS_TOGGLE,
-            nullptr, steamAvailable, false, "general.steam_friends", valueColor);
+        const SettingsHud::CycleControl steam = SettingsHud::CycleControl::onOff(
+            &SteamFriendsManager::getInstance(), &SteamFriendsManager::isEnabled, &SteamFriendsManager::setEnabled);
+        ctx.addToggleControl(TR("Steam"), steam, steamAvailable, "general.steam_friends", statusText, valueColor);
     }
 #endif
 
 #if GAME_HAS_DISCORD
     // Discord Rich Presence toggle.
     //
-    // Through ctx.addCycleControl: while CONNECTING the whole row greys and takes
-    // no click (clicking mid-connect freezes the game). No headless test reaches
+    // While CONNECTING the box greys and takes no click (clicking mid-connect
+    // freezes the game). No headless test reaches
     // that state (Discord is compiled out of MXBMRP3_TEST_BUILD).
     {
         bool discordEnabled = DiscordManager::getInstance().isEnabled();
         DiscordManager::State discordState = DiscordManager::getInstance().getState();
-        // The arrows go dead during CONNECTING, to prevent a freeze.
+        // The box goes dead during CONNECTING, to prevent a freeze.
         bool isConnecting = (discordState == DiscordManager::State::CONNECTING);
 
-        // Off / Connected / Connecting / On (not available). The connection
-        // state is exactly what addCycleControl's valueColour override is for --
-        // three states where enabled/isOff can only say two.
+        // Off / Connected / Connecting / On (not available): the status the box
+        // reports beside it, three states where on/off can only say two.
         const char* statusText;
         uint32_t statusColor;
         if (!discordEnabled) {
@@ -528,41 +500,10 @@ static void renderGeneralIntegrations(SettingsLayoutContext& ctx,
             }
         }
 
-        ctx.addCycleControl(TR("Discord"), statusText,
-            SettingsHud::ClickRegion::DISCORD_TOGGLE,
-            SettingsHud::ClickRegion::DISCORD_TOGGLE,
-            nullptr, /*enabled=*/!isConnecting, /*isOff=*/false,
-            "general.discord", statusColor);
-    }
-#endif
-
-    // Now playing: Off / On; Not available (disabled row) in a build without
-    // WinRT, like Steam. What is playing shows on the widget and the Dash page.
-    {
-        const bool supported = MediaManager::isSupported();
-        const bool on = supported && MediaManager::getInstance().isEnabled();
-        ctx.addCycleControl(TR("Now playing"), !supported ? Placeholders::NOT_AVAILABLE : on ? TR("On") : TR("Off"),
-            SettingsHud::ClickRegion::NOW_PLAYING_TOGGLE,
-            SettingsHud::ClickRegion::NOW_PLAYING_TOGGLE,
-            nullptr, supported, /*isOff=*/!on, "general.now_playing");
-    }
-
-#if GAME_HAS_ANALYTICS
-    // Anonymous usage analytics toggle (opt-out). Simple On/Off; no connection
-    // state — every send is fire-and-forget.
-    {
-        // Green when on (the beacon is live), muted when off — a positive/muted
-        // pair rather than the standard primary/muted, hence the override.
-        const bool analyticsEnabled = AnalyticsManager::getInstance().isEnabled();
-        // "Usage survey" rather than "Analytics", matching the installer's Privacy
-        // page (and Debian popcon, which both borrow from). The INI key stays
-        // `analytics=` -- it is persisted, and renaming it would orphan every
-        // existing setting for a cosmetic gain.
-        ctx.addCycleControl(TR("Usage survey"), analyticsEnabled ? TR("On") : TR("Off"),
-            SettingsHud::ClickRegion::ANALYTICS_TOGGLE,
-            SettingsHud::ClickRegion::ANALYTICS_TOGGLE,
-            nullptr, true, false, "general.analytics",
-            analyticsEnabled ? colorConfig.getPositive() : colorConfig.getMuted());
+        const SettingsHud::CycleControl discord = SettingsHud::CycleControl::onOff(
+            &DiscordManager::getInstance(), &DiscordManager::isEnabled, &DiscordManager::setEnabled);
+        ctx.addToggleControl(TR("Discord"), discord, /*enabled=*/!isConnecting, "general.discord",
+                             statusText, statusColor);
     }
 #endif
 
@@ -571,12 +512,17 @@ static void renderGeneralIntegrations(SettingsLayoutContext& ctx,
     {
         bool serverEnabled = HttpServer::getInstance().isEnabled();
         bool serverRunning = HttpServer::getInstance().isRunning();
+        // Nothing to listen with (no Winsock; the browser build): N/A, greyed.
+        const bool serverAvailable = PlatformCaps::has(PlatformCaps::Cap::LocalServer);
 
         // Off / On / Error -- a third state, so the value colour is overridden
         // (see the Discord row above). Port info moves to the note line below.
         std::string statusStr;
         uint32_t statusColor;
-        if (!serverEnabled) {
+        if (!serverAvailable) {
+            statusStr = Placeholders::NOT_AVAILABLE;
+            statusColor = colorConfig.getMuted();
+        } else if (!serverEnabled) {
             statusStr = TR("Off");
             statusColor = colorConfig.getMuted();
         } else if (serverRunning) {
@@ -587,34 +533,29 @@ static void renderGeneralIntegrations(SettingsLayoutContext& ctx,
             statusColor = colorConfig.getWarning();
         }
 
-        ctx.addCycleControl(TR("Web server"), statusStr.c_str(),
-            SettingsHud::ClickRegion::WEB_SERVER_TOGGLE,
-            SettingsHud::ClickRegion::WEB_SERVER_TOGGLE,
-            nullptr, /*enabled=*/true, /*isOff=*/false,
-            "general.web_server", statusColor);
+        const SettingsHud::CycleControl webServer = SettingsHud::CycleControl::onOff(
+            &HttpServer::getInstance(), &HttpServer::isEnabled, &HttpServer::setEnabled);
+        ctx.addToggleControl(TR("Web server"), webServer, serverAvailable, "general.web_server",
+                             statusStr.c_str(), statusColor);
 
-        // Port control
-        {
-            char portBuf[8];
-            snprintf(portBuf, sizeof(portBuf), "%d", HttpServer::getInstance().getPort());
-            ctx.addCycleControl(TR("Web server port"), portBuf,
-                SettingsHud::ClickRegion::WEB_SERVER_PORT_DOWN,
-                SettingsHud::ClickRegion::WEB_SERVER_PORT_UP,
-                nullptr, true, !serverEnabled, "general.web_port");
-        }
-
+        // The port and the address it serves on ONE row: the port a short field
+        // in the left column (five digits), the address beside it in the right,
+        // where the boxes above start their second column.
+        //
         // THE ADDRESS, always shown and a link only while the server is serving:
         // muted and unclickable otherwise. A row that existed only while serving
         // made everything below it JUMP as the server was toggled. addLinkRow owns
-        // the style, so a link looks like a link wherever it appears. A label,
-        // not "Live overlay at ": the URL sits at a fixed column, and a sentence
-        // running into it collides in a font wider than the monospace estimate.
+        // the style, so a link looks like a link wherever it appears; "Live
+        // overlay" names it for Find without taking the room the URL needs.
+        ctx.beginColumns(2, 2, GENERAL_LABEL_CHARS);
+        renderWebPortRow(ctx, serverEnabled && serverAvailable, serverAvailable);
         {
             const std::string url = "http://localhost:"
                 + std::to_string(HttpServer::getInstance().getPort());
-            ctx.addLinkRow(TR("Live overlay"), url.c_str(), 16,
+            ctx.addLinkRow(TR("Live overlay"), url.c_str(),
                            SettingsHud::ClickRegion::OPEN_LINK_OVERLAY, 0.9f, serverRunning);
         }
+        ctx.endColumns();
     }
 #endif
 }
@@ -628,13 +569,14 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
     renderGeneralPreferences(ctx, colorConfig);
     renderGeneralIntegrations(ctx, colorConfig);
 
-    // === PROFILES SECTION ===
-    ctx.addSectionHeading(TR("Profiles"));
+    // === SESSION PROFILES SECTION ===
+    ctx.addSectionHeading(TR("Session profiles"));
 
-    // Auto-switch toggle - use standard helper for consistency
-    bool autoSwitchEnabled = ProfileManager::getInstance().isAutoSwitchEnabled();
-    ctx.addToggleControl(TR("Auto-switch"), autoSwitchEnabled,
-        SettingsHud::ClickRegion::AUTO_SWITCH_TOGGLE, nullptr, nullptr, 0, true, "general.auto_switch");
+    // Auto-switch toggle
+    ctx.addToggleControl(TR("Auto-switch"),
+        SettingsHud::CycleControl::onOff(&ProfileManager::getInstance(), &ProfileManager::isAutoSwitchEnabled,
+            &ProfileManager::setAutoSwitchEnabled),
+        true, "general.auto_switch");
 
     // Copy profile target cycle - use standard cycle control for consistency
     {
@@ -705,10 +647,10 @@ BaseHud* SettingsHud::renderTabGeneral(SettingsLayoutContext& ctx) {
         const bool armAll = ctx.parent->m_resetAllConfirmed;
         ctx.addActionButtonPair(
             armProfile ? TR("Confirm?") : TR("Profile"),
-            SettingsHud::ClickRegion::RESET_PROFILE_CHECKBOX,
+            SettingsHud::ClickRegion::RESET_PROFILE_BUTTON,
             SettingsLayoutContext::ButtonRole::Negative, true,
             armAll ? TR("Confirm?") : TR("Everything"),
-            SettingsHud::ClickRegion::RESET_ALL_CHECKBOX,
+            SettingsHud::ClickRegion::RESET_ALL_BUTTON,
             SettingsLayoutContext::ButtonRole::Negative, true,
             /*labelChars=*/12, "general.reset_profile", "general.reset_all");
         // Inline notes draw at 0.9x font with NO wrapping, and the settings

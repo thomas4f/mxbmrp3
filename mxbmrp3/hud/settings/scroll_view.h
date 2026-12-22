@@ -1,7 +1,7 @@
 // ============================================================================
 // hud/settings/scroll_view.h
 // A scrolling list inside a settings card (Achievements, Riders x2, Find,
-// Widgets, Release notes, Decks): the rows that used to be split into pages, in one column you move
+// Widgets, Release notes, Decks, the sidebar's Session tabs): the rows that used to be split into pages, in one column you move
 // with a scrollbar. Pure geometry and timing - no HUD, no
 // renderer; SettingsLayoutContext::beginScroll draws with it.
 //
@@ -42,7 +42,7 @@ namespace ScrollView {
 
 // The lists that scroll. Each keeps its own position for as long as the
 // plugin runs; one State per id lives on SettingsHud.
-enum Id { SERVER_PLAYERS = 0, TRACKED_RIDERS, ACHIEVEMENTS, FIND_RESULTS, WIDGETS, RELEASE_NOTES, DECKS, COUNT };
+enum Id { SERVER_PLAYERS = 0, TRACKED_RIDERS, ACHIEVEMENTS, FIND_RESULTS, WIDGETS, RELEASE_NOTES, DECKS, SIDEBAR, COUNT };
 
 // A row is gone - alpha 0 - once this much of a line hangs past the edge.
 constexpr float FADE_LINES = 1.0f / 3.0f;
@@ -111,6 +111,28 @@ inline float snap(const std::vector<float>& tops, float limit, float lines) {
         if (t > limit + EPS) break;
         const float d = std::fabs(t - lines);
         if (d < bestDist) { bestDist = d; best = t; }
+    }
+    return best;
+}
+
+// The rest nearest `from` that shows the rows [top, top + lines) whole: `from`
+// itself when it already does, else the furthest row at or above `top` (it was
+// above the view) or the nearest that brings its bottom in (it was below).
+inline float reveal(const std::vector<float>& tops, float limit, float from, float viewLines,
+                    float top, float lines) {
+    if (top >= from - EPS && top + lines <= from + viewLines + EPS) return from;
+    float best = 0.0f;
+    if (top < from) {
+        for (float t : tops) {
+            if (t > limit + EPS || t > top + EPS) break;
+            best = t;
+        }
+        return best;
+    }
+    for (float t : tops) {
+        if (t > limit + EPS) break;
+        best = t;
+        if (top + lines <= t + viewLines + EPS) break;
     }
     return best;
 }

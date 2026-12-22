@@ -56,8 +56,6 @@
 //      on another page: the Dash ships on, so it must not cost everyone that).
 //  30. Settings survive a restart through the real serializer (page, pages,
 //      options), and a file with every page off loads with all of them on.
-//  31. Appearance > UI icons off: the strip draws each page's two-letter mark
-//      instead of its icon, as every UI icon falls back to text.
 //  16. The Time page: the session clock as the game sends it; in overtime the
 //      label, which a second passing does not rebuild.
 //  15. The Ideal page: last and best lap with their gap to the ideal lap (the
@@ -131,7 +129,7 @@ bool shows(PluginHost& host, const char* hud, const std::string& text) {
 }
 
 // The strip's page icons. The harness ships no icons, and a missing one draws
-// the page's two letters instead (the letters case below), so every case starts
+// nothing (the missing-icon case below), so every case starts
 // from a discovery tree of its own that holds them: the CWD-relative tree
 // (plugins\\mxbmrp3_data) for the length of Startup, the one call that
 // discovers assets, as lap_log_status_test stages its fonts. Not the save dir's
@@ -1745,35 +1743,11 @@ TEST_CASE("dash: its settings survive a restart, and all-off loads as all-on") {
     }
 }
 
-TEST_CASE("dash: with UI icons off the strip draws each page's mark") {
-    const char* saveWin = "Z:\\tmp\\mxbmrp3-tests\\dash_icons_off\\";
-    PluginHost host(dllPath());
-    REQUIRE(host.loaded());
-    startWithIni(host, saveWin, "[DashHud]\nvisible=1\n");
-    host.draw();
-    host.draw();
-    CHECK_FALSE(shows(host, "dash_hud", "ST"));   // icons on: quads, no marks
-    const size_t withIcons = host.hudQuadRects("dash_hud").size();
-
-    host.writeSettingsFile(saveWin, "[Settings]\nversion=10\n\n[Display]\ntitleIcons=0\n\n[DashHud]\nvisible=1\n");
-    host.loadSettings(saveWin);
-    host.draw();
-    host.draw();
-    CHECK(shows(host, "dash_hud", "ST"));   // the page showing
-    CHECK(shows(host, "dash_hud", "TI"));
-    CHECK(shows(host, "dash_hud", "EL"));   // round the ring, behind Standings
-    CHECK_FALSE(shows(host, "dash_hud", "NO"));   // Notices is not a page
-    // The icons' quads gone: the panel alone.
-    CHECK(host.hudQuadRects("dash_hud").size() == 1);
-    CHECK(withIcons > 1);
-
-    host.shutdown();
-}
-
 // An icons folder without the strip's icons (a plugin updated without its data
-// folder): the marks again, not a filled square per page -- sprite 0 is the
-// solid colour, which is what the strip drew before.
-TEST_CASE("dash: a page whose icon is missing draws its mark") {
+// folder): nothing in their place, not a filled square per page -- sprite 0 is
+// the solid colour, which is what the strip once drew. The broken-install
+// warning tells the player instead.
+TEST_CASE("dash: a page whose icon is missing draws nothing on the strip") {
     const char* saveWin = "Z:\\tmp\\mxbmrp3-tests\\dash_icon_missing\\";
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
@@ -1783,8 +1757,8 @@ TEST_CASE("dash: a page whose icon is missing draws its mark") {
     host.loadSettings(saveWin);
     host.draw();
     host.draw();
-    CHECK(shows(host, "dash_hud", "TI"));   // a fresh install opens on Timing
-    CHECK(shows(host, "dash_hud", "LA"));
+    CHECK_FALSE(shows(host, "dash_hud", "TI"));   // no two-letter marks
+    CHECK_FALSE(shows(host, "dash_hud", "LA"));
     CHECK(host.hudQuadRects("dash_hud").size() == 1);   // the panel alone, no squares
 
     host.shutdown();

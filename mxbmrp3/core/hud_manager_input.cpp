@@ -130,27 +130,12 @@ void HudManager::handleToggleStrip() {
     }
 }
 
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
-void HudManager::processKeyboardInput() {
-    // Skip hotkey processing if in capture mode or if capture just completed this frame
-    // Use didCaptureCompleteThisFrame() to avoid consuming the flag (settings UI needs it)
-    HotkeyManager& hotkeyMgr = HotkeyManager::getInstance();
-    // Belt to SettingsHud::hide()'s braces. A capture armed with the panel gone
-    // is a total hotkey lockout (see the comment there), so rather than trust
-    // every present and future close path to disarm it, treat "capturing while
-    // the menu is not open" as impossible and end it here. Costs one bool test
-    // on a path that already reads this manager.
-    if (hotkeyMgr.isCapturing() && (!m_pSettingsHud || !m_pSettingsHud->isVisible())) {
-        DEBUG_WARN("HotkeyManager: capture was armed with the settings menu closed - cancelled");
-        hotkeyMgr.cancelCapture();
-    }
-    if (hotkeyMgr.isCapturing() || hotkeyMgr.didCaptureCompleteThisFrame()) {
-        return;
-    }
-
-    // Settings toggle - handle based on configured key
+// The settings key, pressed this frame. ` and \\ without modifiers are read by
+// position as well as by VK (keyboard layouts differ); any other key through
+// HotkeyManager; a cleared binding never fires.
+bool HudManager::settingsKeyTriggered(HotkeyManager& hotkeyMgr) const {
     const HotkeyBinding& settingsBinding = hotkeyMgr.getBinding(HotkeyAction::TOGGLE_SETTINGS);
-    uint8_t configuredKey = settingsBinding.keyboard.keyCode;
+    const uint8_t configuredKey = settingsBinding.keyboard.keyCode;
     bool settingsTriggered = false;
 
     if ((configuredKey == VK_OEM_3 || configuredKey == VK_OEM_5) &&
@@ -173,168 +158,18 @@ void HudManager::processKeyboardInput() {
     }
     // If cleared (configuredKey == 0), nothing triggers
 
-    if (settingsTriggered && m_pSettingsHud) {
-        if (m_pSettingsHud->isVisible()) {
-            m_pSettingsHud->hide();
-            DEBUG_INFO("Hotkey: Settings hidden");
-        } else {
-            m_pSettingsHud->show();
-            DEBUG_INFO("Hotkey: Settings shown");
-        }
-    }
+    return settingsTriggered;
+}
 
-    keepWayIntoSettings(configuredKey);
+// One HUD's own hotkey: flip it, log it, and say so in a toast.
+void HudManager::toggleHudByHotkey(HotkeyAction action, BaseHud* hud, const char* name, int tab) {
+    if (!hud || !HotkeyManager::getInstance().wasActionTriggered(action)) return;
+    hud->setVisible(!hud->isVisible());
+    DEBUG_INFO_F("Hotkey: %s %s", name, hud->isVisible() ? "shown" : "hidden");
+    announceHudToggle(action, *hud, tab);
+}
 
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_ALL_HUDS)) {
-        m_bAllHudsToggledOff = !m_bAllHudsToggledOff;
-        DEBUG_INFO_F("Hotkey: All HUDs temporarily %s", m_bAllHudsToggledOff ? "hidden" : "shown");
-        announceMasterToggle(HotkeyAction::TOGGLE_ALL_HUDS, !m_bAllHudsToggledOff);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_STANDINGS) && m_pStandings) {
-        m_pStandings->setVisible(!m_pStandings->isVisible());
-        DEBUG_INFO_F("Hotkey: Standings %s", m_pStandings->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_STANDINGS, *m_pStandings, SettingsHud::TAB_STANDINGS);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_MAP) && m_pMapHud) {
-        m_pMapHud->setVisible(!m_pMapHud->isVisible());
-        DEBUG_INFO_F("Hotkey: Map %s", m_pMapHud->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_MAP, *m_pMapHud, SettingsHud::TAB_MAP);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_RADAR) && m_pRadarHud) {
-        m_pRadarHud->setVisible(!m_pRadarHud->isVisible());
-        DEBUG_INFO_F("Hotkey: Radar %s", m_pRadarHud->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_RADAR, *m_pRadarHud, SettingsHud::TAB_RADAR);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_LAP_LOG) && m_pLapLog) {
-        m_pLapLog->setVisible(!m_pLapLog->isVisible());
-        DEBUG_INFO_F("Hotkey: Lap Log %s", m_pLapLog->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_LAP_LOG, *m_pLapLog, SettingsHud::TAB_LAP_LOG);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_IDEAL_LAP) && m_pIdealLap) {
-        m_pIdealLap->setVisible(!m_pIdealLap->isVisible());
-        DEBUG_INFO_F("Hotkey: Ideal Lap %s", m_pIdealLap->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_IDEAL_LAP, *m_pIdealLap, SettingsHud::TAB_IDEAL_LAP);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_TELEMETRY) && m_pTelemetry) {
-        m_pTelemetry->setVisible(!m_pTelemetry->isVisible());
-        DEBUG_INFO_F("Hotkey: Telemetry %s", m_pTelemetry->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_TELEMETRY, *m_pTelemetry, SettingsHud::TAB_TELEMETRY);
-    }
-
-    // TOGGLE_INPUT removed - individual widget toggles not supported (use TOGGLE_WIDGETS)
-
-#if GAME_HAS_RECORDS_PROVIDER
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_RECORDS) && m_pRecords) {
-        m_pRecords->setVisible(!m_pRecords->isVisible());
-        DEBUG_INFO_F("Hotkey: Records %s", m_pRecords->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_RECORDS, *m_pRecords, SettingsHud::TAB_RECORDS);
-    }
-#endif
-
-    for (int g = 0; g < MASTER_GROUP_COUNT; ++g) {
-        const HotkeyAction action = masterGroupInfo(static_cast<MasterGroup>(g)).hotkey;
-        if (!hotkeyMgr.wasActionTriggered(action)) continue;
-        m_groupOff[g] = !m_groupOff[g];
-        DEBUG_INFO_F("Hotkey: master group %d %s", g, m_groupOff[g] ? "hidden" : "shown");
-        announceMasterToggle(action, !m_groupOff[g]);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_PITBOARD) && m_pPitboard) {
-        m_pPitboard->setVisible(!m_pPitboard->isVisible());
-        DEBUG_INFO_F("Hotkey: Pitboard %s", m_pPitboard->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_PITBOARD, *m_pPitboard, SettingsHud::TAB_PITBOARD);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_TIMING) && m_pTiming) {
-        m_pTiming->setVisible(!m_pTiming->isVisible());
-        DEBUG_INFO_F("Hotkey: Timing %s", m_pTiming->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_TIMING, *m_pTiming, SettingsHud::TAB_TIMING);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_GAP_BAR) && m_pGapBar) {
-        m_pGapBar->setVisible(!m_pGapBar->isVisible());
-        DEBUG_INFO_F("Hotkey: Gap Bar %s", m_pGapBar->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_GAP_BAR, *m_pGapBar, SettingsHud::TAB_GAP_BAR);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_PERFORMANCE) && m_pPerformance) {
-        m_pPerformance->setVisible(!m_pPerformance->isVisible());
-        DEBUG_INFO_F("Hotkey: Performance %s", m_pPerformance->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_PERFORMANCE, *m_pPerformance, SettingsHud::TAB_PERFORMANCE);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_RUMBLE) && m_pRumble) {
-        m_pRumble->setVisible(!m_pRumble->isVisible());
-        DEBUG_INFO_F("Hotkey: Rumble %s", m_pRumble->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_RUMBLE, *m_pRumble, SettingsHud::TAB_RUMBLE);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_SESSION_CHARTS) && m_pSessionCharts) {
-        m_pSessionCharts->setVisible(!m_pSessionCharts->isVisible());
-        DEBUG_INFO_F("Hotkey: Session Charts %s", m_pSessionCharts->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_SESSION_CHARTS, *m_pSessionCharts, SettingsHud::TAB_SESSION_CHARTS);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_FMX) && m_pFmxHud) {
-        m_pFmxHud->setVisible(!m_pFmxHud->isVisible());
-        DEBUG_INFO_F("Hotkey: FMX %s", m_pFmxHud->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_FMX, *m_pFmxHud, SettingsHud::TAB_FMX);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_STATS) && m_pStatsHud) {
-        m_pStatsHud->setVisible(!m_pStatsHud->isVisible());
-        DEBUG_INFO_F("Hotkey: Stats %s", m_pStatsHud->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_STATS, *m_pStatsHud, SettingsHud::TAB_STATS);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_SESSION) && m_pSession) {
-        m_pSession->setVisible(!m_pSession->isVisible());
-        DEBUG_INFO_F("Hotkey: Session %s", m_pSession->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_SESSION, *m_pSession, SettingsHud::TAB_SESSION);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_NOTICES) && m_pNotices) {
-        m_pNotices->setVisible(!m_pNotices->isVisible());
-        DEBUG_INFO_F("Hotkey: Notices %s", m_pNotices->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_NOTICES, *m_pNotices, SettingsHud::TAB_NOTICES);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_EVENT_LOG) && m_pEventLog) {
-        m_pEventLog->setVisible(!m_pEventLog->isVisible());
-        DEBUG_INFO_F("Hotkey: Event Log %s", m_pEventLog->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_EVENT_LOG, *m_pEventLog, SettingsHud::TAB_EVENT_LOG);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_HELMET) && m_pHelmetOverlay) {
-        m_pHelmetOverlay->setVisible(!m_pHelmetOverlay->isVisible());
-        DEBUG_INFO_F("Hotkey: Helmet %s", m_pHelmetOverlay->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_HELMET, *m_pHelmetOverlay, SettingsHud::TAB_HELMET);
-    }
-
-    // Hiding only hides: the chat stays connected (each platform manager's switch).
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_STREAM_CHAT) && m_pStreamChat) {
-        m_pStreamChat->setVisible(!m_pStreamChat->isVisible());
-        DEBUG_INFO_F("Hotkey: Stream Chat %s", m_pStreamChat->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_STREAM_CHAT, *m_pStreamChat, SettingsHud::TAB_STREAM_CHAT);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_DELTA_TRACE) && m_pDeltaTrace) {
-        m_pDeltaTrace->setVisible(!m_pDeltaTrace->isVisible());
-        DEBUG_INFO_F("Hotkey: Delta Trace %s", m_pDeltaTrace->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_DELTA_TRACE, *m_pDeltaTrace, SettingsHud::TAB_DELTA_TRACE);
-    }
-
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_DASH) && m_pDash) {
-        m_pDash->setVisible(!m_pDash->isVisible());
-        DEBUG_INFO_F("Hotkey: Dash %s", m_pDash->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_DASH, *m_pDash, SettingsHud::TAB_DASH);
-    }
+void HudManager::stepDashAndCarousel(HotkeyManager& hotkeyMgr) {
     // The page showing is a saved setting, so a step is a settings change. Only
     // while the Dash is up: with it off, its shipped keys stay the player's.
     // Also while shown for a message with its switch off: a step answers it.
@@ -354,13 +189,9 @@ void HudManager::processKeyboardInput() {
     const bool carouselUp = carousel && carousel->isVisibleAnySurface() && !carousel->isSampled() && !isHeldBack(carousel);
     if (carouselUp && hotkeyMgr.wasActionTriggered(HotkeyAction::DECK_NEXT)) carousel->carouselStep(+1, true);
     if (carouselUp && hotkeyMgr.wasActionTriggered(HotkeyAction::DECK_PREV)) carousel->carouselStep(-1, true);
+}
 
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_FRIENDS) && m_pFriends) {
-        m_pFriends->setVisible(!m_pFriends->isVisible());
-        DEBUG_INFO_F("Hotkey: Friends %s", m_pFriends->isVisible() ? "shown" : "hidden");
-        announceHudToggle(HotkeyAction::TOGGLE_FRIENDS, *m_pFriends, SettingsHud::TAB_FRIENDS);
-    }
-
+void HudManager::observeHotkeyToggles(HotkeyManager& hotkeyMgr) {
     // A HUD switched on by hotkey counts for Tyre Kicker as it is switched on,
     // like one switched on in the menu (SettingsHud::markSettingsDirty). AFTER
     // the last toggle above: the walk reads visibility, so it must follow them all.
@@ -381,7 +212,11 @@ void HudManager::processKeyboardInput() {
             break;
         }
     }
+}
 
+// The action hotkeys that switch nothing on screen: director, spotter cue,
+// crash tally, segment points and the web overlay's forced panels.
+void HudManager::runActionHotkeys(HotkeyManager& hotkeyMgr) {
     // Auto-director (spectate broadcast tool): toggle on/off, and hold current shot.
     if (hotkeyMgr.wasActionTriggered(HotkeyAction::DIRECTOR_TOGGLE)) {
         DirectorManager::getInstance().toggleEnabled();
@@ -441,9 +276,11 @@ void HudManager::processKeyboardInput() {
         }
     }
 #endif
+}
 
+void HudManager::reloadConfigByHotkey() {
     // Reload config from file
-    if (hotkeyMgr.wasActionTriggered(HotkeyAction::RELOAD_CONFIG)) {
+    {
         SettingsManager& settingsMgr = SettingsManager::getInstance();
         const std::string& savePath = settingsMgr.getSavePath();
         if (!savePath.empty()) {
@@ -524,7 +361,9 @@ void HudManager::processKeyboardInput() {
         if (m_pPitboard) m_pPitboard->setDataDirty();
         if (m_pSettingsHud) m_pSettingsHud->setDataDirty();
     }
+}
 
+void HudManager::refreshSettingsAfterHotkeys(HotkeyManager& hotkeyMgr) {
     // If any visibility toggle happened while settings is open, refresh it
     if (m_pSettingsHud && m_pSettingsHud->isVisible()) {
         for (uint8_t i = 0; i < static_cast<uint8_t>(HotkeyAction::COUNT); ++i) {
@@ -542,6 +381,93 @@ void HudManager::processKeyboardInput() {
             m_pSettingsHud->setDataDirty();
         }
     }
+}
+
+void HudManager::processKeyboardInput() {
+    // Skip hotkey processing if in capture mode or if capture just completed this frame
+    // Use didCaptureCompleteThisFrame() to avoid consuming the flag (settings UI needs it)
+    HotkeyManager& hotkeyMgr = HotkeyManager::getInstance();
+    // Belt to SettingsHud::hide()'s braces. A capture armed with the panel gone
+    // is a total hotkey lockout (see the comment there), so rather than trust
+    // every present and future close path to disarm it, treat "capturing while
+    // the menu is not open" as impossible and end it here. Costs one bool test
+    // on a path that already reads this manager.
+    if (hotkeyMgr.isCapturing() && (!m_pSettingsHud || !m_pSettingsHud->isVisible())) {
+        DEBUG_WARN("HotkeyManager: capture was armed with the settings menu closed - cancelled");
+        hotkeyMgr.cancelCapture();
+    }
+    if (hotkeyMgr.isCapturing() || hotkeyMgr.didCaptureCompleteThisFrame()) {
+        return;
+    }
+
+    const uint8_t configuredKey = hotkeyMgr.getBinding(HotkeyAction::TOGGLE_SETTINGS).keyboard.keyCode;
+    if (settingsKeyTriggered(hotkeyMgr) && m_pSettingsHud) {
+        if (m_pSettingsHud->isVisible()) {
+            m_pSettingsHud->hide();
+            DEBUG_INFO("Hotkey: Settings hidden");
+        } else {
+            m_pSettingsHud->show();
+            DEBUG_INFO("Hotkey: Settings shown");
+        }
+    }
+
+    keepWayIntoSettings(configuredKey);
+
+    if (hotkeyMgr.wasActionTriggered(HotkeyAction::TOGGLE_ALL_HUDS)) {
+        m_bAllHudsToggledOff = !m_bAllHudsToggledOff;
+        DEBUG_INFO_F("Hotkey: All HUDs temporarily %s", m_bAllHudsToggledOff ? "hidden" : "shown");
+        announceMasterToggle(HotkeyAction::TOGGLE_ALL_HUDS, !m_bAllHudsToggledOff);
+    }
+
+    toggleHudByHotkey(HotkeyAction::TOGGLE_STANDINGS, m_pStandings, "Standings", SettingsHud::TAB_STANDINGS);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_MAP, m_pMapHud, "Map", SettingsHud::TAB_MAP);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_RADAR, m_pRadarHud, "Radar", SettingsHud::TAB_RADAR);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_LAP_LOG, m_pLapLog, "Lap Log", SettingsHud::TAB_LAP_LOG);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_IDEAL_LAP, m_pIdealLap, "Ideal Lap", SettingsHud::TAB_IDEAL_LAP);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_TELEMETRY, m_pTelemetry, "Telemetry", SettingsHud::TAB_TELEMETRY);
+
+    // TOGGLE_INPUT removed - individual widget toggles not supported (use TOGGLE_WIDGETS)
+
+#if GAME_HAS_RECORDS_PROVIDER
+    toggleHudByHotkey(HotkeyAction::TOGGLE_RECORDS, m_pRecords, "Records", SettingsHud::TAB_RECORDS);
+#endif
+
+    for (int g = 0; g < MASTER_GROUP_COUNT; ++g) {
+        const HotkeyAction action = masterGroupInfo(static_cast<MasterGroup>(g)).hotkey;
+        if (!hotkeyMgr.wasActionTriggered(action)) continue;
+        m_groupOff[g] = !m_groupOff[g];
+        DEBUG_INFO_F("Hotkey: master group %d %s", g, m_groupOff[g] ? "hidden" : "shown");
+        announceMasterToggle(action, !m_groupOff[g]);
+    }
+
+    toggleHudByHotkey(HotkeyAction::TOGGLE_PITBOARD, m_pPitboard, "Pitboard", SettingsHud::TAB_PITBOARD);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_TIMING, m_pTiming, "Timing", SettingsHud::TAB_TIMING);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_GAP_BAR, m_pGapBar, "Gap Bar", SettingsHud::TAB_GAP_BAR);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_PERFORMANCE, m_pPerformance, "Performance", SettingsHud::TAB_PERFORMANCE);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_RUMBLE, m_pRumble, "Rumble", SettingsHud::TAB_RUMBLE);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_SESSION_CHARTS, m_pSessionCharts, "Session Charts", SettingsHud::TAB_SESSION_CHARTS);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_FMX, m_pFmxHud, "FMX", SettingsHud::TAB_FMX);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_STATS, m_pStatsHud, "Stats", SettingsHud::TAB_STATS);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_SESSION, m_pSession, "Session", SettingsHud::TAB_SESSION);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_NOTICES, m_pNotices, "Notices", SettingsHud::TAB_NOTICES);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_EVENT_LOG, m_pEventLog, "Event Log", SettingsHud::TAB_EVENT_LOG);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_HELMET, m_pHelmetOverlay, "Helmet", SettingsHud::TAB_HELMET);
+
+    // Hiding only hides: the chat stays connected (each platform manager's switch).
+    toggleHudByHotkey(HotkeyAction::TOGGLE_STREAM_CHAT, m_pStreamChat, "Stream Chat", SettingsHud::TAB_STREAM_CHAT);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_DELTA_TRACE, m_pDeltaTrace, "Delta Trace", SettingsHud::TAB_DELTA_TRACE);
+    toggleHudByHotkey(HotkeyAction::TOGGLE_DASH, m_pDash, "Dash", SettingsHud::TAB_DASH);
+    stepDashAndCarousel(hotkeyMgr);
+
+    toggleHudByHotkey(HotkeyAction::TOGGLE_FRIENDS, m_pFriends, "Friends", SettingsHud::TAB_FRIENDS);
+
+    observeHotkeyToggles(hotkeyMgr);
+
+    runActionHotkeys(hotkeyMgr);
+
+    if (hotkeyMgr.wasActionTriggered(HotkeyAction::RELOAD_CONFIG)) reloadConfigByHotkey();
+
+    refreshSettingsAfterHotkeys(hotkeyMgr);
 }
 
 bool HudManager::isSettingsVisible() const {

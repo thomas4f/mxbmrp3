@@ -8,6 +8,7 @@
 #include "spotter_manager.h"
 
 #include "plugin_data.h"
+#include "travel_heading.h"
 #include "../diagnostics/logger.h"
 
 #include <algorithm>
@@ -100,9 +101,13 @@ void SpotterManager::onTrackPositions(
             // (degrees from north, clockwise — the track builder's convention:
             // forward = (sin, cos) in the X/Z plane, +90deg = the rider's
             // right), so the lateral offset is rel . (cos, -sin): positive =
-            // your RIGHT.
+            // your RIGHT. "Forward" is the direction of TRAVEL, the same one
+            // the Radar and the rotated Map use: by the chassis yaw, a whip
+            // put a rider who is straight behind you on your left or right
+            // (core/travel_heading.h).
             const float yawRad =
-                focusedPos->yaw * 3.14159265358979323846f / 180.0f;
+                DisplayHeading::getInstance().headingFor(focusedPos->raceNum, focusedPos->yaw) *
+                3.14159265358979323846f / 180.0f;
             const float cosYaw = std::cos(yawRad);
             const float sinYaw = std::sin(yawRad);
             auto lateralOf = [&](const Unified::TrackPositionData& p) {

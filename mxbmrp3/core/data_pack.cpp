@@ -348,6 +348,75 @@ bool moveReplacing(const std::string& from, const std::string& to) {
 #endif
 }
 
+bool makeDir(const std::string& path) {
+#ifdef _WIN32
+    return CreateDirectoryA(path.c_str(), nullptr) != 0 || GetLastError() == ERROR_ALREADY_EXISTS;
+#else
+    std::error_code ec;
+    std::filesystem::create_directory(path, ec);
+    return !ec;
+#endif
+}
+
+// Moves, never replaces: the caller has checked `to` is free.
+bool moveKeeping(const std::string& from, const std::string& to) {
+#ifdef _WIN32
+    return MoveFileExA(from.c_str(), to.c_str(), 0) != 0;
+#else
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);
+    return !ec;
+#endif
+}
+
+// Moves every file under `from` to the same place under `to` where `to` has
+// nothing by that name (the live copy wins), creating folders as needed. Links
+// are never followed (listLoose skips them, so they stay in `from`). Returns the
+// number of files moved.
+int putBack(const std::string& from, const std::string& to, bool top) {
+    std::vector<Entry> kids;
+    listLoose(from, kids);
+    int moved = 0;
+    for (const Entry& e : kids) {
+        const std::string src = from + "/" + e.name;
+        const std::string dst = to + "/" + e.name;
+        if (e.isDir) {
+            if (looseIsFile(dst, false) || isLink(dst) || !makeDir(dst)) continue;
+            moved += putBack(src, dst, false);
+            removeEmptyDir(src);
+            continue;
+        }
+        // A pack a pre-pack updater misplaced: put back, the next start would move
+        // it up over the current pack (housekeeping step 1).
+        if (top && lower(e.name) == lower(MXB_DATA_DIR_NAME ".pkz")) continue;
+        if (looseIsFile(dst, false) || looseIsFile(dst, true)) continue;
+        if (moveKeeping(src, dst)) ++moved;
+    }
+    return moved;
+}
+
+// Step 0 of housekeeping (data_pack.h).
+int putBackFromUpdateBackup(const std::string& looseRoot) {
+    const size_t slash = looseRoot.find_last_of('/');
+    const std::string parent = slash == std::string::npos ? std::string() : looseRoot.substr(0, slash + 1);
+    const std::string backup = parent + MXB_UPDATE_BACKUP_DIR_NAME "/" MXB_DATA_DIR_NAME;
+    if (!looseIsFile(backup, true)) return 0;
+    if (isLink(backup)) {
+        // The player's own linked data folder, moved whole: move the link back.
+        if (!looseIsFile(looseRoot, true) && !looseIsFile(looseRoot, false) && moveKeeping(backup, looseRoot)) {
+            DEBUG_INFO_F("DataPack: put the linked %s back from the update backup", kLooseRoot);
+        }
+        return 0;
+    }
+    if (isLink(looseRoot) || looseIsFile(looseRoot, false) || !makeDir(looseRoot)) return 0;
+    const int moved = putBack(backup, looseRoot, true);
+    removeEmptyDir(backup);
+    if (moved > 0) {
+        DEBUG_INFO_F("DataPack: put back %d file(s) an update had moved to the backup", moved);
+    }
+    return moved;
+}
+
 struct Version { uint64_t size; uint64_t hash; };
 
 // "<size> <hex> <path>" lines -> path key -> versions.
@@ -517,6 +586,9 @@ int housekeeping(const std::string& userDir) {
     }
 
     const Index& ix = index();
+    // 0. The loose folder an older updater moved to its backup. Before the sweep,
+    //    so what was shipped goes and what is the player's stays.
+    putBackFromUpdateBackup(ix.looseRoot);
     if (ix.files.empty() || !looseIsFile(ix.looseRoot, true)) return 0;   // no pack: the loose folder IS the data
     if (isLink(ix.looseRoot)) {
         DEBUG_INFO_F("DataPack: %s is a link, left as it is", kLooseRoot);

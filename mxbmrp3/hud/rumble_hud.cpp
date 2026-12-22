@@ -170,7 +170,172 @@ RumbleHud::Notice RumbleHud::currentNotice() {
     return Notice::NONE;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
+namespace {
+
+// Colors for motors and effects
+constexpr unsigned long HEAVY_COLOR = PluginUtils::makeColor(255, 100, 100, 230);  // Red-ish for heavy motor
+constexpr unsigned long LIGHT_COLOR = PluginUtils::makeColor(100, 200, 255, 230);  // Blue-ish for light motor
+constexpr unsigned long BUMPS_COLOR = SemanticColors::FRONT_SUSP;    // Purple for bumps/suspension (front)
+constexpr unsigned long BUMPS_REAR_COLOR = SemanticColors::REAR_SUSP; // Rear suspension when split
+constexpr unsigned long WHEEL_COLOR = SemanticColors::THROTTLE;      // Green
+constexpr unsigned long LOCKUP_COLOR = SemanticColors::FRONT_BRAKE;  // Red for lockup (front)
+constexpr unsigned long LOCKUP_REAR_COLOR = SemanticColors::REAR_BRAKE; // Rear lockup when split
+constexpr unsigned long WHEELIE_COLOR = PluginUtils::makeColor(50, 220, 220, 230); // Cyan for wheelie
+constexpr unsigned long RPM_COLOR = ColorPalette::GRAY;              // Gray
+constexpr unsigned long SLIDE_COLOR = PluginUtils::makeColor(255, 200, 50, 230);   // Orange/yellow for lateral slide
+constexpr unsigned long TERRAIN_COLOR = PluginUtils::makeColor(139, 90, 43, 230); // Brown for terrain/surface
+constexpr unsigned long STEER_COLOR = PluginUtils::makeColor(180, 100, 220, 230);  // Purple-ish for steer torque
+constexpr unsigned long REV_LIM_COLOR = PluginUtils::makeColor(255, 230, 60, 230);   // Bright yellow for rev limiter
+constexpr unsigned long PIT_LIM_COLOR = PluginUtils::makeColor(120, 160, 255, 230);  // Blue for pit limiter
+
+}  // namespace
+
+RumbleHud::EffectsOn RumbleHud::effectsOn(const RumbleConfig& config) {
+    // Split-aware enablement for Bumps/Lockup: the primary (front/combined) trace uses the
+    // front effect when split, the combined effect otherwise; the rear trace only exists
+    // when split. These drive the legend count, graph traces and legend entries.
+    EffectsOn on;
+    on.bumpsPrimary = config.suspensionSplit ? config.suspensionEffectFront.isEnabled()
+                                             : config.suspensionEffect.isEnabled();
+    on.bumpsRear = config.suspensionSplit && config.suspensionEffectRear.isEnabled();
+    on.lockupPrimary = config.brakeLockupSplit ? config.brakeLockupEffectFront.isEnabled()
+                                               : config.brakeLockupEffect.isEnabled();
+    on.lockupRear = config.brakeLockupSplit && config.brakeLockupEffectRear.isEnabled();
+
+    // Legend height (count enabled effects)
+    on.legendLines = 0;
+    if (on.bumpsPrimary || on.bumpsRear) on.legendLines++;
+    if (config.wheelspinEffect.isEnabled()) on.legendLines++;
+    if (on.lockupPrimary || on.lockupRear) on.legendLines++;
+    if (config.wheelieEffect.isEnabled()) on.legendLines++;
+    if (config.rpmEffect.isEnabled()) on.legendLines++;
+    if (config.slideEffect.isEnabled()) on.legendLines++;
+    if (config.surfaceEffect.isEnabled()) on.legendLines++;
+    if (config.steerEffect.isEnabled()) on.legendLines++;
+    if (config.revLimiterEffect.isEnabled()) on.legendLines++;
+    if (config.pitLimiterEffect.isEnabled()) on.legendLines++;
+    return on;
+}
+
+// Nothing can rumble: the graph would only ever draw flat lines, which reads as
+// "working, nothing happening". Say why instead, in the panel's own footprint --
+// the Gamepad widget's notice (BaseHud::addBlockedNotice), down to the hint.
+bool RumbleHud::addNoticeIfBlocked(const PanelPlan& plan, float currentY, float contentHeight,
+                                   const ScaledDimensions& dims) {
+    const Notice notice = currentNotice();
+    if (notice == Notice::NONE) return false;
+    char headline[48];
+    const char* hint = TR("Check MXBMRP3 Settings > General");
+    switch (notice) {
+        case Notice::RUMBLE_OFF:
+            snprintf(headline, sizeof(headline), "%s", TR("Rumble off"));
+            hint = TR("Check MXBMRP3 Settings > Rumble");
+            break;
+        case Notice::NO_CONTROLLER:
+            snprintf(headline, sizeof(headline), "%s", TR("No controller selected"));
+            break;
+        default:
+            snprintf(headline, sizeof(headline), TR("Controller %d Not Connected"),
+                     XInputReader::getInstance().getGlobalRumbleConfig().controllerIndex + 1);
+            break;
+    }
+    addBlockedNotice(plan.contentX() + plan.contentW() * 0.5f, currentY + contentHeight * 0.5f,
+                     dims.lineHeightNormal, dims.fontSize, headline, ColorSlot::NEGATIVE, hint);
+    return true;
+}
+
+// Effect traces, all overlaid (the motors are the two bars).
+void RumbleHud::addEffectTraces(const RumbleConfig& config, const XInputReader& xinput,
+                                const EffectsOn& on, float x, float y, float w, float h) {
+    const float lineThickness = stripChartLineThickness();
+    const size_t maxHistory = XInputReader::MAX_RUMBLE_HISTORY;
+    auto trace = [&](const auto& history, unsigned long color) {
+        addStripChartHistoryLine(history, color, x, y, w, h, lineThickness, maxHistory);
+    };
+    if (on.bumpsPrimary) trace(xinput.getSuspensionHistory(), BUMPS_COLOR);
+    // Rear suspension trace (only when split) in the rear-wheel color
+    if (on.bumpsRear) trace(xinput.getSuspensionRearHistory(), BUMPS_REAR_COLOR);
+    if (config.wheelspinEffect.isEnabled()) trace(xinput.getWheelspinHistory(), WHEEL_COLOR);
+    if (on.lockupPrimary) trace(xinput.getLockupHistory(), LOCKUP_COLOR);
+    // Rear lockup trace (only when split) in the rear-wheel color
+    if (on.lockupRear) trace(xinput.getLockupRearHistory(), LOCKUP_REAR_COLOR);
+    if (config.wheelieEffect.isEnabled()) trace(xinput.getWheelieHistory(), WHEELIE_COLOR);
+    if (config.rpmEffect.isEnabled()) trace(xinput.getRpmHistory(), RPM_COLOR);
+    if (config.slideEffect.isEnabled()) trace(xinput.getSlideHistory(), SLIDE_COLOR);
+    if (config.surfaceEffect.isEnabled()) trace(xinput.getSurfaceHistory(), TERRAIN_COLOR);
+    if (config.steerEffect.isEnabled()) trace(xinput.getSteerHistory(), STEER_COLOR);
+    if (config.revLimiterEffect.isEnabled()) trace(xinput.getRevLimiterHistory(), REV_LIM_COLOR);
+    if (config.pitLimiterEffect.isEnabled()) trace(xinput.getPitLimiterHistory(), PIT_LIM_COLOR);
+}
+
+// Force bars (LGT and HVY). Returns the x where the heavy bar starts.
+float RumbleHud::addMotorBars(const XInputReader& xinput, float barsStartX, float barsStartY,
+                              float barWidth, float barHeight, float gapWidth, bool isOnTrack,
+                              const ScaledDimensions& dims) {
+    // Get accumulated motor values from history (only when on track)
+    float heavyValue = 0.0f;
+    float lightValue = 0.0f;
+    if (isOnTrack) {
+        const auto& heavyHistory = xinput.getHeavyMotorHistory();
+        const auto& lightHistory = xinput.getLightMotorHistory();
+        heavyValue = heavyHistory.empty() ? 0.0f : heavyHistory.back();
+        lightValue = lightHistory.empty() ? 0.0f : lightHistory.back();
+    }
+
+    // Light motor bar (first) - index 0
+    updateMaxTracking(0, lightValue);
+    addVerticalBar(barsStartX, barsStartY, barWidth, barHeight, lightValue, LIGHT_COLOR);
+    if (m_bShowMaxMarkers && m_maxFramesRemaining[0] > 0) {
+        addMaxMarker(barsStartX, barsStartY, barWidth, barHeight, m_markerValues[0]);
+    }
+    addString("L", barsStartX + barWidth / 2.0f, barsStartY + barHeight, Justify::CENTER,
+              this->getFont(FontCategory::STRONG), this->getColor(ColorSlot::TERTIARY), dims.fontSizeSmall);
+
+    // Heavy motor bar (second) - index 1
+    float heavyBarX = barsStartX + barWidth + gapWidth;
+    updateMaxTracking(1, heavyValue);
+    addVerticalBar(heavyBarX, barsStartY, barWidth, barHeight, heavyValue, HEAVY_COLOR);
+    if (m_bShowMaxMarkers && m_maxFramesRemaining[1] > 0) {
+        addMaxMarker(heavyBarX, barsStartY, barWidth, barHeight, m_markerValues[1]);
+    }
+    addString("H", heavyBarX + barWidth / 2.0f, barsStartY + barHeight, Justify::CENTER,
+              this->getFont(FontCategory::STRONG), this->getColor(ColorSlot::TERTIARY), dims.fontSizeSmall);
+    return heavyBarX;
+}
+
+// Legend (effects only, motor totals shown in bars); 0% when not on track.
+void RumbleHud::addEffectLegend(const RumbleConfig& config, const XInputReader& xinput,
+                                const EffectsOn& on, float legendStartX, float legendY,
+                                bool isOnTrack, const ScaledDimensions& dims) {
+    float valueX = legendStartX + PluginUtils::calculateMonospaceTextWidth(4, dims.fontSize);  // After "XXX "
+    char buffer[16];
+    auto row = [&](const char* label, unsigned long color, float value) {
+        addLabel(label, legendStartX, legendY, Justify::LEFT, color, dims);
+        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(value * 100) : 0);
+        addString(buffer, valueX, legendY, Justify::LEFT,
+            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
+        legendY += dims.lineHeightNormal;
+    };
+
+    // Bumps and lockup: overall intensity = stronger of front/rear (rear is 0 when not split)
+    if (on.bumpsPrimary || on.bumpsRear) {
+        row(TR("Bmp"), BUMPS_COLOR,
+            std::max(xinput.getLastSuspensionRumble(), xinput.getLastSuspensionRumbleRear()));
+    }
+    if (config.wheelspinEffect.isEnabled()) row(TR("Spn"), WHEEL_COLOR, xinput.getLastWheelspinRumble());
+    if (on.lockupPrimary || on.lockupRear) {
+        row(TR("Lck"), LOCKUP_COLOR,
+            std::max(xinput.getLastLockupRumble(), xinput.getLastLockupRumbleRear()));
+    }
+    if (config.wheelieEffect.isEnabled()) row(TR("Whl"), WHEELIE_COLOR, xinput.getLastWheelieRumble());
+    if (config.rpmEffect.isEnabled()) row(TR("RPM"), RPM_COLOR, xinput.getLastRpmRumble());
+    if (config.slideEffect.isEnabled()) row(TR("Sld"), SLIDE_COLOR, xinput.getLastSlideRumble());
+    if (config.surfaceEffect.isEnabled()) row(TR("Srf"), TERRAIN_COLOR, xinput.getLastSurfaceRumble());
+    if (config.steerEffect.isEnabled()) row(TR("Str"), STEER_COLOR, xinput.getLastSteerRumble());
+    if (config.revLimiterEffect.isEnabled()) row(TR("Rev"), REV_LIM_COLOR, xinput.getLastRevLimiterRumble());
+    if (config.pitLimiterEffect.isEnabled()) row(TR("Pit"), PIT_LIM_COLOR, xinput.getLastPitLimiterRumble());
+}
+
 void RumbleHud::rebuildRenderData() {
     m_quads.clear();
     clearStrings();
@@ -179,16 +344,7 @@ void RumbleHud::rebuildRenderData() {
     const PluginData& pluginData = PluginData::getInstance();
     const XInputReader& xinput = pluginData.getXInputReader();
     const RumbleConfig& config = xinput.getRumbleConfig();
-
-    // Split-aware enablement for Bumps/Lockup: the primary (front/combined) trace uses the
-    // front effect when split, the combined effect otherwise; the rear trace only exists
-    // when split. These drive the legend count, graph traces and legend entries.
-    const bool bumpsPrimaryOn = config.suspensionSplit ? config.suspensionEffectFront.isEnabled()
-                                                       : config.suspensionEffect.isEnabled();
-    const bool bumpsRearOn = config.suspensionSplit && config.suspensionEffectRear.isEnabled();
-    const bool lockupPrimaryOn = config.brakeLockupSplit ? config.brakeLockupEffectFront.isEnabled()
-                                                         : config.brakeLockupEffect.isEnabled();
-    const bool lockupRearOn = config.brakeLockupSplit && config.brakeLockupEffectRear.isEnabled();
+    const EffectsOn on = effectsOn(config);
 
     // Rumble data is only valid when player is on track
     // During spectate/replay, telemetry isn't received so history would be stale
@@ -200,20 +356,7 @@ void RumbleHud::rebuildRenderData() {
     float gapWidth = PluginUtils::calculateMonospaceTextWidth(GAP_WIDTH_CHARS, dims.fontSize);
     float graphHeight = GRAPH_HEIGHT_LINES * dims.lineHeightNormal;
     float barHeight = (GRAPH_HEIGHT_LINES - 1) * dims.lineHeightNormal;  // Bars are 1 line shorter to fit labels
-
-    // Calculate legend height (count enabled effects)
-    int legendLines = 0;
-    if (bumpsPrimaryOn || bumpsRearOn) legendLines++;
-    if (config.wheelspinEffect.isEnabled()) legendLines++;
-    if (lockupPrimaryOn || lockupRearOn) legendLines++;
-    if (config.wheelieEffect.isEnabled()) legendLines++;
-    if (config.rpmEffect.isEnabled()) legendLines++;
-    if (config.slideEffect.isEnabled()) legendLines++;
-    if (config.surfaceEffect.isEnabled()) legendLines++;
-    if (config.steerEffect.isEnabled()) legendLines++;
-    if (config.revLimiterEffect.isEnabled()) legendLines++;
-    if (config.pitLimiterEffect.isEnabled()) legendLines++;
-    float legendHeight = legendLines * dims.lineHeightNormal;
+    float legendHeight = on.legendLines * dims.lineHeightNormal;
 
     // BOX-MODEL: one section; the caption band and the cards are the plan's.
     float contentHeight = graphHeight > legendHeight ? graphHeight : legendHeight;
@@ -232,242 +375,23 @@ void RumbleHud::rebuildRenderData() {
     addPlanTitle(plan, TR("Rumble"),
                  this->getColor(ColorSlot::PRIMARY));
 
-    // Nothing can rumble: the graph would only ever draw flat lines, which reads as
-    // "working, nothing happening". Say why instead, in the panel's own footprint --
-    // the Gamepad widget's notice (BaseHud::addBlockedNotice), down to the hint.
-    const Notice notice = currentNotice();
-    if (notice != Notice::NONE) {
-        char headline[48];
-        const char* hint = TR("Check MXBMRP3 Settings > General");
-        switch (notice) {
-            case Notice::RUMBLE_OFF:
-                snprintf(headline, sizeof(headline), "%s", TR("Rumble off"));
-                hint = TR("Check MXBMRP3 Settings > Rumble");
-                break;
-            case Notice::NO_CONTROLLER:
-                snprintf(headline, sizeof(headline), "%s", TR("No controller selected"));
-                break;
-            default:
-                snprintf(headline, sizeof(headline), TR("Controller %d Not Connected"),
-                         xinput.getGlobalRumbleConfig().controllerIndex + 1);
-                break;
-        }
-        addBlockedNotice(plan.contentX() + plan.contentW() * 0.5f, currentY + contentHeight * 0.5f,
-                         dims.lineHeightNormal, dims.fontSize, headline, ColorSlot::NEGATIVE, hint);
-        return;
-    }
-
-    // Colors for motors and effects
-    unsigned long heavyColor = PluginUtils::makeColor(255, 100, 100, 230);  // Red-ish for heavy motor
-    unsigned long lightColor = PluginUtils::makeColor(100, 200, 255, 230);  // Blue-ish for light motor
-    unsigned long bumpsColor = SemanticColors::FRONT_SUSP;    // Purple for bumps/suspension (front)
-    unsigned long bumpsRearColor = SemanticColors::REAR_SUSP; // Rear suspension when split
-    unsigned long wheelColor = SemanticColors::THROTTLE;      // Green
-    unsigned long lockupColor = SemanticColors::FRONT_BRAKE;  // Red for lockup (front)
-    unsigned long lockupRearColor = SemanticColors::REAR_BRAKE; // Rear lockup when split
-    unsigned long wheelieColor = PluginUtils::makeColor(50, 220, 220, 230); // Cyan for wheelie
-    unsigned long rpmColor = ColorPalette::GRAY;              // Gray
-    unsigned long slideColor = PluginUtils::makeColor(255, 200, 50, 230);   // Orange/yellow for lateral slide
-    unsigned long terrainColor = PluginUtils::makeColor(139, 90, 43, 230); // Brown for terrain/surface
-    unsigned long steerColor = PluginUtils::makeColor(180, 100, 220, 230);  // Purple-ish for steer torque
-    unsigned long revLimColor = PluginUtils::makeColor(255, 230, 60, 230);   // Bright yellow for rev limiter
-    unsigned long pitLimColor = PluginUtils::makeColor(120, 160, 255, 230);  // Blue for pit limiter
+    if (addNoticeIfBlocked(plan, currentY, contentHeight, dims)) return;
 
     // === LEFT SIDE: Graph ===
-    float graphStartX = contentStartX;
-    float graphStartY = currentY;
-
     // Grid lines (0%, 50%, 100%) + Y-axis effect% labels — the shared strip-chart
     // frame, like the other graph HUDs.
-    addStripChartFrame(graphStartX, graphStartY, graphWidth, graphHeight, "100%", "50%", "0%", dims);
+    addStripChartFrame(contentStartX, currentY, graphWidth, graphHeight, "100%", "50%", "0%", dims);
 
-    // Draw all graphs overlaid (only when on track - no telemetry data during spectate/replay)
-    float lineThickness = stripChartLineThickness();
-    size_t maxHistory = XInputReader::MAX_RUMBLE_HISTORY;
-
+    // Only when on track - no telemetry data during spectate/replay
     if (isOnTrack) {
-        // Effect traces (the motors are the two bars)
-        if (bumpsPrimaryOn) {
-            addStripChartHistoryLine(xinput.getSuspensionHistory(), bumpsColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        // Rear suspension trace (only when split) in the rear-wheel color
-        if (bumpsRearOn) {
-            addStripChartHistoryLine(xinput.getSuspensionRearHistory(), bumpsRearColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (config.wheelspinEffect.isEnabled()) {
-            addStripChartHistoryLine(xinput.getWheelspinHistory(), wheelColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (lockupPrimaryOn) {
-            addStripChartHistoryLine(xinput.getLockupHistory(), lockupColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        // Rear lockup trace (only when split) in the rear-wheel color
-        if (lockupRearOn) {
-            addStripChartHistoryLine(xinput.getLockupRearHistory(), lockupRearColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (config.wheelieEffect.isEnabled()) {
-            addStripChartHistoryLine(xinput.getWheelieHistory(), wheelieColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (config.rpmEffect.isEnabled()) {
-            addStripChartHistoryLine(xinput.getRpmHistory(), rpmColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (config.slideEffect.isEnabled()) {
-            addStripChartHistoryLine(xinput.getSlideHistory(), slideColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (config.surfaceEffect.isEnabled()) {
-            addStripChartHistoryLine(xinput.getSurfaceHistory(), terrainColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (config.steerEffect.isEnabled()) {
-            addStripChartHistoryLine(xinput.getSteerHistory(), steerColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (config.revLimiterEffect.isEnabled()) {
-            addStripChartHistoryLine(xinput.getRevLimiterHistory(), revLimColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
-        if (config.pitLimiterEffect.isEnabled()) {
-            addStripChartHistoryLine(xinput.getPitLimiterHistory(), pitLimColor,
-                            graphStartX, graphStartY, graphWidth, graphHeight, lineThickness, maxHistory);
-        }
+        addEffectTraces(config, xinput, on, contentStartX, currentY, graphWidth, graphHeight);
     }
 
     // === MIDDLE: Force Bars (LGT and HVY) ===
     float barsStartX = contentStartX + graphWidth + gapWidth;
-    float barsStartY = currentY;
+    float heavyBarX = addMotorBars(xinput, barsStartX, currentY, barWidth, barHeight, gapWidth,
+                                   isOnTrack, dims);
 
-    // Get accumulated motor values from history (only when on track)
-    float heavyValue = 0.0f;
-    float lightValue = 0.0f;
-    if (isOnTrack) {
-        const auto& heavyHistory = xinput.getHeavyMotorHistory();
-        const auto& lightHistory = xinput.getLightMotorHistory();
-        heavyValue = heavyHistory.empty() ? 0.0f : heavyHistory.back();
-        lightValue = lightHistory.empty() ? 0.0f : lightHistory.back();
-    }
-
-    // Light motor bar (first) - index 0
-    updateMaxTracking(0, lightValue);
-    addVerticalBar(barsStartX, barsStartY, barWidth, barHeight, lightValue, lightColor);
-    if (m_bShowMaxMarkers && m_maxFramesRemaining[0] > 0) {
-        addMaxMarker(barsStartX, barsStartY, barWidth, barHeight, m_markerValues[0]);
-    }
-    addString("L", barsStartX + barWidth / 2.0f, barsStartY + barHeight, Justify::CENTER,
-              this->getFont(FontCategory::STRONG), this->getColor(ColorSlot::TERTIARY), dims.fontSizeSmall);
-
-    // Heavy motor bar (second) - index 1
-    float heavyBarX = barsStartX + barWidth + gapWidth;
-    updateMaxTracking(1, heavyValue);
-    addVerticalBar(heavyBarX, barsStartY, barWidth, barHeight, heavyValue, heavyColor);
-    if (m_bShowMaxMarkers && m_maxFramesRemaining[1] > 0) {
-        addMaxMarker(heavyBarX, barsStartY, barWidth, barHeight, m_markerValues[1]);
-    }
-    addString("H", heavyBarX + barWidth / 2.0f, barsStartY + barHeight, Justify::CENTER,
-              this->getFont(FontCategory::STRONG), this->getColor(ColorSlot::TERTIARY), dims.fontSizeSmall);
-
-    // === RIGHT SIDE: Legend (effects only, motor totals shown in bars) ===
-    float legendStartX = heavyBarX + barWidth + gapWidth;
-    float legendY = currentY;
-    float valueX = legendStartX + PluginUtils::calculateMonospaceTextWidth(4, dims.fontSize);  // After "XXX "
-    char buffer[16];
-
-    // Bumps/Suspension effect (show 0% when not on track)
-    if (bumpsPrimaryOn || bumpsRearOn) {
-        addLabel(TR("Bmp"), legendStartX, legendY, Justify::LEFT, bumpsColor, dims);
-        // Overall intensity = stronger of front/rear (rear is 0 when not split)
-        float suspVal = std::max(xinput.getLastSuspensionRumble(), xinput.getLastSuspensionRumbleRear());
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(suspVal * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // Spin effect
-    if (config.wheelspinEffect.isEnabled()) {
-        addLabel(TR("Spn"), legendStartX, legendY, Justify::LEFT, wheelColor, dims);
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(xinput.getLastWheelspinRumble() * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // Brake lockup effect
-    if (lockupPrimaryOn || lockupRearOn) {
-        addLabel(TR("Lck"), legendStartX, legendY, Justify::LEFT, lockupColor, dims);
-        // Overall intensity = stronger of front/rear (rear is 0 when not split)
-        float lockVal = std::max(xinput.getLastLockupRumble(), xinput.getLastLockupRumbleRear());
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(lockVal * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // Wheelie effect
-    if (config.wheelieEffect.isEnabled()) {
-        addLabel(TR("Whl"), legendStartX, legendY, Justify::LEFT, wheelieColor, dims);
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(xinput.getLastWheelieRumble() * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // RPM effect
-    if (config.rpmEffect.isEnabled()) {
-        addLabel(TR("RPM"), legendStartX, legendY, Justify::LEFT, rpmColor, dims);
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(xinput.getLastRpmRumble() * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // Slide effect
-    if (config.slideEffect.isEnabled()) {
-        addLabel(TR("Sld"), legendStartX, legendY, Justify::LEFT, slideColor, dims);
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(xinput.getLastSlideRumble() * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // Surface effect
-    if (config.surfaceEffect.isEnabled()) {
-        addLabel(TR("Srf"), legendStartX, legendY, Justify::LEFT, terrainColor, dims);
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(xinput.getLastSurfaceRumble() * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // Steer torque effect
-    if (config.steerEffect.isEnabled()) {
-        addLabel(TR("Str"), legendStartX, legendY, Justify::LEFT, steerColor, dims);
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(xinput.getLastSteerRumble() * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // Rev limiter effect
-    if (config.revLimiterEffect.isEnabled()) {
-        addLabel(TR("Rev"), legendStartX, legendY, Justify::LEFT, revLimColor, dims);
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(xinput.getLastRevLimiterRumble() * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-        legendY += dims.lineHeightNormal;
-    }
-
-    // Pit limiter effect
-    if (config.pitLimiterEffect.isEnabled()) {
-        addLabel(TR("Pit"), legendStartX, legendY, Justify::LEFT, pitLimColor, dims);
-        snprintf(buffer, sizeof(buffer), "%4d%%", isOnTrack ? static_cast<int>(xinput.getLastPitLimiterRumble() * 100) : 0);
-        addString(buffer, valueX, legendY, Justify::LEFT,
-            this->getFont(FontCategory::DIGITS), this->getColor(ColorSlot::SECONDARY), dims.fontSize);
-    }
+    // === RIGHT SIDE: Legend ===
+    addEffectLegend(config, xinput, on, heavyBarX + barWidth + gapWidth, currentY, isOnTrack, dims);
 }

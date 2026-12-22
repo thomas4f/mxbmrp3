@@ -41,7 +41,7 @@ ToggleStripWidget::ToggleStripWidget()
     // The icons, plus a theme's frame and three section cards (nine-slices each)
     // and the fill, so a themed strip never grows the list.
     m_quads.reserve(MAX_CONTROLS + MAX_ITEMS + 37);
-    m_strings.reserve(1 + MAX_CONTROLS + MAX_ITEMS);  // the hover name; text stand-ins with UI icons off
+    m_strings.reserve(1 + MAX_CONTROLS);  // the hover name; the Settings button's stand-in
 
     resetToDefaults();
     rebuildRenderData();
@@ -312,7 +312,6 @@ void ToggleStripWidget::rebuildRenderData() {
         addRow(Click::Tab, i, global ? 1 : (globals > 0 ? 2 : 1), global ? i : i - globals);
     }
 
-    const bool icons = UiConfig::getInstance().getTitleIcons();
     AssetManager& assets = AssetManager::getInstance();
     if (m_iconSpriteGen != assets.themeGeneration()) {
         m_iconSpriteGen = assets.themeGeneration();
@@ -330,31 +329,26 @@ void ToggleStripWidget::rebuildRenderData() {
         }
         if (row.kind == Click::Collapse) {
             // The dropdowns' caret, in the Settings icon's accent: down while
-            // folded (more below), up while open; "v" / "^" with UI icons off.
+            // folded (more below), up while open.
             unsigned long color = getColor(ColorSlot::ACCENT);
             if (hovered) color = PluginUtils::lightenColor(color, 0.25f);
-            if (icons && m_iconName[r] != CARET) {
+            if (m_iconName[r] != CARET) {
                 m_iconName[r] = CARET;
                 m_iconSprite[r] = assets.getIconSpriteIndex(CARET);
             }
             // Unturned it points up, at Settings above it; horizontal, a quarter
             // turn points it left, at Settings there.
             const float turn = m_collapsed ? -1.0f : 1.0f;
-            if (icons && m_iconSprite[r] > 0) {
+            if (m_iconSprite[r] > 0) {
                 addRotatedSpriteQuad(row.cx, row.cy, iconSize * CARET_SCALE,
                                      m_horizontal ? 0.0f : turn, m_horizontal ? -turn : 0.0f,
                                      m_iconSprite[r], color);
                 shadowLastIcon();
-            } else if (!icons) {
-                const char* caret = m_horizontal ? (m_collapsed ? ">" : "<") : (m_collapsed ? "v" : "^");
-                addString(caret, row.cx, row.cy - rowH * 0.5f, Justify::CENTER,
-                          getFont(FontCategory::NORMAL), color, dim.fontSize);
             }
             continue;   // an icons folder without the caret gets the broken-install warning
         }
         const char* icon = nullptr;
-        const char* text = "";
-        char abbr[3] = {};
+        const char* text = nullptr;
         unsigned long color = 0;
         if (row.kind == Click::Settings) {
             // The menu's own button, in the accent like the old settings chip.
@@ -365,23 +359,19 @@ void ToggleStripWidget::rebuildRenderData() {
         } else {
             const SettingsHud::TabToggle& item = m_items[row.item];
             icon = item.icon;
-            // UI icons off: the name's first two letters, since a bare "[x]" with
-            // no label beside it would not say which switch it is.
-            abbr[0] = item.name[0];
-            abbr[1] = item.name[0] ? item.name[1] : '\0';
-            text = abbr;
             color = SettingsHud::tabToggleColor(item.tabId, item.on, hovered, false);
         }
-        // UI icons off, or an icons folder without this one (which also gets the
-        // broken-install warning, HudManager::buildInstallWarning): the text.
-        if (icons && m_iconName[r] != icon) {
+        // An icons folder without this one gets the broken-install warning
+        // (HudManager::buildInstallWarning) and draws nothing here -- except the
+        // Settings button, whose "=" / "x" keeps the way into the menu visible.
+        if (m_iconName[r] != icon) {
             m_iconName[r] = icon;
             m_iconSprite[r] = (icon && icon[0]) ? assets.getIconSpriteIndex(icon) : 0;
         }
-        if (icons && m_iconSprite[r] > 0) {
+        if (m_iconSprite[r] > 0) {
             addIcon(row.cx, row.cy, m_iconSprite[r], color, iconSize);
-            shadowLastIcon();   // bare icons over the scene, like the letters and the hover name
-        } else {
+            shadowLastIcon();   // bare icons over the scene, like the hover name
+        } else if (text) {
             addString(text, row.cx, row.cy - rowH * 0.5f, Justify::CENTER, getFont(FontCategory::NORMAL), color, dim.fontSize);
         }
     }

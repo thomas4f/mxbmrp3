@@ -254,10 +254,10 @@ TEST_CASE("layout: settings defaults are the values SettingsMetrics used to hold
     // asks below plus the trough (the [panel] gap term, zero by default — so
     // the columns sit flush until a theme states a gap) and the theme/padding
     // chrome. What is pinned now is the asks themselves.
-    // 17, not the 16 SettingsMetrics held: the sidebar now has to fit a
-    // right-aligned status tag ("New"/"Beta") on the same row as the tab name, and
-    // "Appearance" + "New" needs every one of the 17 (see the comment on the field).
-    CHECK(m.settingsSidebarWidth == 17);
+    // 20, not the 16 SettingsMetrics held: a Session row holds the scrollbar's
+    // cell and a right-aligned "New" beside the longest translated tab names
+    // (see the comment on the field).
+    CHECK(m.settingsSidebarWidth == 20);
     CHECK(m.settingsLabelColumn == 2);
     CHECK(m.settingsControlColumn == 28);
     CHECK(m.settingsContentAreaChars() == 61);      // the stated column ask

@@ -15,7 +15,8 @@
 # lock in the same PR; the `vendored-manifest` gate fails if the two disagree.
 # Two smaller locks sit beside this one, for installs that need only part of it:
 #   requirements-ci.in     gcovr + ruff, the test gates' Python tools
-#   requirements-survey.in the nightly usage-survey job (its pins come from here)
+#   requirements-survey.in the nightly usage-survey job; its pins live THERE and
+#                          are pulled in below with -r, so one bump moves both locks
 #
 # tools/mdmp_analyze.py (minidump triage) - runs fine WITHOUT its dep (degrades):
 #   - capstone: disassembles the faulting instruction (e.g. "mov edx,[rcx]")
@@ -46,19 +47,16 @@ cairosvg==2.9.1
 # tools/demo_reel/showcase.py (the README's showcase sheet): Pillow (above)
 # and numpy (comes with pandas, below) to cut and compose the frames.
 
-# tools/analytics_report.py (Aptabase export -> usage_survey/REPORT.md + SVG charts):
-#   - pyarrow: only needed for PARQUET exports; CSV exports need pandas alone.
-#   - pandas:  REQUIRED for the aggregations.
-#   - markdown-it-py: REQUIRED; renders REPORT.md into the interactive Pages
-#               copy, usage_survey/index.html (tools/analytics_page.py).
-#   The SVG charting (tools/analytics_svg.py) is pure-stdlib, no extra dep.
-pyarrow==26.0.1
-pandas==3.1.2
-markdown-it-py==4.3.0
+# tools/analytics_report.py + analytics_page.py (pandas, pyarrow, markdown-it-py):
+# pinned in requirements-survey.in, with their reasons. -r, not a -c the other
+# way round: Renovate's pip-compile manager regenerates every lock whose source
+# -r includes the file it bumps, and ignores -c, so a -c left the survey lock
+# behind (markdown-it-py 4.4.0, #1059). The `vendored-manifest` gate refuses -c.
+-r requirements-survey.in
 
 # tools/fontgen/outlines2ttf.py (glyph outline sheet .ai/.pdf/.svg -> .ttf):
 #   - pymupdf:   reads the sheet as vector paths (Illustrator .ai is PDF).
 #   - fonttools: writes the TrueType font mxbmrp3_fontgen then rasterises.
 #   Both REQUIRED; the `outlines2ttf` gate SKIPs without them.
-pymupdf==2.2
+pymupdf==2.3
 fonttools==4.69.1

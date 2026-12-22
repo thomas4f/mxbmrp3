@@ -28,6 +28,7 @@
 // HudManager, the test hooks -- recompile whenever ANY HUD header changed. The
 // .cpp files that call into a concrete HUD include that HUD's header
 // themselves; the compiler names the one that is missing.
+namespace Achievements { struct Entry; }
 class IdealLapHud;
 class LapLogHud;
 class FriendsHud;
@@ -73,8 +74,8 @@ class SettingsHud : public BaseHud {
 public:
     // THE TAB LIST'S ON/OFF SWITCHES, for the Toggles widget (toggle_strip_widget.h):
     // one entry per tab with a toggle, Global section then Profile, in sidebar
-    // order, the More groups' tabs included. A click goes through toggleTab(),
-    // which is the sidebar checkbox's own click (tabToggleRegion -> dispatchRegion),
+    // order. A click goes through toggleTab(),
+    // which is the sidebar checkbox's own control (tabToggleControl),
     // so the strip and the sidebar cannot disagree about what a switch does or
     // whether it saves.
     struct TabToggle {
@@ -102,6 +103,9 @@ public:
     // A tab's identity icon, against the row's font size (drawTabIcon); the
     // Toggles strip draws its mirrored icons at the same size.
     static constexpr float TAB_ICON_SCALE = 0.63f;
+    // addTickBox: the box against the row's font size, and the tick inside it.
+    static constexpr float TICK_BOX_SCALE = 0.62f;
+    static constexpr float TICK_GLYPH_SCALE = 0.75f;
 
     SettingsHud(IdealLapHud* idealLap, LapLogHud* lapLog, FriendsHud* friends, SessionChartsHud* sessionCharts,
                 StandingsHud* standings,
@@ -169,6 +173,12 @@ public:
     // A tab's sidebar name, for a system toast about it ("Standings hidden").
     const char* tabTitle(int tabId) const { return getTabLabel(tabId); }
     int activeTab() const { return m_activeTab; }   // the tab it opens on (TAB_*), shown or not
+    // Whether a status tag ("New", "Update", "Beta", translated) fits beside this
+    // tab's name, as translated now, on its sidebar row; when news does not, the
+    // row bands instead.
+    static bool sidebarRowFitsTag(int tabId, const char* tag);
+    // The sidebar row's icon/checkbox column, in characters ("[X] " or "    ").
+    static constexpr int SIDEBAR_ICON_CHARS = 4;
 
     // Persisted active-tab restore. The last-focused tab is saved to the INI
     // ([Profiles] activeTab) and restored on load, so reopening the settings menu lands on
@@ -182,99 +192,22 @@ public:
     struct ClickRegion {
         float x, y, width, height;
         enum Type {
-            CHECKBOX,                  // Toggle column/row visibility (bitfield)
-            // Shared data-driven stepped-value control: the region's steppedIndex
-            // selects a SteppedControl descriptor registered at layout time (same
-            // rebuild lifecycle as the click regions themselves). One descriptor,
-            // not one enum pair per control, for plain "step + clamp/wrap + mark
-            // dirty" numeric settings; see SettingsLayoutContext::addSteppedControl.
-            STEPPED_UP,                // Step the descriptor's value up
-            STEPPED_DOWN,              // Step the descriptor's value down
-            // Shared data-driven mod-N cycle control: the region's cycleIndex
-            // selects a CycleControl descriptor registered at layout time (same
-            // rebuild lifecycle as the click regions). One descriptor, not one
-            // enum pair per control, for plain "value = (value ± 1) mod N + mark
-            // dirty" enum/mode cycles; see
-            // SettingsLayoutContext::addCycleControl (descriptor overload).
-            // Cycles never hold-accelerate (repeat steps are always ±1).
-            CYCLE_UP,                  // Cycle the descriptor's value forward
-            CYCLE_DOWN,                // Cycle the descriptor's value backward
-            RESET_BUTTON,              // Unified reset button (General tab) - action depends on checkbox
+            // A tick box: the region's cycleIndex selects a two-state CycleControl
+            // (CycleControl::onOff) registered at layout time, and a click flips
+            // it. No on/off has a type of its own. A row of 3+ states, or two
+            // named ones, is a DROPDOWN on the same descriptor kind; a number is
+            // a SLIDER (both below).
+            TOGGLE,
             RESET_TAB_BUTTON,          // Reset current tab to defaults (footer)
             COPY_BUTTON,               // Execute copy to selected target profile(s)
-            RESET_PROFILE_CHECKBOX,    // Radio-style checkbox for Reset Profile
-            RESET_ALL_CHECKBOX,        // Radio-style checkbox for Reset All Profiles
-            HUD_TOGGLE,                // Toggle entire HUD visibility
-            TITLE_TOGGLE,              // Toggle HUD title
-            LAP_LOG_GAP_ROW_TOGGLE,    // Toggle gap row display (LapLogHud)
-            LAP_LOG_HEADERS_TOGGLE,    // Toggle column-header row (LapLogHud)
-            FRIENDS_HEADERS_TOGGLE,    // Toggle column-header row (FriendsHud)
-            FRIENDS_SELF_TOGGLE,       // Toggle show-myself row (FriendsHud)
-            // (Session Charts: Rows to show / Top positions are data-driven
-            // STEPPED controls; Colors is a data-driven CYCLE control.)
-            MAP_ROTATION_TOGGLE,       // Toggle map rotation mode (MapHud)
-            MAP_MARKERS_TOGGLE,        // Toggle S/F, sector markers and segment lines (MapHud)
-            // (Track width / Detail / Marker scale are data-driven STEPPED controls.)
-            MAP_DETAIL_ADAPTIVE_TOGGLE, // Toggle adaptive (screen-normalized) detail (MapHud)
-            // (Radar range / Alert distance / Arrow scale / Marker scale are
-            // data-driven STEPPED controls.)
-            // (Records to show is a data-driven STEPPED control.)
-            RECORDS_AUTO_FETCH_TOGGLE, // Toggle auto-fetch on event start (RecordsHud)
-            RECORDS_HEADERS_TOGGLE,    // Toggle column-header row (RecordsHud)
-            SESSION_ICONS_TOGGLE,       // Toggle icons on/off (SessionHud)
-            TIMING_TIME_TOGGLE,        // Toggle the big time row on/off (TimingHud)
-            TIMING_GAP_PB_TOGGLE,      // Toggle "Session PB" comparison row (TimingHud)
-            TIMING_GAP_IDEAL_TOGGLE,   // Toggle "Ideal" comparison row (TimingHud)
-            TIMING_GAP_OVERALL_TOGGLE, // Toggle "Server best" comparison row (TimingHud)
-            TIMING_GAP_ALLTIME_TOGGLE, // Toggle "All-Time PB" comparison row (TimingHud)
-            TIMING_GAP_RECORD_TOGGLE,  // Toggle "Record" comparison row (TimingHud)
-            TIMING_GAP_LASTLAP_TOGGLE, // Toggle "Last Lap" comparison row (TimingHud)
-            GAPBAR_GAP_TEXT_TOGGLE,    // Toggle gap text visibility (GapBarHud)
-            // (Range / Width / Freeze / Marker scale are data-driven STEPPED controls.)
-            GAPBAR_GAP_BAR_TOGGLE,     // Toggle gap bar visualization (green/red bars)
-            PB_SCOPE_TOGGLE,           // Toggle personal best scope (Bike/Category)
-            GRID_SNAP_TOGGLE,          // Toggle grid snapping for HUD positioning
-            SCREEN_CLAMP_TOGGLE,       // Toggle screen clamping for HUD positioning
-            MENU_ONLY_CURSOR_TOGGLE,   // Toggle menu-only cursor (controller-as-mouse fix)
-            DROP_SHADOW_TOGGLE,        // Toggle drop shadow for text rendering
-            TITLE_ICONS_TOGGLE,        // Toggle HUD title identity icons
-            UPDATE_CHECK_TOGGLE,       // Toggle automatic update checking
-            AUTOSAVE_TOGGLE,           // Toggle auto-save for settings
+            RESET_PROFILE_BUTTON,      // General's Reset > Profile (arm, then perform)
+            RESET_ALL_BUTTON,          // General's Reset > Everything (arm, then perform)
             SAVE_BUTTON,               // Manual save button (when auto-save is off)
-#if GAME_HAS_STEAM_FRIENDS
-            STEAM_FRIENDS_TOGGLE,      // Toggle Steam friends integration
-#endif
-#if GAME_HAS_DISCORD
-            DISCORD_TOGGLE,            // Toggle Discord Rich Presence
-#endif
-#if GAME_HAS_ANALYTICS
-            ANALYTICS_TOGGLE,          // Toggle anonymous usage analytics
-#endif
 #if GAME_HAS_HTTP_SERVER
-            WEB_SERVER_TOGGLE,         // Toggle embedded web server
-            WEB_SERVER_PORT_DOWN,      // Decrease web server port
-            WEB_SERVER_PORT_UP,        // Increase web server port
+            WEB_SERVER_PORT_EDIT,      // General tab: start/commit typing the web server port
 #endif
-            PROFILE_CYCLE_DOWN,        // Cycle to previous profile (Practice/Qualify/Race/Spectate)
-            PROFILE_CYCLE_UP,          // Cycle to next profile
-            AUTO_SWITCH_TOGGLE,        // Toggle auto-switch for profiles
-            SHORT_TIME_FORMAT_TOGGLE,  // Toggle compact time format
-            MASTER_TOGGLE,             // A master switch (HudManager::MasterGroup); tabIndex = its tab
             TAB,                       // Select tab
             CLOSE_BUTTON,              // Close the settings menu
-            // Controller/Rumble settings
-            // (The per-effect Light/Heavy/Min/Max stepper arrows are data-driven
-            // STEPPED_UP/STEPPED_DOWN controls - see SteppedControl and
-            // settings_tab_rumble.cpp. Only the toggles keep dedicated types.)
-            RUMBLE_TOGGLE,             // Toggle rumble master enable
-            RUMBLE_BLEND_TOGGLE,       // Toggle blend mode (max vs additive)
-            RUMBLE_CRASH_TOGGLE,       // Toggle disable on crash
-            RUMBLE_EFFECT_PROFILE_TOGGLE, // Toggle effect profile (global vs per-bike)
-            RUMBLE_SUSP_SPLIT_TOGGLE,  // Toggle front/rear split for Bumps
-            RUMBLE_LOCKUP_SPLIT_TOGGLE,  // Toggle front/rear split for Lockup
-            // Helmet Overlay settings
-            HELMET_OVERLAY_TOGGLE,     // Master toggle: enable helmet overlay
-            HELMET_HELMET_TOGGLE,      // Toggle helmet section on/off
             // Hotkey settings
             HOTKEY_KEYBOARD_BIND,      // Click to capture keyboard binding
             HOTKEY_CONTROLLER_BIND,    // Click to capture controller binding
@@ -287,39 +220,7 @@ public:
             UPDATE_CHECK_NOW,          // Manual check for updates button
             UPDATE_INSTALL,            // Install available update
             UPDATE_SKIP_VERSION,       // Skip this version (acts as Retry)
-            UPDATE_DEBUG_MODE,         // Toggle debug mode for testing
-            // Director (auto-director, spectate broadcast tool)
-            DIRECTOR_ENABLE_TOGGLE,    // Master enable for the auto-director
-            SPOTTER_ENABLED_TOGGLE,    // Spotter master enable (audio callouts)
-            SPOTTER_SUBTITLES_TOGGLE,  // Spotter subtitle widget content on/off
-            DIRECTOR_GAMEPAD_TAKEOVER, // Toggle stick-push gamepad takeover
-            // (Forks is an INI-only tunable - no click region.)
-            DIRECTOR_FOLLOW_BATTLES,   // Toggle following on-track battles
-            DIRECTOR_FOLLOW_INCIDENTS, // Toggle crash/incident interrupts
-            DIRECTOR_FOLLOW_FASTEST,   // Toggle fastest-lap celebration cuts
-            DIRECTOR_FOLLOW_PACE,      // Toggle non-race hot-lap (fastest-sector) cuts
-            DIRECTOR_FINISH_LOCK,      // Toggle final-lap finish lock
-            DIRECTOR_CATCH_OVERTAKES,  // Toggle on-track overtake rewards
-            DIRECTOR_FOLLOW_LAPPERS,   // Toggle following a front-runner lapping backmarkers
-            DIRECTOR_FOLLOW_DROPS,     // Toggle following a rider tumbling down the order
-            // (Incident hold cap is an INI-only tunable - no click region.)
-            // FMX HUD
-            // (Trick stack rows is a data-driven STEPPED control.)
-            FMX_DEBUG_TOGGLE,          // Toggle FMX debug logging
-            // Stats HUD
-            STATS_SHOW_LAP_TOGGLE,     // Toggle lap column
-            STATS_SHOW_SESSION_TOGGLE, // Toggle session column
-            STATS_SHOW_ALLTIME_TOGGLE, // Toggle all-time column
-            ACHIEVEMENTS_TOASTS_TOGGLE,// Achievement toasts on/off (global master; also the tab-list checkbox)
             ACHIEVEMENTS_PRESTIGE,     // Trade the ladder for a prestige level (arms, then performs)
-            // Clock Widget
-            CLOCK_FORMAT_TOGGLE,       // Toggle 12h/24h format (ClockWidget)
-            // Event Log HUD
-            EVENT_LOG_ICONS_TOGGLE,    // Toggle event type icons (EventLogHud)
-            // Standings tab toggles
-            FILTER_DNS_TOGGLE,         // Toggle DNS rider filtering (PluginData global)
-            HEADERS_TOGGLE,            // Toggle column-header row in the standings (StandingsHud)
-            SESSION_INFO_TOGGLE,       // Toggle session-info row (clock/laps/overtime) in the standings (StandingsHud)
             // Help & Community links (About page)
             OPEN_LINK_DOCS,            // Open documentation site
             OPEN_LINK_COMMUNITY,       // Open community forum
@@ -330,18 +231,12 @@ public:
             // tab it never touched. At the end only the count moves.
             PROBE_SWEEP,               // Developer: run the render-probe sweep
             OPEN_LINK_OVERLAY,         // Open the live web overlay in a browser
-            DIRECT_GL_TOGGLE,          // "Direct GL Rendering" toggle (General tab)
             OPEN_LINK_GITHUB,          // Open the GitHub repository (About page)
             TWITCH_CHANNEL_EDIT,       // Stream Chat tab: start/commit typing the Twitch channel name
-            TWITCH_ENABLED_TOGGLE,     // Stream Chat tab: the Twitch connection on/off (its Status row)
             YOUTUBE_CHANNEL_EDIT,      // Stream Chat tab: start/commit typing the YouTube channel
-            YOUTUBE_ENABLED_TOGGLE,    // Stream Chat tab: the YouTube connection on/off (its Status row)
             SLIDER,                    // A slider's track: click or drag to set (steppedIndex = m_sliders)
             DROPDOWN,                  // A dropdown's box: opens its list (cycleIndex)
             DROPDOWN_OPTION,           // One entry of the open list (cycleIndex, flagBit = entry)
-            // Appended, not grouped with the Map's other toggles: see COUNT.
-            MAP_RANGE_ADAPTIVE_TOGGLE, // Toggle Follow's range growing with speed (MapHud)
-            NOW_PLAYING_TOGGLE,        // Toggle the Now playing integration
             FIND_FIELD, FIND_RESULT,   // the title band's Find box and a result row
             SCROLL_BAR, OPEN_BRAPPED,  // a list's scrollbar (steppedIndex = its ScrollView::Id); the title band's Brapped button
 
@@ -359,106 +254,79 @@ public:
         // Holds different pointer types based on ClickRegion::Type
         using TargetPointer = std::variant<
             std::monostate,                              // Empty state (for types that don't need a pointer)
-            uint32_t*,                                   // For CHECKBOX (targetBitfield)
-            bool*,                                       // For bool toggle regions
             HotkeyAction,                                // For HOTKEY_* controls
             std::string                                  // For RIDER_* controls (rider name)
         >;
         TargetPointer targetPointer;
 
-        uint32_t flagBit;          // Which bit to toggle (for CHECKBOX)
-        bool isRequired;           // Can't toggle if required (for CHECKBOX)
-        BaseHud* targetHud;        // HUD to mark dirty after toggle
+        uint32_t flagBit;          // A per-type flag (a DROPDOWN_OPTION's entry)
+        BaseHud* targetHud;        // HUD to mark dirty after a click
         int tabIndex;              // Which tab to switch to (for TAB type)
         std::string tooltipId;     // Tooltip ID for hover display (Phase 3)
-        int steppedIndex = -1;     // Index into m_steppedControls (STEPPED_*), or m_sliders (SLIDER)
-        int cycleIndex = -1;       // Index into m_cycleControls (CYCLE_*, DROPDOWN, DROPDOWN_OPTION)
+        int steppedIndex = -1;     // Index into m_sliders (SLIDER)
+        int cycleIndex = -1;       // Index into m_cycleControls (TOGGLE, DROPDOWN, DROPDOWN_OPTION)
         int cellIndex = 0, cellCount = 1;  // TOOLTIP_ROW grid cell (see rowBandSpan)
 
         // Constructor for simple regions (no pointer needed)
         ClickRegion(float _x, float _y, float _width, float _height, Type _type,
-                   BaseHud* _targetHud = nullptr, uint32_t _flagBit = 0,
-                   bool _isRequired = false, int _tabIndex = 0)
+                   BaseHud* _targetHud = nullptr, uint32_t _flagBit = 0, int _tabIndex = 0)
             : x(_x), y(_y), width(_width), height(_height), type(_type),
-              targetPointer(std::monostate{}), flagBit(_flagBit), isRequired(_isRequired),
+              targetPointer(std::monostate{}), flagBit(_flagBit),
               targetHud(_targetHud), tabIndex(_tabIndex), tooltipId() {}
 
         // Constructor for TOOLTIP_ROW regions (hover-only, no click)
         ClickRegion(float _x, float _y, float _width, float _height, const char* _tooltipId)
             : x(_x), y(_y), width(_width), height(_height), type(TOOLTIP_ROW),
-              targetPointer(std::monostate{}), flagBit(0), isRequired(false),
+              targetPointer(std::monostate{}), flagBit(0),
               targetHud(nullptr), tabIndex(0), tooltipId(_tooltipId ? _tooltipId : "") {}
-
-        // Constructor for CHECKBOX regions (uses uint32_t* bitfield)
-        ClickRegion(float _x, float _y, float _width, float _height, Type _type,
-                   uint32_t* bitfield, uint32_t _flagBit, bool _isRequired, BaseHud* _targetHud)
-            : x(_x), y(_y), width(_width), height(_height), type(_type),
-              targetPointer(bitfield), flagBit(_flagBit), isRequired(_isRequired),
-              targetHud(_targetHud), tabIndex(0), tooltipId() {}
-
-        // Constructor for bool* toggle regions
-        ClickRegion(float _x, float _y, float _width, float _height, Type _type,
-                   bool* boolPtr, BaseHud* _targetHud)
-            : x(_x), y(_y), width(_width), height(_height), type(_type),
-              targetPointer(boolPtr), flagBit(0), isRequired(false),
-              targetHud(_targetHud), tabIndex(0), tooltipId() {}
 
         // Constructor for HOTKEY_* regions
         ClickRegion(float _x, float _y, float _width, float _height, Type _type,
                    HotkeyAction hotkeyAction)
             : x(_x), y(_y), width(_width), height(_height), type(_type),
-              targetPointer(hotkeyAction), flagBit(0), isRequired(false),
+              targetPointer(hotkeyAction), flagBit(0),
               targetHud(nullptr), tabIndex(0), tooltipId() {}
 
         // Constructor for RIDER_* regions
         ClickRegion(float _x, float _y, float _width, float _height, Type _type,
                    const std::string& riderName)
             : x(_x), y(_y), width(_width), height(_height), type(_type),
-              targetPointer(riderName), flagBit(0), isRequired(false),
+              targetPointer(riderName), flagBit(0),
               targetHud(nullptr), tabIndex(0), tooltipId() {}
 
         // Default constructor
         ClickRegion() : x(0), y(0), width(0), height(0), type(CLOSE_BUTTON),
-                       targetPointer(std::monostate{}), flagBit(0), isRequired(false),
+                       targetPointer(std::monostate{}), flagBit(0),
                        targetHud(nullptr), tabIndex(0), tooltipId() {}
     };
 
-    // Descriptor for the shared STEPPED_UP/STEPPED_DOWN click regions (and the
-    // slider a bounded one draws as): what to step, how, within which bounds, and
-    // which HUD to mark dirty. Registered by addSteppedControl into
-    // m_steppedControls, rebuilt with m_clickRegions; the value pointers point at
-    // long-lived HUD members.
+    // Descriptor for a NUMBER row, drawn as a slider (sliderFor in
+    // settings_layout.cpp): what to set, within which bounds and on which grid,
+    // and which HUD to mark dirty. Registered by addSteppedControl and rebuilt
+    // with m_clickRegions; the value pointers point at long-lived HUD members.
     struct SteppedControl {
         enum class Kind {
-            WRAP_INT,      // applyAcceleratedWrap  (wraps at the bounds)
-            CLAMP_INT,     // applyAcceleratedClamp (clamps at the bounds)
-            FIXED_INT,     // Fixed integer step, deliberately NO hold acceleration,
-                           // clamped to [lo,hi] (the legacy plain ++/-- count steppers:
-                           // records to show, chart row counts)
-            STEP_FLOAT,    // applyAcceleratedStep  (clamped toward the pressed direction)
-            PERCENT_FLOAT, // Rumble-strength stepper: accelerated 1% step, clamp
-                           // [flo,fhi], then round to hundredths (NOT the STEP_FLOAT
-                           // snap-to-accelerated-grid - preserves the legacy sequences)
-            FIXED_FLOAT,   // Fixed step, deliberately NO hold acceleration, clamped to
-                           // [flo,fhi]; loLink (when set) overrides flo with a live value
-            ACCESSOR       // get/set instead of a pointer (a setter that clamps, a manager):
-                           // accelerated fstep, clamped to [flo,fhi], snapped to the fstep grid
+            INT,       // *intValue, whole values on the step grid in [lo, hi]
+            FLOAT,     // *floatValue on the fstep grid in [flo, fhi]; loLink (when
+                       // set) overrides flo with a live value
+            PERCENT,   // *floatValue as a 0..1 share, kept to hundredths (rumble strength)
+            ACCESSOR   // get/set instead of a pointer (a setter that clamps, a manager)
         };
-        Kind kind = Kind::WRAP_INT;
-        int* intValue = nullptr;      // WRAP_INT / CLAMP_INT target
+        Kind kind = Kind::INT;
+        int* intValue = nullptr;      // INT target
         float* floatValue = nullptr;  // float-kind target
         int step = 1, lo = 0, hi = 0;             // int kinds
         float fstep = 0.0f, flo = 0.0f, fhi = 0.0f; // float kinds
-        const float* loLink = nullptr; // FIXED_FLOAT: dynamic lower bound (e.g. a rumble
+        const float* loLink = nullptr; // FLOAT: dynamic lower bound (e.g. a rumble
                                        // effect's max input clamps at its live minInput)
         BaseHud* dirtyHud = nullptr;  // HUD to mark dirty after the change
-        // Optional extra work, run after the step and before the dirty calls (e.g.
+        // Optional extra work, run after the change and before the dirty calls (e.g.
         // the Rumble tab marking the per-bike profile dirty / latching a split
         // flag). Rebuilt in lockstep with the descriptor vector, so captures follow
         // the same lifetime rules as the value pointers.
         std::function<void()> postStep;
-        // Optional validity predicate, checked BEFORE applying the step: when it
-        // returns false the click is swallowed and the settings layout is marked
+        // Optional validity predicate, checked BEFORE applying a change: when it
+        // returns false the drag is dropped and the settings layout is marked
         // dirty so the next frame rebuilds against the right target. Guards
         // descriptors whose value pointers bind to state that can be swapped out
         // from under an open menu — e.g. the Rumble tab's per-bike profile, which
@@ -480,41 +348,29 @@ public:
             SteppedControl c; c.kind = Kind::ACCESSOR; c.get = std::move(g); c.set = std::move(s);
             c.fstep = step; c.flo = lo; c.fhi = hi; c.dirtyHud = dirtyHud; return c;
         }
-        static SteppedControl wrapInt(int* value, int step, int lo, int hi, BaseHud* dirtyHud) {
-            SteppedControl c; c.kind = Kind::WRAP_INT; c.intValue = value;
+        static SteppedControl intRange(int* value, int step, int lo, int hi, BaseHud* dirtyHud) {
+            SteppedControl c; c.kind = Kind::INT; c.intValue = value;
             c.step = step; c.lo = lo; c.hi = hi; c.dirtyHud = dirtyHud; return c;
         }
-        static SteppedControl clampInt(int* value, int step, int lo, int hi, BaseHud* dirtyHud) {
-            SteppedControl c; c.kind = Kind::CLAMP_INT; c.intValue = value;
-            c.step = step; c.lo = lo; c.hi = hi; c.dirtyHud = dirtyHud; return c;
-        }
-        static SteppedControl fixedInt(int* value, int step, int lo, int hi, BaseHud* dirtyHud) {
-            SteppedControl c; c.kind = Kind::FIXED_INT; c.intValue = value;
-            c.step = step; c.lo = lo; c.hi = hi; c.dirtyHud = dirtyHud; return c;
-        }
-        static SteppedControl stepFloat(float* value, float step, float lo, float hi, BaseHud* dirtyHud) {
-            SteppedControl c; c.kind = Kind::STEP_FLOAT; c.floatValue = value;
+        static SteppedControl floatRange(float* value, float step, float lo, float hi, BaseHud* dirtyHud) {
+            SteppedControl c; c.kind = Kind::FLOAT; c.floatValue = value;
             c.fstep = step; c.flo = lo; c.fhi = hi; c.dirtyHud = dirtyHud; return c;
+        }
+        static SteppedControl floatRangeLinkedLo(float* value, float step, const float* loLink, float hi, BaseHud* dirtyHud) {
+            SteppedControl c; c.kind = Kind::FLOAT; c.floatValue = value;
+            c.fstep = step; c.loLink = loLink; c.fhi = hi; c.dirtyHud = dirtyHud; return c;
         }
         static SteppedControl percentFloat(float* value, BaseHud* dirtyHud) {
-            SteppedControl c; c.kind = Kind::PERCENT_FLOAT; c.floatValue = value;
+            SteppedControl c; c.kind = Kind::PERCENT; c.floatValue = value;
             c.fstep = 0.01f; c.flo = 0.0f; c.fhi = 1.0f; c.dirtyHud = dirtyHud; return c;
-        }
-        static SteppedControl fixedFloat(float* value, float step, float lo, float hi, BaseHud* dirtyHud) {
-            SteppedControl c; c.kind = Kind::FIXED_FLOAT; c.floatValue = value;
-            c.fstep = step; c.flo = lo; c.fhi = hi; c.dirtyHud = dirtyHud; return c;
-        }
-        static SteppedControl fixedFloatDynamicLo(float* value, float step, const float* loLink, float hi, BaseHud* dirtyHud) {
-            SteppedControl c; c.kind = Kind::FIXED_FLOAT; c.floatValue = value;
-            c.fstep = step; c.loLink = loLink; c.fhi = hi; c.dirtyHud = dirtyHud; return c;
         }
     };
 
-    // Descriptor for the shared CYCLE_UP/CYCLE_DOWN click regions (and the dropdown
-    // a labelled one draws as): a mod-N state cycle, registered by addCycleControl
-    // into m_cycleControls, rebuilt with m_clickRegions. get/set use a 0-based state
-    // index; enums whose VISUAL order differs from their numeric order (StandingsHud's
-    // PosGainMode) map inside get/set. NO hold acceleration: cycles step ±1.
+    // Descriptor for a CHOICE: a dropdown (addCycleControl) or, with two states,
+    // a tick box (CycleControl::onOff). Registered into m_cycleControls, rebuilt
+    // with m_clickRegions. get/set use a 0-based state index; enums whose VISUAL
+    // order differs from their numeric order (StandingsHud's PosGainMode) map
+    // inside get/set.
     struct CycleControl {
         std::function<int()> get;        // current 0-based state index
         std::function<void(int)> set;    // store the new state index
@@ -524,15 +380,10 @@ public:
         // Stats resetting its auto-show latches, Friends clearing its transient
         // ON_JOIN state). Same lifetime rules as the get/set captures.
         std::function<void()> postStep;
-        std::function<std::string(int)> nameOf;  // a state's name; with 3+ states it draws as a dropdown
+        std::function<std::string(int)> nameOf;  // a state's name: a dropdown lists them (required there)
         std::function<int(int)> spriteOf;        // a state's icon sprite (0 = none): the list opens as a grid of icons
         std::function<unsigned long(int)> swatchOf;  // a state's colour: the list shows a swatch before each name
         std::function<int(int)> fontOf;          // a state's font index (0 = the menu's): the list draws each name in it
-        std::function<void(bool)> step;          // the arrows' own step, where the owner defines one (else get/set wrap)
-        // Holding an arrow repeats the step. False for a step that does heavy
-        // work (opens a window, loads a pack, previews a voice): it fires once,
-        // on release, as a button does, so the press can still slide off.
-        bool repeat = true;
 
         // The common case: cycle an enum (or integral) member of a HUD through
         // its full 0..count-1 numeric range. Works for any enum whose visual
@@ -548,6 +399,20 @@ public:
             c.dirtyHud = dirtyHud;
             return c;
         }
+
+        // AN ON/OFF: two states, 1 = on. Every on/off in the menu is one of these,
+        // drawn as a tick box (addToggleControl, addInlineToggle, the sidebar) and
+        // flipped by applyToggleControl. Defined in settings_controls.cpp.
+        static CycleControl onOff(std::function<bool()> isOn, std::function<void(bool)> setOn,
+                                  BaseHud* dirtyHud = nullptr);
+        template <typename OwnerT>   // a getter/setter pair
+        static CycleControl onOff(OwnerT* owner, bool (OwnerT::*get)() const, void (OwnerT::*set)(bool),
+                                  BaseHud* dirtyHud = nullptr) {
+            return onOff([owner, get]() { return (owner->*get)(); },
+                         [owner, set](bool on) { (owner->*set)(on); }, dirtyHud);
+        }
+        static CycleControl boolMember(bool* flag, BaseHud* dirtyHud);
+        static CycleControl bits(uint32_t* field, uint32_t mask, BaseHud* dirtyHud);  // all of mask
     };
 
     // Friend declarations for settings layout system
@@ -574,42 +439,53 @@ public:
     static BaseHud* renderTabDecks(SettingsLayoutContext& ctx);
     static BaseHud* renderTabNotices(SettingsLayoutContext& ctx);
     static BaseHud* renderTabRumble(SettingsLayoutContext& ctx);
+    struct RumbleTable;   // the Effects table's columns and row builders (settings_tab_rumble.cpp)
     static BaseHud* renderTabHelmet(SettingsLayoutContext& ctx);
     static BaseHud* renderTabGeneral(SettingsLayoutContext& ctx);
     static BaseHud* renderTabFriends(SettingsLayoutContext& ctx);
     static BaseHud* renderTabAppearance(SettingsLayoutContext& ctx);
+    // Appearance's Presets section (layout presets, core/settings_presets.cpp),
+    // and the sections that read a HUD's private units or this panel's quads.
+    static void addPresetRow(SettingsLayoutContext& ctx, int labelChars);
+    static void addDisplayChoices(SettingsLayoutContext& ctx, int labelChars);
+    static void addFontsSection(SettingsLayoutContext& ctx);
+    static void addColorsSection(SettingsLayoutContext& ctx);
     static BaseHud* renderTabHotkeys(SettingsLayoutContext& ctx);
     static BaseHud* renderTabRiders(SettingsLayoutContext& ctx);
     static BaseHud* renderTabUpdates(SettingsLayoutContext& ctx);
     static BaseHud* renderTabFmx(SettingsLayoutContext& ctx);
     static BaseHud* renderTabAchievements(SettingsLayoutContext& ctx);
+    // renderTabAchievements' pieces (settings_tab_achievements.cpp): the Toasts
+    // section, and one two-row entry on its band, the Progress entry or a row.
+    struct AchievementEntryGeom {
+        float cw = 0.0f, rowRight = 0.0f, bandGap = 0.0f, entryH = 0.0f;
+        float tileW = 0.0f, bandX = 0.0f, textX = 0.0f;
+        int badgeSprite[5] = {};   // per tier, 1..Achievements::TIER_COUNT; 0 = none
+    };
+    static void renderAchievementToasts(SettingsLayoutContext& ctx);
+    static AchievementEntryGeom achievementEntryGeom(const SettingsLayoutContext& ctx);
+    static void addAchievementEntry(SettingsLayoutContext& ctx, const AchievementEntryGeom& g, int sprite,
+                                    int badge, unsigned long tileColor, const char* title, const char* tag,
+                                    unsigned long tagColor, bool tagStrong, float fraction,
+                                    unsigned long fillColor, const char* task, const char* numbers);
+    static void addAchievementRow(SettingsLayoutContext& ctx, const AchievementEntryGeom& g,
+                                  const Achievements::Entry& e, int tier, double value);
     static BaseHud* renderTabStats(SettingsLayoutContext& ctx);
     static BaseHud* renderTabEventLog(SettingsLayoutContext& ctx);
     static BaseHud* renderTabDirector(SettingsLayoutContext& ctx);
     static BaseHud* renderTabStreamChat(SettingsLayoutContext& ctx);
     static BaseHud* renderTabSpotter(SettingsLayoutContext& ctx);
+    static void addSpotterVoiceSection(SettingsLayoutContext& ctx);
     // The About page. Hidden from the tab list; opened by the footer's About button.
     static BaseHud* renderTabAbout(SettingsLayoutContext& ctx);
-    static BaseHud* renderTabMore(SettingsLayoutContext& ctx);   // hidden; a More row opens it
     static BaseHud* renderTabFind(SettingsLayoutContext& ctx);   // hidden; the Find box opens it (settings_hud_find.cpp)
 
     // Static click handler functions (implemented in tab files)
     // Return true if the click was handled, false otherwise
-    bool handleClickTabMap(const ClickRegion& region);
-    bool handleClickTabTiming(const ClickRegion& region);
-    bool handleClickTabGapBar(const ClickRegion& region);
-    bool handleClickTabStandings(const ClickRegion& region);
-    bool handleClickTabRumble(const ClickRegion& region);
-    bool handleClickTabHelmet(const ClickRegion& region);
-    bool handleClickTabAppearance(const ClickRegion& region);
     bool handleClickTabGeneral(const ClickRegion& region);
     bool handleLinkClick(const ClickRegion& region);   // settings/settings_links.cpp; every tab's link rows
-    bool handleClickTabFriends(const ClickRegion& region);
     bool handleClickTabHotkeys(const ClickRegion& region);
     bool handleClickTabRiders(const ClickRegion& region);
-    bool handleClickTabRecords(const ClickRegion& region);
-    bool handleClickTabSession(const ClickRegion& region);
-    bool handleClickTabLapLog(const ClickRegion& region);
     bool handleClickTabUpdates(const ClickRegion& region);
     bool handleClickTabPerformance(const ClickRegion& region);
 
@@ -627,14 +503,10 @@ public:
         m_resetTabConfirmed = false;
         m_copyConfirmed = false;
     }
-    bool handleClickTabSpotter(const ClickRegion& region);
-    bool handleClickTabFmx(const ClickRegion& region);
     bool handleClickTabAchievements(const ClickRegion& region);
     void landListRow(int tabId);   // Widgets, Decks: scroll a Find result's or a "New" row into view
     bool handleClickTabStreamChat(const ClickRegion& region);
     bool handleClickTabFind(const ClickRegion& region);
-    bool handleClickTabStats(const ClickRegion& region);
-    bool handleClickTabEventLog(const ClickRegion& region);
     // (Notices has no tab-specific click handler: its Duration control is a
     // shared STEPPED control and the rest uses the common handlers.)
 
@@ -698,19 +570,22 @@ protected:
 
 #if defined(MXBMRP3_TEST_BUILD)
 public:
-    // Headless click seam (never in a shipping build): the settings-click path is
-    // otherwise reachable only via real OS mouse input, which the Wine harness
-    // can't synthesize. testClickStepped routes a click through the REAL path
-    // (handleClick: hit-test -> dispatchRegion -> applySteppedControl) at the
-    // center of the index-th built STEPPED_UP/STEPPED_DOWN region, with the
-    // hold-repeat counter forced so the acceleration tiers (1/5/10) are drivable.
-    // Regions are counted in layout order on the ACTIVE tab. Returns false when
-    // no such region exists (e.g. wrong tab, index out of range).
-    int testSteppedRegionCount(bool up) const;
-    // A NAME -> index lookup and whether a tab sits in a More group, for the
-    // what's-new hooks: a test naming "Widgets" should not have to know it is tab 14.
+    // Headless control seams (never in a shipping build): the settings-click path
+    // is otherwise reachable only via real OS mouse input, which the Wine harness
+    // can't synthesize. testStepSlider moves the index-th SLIDER on the ACTIVE tab
+    // one step up or down through the REAL press-and-release path
+    // (handleControlPress -> updateSliderDrag), pressing where the next value sits
+    // on the track. testPickDropdown opens the index-th DROPDOWN and clicks the
+    // next (or previous, wrapping) entry, as testPerturbRegion does. Both count in
+    // layout order and return false when no such control exists.
+    int testSliderCount() const;
+    bool testStepSlider(int index, bool up);
+    int testDropdownCount() const;
+    bool testPickDropdown(int index, bool up);
+    int testDropdownEntries(int index) const;   // its list's length, -1 when none
+    // A NAME -> index lookup, for the what's-new hooks: a test naming "Widgets"
+    // should not have to know it is tab 14.
     const char* testTabNameForIndex(int t) const { return getTabName(t); }
-    bool testTabInGroup(int t) const { return groupRowOf(t) >= 0; }
     // Does the LAST-BUILT tab carry a row registering this tooltip id? The
     // what's-new markers key on those ids, and one naming a row that does not
     // exist draws nothing and says nothing.
@@ -764,9 +639,9 @@ public:
     // that set m_activeTab directly would prove neither.
     // The About button's own click region (defined beside the footer that builds it).
     bool testAboutButtonRect(int* l, int* t, int* r, int* b) const;
-    // Min/max right edge (x * 1e6) of the active tab's ROW closing arrows
-    // (CYCLE_UP/STEPPED_UP); returns the count. Defined in settings_layout.cpp.
-    int testClosingArrowRightX(int* minRight, int* maxRight) const;
+    // Min/max right edge (x * 1e6) of the active tab's ROW fields (a dropdown
+    // box's or slider track's region); returns the count. Defined in settings_layout.cpp.
+    int testFieldRightX(int* minRight, int* maxRight) const;
     void testClickAbout() {
         ClickRegion r;
         r.type = ClickRegion::VERSION_CLICK;
@@ -786,38 +661,22 @@ public:
         }
         return -1;
     }
-    bool testClickStepped(int index, bool up, int holdRepeats);
     // The i-th SELECTABLE tab's display name, in tab-list order; nullptr past the
     // end. Enumeration rather than a list in the test, because the panel is as tall
     // as the tab it is showing now — so "does the menu fit the screen" is a question
     // about EVERY tab, and a list in the test is a list that a new tab is not added
     // to. See theme_geometry_test's screen-fit case.
     const char* testTabNameAt(int i) const;
-    // Same seam for the shared CYCLE_UP/CYCLE_DOWN regions (no hold tier — cycles
-    // never accelerate).
-    int testCycleRegionCount(bool up) const;
-    // CYCLE_UP arrows on the active tab that fire once on release (a heavy
-    // step: CycleControl::repeat false) rather than repeating while held.
-    int testOnceCycleCount() const;
-    // Lists on the active tab with 3+ states but no names, which therefore still
-    // draw as bare arrows instead of a dropdown. Zero on every tab is the rule.
+    // Choices on the active tab with 3+ states but no names: a dropdown needs
+    // names to list. Zero on every tab is the rule.
     int testUnnamedListCount() const;
     void testListNames(std::string& out) const;   // every named list's names, one per line
-    // Whether holding a profile arrow auto-repeats. It must not: see the comment
-    // on isRepeatableRegionType. Asked by name rather than by passing a
-    // ClickRegion::Type across the DLL boundary, where the enum's values are not
-    // a contract.
-    bool testProfileArrowRepeats() const {
-        return isRepeatableRegionType(ClickRegion::PROFILE_CYCLE_UP) ||
-               isRepeatableRegionType(ClickRegion::PROFILE_CYCLE_DOWN);
-    }
     // Characterization seam: a stable text signature of the ACTIVE tab's emitted
     // click regions (type + tooltip id, in emission order) plus the string count.
     // Lets a headless test pin the settings panel's rendered output across a
     // refactor — region ORDER and TYPE are behaviour (they are what a click hits),
     // and nothing else below the Wine layer can see them.
     void testRegionSignature(char* out, int cap) const;
-    bool testClickCycle(int index, bool up);
 
     // Click EVERY control on the active tab once, through the real click path,
     // skipping only the regions that navigate, open a link, capture input, start an
@@ -829,8 +688,8 @@ public:
     int testPerturbActiveTab();
     // ONE control of that sweep, by its place in it (0-based): the per-control half,
     // settings_control_persist_test - every control, changed by itself, must reach the
-    // saved file and come back from it. `alternate` changes it the other way (the other
-    // arrow, a slider's other end), for a control already at the limit the first way
+    // saved file and come back from it. `alternate` changes it the other way (the list's
+    // other neighbour, a slider's other end), for a control already at the limit the first way
     // pushes against. Returns 0 past the last control, 2 for one with nothing to change
     // to (a list of one entry), else 1; `idOut` names it as "<row tooltip>|<tooltip>".
     int testPerturbControl(int index, bool alternate, char* idOut, int cap);
@@ -865,7 +724,7 @@ public:
     }
 
     // The CONTENT column's three x anchors as the last rebuild placed them: the label
-    // column, the control column (where a row's `< >` steppers and checkboxes start)
+    // column, the control column (where a row's fields and checkboxes start)
     // and the right edge of a full-width row (what right-aligned glyphs are placed
     // against). All three are theme-INVARIANT by construction
     // -- the layout anchors the content box and hangs the panel off it -- which is the
@@ -875,6 +734,7 @@ public:
     void testContentColumnX(float& labelX, float& controlX, float& rowRight) const {
         labelX = m_testLabelX; controlX = m_testControlX; rowRight = m_testRowRightX;
     }
+    const std::vector<ClickRegion>& testClickRegions() const { return m_clickRegions; }
 #endif
 
 private:
@@ -953,6 +813,7 @@ private:
     // the same key plus what that measure reads. A glide rebuilds per frame; a body plan allocates.
     struct FillMemo { MetricsKey key; float contentW = 0.0f, captionW = 0.0f, height = 0.0f; std::vector<float> sections; };
     FillMemo m_fillMemo;
+    FillMemo m_sidebarFillMemo;   // the same for the sidebar's Session list, which always fills
     // The tab the overflow warning last fired for, so a tab that overruns warns once
     // instead of on every rebuild (the panel rebuilds per frame while open). -1 = none.
     int m_overflowWarnedTab = -1;
@@ -1016,9 +877,17 @@ private:
     // the gutter measures what the air between two cards measures.
     // (Characters and cells are the same width at the shipped
     // one-cell-per-char grid.)
-    bool addDisclosureCaret(float cx, float cy, float halfSize, bool open, unsigned long color);  // right = closed, down = open; false = UI icons off
-    void buildMoreRow(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& col,
-                      int groupRow, float tabStartX, float& tabStartY, float tabWidth, float checkboxWidth);
+    void addDisclosureCaret(float cx, float cy, float halfSize, bool open, unsigned long color);  // right = closed, down = open
+    struct TabDescriptor;   // below, with the registry
+    // One tab's row in the sidebar: band, toggle or icon, label and status tag,
+    // `trim` short of the column's right edge (the Session list leaves its
+    // scrollbar a cell there).
+    void buildTabRow(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& col,
+                     const TabDescriptor& tabRow, float x, float y, float tabWidth, float trim,
+                     float checkboxWidth);
+    void buildProfilePicker(const ScaledDimensions& dim, float x, float y);
+    void buildSessionList(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& col,
+                          size_t card, int firstRow, float x, float top, float tabWidth, float checkboxWidth);
     void buildTabBar(const ScaledDimensions& dim, const PanelPlan& plan,
                      const PanelBox::ColumnGeom& col, float tabStartX,
                      float tabWidth, float checkboxWidth);
@@ -1034,8 +903,12 @@ private:
     void addAboutButton(const ScaledDimensions& dim, const PanelPlan& plan, const PanelBox::ColumnGeom& mainCol, const PlanButtonTerms& bt, float buttonRowY, float buttonBoxH);
     bool drawTabIcon(float x, float y, const char* iconName, unsigned long color,
                      const ScaledDimensions& dim, float checkboxWidth);
+    // THE TICK BOX: every on/off in the menu (sidebar rows, setting rows, table
+    // cells) draws through here, so there is one look for "a switch". See the definition.
+    void addTickBox(float x, float rowY, float rowH, float fontSize, bool on, bool enabled,
+                    bool hovered, unsigned long onColor);
     // `onBand` = the icon is on the SELECTED tab's accent band (see the definition).
-    void drawTabToggle(int tabId, float x, float y, const char* iconName, bool enabled, bool onBand,
+    void drawTabToggle(int tabId, float x, float y, bool enabled, bool onBand,
                        const ScaledDimensions& dim, float checkboxWidth);
     void handleClick(float mouseX, float mouseY);
     void dispatchRegion(const ClickRegion& region, bool skipSave = false);  // Dispatch a click region directly
@@ -1046,27 +919,29 @@ private:
     void resetCurrentProfile();    // Reset all HUDs for current profile
 
     // Click handlers - common handlers used by multiple tabs
-    void applySteppedControl(const ClickRegion& region, bool increase);  // STEPPED_UP/STEPPED_DOWN
-    void applyCycleControl(const ClickRegion& region, bool forward);     // CYCLE_UP/CYCLE_DOWN
-    void handleCheckboxClick(const ClickRegion& region);
+    void applyToggleControl(const ClickRegion& region);   // TOGGLE: flip its on/off
     // Every per-HUD on/off routes through this; see the definition for why a direct
     // setVisible() in a click handler is a bug on the companion surface.
     void toggleHudOnActiveSurface(class BaseHud* hud);
-    void handleHudToggleClick(const ClickRegion& region);
+    // The on/offs more than one place draws: a HUD's Visible and Title, and the
+    // switches a tab's own row and the sidebar share (settings_hud_tabbar.cpp).
+    CycleControl hudVisibleToggle(BaseHud* hud);
+    static CycleControl hudTitleToggle(BaseHud* hud);
+    CycleControl updateCheckToggle();
 public:
     // The lists a HUD's look row picks from (settings_controls.cpp): its texture
     // variants, its panel-theme override, and a pack HUD's installed packs.
     static CycleControl textureCycle(BaseHud* hud);
     static CycleControl themeOverrideCycle(BaseHud* hud);
     static CycleControl packCycle(BaseHud* hud);
-    static void stepCycle(const CycleControl& c, bool forward);
-    // One arrow step of the gamepad's / pit board's pack row. PUBLIC so
-    // test_hooks.cpp can drive the row a player reaches (asset_pack_test.cpp):
-    // widget state no control reaches is invisible through the widgets alone.
-    void cycleGamepadPack(bool forward);
-    void cyclePitboardPack(bool forward);
+    // Appearance's font and colour lists (settings_tab_appearance.cpp). Public,
+    // like packCycle, so test_hooks.cpp steps the list a player picks from.
+    static CycleControl fontCycle(FontCategory category);
+    static CycleControl colorCycle(ColorSlot slot);
+    // By value: running a control can rebuild the menu, which destroys the
+    // descriptor it came from (handleControlRegion has the why).
+    static void stepCycle(CycleControl c, bool forward);
 private:
-    void handleTitleToggleClick(const ClickRegion& region);
     void handleTabClick(const ClickRegion& region);
     void handleCloseButtonClick();
     const char* getTabName(int tabIndex) const;  // a tab's registry name, English: matched and stored
@@ -1131,21 +1006,17 @@ private:
     };
     // Rows are in VISUAL ORDER - the tab-list render loop iterates this table
     // directly, so row position = position in the tab column. The negative
-    // TAB_SECTION_* / TAB_GROUP rows render the section and group headers.
+    // TAB_SECTION_* rows render the section headers.
     static const TabDescriptor s_tabRegistry[];
     static const TabDescriptor* findTabDescriptor(int tabId);
 
     static constexpr int TAB_SECTION_GLOBAL = -1;    // s_tabRegistry section markers
     static constexpr int TAB_SECTION_PROFILE = -2;   // (negative = not a real tab)
-    // A "More" group (tab rows up to the next marker): one sidebar row opening TAB_MORE.
-    static constexpr int TAB_GROUP = -3;
-    static constexpr uint32_t GROUP_HEADER = 1;   // a TAB region's flagBit on a More row
-    static int groupRowOf(int tabId);   // the owning TAB_GROUP row's index, or -1
-    void addBackButton(SettingsLayoutContext& ctx);   // under a More tab's content
-    int moreGroupTabs(int* tabs, int cap, int* groupRow) const;   // what the More page lists
     // Whether the tab's row has an on/off toggle; its state goes to *enabled.
     bool tabToggleState(int tabId, BaseHud* tabHud, bool* enabled) const;
-    ClickRegion tabToggleRegion(int tabId, BaseHud* tabHud, float x, float y, float w, float h) const;  // its region
+    CycleControl tabToggleControl(int tabId, BaseHud* tabHud);   // the switch itself
+    // Registers an on/off for this rebuild and returns its click region (TOGGLE).
+    ClickRegion toggleRegion(const CycleControl& control, float x, float y, float w, float h);
     const char* tabIconName(int tabId, BaseHud* tabHud) const;                             // identity icon
 
     // Per-tab custom reset bodies (referenced by s_tabRegistry rows; the simple
@@ -1169,21 +1040,8 @@ private:
 
     // Check if point is inside a clickable region
     bool isPointInRect(float x, float y, float rectX, float rectY, float width, float height) const;
-
-    // Settings panel layout constants (character widths for monospace text).
-    // The tunable ones live in core/layout_metrics.h, which derives the content and
-    // tooltip widths from them; the ones below are fixed by the glyphs they measure
-    // ("[X]" is three characters in every theme), so they stay compiled in.
-
-    // Settings UI element dimensions (character widths)
-    static constexpr int CHECKBOX_WIDTH = 4;            // "[ ]" or "[X]"
-    static constexpr int BUTTON_WIDTH = 3;              // "[-]" or "[+]"
-    static constexpr int CHECKBOX_LABEL_SMALL = 12;     // "Visible" width
-    static constexpr int CHECKBOX_LABEL_MEDIUM = 15;    // "Show Title" width
-    static constexpr int CHECKBOX_LABEL_LARGE = 20;     // "Show Background" width
-    static constexpr int CHECKBOX_CLICKABLE = 40;       // Clickable area for data checkboxes
-    static constexpr int SCALE_LABEL_WIDTH = 14;        // "Scale: 0.00" width
-    static constexpr int SCALE_BUTTON_GAP = 4;          // Gap between scale label and buttons
+    int hoverRegionAt(float x, float y) const;
+    int controlUnderRow(int hovered, float x, float y) const;
 
     // HUD references (non-owning pointers)
     IdealLapHud* m_idealLap;
@@ -1261,7 +1119,12 @@ private:
     int m_cachedYouTubeStatus = -1;  // Stream Chat tab: last YouTube status drawn (live refresh)
     // Which text field the running TEXT capture belongs to: the commit in
     // update() sends the typed text to that field's channel.
-    enum class TextField : uint8_t { NONE, TWITCH_CHANNEL, YOUTUBE_CHANNEL, FIND };
+    enum class TextField : uint8_t { NONE, TWITCH_CHANNEL, YOUTUBE_CHANNEL, FIND, WEB_PORT };
+#if GAME_HAS_HTTP_SERVER
+    void commitWebPort(const std::string& text);   // settings_tab_general.cpp
+    static void renderWebPortRow(SettingsLayoutContext& ctx, bool serverEnabled, bool available);
+#endif
+    static void renderGeneralIntegrations(SettingsLayoutContext& ctx, ColorConfig& colorConfig);
     TextField m_textField = TextField::NONE;
     SettingsFind::State m_find;   // the Find box: index, query, hits (settings_hud_find.cpp)
     SettingsOutline::State m_outline; SettingsOutline::HtmlUiView m_htmlUi;   // settings_hud_html_ui.cpp
@@ -1320,15 +1183,16 @@ public:
         TAB_ACHIEVEMENTS = 29, // Achievements (global: lifetime numbers as tiered progress)
         TAB_STREAM_CHAT = 30,       // "Stream Chat": (global: Twitch + YouTube channels, the chat HUD)
         TAB_DELTA_TRACE = 31,  // Delta Trace HUD (gap to a reference lap across the lap)
-        TAB_MORE = 32,         // A section's More page (hidden; its sidebar row opens it)
-        TAB_DASH = 33,         // Dash (one card stepping through pages)
-        TAB_FIND = 34,         // Find results (hidden; the title band's Find box opens it)
-        TAB_DECKS = 35,       // Decks (a row per deck, and their Style)
-        TAB_COUNT = 36
+        TAB_DASH = 32,         // Dash (one card stepping through pages)
+        TAB_FIND = 33,         // Find results (hidden; the title band's Find box opens it)
+        TAB_DECKS = 34,       // Decks (a row per deck, and their Style)
+        TAB_COUNT = 35
     };
 private:
     int m_activeTab;
-    int m_moreGroupRow = -1;   // the More row last clicked; -1 = none (see moreGroupTabs)
+    // The tab the sidebar's Session list last brought into view; -1 after show(),
+    // so opening the menu shows the open tab's row (buildTabBar).
+    int m_sidebarRevealedTab = -1;
 
     // Mark settings dirty after a settings-panel edit (always, so the Save button reflects
     // unsaved changes in manual mode too). The write waits for leave-track or Save.
@@ -1342,6 +1206,11 @@ private:
 
     // Hover tracking for button backgrounds
     int m_hoveredRegionIndex;  // -1 = none hovered
+    // The control under the pointer when a row's tooltip region won the hover
+    // (it is pushed first and covers the row): a table's inline tick box sits
+    // inside such a row and lights from this, while the row keeps its band and
+    // description. Equal to m_hoveredRegionIndex when no row region is in front.
+    int m_hoveredControlIndex = -1;
     int m_hoveredHotkeyRow;    // -1 = none, index into m_hotkeyCells of the hovered binding
     enum class HotkeyColumn { NONE, KEYBOARD, CONTROLLER };
     HotkeyColumn m_hoveredHotkeyColumn;  // Which field of that binding is hovered
@@ -1376,16 +1245,9 @@ private:
     int m_cachedUpdateCheckerStatus;
     int m_cachedUpdateDownloaderState;
 
-    // Hold-to-repeat acceleration for click regions
-    int m_holdRegionIndex;         // Index of region being held (-1 = none)
-    int m_holdRepeatCount;         // Number of repeats fired so far
-    bool m_holdSavePending;        // True if auto-save needed when hold ends
-    std::chrono::steady_clock::time_point m_holdStartTime{};   // When the button was first pressed
-    std::chrono::steady_clock::time_point m_holdLastRepeat{};  // When the last repeat fired
-
-    // Click-on-release for non-repeatable buttons/toggles: a press arms the region, the
-    // action fires on release only if the cursor is still over it (so a press can be
-    // aborted by sliding off). Repeatable steppers still fire on press + hold-repeat.
+    // Click-on-release: a press arms the region, the action fires on release only
+    // if the cursor is still over it (so a press can be aborted by sliding off).
+    // A slider is the exception: its press starts a drag (handleControlPress).
     bool m_leftPressArmed = false;
     // The left press that OPENED the menu (a click on the Dash's message, the
     // achievement card, the Toggles strip) is not one on the menu: set by show()
@@ -1396,57 +1258,6 @@ private:
     float m_pressY = 0.0f;
     // Index of the clickable region at (x,y), skipping TOOLTIP_ROW; -1 if none.
     int findClickRegionAt(float x, float y) const;
-
-    // Returns true if a click region type supports hold-to-repeat
-    static bool isRepeatableRegionType(ClickRegion::Type type);
-    // The region's type repeats, and a cycle's own descriptor allows it.
-    bool isRepeatableRegion(const ClickRegion& region) const;
-
-    // Returns step multiplier for hold-to-repeat acceleration:
-    // repeats 0-5: 1x (1%), repeats 6-15: 5x (5%), repeats 16+: 10x (10%)
-    int getHoldStepMultiplier() const {
-        if (m_holdRepeatCount < 6) return 1;
-        if (m_holdRepeatCount < 16) return 5;
-        return 10;
-    }
-
-    // Apply accelerated step to a float value and snap to the nearest step multiple.
-    // Produces clean sequences like: 1,2,3,4,5,10,15,20,25,30,40,50,60...
-    float applyAcceleratedStep(float current, float baseStep, bool increase) const {
-        int mult = getHoldStepMultiplier();
-        float step = baseStep * mult;
-        float raw = current + (increase ? step : -step);
-        // Snap to nearest multiple of step for clean round numbers
-        return std::round(raw / step) * step;
-    }
-
-    // Step a wrapping integer cycle (durations, etc.) with hold-acceleration.
-    // The hold multiplier accelerates the step, but the result is clamped to
-    // [lo, hi] so a fast hold can't overshoot a bound; pressing again while
-    // already sitting on a bound wraps to the far end (preserving the cycle feel).
-    int applyAcceleratedWrap(int current, int baseStep, int lo, int hi, bool increase) const {
-        int step = baseStep * getHoldStepMultiplier();
-        if (increase) {
-            if (current >= hi) return lo;                 // at top -> wrap to bottom
-            int next = current + step;
-            return next > hi ? hi : next;                 // accelerate, clamp at top
-        } else {
-            if (current <= lo) return hi;                 // at bottom -> wrap to top
-            int next = current - step;
-            return next < lo ? lo : next;                 // accelerate, clamp at bottom
-        }
-    }
-
-    // Step a clamped integer count control (rows, events, ...) with hold-acceleration.
-    // The integer analog of applyAcceleratedStep, but it simply clamps to [lo, hi]
-    // with no wrap and no grid snapping (every integer in range is a valid count).
-    int applyAcceleratedClamp(int current, int baseStep, int lo, int hi, bool increase) const {
-        int step = baseStep * getHoldStepMultiplier();
-        int next = current + (increase ? step : -step);
-        if (next < lo) next = lo;
-        if (next > hi) next = hi;
-        return next;
-    }
 
 #if defined(MXBMRP3_TEST_BUILD)
     void recordTestAnchors(const PanelPlan& plan, const PanelBox::ColumnGeom& sideCol, const PanelBox::ColumnGeom& mainCol, float leftColumnX, float controlX, const SettingsLayoutContext& layoutCtx);
@@ -1464,20 +1275,23 @@ private:
     int m_testContentRegionBegin = 0;
     int testPerturbWalk(int only, bool alternate, std::string* idOut, bool landed = false);
     bool testPerturbRegion(size_t i, bool alternate);
+    void testSlideTo(size_t i, float fraction);   // press a slider there and release
+    void testPickEntry(size_t i, int pick);       // open a dropdown and click an entry
     // See testContentColumnX().
     float m_testLabelX = 0.0f;
     float m_testControlX = 0.0f;
+    float m_testCharWidth = 0.0f;
     float m_testRowRightX = 0.0f;
-    // Rows built without a tooltip id, as "tab: label" (addRowTooltip).
+    // Rows built without a tooltip id, as "tab: label" (addRowTooltip), and
+    // choice rows whose list names no entries, so no dropdown opens (addChoiceField).
     std::vector<std::string> m_testUntippedRows;
 #endif
 
     std::vector<ClickRegion> m_clickRegions;
 
-    // Descriptors referenced by ClickRegion::steppedIndex / cycleIndex, rebuilt in
-    // lockstep with m_clickRegions (rebuildRenderData / hide), never touched per
-    // frame - see SteppedControl, CycleControl and settings_controls.h.
-    std::vector<SteppedControl> m_steppedControls;
+    // Descriptors referenced by ClickRegion::cycleIndex / steppedIndex (m_sliders,
+    // below), rebuilt in lockstep with m_clickRegions (rebuildRenderData / hide),
+    // never touched per frame - see CycleControl and settings_controls.h.
     std::vector<CycleControl> m_cycleControls;
     // Counts the menu's openings: a tab that reads something too heavy to read
     // per rebuild (the Spotter's packs and SAPI voices) reads it once per open.
@@ -1490,6 +1304,4 @@ private:
     void updateScrolls(float cursorX, float cursorY, bool cursorValid, bool leftHeld);
     void updateSliderDrag(float cursorX, bool pressed); void endSliderDrag(); void handleControlRegion(const ClickRegion& region); void buildDropdownPopup(float l, float t, float r, float b);
 
-    // Tooltip ID for a click region type on the active tab ("" when none)
-    static const char* getTooltipIdForRegion(ClickRegion::Type type, int activeTab);
 };

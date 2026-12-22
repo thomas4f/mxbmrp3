@@ -36,10 +36,10 @@ BaseHud* SettingsHud::renderTabDirector(SettingsLayoutContext& ctx) {
     // Side by side (beginColumns) here and in every section below: short labels
     // and short values, so two columns take half the rows. ---
     ctx.addSectionHeading(TR("Director"));
-    ctx.beginColumns(2, 6);
-    ctx.addToggleControl(TR("Enabled"), on,
-        SettingsHud::ClickRegion::DIRECTOR_ENABLE_TOGGLE, nullptr,
-        nullptr, 0, true, "director.enabled");
+    ctx.addToggleControl(TR("Enabled"),
+        ctx.parent->tabToggleControl(TAB_DIRECTOR, nullptr),
+        true, "director.enabled");
+    ctx.beginColumns(2, 5);
 
     // The numbers are sliders over the manager's own setters (which clamp). A
     // range whose Off sits one step below its low end (Max shot, Onboard every)
@@ -132,29 +132,29 @@ BaseHud* SettingsHud::renderTabDirector(SettingsLayoutContext& ctx) {
     //     Follow battles (x2.0) > Follow drops (x1.6) > Follow lappers (x1.2).
     // A new story slots in by its score. ---
     ctx.addSectionHeading(TR("Stories"));
-    ctx.beginColumns(2, 7);
+    ctx.beginToggles(7);
 
-    ctx.addToggleControl(TR("Incidents"), director.getFollowIncidents(),
-        SettingsHud::ClickRegion::DIRECTOR_FOLLOW_INCIDENTS, nullptr,
-        nullptr, 0, on, "director.follow_incidents");
-    ctx.addToggleControl(TR("Fastest lap"), director.getFollowFastestLap(),
-        SettingsHud::ClickRegion::DIRECTOR_FOLLOW_FASTEST, nullptr,
-        nullptr, 0, on, "director.follow_fastest");
-    ctx.addToggleControl(TR("Fastest sectors"), director.getFollowPace(),
-        SettingsHud::ClickRegion::DIRECTOR_FOLLOW_PACE, nullptr,
-        nullptr, 0, on, "director.follow_pace");
-    ctx.addToggleControl(TR("Finish lock"), director.getFinishLock(),
-        SettingsHud::ClickRegion::DIRECTOR_FINISH_LOCK, nullptr,
-        nullptr, 0, on, "director.finish_lock");
-    ctx.addToggleControl(TR("Overtakes"), director.getCatchOvertakes(),
-        SettingsHud::ClickRegion::DIRECTOR_CATCH_OVERTAKES, nullptr,
-        nullptr, 0, on, "director.catch_overtakes");
-    ctx.addToggleControl(TR("Battles"), director.getFollowBattles(),
-        SettingsHud::ClickRegion::DIRECTOR_FOLLOW_BATTLES, nullptr,
-        nullptr, 0, on, "director.follow_battles");
-    ctx.addToggleControl(TR("Drops"), director.getFollowDrops(),
-        SettingsHud::ClickRegion::DIRECTOR_FOLLOW_DROPS, nullptr,
-        nullptr, 0, on, "director.follow_drops");
+    ctx.addToggleControl(TR("Incidents"),
+        SettingsHud::CycleControl::onOff(&director, &DirectorManager::getFollowIncidents, &DirectorManager::setFollowIncidents),
+        on, "director.follow_incidents");
+    ctx.addToggleControl(TR("Fastest lap"),
+        SettingsHud::CycleControl::onOff(&director, &DirectorManager::getFollowFastestLap, &DirectorManager::setFollowFastestLap),
+        on, "director.follow_fastest");
+    ctx.addToggleControl(TR("Fastest sectors"),
+        SettingsHud::CycleControl::onOff(&director, &DirectorManager::getFollowPace, &DirectorManager::setFollowPace),
+        on, "director.follow_pace");
+    ctx.addToggleControl(TR("Finish lock"),
+        SettingsHud::CycleControl::onOff(&director, &DirectorManager::getFinishLock, &DirectorManager::setFinishLock),
+        on, "director.finish_lock");
+    ctx.addToggleControl(TR("Overtakes"),
+        SettingsHud::CycleControl::onOff(&director, &DirectorManager::getCatchOvertakes, &DirectorManager::setCatchOvertakes),
+        on, "director.catch_overtakes");
+    ctx.addToggleControl(TR("Battles"),
+        SettingsHud::CycleControl::onOff(&director, &DirectorManager::getFollowBattles, &DirectorManager::setFollowBattles),
+        on, "director.follow_battles");
+    ctx.addToggleControl(TR("Drops"),
+        SettingsHud::CycleControl::onOff(&director, &DirectorManager::getFollowDrops, &DirectorManager::setFollowDrops),
+        on, "director.follow_drops");
     ctx.endColumns();
     // Follow lappers is INI-ONLY ([Director] followLappers=), like the tab's other
     // omissions: this tab was overflowing the panel and the lapper story is the one
@@ -232,11 +232,10 @@ BaseHud* SettingsHud::renderTabDirector(SettingsLayoutContext& ctx) {
     // --- Manual control: how the caster takes over and hands back (takeover first).
     // Last, below the cameras - it's the least-touched section. ---
     ctx.addSectionHeading(TR("Manual Control"));
-    ctx.beginColumns(2, 2);
-
-    ctx.addToggleControl(TR("Pad takeover"), director.getGamepadTakeover(),
-        SettingsHud::ClickRegion::DIRECTOR_GAMEPAD_TAKEOVER, nullptr,
-        nullptr, 0, on, "director.gamepad_takeover");
+    ctx.addToggleControl(TR("Pad takeover"),
+        SettingsHud::CycleControl::onOff(&director, &DirectorManager::getGamepadTakeover, &DirectorManager::setGamepadTakeover),
+        on, "director.gamepad_takeover");
+    ctx.beginColumns(2, 1);
 
     const int resume = director.getManualResumeSec();
     if (resume <= 0) snprintf(buf, sizeof(buf), "%s", TR("Off"));

@@ -185,6 +185,7 @@ const std::vector<SettingsManager::GlobalSectionSerializer>& SettingsManager::gl
         {"Display",       &SettingsManager::writeDisplaySettings,       &SettingsManager::applyDisplayLine},
         {"Colors",        &SettingsManager::writeColorsSettings,        &SettingsManager::applyColorsLine},
         {"Fonts",         &SettingsManager::writeFontsSettings,         &SettingsManager::applyFontsLine},
+        {"Presets",       &SettingsManager::writePresetsSettings,       &SettingsManager::applyPresetsLine},
         {"Rumble",        &SettingsManager::writeRumbleSettings,        &SettingsManager::applyRumbleLine},
         {"HelmetOverlay", &SettingsManager::writeHelmetOverlaySettings, &SettingsManager::applyHelmetOverlayLine},
         {"Spotter",       &SettingsManager::writeSpotterSettings,       &SettingsManager::applySpotterLine},
@@ -228,7 +229,7 @@ void SettingsManager::writeGeneralSettings(std::ostream& out, [[maybe_unused]] c
     out << "pbScope=" << pbScopeToString(UiConfig::getInstance().getPBScope()) << "\n";
     out << "defaultReference=" << UiConfig::getInstance().getDefaultReference() << "\n";
     out << "defaultFreeze=" << UiConfig::getInstance().getDefaultFreezeMs() << "\n";
-    out << "liveUpdates=" << static_cast<int>(UiConfig::getInstance().getLiveUpdates()) << "\n";
+    out << "liveUpdates=" << (UiConfig::getInstance().getLiveUpdates() ? 1 : 0) << "\n";
 #if GAME_HAS_RECORDS_PROVIDER
     out << "recordsAutoFetch=" << (hudManager.getRecordsHud().m_bAutoFetch ? 1 : 0) << "\n";
     out << "recordsProvider=" << dataProviderToString(hudManager.getRecordsHud().m_provider) << "\n";
@@ -316,9 +317,9 @@ void SettingsManager::applyGeneralLine(const std::string& key, const std::string
         } else if (key == "defaultFreeze") {
             UiConfig::getInstance().setDefaultFreezeMs(std::stoi(value));
         } else if (key == "liveUpdates") {
-            const int v = std::stoi(value);
-            UiConfig::getInstance().setLiveUpdates(v >= 0 && v < static_cast<int>(LiveUpdates::COUNT)
-                                                       ? static_cast<LiveUpdates>(v) : LiveUpdates::OFF);
+            // Any non-zero is on: 1 and 2 were Gaps and Gaps+order before the
+            // two merged into one box, and both mean "live" now.
+            UiConfig::getInstance().setLiveUpdates(std::stoi(value) != 0);
         }
 #if GAME_HAS_RECORDS_PROVIDER
         else if (key == "recordsAutoFetch") {
@@ -689,7 +690,6 @@ void SettingsManager::writeDisplaySettings(std::ostream& out, const HudManager& 
     out << "shortTimeFormat=" << (PluginData::getInstance().isShortTimeFormat() ? 1 : 0) << "\n";
     out << "dropShadow=" << (UiConfig::getInstance().getDropShadow() ? 1 : 0) << "\n";
     out << "uiScale=" << UiConfig::getInstance().getUiScale() << "\n";
-    out << "titleIcons=" << (UiConfig::getInstance().getTitleIcons() ? 1 : 0) << "\n";
     out << "motion=" << motionLevelToString(UiConfig::getInstance().getMotion()) << "\n";
     out << "glow=" << (UiConfig::getInstance().getGlow() ? 1 : 0) << "\n";
     // INI-only: the glow's look, as scales on every light's own tuning (0-3).
@@ -764,8 +764,6 @@ void SettingsManager::applyDisplayLine(const std::string& key, const std::string
             PluginData::getInstance().setShortTimeFormat(std::stoi(value) != 0);
         } else if (key == "dropShadow") {
             UiConfig::getInstance().setDropShadow(std::stoi(value) != 0);
-        } else if (key == "titleIcons") {
-            UiConfig::getInstance().setTitleIcons(std::stoi(value) != 0);
         } else if (key == "motion") {
             UiConfig::getInstance().setMotion(stringToMotionLevel(value));
         } else if (key == "glow") {

@@ -1,25 +1,21 @@
 // ============================================================================
 // tests/integration/tests/settings_click_test.cpp
-// The settings-menu CLICK path, headless. Until now the converted stepped
-// controls (SteppedControl descriptors, commits 9c9929c/d276b3e + the closing
-// pass) were verified in-game only — the harness can't synthesize OS mouse
-// input. The MXBMRP3_Test_SettingsClickStepped seam routes a click through the
-// REAL path (handleClick: hit-test over m_clickRegions -> dispatchRegion ->
-// applySteppedControl) at a built region's center, with the hold-repeat
-// counter forced so the acceleration tiers are drivable.
+// The settings-menu CLICK path, headless. The harness can't synthesize OS mouse
+// input, so two seams drive the real paths: MXBMRP3_Test_SettingsStepSlider
+// presses a slider's track where its next value sits and releases
+// (handleControlPress -> updateSliderDrag), and MXBMRP3_Test_SettingsPickDropdown
+// opens a dropdown and clicks an entry of its list (handleClick on the box, then
+// on the DROPDOWN_OPTION).
 //
-// Invariants pinned (each is a distinct descriptor behavior):
-//  1. clampInt + acceleration: GapBar Width steps 1% per click, x10 when held
-//     past the second accel tier, and CLAMPS at the 400% max (no wrap).
-//  2. The modernized GapBar Range (user-approved UX change): 250ms steps over
-//     the unchanged 1000-5000ms bounds, accelerated, clamped.
-//  3. FIXED_INT: the Records count steps exactly +/-1 per click EVEN WHEN the
-//     hold counter says x10 — the non-accelerated kind must ignore the tier.
-//  4. Values changed by clicks persist through the real save path (the INI is
-//     the black-box output, same idiom as the persist/defer tests).
+// Invariants pinned:
+//  1. A slider moves on its own grid: GapBar Width by 1%, Range by 250 ms over
+//     Auto..5000 ms, the Records count by 1, and it CLAMPS at both ends.
+//  2. A dropdown pick sets that entry, wrapping past either end of the list.
+//  3. Values changed through either path persist through the real save path
+//     (the INI is the black-box output, same idiom as the persist/defer tests).
 //
-// GapBar stepped layout order (settings_tab_gap_bar.cpp registration order):
-//   0 = Width, 1 = Range, 2 = Freeze, 3 = Marker scale.
+// GapBar slider layout order (settings_tab_gap_bar.cpp registration order):
+//   Opacity, Scale (kStd), then Width, Range, Freeze, Marker scale.
 // ============================================================================
 #include "doctest.h"
 #include "integration_main.h"
@@ -85,12 +81,12 @@ static std::string iniStr(const char* path, const std::string& section, const st
 
 // labelMode's ordinal, read back from its NAME. The gap bar used to write this key
 // as a bare int and now writes the name Map and Radar always wrote (one enum, one
-// spelling -- see stringToLabelMode); the cycle assertions below are about stepping
+// spelling -- see stringToLabelMode); the dropdown assertions below are about picking
 // and wrapping, so they keep their modular arithmetic and this does the translation.
 // -1 for an unknown or absent value, which fails the REQUIRE below rather than
 // quietly reading as NONE.
-// Every HUD tab opens with the standard Opacity and Scale sliders, which are
-// stepped controls too, so a tab's own steppers start at this index.
+// Every HUD tab opens with the standard Opacity and Scale sliders, so a tab's
+// own sliders start at this index.
 static const int kStd = 2;
 
 // The Gap Bar's Reference cycle position from the saved key: Default (written
@@ -110,7 +106,7 @@ static int iniLabelMode(const char* path, const std::string& section) {
     return -1;
 }
 
-TEST_CASE("settings clicks: stepped controls step, accelerate, clamp, and persist") {
+TEST_CASE("settings clicks: sliders step on their grid, clamp, and persist") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup(SAVE);
@@ -120,11 +116,9 @@ TEST_CASE("settings clicks: stepped controls step, accelerate, clamp, and persis
     host.setActiveTab("Gap Bar");
     host.draw();
 
-    // Six stepped controls on this tab, up and down arrows for each: the
-    // standard Opacity and Scale lead (kStd), then Width, Range, Freeze and
+    // The standard Opacity and Scale lead (kStd), then Width, Range, Freeze and
     // Marker scale.
-    REQUIRE(host.steppedCount(true) == kStd + 4);
-    REQUIRE(host.steppedCount(false) == kStd + 4);
+    REQUIRE(host.sliderCount() == kStd + 4);
 
     // Baseline from the real save path.
     host.save();
@@ -133,62 +127,62 @@ TEST_CASE("settings clicks: stepped controls step, accelerate, clamp, and persis
     REQUIRE(width0 >= 50);
     REQUIRE(range0 == 750);   // GapBarHud::RANGE_AUTO, the default
 
-    // --- 1. Width (index kStd, clampInt, 1% step, accelerated) -----------------
-    REQUIRE(host.clickStepped(kStd, /*up=*/true));                    // +1
-    REQUIRE(host.clickStepped(kStd, /*up=*/true, /*holdRepeats=*/16)); // +10 (x10 tier)
+    // --- 1. Width (index kStd, 1% grid) ---------------------------------------
+    REQUIRE(host.stepSlider(kStd, /*up=*/true));
+    REQUIRE(host.stepSlider(kStd, /*up=*/true));
     host.save();
-    CHECK(iniInt(INI, "GapBarHud", "barWidth") == width0 + 11);
+    CHECK(iniInt(INI, "GapBarHud", "barWidth") == width0 + 2);
 
-    // Clamp at the 400% max: hammer accelerated ups, then verify the ceiling
-    // holds and a single down steps back off it.
-    for (int i = 0; i < 60; ++i) host.clickStepped(kStd, true, 16);
+    // Clamp at the 400% max: step past it, then verify the ceiling holds and a
+    // single down steps back off it.
+    for (int i = 0; i < 400; ++i) host.stepSlider(kStd, true);
     host.save();
     CHECK(iniInt(INI, "GapBarHud", "barWidth") == 400);
-    REQUIRE(host.clickStepped(kStd, /*up=*/false));
+    REQUIRE(host.stepSlider(kStd, /*up=*/false));
     host.save();
     CHECK(iniInt(INI, "GapBarHud", "barWidth") == 399);
 
-    // --- 2. Range (index kStd + 1): the modernized 250ms accelerated stepper -------
+    // --- 2. Range (index kStd + 1): 250 ms over Auto..5000 ms ------------------
     // Auto is the step below 1s: down from it clamps, up from it is 1s.
-    host.clickStepped(kStd + 1, /*up=*/false);
+    host.stepSlider(kStd + 1, /*up=*/false);
     host.save();
     CHECK(iniInt(INI, "GapBarHud", "gapRange") == range0);         // clamped at Auto
-    REQUIRE(host.clickStepped(kStd + 1, /*up=*/true));                    // +250
+    REQUIRE(host.stepSlider(kStd + 1, /*up=*/true));
     host.save();
     CHECK(iniInt(INI, "GapBarHud", "gapRange") == 1000);
-    for (int i = 0; i < 20; ++i) host.clickStepped(kStd + 1, true, 16);   // accelerate to the cap
+    for (int i = 0; i < 20; ++i) host.stepSlider(kStd + 1, true);
     host.save();
     CHECK(iniInt(INI, "GapBarHud", "gapRange") == 5000);           // clamped, not wrapped
-    REQUIRE(host.clickStepped(kStd + 1, /*up=*/false));
+    REQUIRE(host.stepSlider(kStd + 1, /*up=*/false));
     host.save();
     CHECK(iniInt(INI, "GapBarHud", "gapRange") == 4750);
 
-    // --- 3. Records count (FIXED_INT): +/-1 per click, NEVER accelerates ----
+    // --- 3. Records count: whole steps of 1 ------------------------------------
     host.setActiveTab("Records");
     host.draw();
-    REQUIRE(host.steppedCount(true) == kStd + 1);
+    REQUIRE(host.sliderCount() == kStd + 1);
     host.save();
     const int recs0 = iniInt(INI, "RecordsHud", "recordsToShow");
     REQUIRE(recs0 >= 3);
-    REQUIRE(host.clickStepped(kStd, /*up=*/true, /*holdRepeats=*/16)); // held: still +1
-    REQUIRE(host.clickStepped(kStd, /*up=*/true));                     // +1
+    REQUIRE(host.stepSlider(kStd, /*up=*/true));
+    REQUIRE(host.stepSlider(kStd, /*up=*/true));
     host.save();
     CHECK(iniInt(INI, "RecordsHud", "recordsToShow") == recs0 + 2);
 
     // Out-of-range index is a clean miss, not a crash.
-    CHECK_FALSE(host.clickStepped(99, true));
+    CHECK_FALSE(host.stepSlider(99, true));
 
     host.shutdown();
 }
 
 // ============================================================================
-// The shared CYCLE controls (CycleControl descriptors): plain mod-N enum/mode
-// cycles converted from dedicated enum pairs. Pinned through the real click
-// path on the Gap Bar tab, which carries six of them in layout order:
-//   cycle 0 = Reference (N=4, Default first), 1 = Splits (N=2),
-//   2 = Mode (marker mode, N=4), 3 = Marker colors (N=3), 4 = Marker icon,
-//   5 = Marker labels (N=4). Wrap is asserted in BOTH directions,
-// and persistence goes through the real save path like the stepped test above.
+// The dropdowns (CycleControl descriptors), picked through the real click path
+// on the Gap Bar tab, which carries four live ones in layout order:
+//   0 = Reference (N=5, Default first), 1 = Mode (marker mode, N=4),
+//   2 = Marker colors (N=3), 3 = Marker labels (N=4).
+// Marker icon has nothing to pick in the test install (no icons), so it draws
+// greyed with no list. Splits is a tick box. The pick wraps in BOTH directions, and persistence goes
+// through the real save path like the slider test above.
 // ============================================================================
 // (Reuses the runner-created save dir - the runner pre-creates only
 // SAVE_ROOT/<test-name>, and the assertions below are relative to the freshly
@@ -196,7 +190,7 @@ TEST_CASE("settings clicks: stepped controls step, accelerate, clamp, and persis
 static const char* SAVE_CYCLE = SAVE;
 static const char* INI_CYCLE  = INI;
 
-TEST_CASE("settings clicks: cycle controls wrap both directions and persist") {
+TEST_CASE("settings clicks: dropdown picks wrap both directions and persist") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup(SAVE_CYCLE);
@@ -209,10 +203,14 @@ TEST_CASE("settings clicks: cycle controls wrap both directions and persist") {
     host.showSettings(true);
     host.draw();
 
-    // Six cycle controls on this tab, arrows both sides: Reference, Splits,
-    // Mode, Marker colors, Marker icon, Marker labels.
-    REQUIRE(host.cycleCount(true) == 6);
-    REQUIRE(host.cycleCount(false) == 6);
+    // Live dropdowns on this tab: Reference, Mode, Marker colors, Marker icon,
+    // Marker labels. Marker icon is a list only where the install has shape
+    // icons to pick from, which depends on what earlier gates left in the shared
+    // test install, so Labels is found as the LAST one. Splits is a tick box,
+    // clicked by its row below.
+    const int count = host.dropdownCount();
+    REQUIRE((count == 4 || count == 5));
+    const int labels = count - 1;
 
     host.save();
     const int ref0    = iniRefState(INI_CYCLE, "GapBarHud");
@@ -222,71 +220,74 @@ TEST_CASE("settings clicks: cycle controls wrap both directions and persist") {
     REQUIRE(marker0 >= 0);
     REQUIRE(label0 >= 0);
 
-    // --- Marker labels (index 5, N=4): full forward wrap ---------------------
-    REQUIRE(host.clickCycle(5, /*up=*/true));
+    // --- Marker labels (the last dropdown, N=4): full forward wrap ---------------------
+    REQUIRE(host.pickDropdown(labels, /*up=*/true));
     host.save();
     CHECK(iniLabelMode(INI_CYCLE, "GapBarHud") == (label0 + 1) % 4);
-    for (int i = 0; i < 3; ++i) REQUIRE(host.clickCycle(5, true));
+    for (int i = 0; i < 3; ++i) REQUIRE(host.pickDropdown(labels, true));
     host.save();
     CHECK(iniLabelMode(INI_CYCLE, "GapBarHud") == label0);   // wrapped home
 
     // Backward from the base value wraps through the top end.
-    REQUIRE(host.clickCycle(5, /*up=*/false));
+    REQUIRE(host.pickDropdown(labels, /*up=*/false));
     host.save();
     CHECK(iniLabelMode(INI_CYCLE, "GapBarHud") == (label0 + 3) % 4);
-    REQUIRE(host.clickCycle(5, /*up=*/true));                       // back home
+    REQUIRE(host.pickDropdown(labels, /*up=*/true));                       // back home
     host.save();
     CHECK(iniLabelMode(INI_CYCLE, "GapBarHud") == label0);
 
-    // --- Mode (index 2, N=4): one step each way is symmetric -----------------
-    REQUIRE(host.clickCycle(2, true));
+    // --- Mode (index 1, N=4): one step each way is symmetric -----------------
+    REQUIRE(host.pickDropdown(1, true));
     host.save();
     CHECK(iniInt(INI_CYCLE, "GapBarHud", "markerMode") == (marker0 + 1) % 4);
-    REQUIRE(host.clickCycle(2, false));
+    REQUIRE(host.pickDropdown(1, false));
     host.save();
     CHECK(iniInt(INI_CYCLE, "GapBarHud", "markerMode") == marker0);
 
-    // --- Splits (index 1, N=2): On <-> Off, either direction ----------------
+    // --- Splits (a tick box): a click on its row flips it, a second flips back
     const int splits0 = iniInt(INI_CYCLE, "GapBarHud", "showSplits");
     REQUIRE(splits0 >= 0);
-    REQUIRE(host.clickCycle(1, true));
+    float sx = 0.0f, sy = 0.0f;
+    REQUIRE(host.settingsRegionCenter("gap_bar.splits", &sx, &sy));
+    host.clickAt(sx, sy);
     host.save();
     CHECK(iniInt(INI_CYCLE, "GapBarHud", "showSplits") == 1 - splits0);
-    REQUIRE(host.clickCycle(1, false));
+    host.draw();
+    host.clickAt(sx, sy);
     host.save();
     CHECK(iniInt(INI_CYCLE, "GapBarHud", "showSplits") == splits0);
 
     // --- Reference (index 0, N=5): Default / Session PB / All-time / Last lap / Server best
-    REQUIRE(host.clickCycle(0, true));
+    REQUIRE(host.pickDropdown(0, true));
     host.save();
     CHECK(iniRefState(INI_CYCLE, "GapBarHud") == (ref0 + 1) % 5);
-    for (int i = 0; i < 4; ++i) REQUIRE(host.clickCycle(0, true));
+    for (int i = 0; i < 4; ++i) REQUIRE(host.pickDropdown(0, true));
     host.save();
     CHECK(iniRefState(INI_CYCLE, "GapBarHud") == ref0);   // wrapped home
-    REQUIRE(host.clickCycle(0, false));
+    REQUIRE(host.pickDropdown(0, false));
     host.save();
     CHECK(iniRefState(INI_CYCLE, "GapBarHud") == (ref0 + 4) % 5);
-    REQUIRE(host.clickCycle(0, true));
+    REQUIRE(host.pickDropdown(0, true));
     host.save();
     CHECK(iniRefState(INI_CYCLE, "GapBarHud") == ref0);
 
     // Out-of-range index is a clean miss, not a crash.
-    CHECK_FALSE(host.clickCycle(99, true));
+    CHECK_FALSE(host.pickDropdown(99, true));
 
     host.shutdown();
 }
 
 // ============================================================================
-// Rumble stepper profile-binding guard (SteppedControl::valid): the Rumble
-// tab's stepped descriptors bind raw pointers into the ACTIVE rumble config at
+// Rumble slider profile-binding guard (SteppedControl::valid): the Rumble
+// tab's slider descriptors bind raw pointers into the ACTIVE rumble config at
 // layout time. In per-bike mode a bike swap while the menu is open makes that
-// binding stale - a click through the old layout used to land on the PREVIOUS
-// bike's profile. The guard swallows such a click (neither profile changes)
-// and dirties the layout so the next frame rebuilds against the new profile.
+// binding stale - a drag through the old layout used to land on the PREVIOUS
+// bike's profile. The guard drops such a drag (neither profile changes) and
+// dirties the layout so the next frame rebuilds against the new profile.
 // ============================================================================
 static const char* SAVE_RUMBLE = SAVE;   // shared runner-created save dir
 
-TEST_CASE("rumble steppers: bike swap under an open menu can't edit the stale profile") {
+TEST_CASE("rumble sliders: bike swap under an open menu can't edit the stale profile") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup(SAVE_RUMBLE);
@@ -295,24 +296,24 @@ TEST_CASE("rumble steppers: bike swap under an open menu can't edit the stale pr
     host.eventInit("Guard Track", "Guard Rider", 1600.0f, 2, "Bike A");
 
     // Tab before show(), so the menu opens with the Rumble regions built
-    // (see the cycle case above).
+    // (see the dropdown case above).
     host.setActiveTab("Rumble");
     host.showSettings(true);
     host.draw();                                  // layout binds bike A's profile
-    REQUIRE(host.steppedCount(true) >= kStd + 4); // 4 steppers per effect row
+    REQUIRE(host.sliderCount() >= kStd + 4);      // 4 sliders per effect row
 
-    // Stepper kStd = Bumps Light (percentFloat, default Off = 0.00), after the
+    // Slider kStd = Bumps Light (percentFloat, default Off = 0.00), after the
     // standard Opacity and Scale.
     CHECK(host.rumbleActiveBumpsLight() == doctest::Approx(0.0f));
-    REQUIRE(host.clickStepped(kStd, /*up=*/true));   // +1% edits bike A's profile
+    REQUIRE(host.stepSlider(kStd, /*up=*/true));   // +1% edits bike A's profile
     CHECK(host.rumbleActiveBumpsLight() == doctest::Approx(0.01f));
 
     // Swap to bike B WITHOUT redrawing: the menu still shows bike A's layout.
     host.eventInit("Guard Track", "Guard Rider", 1600.0f, 2, "Bike B");
     CHECK(host.rumbleActiveBumpsLight() == doctest::Approx(0.0f));  // B at default
 
-    // A click on the stale layout must be swallowed: bike B stays untouched...
-    REQUIRE(host.clickStepped(kStd, /*up=*/true));
+    // A drag on the stale layout must be dropped: bike B stays untouched...
+    REQUIRE(host.stepSlider(kStd, /*up=*/true));
     CHECK(host.rumbleActiveBumpsLight() == doctest::Approx(0.0f));
     // ...and bike A keeps exactly its one deliberate edit (no stray +1%).
     host.eventInit("Guard Track", "Guard Rider", 1600.0f, 2, "Bike A");
@@ -320,8 +321,8 @@ TEST_CASE("rumble steppers: bike swap under an open menu can't edit the stale pr
 
     // After a redraw the layout rebinds to the active profile and edits it.
     host.eventInit("Guard Track", "Guard Rider", 1600.0f, 2, "Bike B");
-    host.draw();                                  // swallowed click dirtied the layout
-    REQUIRE(host.clickStepped(kStd, /*up=*/true));
+    host.draw();                                  // the dropped drag dirtied the layout
+    REQUIRE(host.stepSlider(kStd, /*up=*/true));
     CHECK(host.rumbleActiveBumpsLight() == doctest::Approx(0.01f)); // edits B now
 
     // Bike A's tune survives the whole exchange.
@@ -337,8 +338,8 @@ TEST_CASE("rumble steppers: bike swap under an open menu can't edit the stale pr
 // "something sliding across the top of the screen", and Off is that: the marker
 // row gone, the bar and the gap text kept. Asserted on the rendered quads: with a
 // track position the self marker is one icon quad in Ghost mode, and Off must
-// draw exactly that one fewer. Reached the way the player reaches it, by cycling
-// the Mode control, and the value 3 round-trips through the file.
+// draw exactly that one fewer. Reached the way the player reaches it, by picking
+// it from the Mode dropdown, and the value 3 round-trips through the file.
 // ============================================================================
 TEST_CASE("settings clicks: Gap Bar marker mode Off removes the marker row from the render") {
     PluginHost host(dllPath());
@@ -362,13 +363,13 @@ TEST_CASE("settings clicks: Gap Bar marker mode Off removes the marker row from 
     host.save();
     int mode = iniInt(INI_CYCLE, "GapBarHud", "markerMode");
     REQUIRE(mode >= 0);
-    while (mode != 0) { REQUIRE(host.clickCycle(2, true)); host.save(); mode = iniInt(INI_CYCLE, "GapBarHud", "markerMode"); }
+    while (mode != 0) { REQUIRE(host.pickDropdown(1, true)); host.save(); mode = iniInt(INI_CYCLE, "GapBarHud", "markerMode"); }
     host.draw();
     const size_t ghostQuads = host.hudQuadRects("gap_bar_hud").size();
     REQUIRE(ghostQuads > 0);
 
-    // Ghost -> Opponents -> Both -> Off (Mode is cycle 2; Reference and Splits sit before it).
-    for (int i = 0; i < 3; ++i) REQUIRE(host.clickCycle(2, true));
+    // Ghost -> Opponents -> Both -> Off (Mode is dropdown 1; Reference sits before it).
+    for (int i = 0; i < 3; ++i) REQUIRE(host.pickDropdown(1, true));
     host.save();
     CHECK(iniInt(INI_CYCLE, "GapBarHud", "markerMode") == 3);
     host.draw();
@@ -377,7 +378,7 @@ TEST_CASE("settings clicks: Gap Bar marker mode Off removes the marker row from 
                   "Off should draw exactly the self marker fewer: " << ghostQuads << " quads in Ghost, " << offQuads << " in Off");
 
     // One more step wraps back to Ghost, and the marker returns.
-    REQUIRE(host.clickCycle(2, true));
+    REQUIRE(host.pickDropdown(1, true));
     host.save();
     CHECK(iniInt(INI_CYCLE, "GapBarHud", "markerMode") == 0);
     host.draw();
@@ -391,10 +392,10 @@ TEST_CASE("settings clicks: Gap Bar marker mode Off removes the marker row from 
 // three now follow the General tab's Freeze default out of the box (written as
 // FreezeDuration::FOLLOW_DEFAULT, -1000), which holds that 5 s. The
 // Pitboard's At Splits Freeze (a fixed 10 s until it became a setting) keeps
-// 10 s and has no Off (a zero hold would hide the board for good): it wraps
-// from 10 s to 1 s.
+// 10 s and has no Off (a zero hold would hide the board for good): its slider
+// runs 1 s to 10 s.
 // ============================================================================
-TEST_CASE("freeze settings share one default, and the Pitboard's wraps 1-10 s and persists") {
+TEST_CASE("freeze settings share one default, and the Pitboard's runs 1-10 s and persists") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup(SAVE);
@@ -406,23 +407,24 @@ TEST_CASE("freeze settings share one default, and the Pitboard's wraps 1-10 s an
     CHECK(iniInt(INI, "LapLogHud",   "freezeDuration")  == -1000);
     CHECK(iniInt(INI, "PitboardHud", "freezeDuration")  == 10000);
 
-    // Pitboard tab: Freeze is its one stepped control after the standard
-    // Opacity and Scale (default mode At Splits, so it is live).
+    // Pitboard tab: Freeze is its one slider after the standard Opacity and
+    // Scale (default mode At Splits, so it is live).
     host.showSettings(true);
     host.setActiveTab("Pitboard");
     host.draw();
-    REQUIRE(host.steppedCount(true) == kStd + 1);
+    REQUIRE(host.sliderCount() == kStd + 1);
 
-    // Past 10 s it wraps to 1 s, never to 0, and back down to 10 s.
-    REQUIRE(host.clickStepped(kStd, /*up=*/true));
-    host.save();
-    CHECK(iniInt(INI, "PitboardHud", "freezeDuration") == 1000);
-    REQUIRE(host.clickStepped(kStd, /*up=*/true));
-    host.save();
-    CHECK(iniInt(INI, "PitboardHud", "freezeDuration") == 2000);
-    for (int i = 0; i < 2; ++i) REQUIRE(host.clickStepped(kStd, /*up=*/false));
+    // 10 s is the top: a step up stays there. Down it goes a second at a time,
+    // and stops at 1 s, never 0.
+    host.stepSlider(kStd, /*up=*/true);
     host.save();
     CHECK(iniInt(INI, "PitboardHud", "freezeDuration") == 10000);
+    REQUIRE(host.stepSlider(kStd, /*up=*/false));
+    host.save();
+    CHECK(iniInt(INI, "PitboardHud", "freezeDuration") == 9000);
+    for (int i = 0; i < 10; ++i) host.stepSlider(kStd, /*up=*/false);
+    host.save();
+    CHECK(iniInt(INI, "PitboardHud", "freezeDuration") == 1000);
 
     host.shutdown();
 }

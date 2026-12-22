@@ -148,16 +148,20 @@ inline bool isSameOrigin(const std::string& origin, const std::string& host) {
 // any segment ending in '.' or ' ' - Windows trims both off a file name, so
 // "/index.html." would otherwise reach index.html under a name nothing before
 // the handler matched (the rule httplib's own mount applied since 0.64) - and
-// any segment naming a Windows device (CON, PRN, AUX, NUL, COM0-9, LPT0-9,
-// with or without an extension), which opens the device, not a file.
+// any segment naming a Windows device (CON, PRN, AUX, NUL, CONIN$, CONOUT$,
+// COM0-9, LPT0-9 and COM/LPT with a superscript 1, 2 or 3, with or without
+// an extension), which opens the device, not a file. The superscripts are the
+// single CP1252 bytes the ANSI file calls see (0xB9, 0xB2, 0xB3).
 inline bool isWindowsDeviceName(const std::string& segment) {
     const size_t dot = segment.find('.');
     std::string base = segment.substr(0, dot);
     while (!base.empty() && base.back() == ' ') base.pop_back();
     for (char& c : base) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    if (base == "CON" || base == "PRN" || base == "AUX" || base == "NUL") return true;
-    return base.size() == 4 && (base.compare(0, 3, "COM") == 0 || base.compare(0, 3, "LPT") == 0) &&
-           base[3] >= '0' && base[3] <= '9';
+    if (base == "CON" || base == "PRN" || base == "AUX" || base == "NUL" || base == "CONIN$" ||
+        base == "CONOUT$") return true;
+    if (base.size() != 4 || (base.compare(0, 3, "COM") != 0 && base.compare(0, 3, "LPT") != 0)) return false;
+    const unsigned char n = static_cast<unsigned char>(base[3]);
+    return (n >= '0' && n <= '9') || n == 0xB9 || n == 0xB2 || n == 0xB3;
 }
 
 inline bool isServableWebPath(const std::string& path) {

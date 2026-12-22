@@ -71,7 +71,10 @@ void DashHud::findNeighbours(Neighbour (&rows)[STANDINGS_ROWS]) {
         out.gapKind = static_cast<uint8_t>(plan.kind);
         out.gapTint = static_cast<uint8_t>(plan.tint);
         out.gapStyle = static_cast<uint8_t>(plan.style);
-        out.gapValue = plan.value;
+        // A live gap at the tenth it is shown at (cut, as formatTimeDiff cuts):
+        // a change below it must not rebuild the page
+        out.gapValue = plan.style == StandingsGap::Style::LIVE && plan.kind == StandingsGap::Kind::TimeDiff
+            ? plan.value / 100 * 100 : plan.value;
         out.state = other->state;
         out.finished = row.stateNormal && (row.isFinished || other->sessionFinished);
         out.self = isPlayer;

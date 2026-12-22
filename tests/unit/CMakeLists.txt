@@ -92,6 +92,7 @@ set(MXB_UNIT_SOURCES
     test_pb_trace_store.cpp
     test_live_gap_engine.cpp
     test_marker_label.cpp
+    test_track_marker_layout.cpp
     test_settings_serde.cpp
     test_director_scoring.cpp
     test_director_detect.cpp
@@ -108,6 +109,7 @@ set(MXB_UNIT_SOURCES
     test_pack_types.cpp
     test_pack_ini_path.cpp
     test_data_pack.cpp
+    test_web_path.cpp
     test_install_prefs.cpp
     test_records_window.cpp
     test_radar_fade.cpp
@@ -122,6 +124,7 @@ set(MXB_UNIT_SOURCES
     test_icon_resolve.cpp
     test_peak_marker.cpp
     test_slip_angle.cpp
+    test_travel_heading.cpp
     test_deck_meter.cpp
     test_deck_coach.cpp
     test_deck_score.cpp
@@ -163,6 +166,7 @@ set(MXB_UNIT_SOURCES
     test_frame_time_stats.cpp
     viewport_test.cpp
     test_thread_detach_grace.cpp
+    test_first_send_gate.cpp
     test_gl_state_fingerprint.cpp
     test_render_batch.cpp
     test_render_layers.cpp
@@ -176,6 +180,7 @@ set(MXB_UNIT_SOURCES
     ${MXB_ROOT}/mxbmrp3/diagnostics/video_memory.cpp
     ${MXB_ROOT}/mxbmrp3/core/gl_state_fingerprint.cpp
     ${MXB_ROOT}/mxbmrp3/core/render_batch.cpp
+    ${MXB_ROOT}/mxbmrp3/core/travel_heading.cpp
     # test_asset_packs.cpp reads the shipped pack inis through the REAL walk rather
     # than a second parser of its own; it is <fstream> only, so it links here fine.
     ${MXB_ROOT}/mxbmrp3/core/layout_config.cpp

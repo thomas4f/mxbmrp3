@@ -20,7 +20,11 @@
 // a live layout -- so the capture is armed through a test hook and the close is
 // the real SettingsHud::hide(). That is the seam the fix is on.
 //
-// ALSO PINNED HERE: the plugin reads no keys while the game isn't focused, and
+// ALSO PINNED HERE: the General tab's typed web server port, the one typed field
+// a key at a time reaches (the persist sweep skips the typed fields, and the
+// outside page sets the text whole): digits only, at most five, saved on Enter.
+//
+// AND: the plugin reads no keys while the game isn't focused, and
 // a key held while focus returns never fires a hotkey.
 //   1. Unfocused frames make no key read at all: not the hotkeys, not the
 //      mouse buttons, not the settings key's modifier check.
@@ -37,8 +41,10 @@
 #include "doctest.h"
 #include "integration_main.h"
 #include "plugin_host.h"
+#include "ini.h"
 
 #include <windows.h>
+#include <cstring>
 
 // HotkeyAction::TOGGLE_STANDINGS — any action does; the lockout is not per-row.
 static constexpr int ACTION_TOGGLE_STANDINGS = 0;
@@ -255,5 +261,88 @@ TEST_CASE("hotkeys: no key read with the cursor over the companion while another
 
     host.injectKeys(false);
     host.forceFocus(-1);
+    host.shutdown();
+}
+
+TEST_CASE("settings: the web server port is typed a digit at a time and saved on Enter") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\web_port_typed\\";
+    CreateDirectoryA("Z:\\tmp\\mxbmrp3-tests", nullptr);
+    CreateDirectoryA(save.c_str(), nullptr);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasKeyHooks());
+    REQUIRE(host.hasInjectedMouse());
+    host.startup(save.c_str());
+    host.injectKeys(true);
+    host.forceFocus(1);
+    host.showSettings(true);
+    REQUIRE(host.openSettingsTab("General"));
+    host.draw();
+
+    const auto tap = [&](int vk) {
+        host.holdKey(vk, true);
+        host.draw();
+        host.holdKey(vk, false);
+        host.draw();
+    };
+    // Click the field (it starts typing with the current port), clear it, type
+    // `keys`, press Enter; returns the port the saved file then carries.
+    const auto typePort = [&](const char* keys) {
+        float x0 = 0.0f, y = 0.0f, w = 0.0f;
+        REQUIRE_MESSAGE(host.settingsWebPortSpan(&x0, &y, &w), "no typed port field on General");
+        host.clickAt(x0 + w * 0.5f, y);
+        REQUIRE(host.hotkeyCapturing());
+        for (int i = 0; i < 6; ++i) tap(VK_BACK);
+        for (const char* k = keys; *k; ++k) tap(*k);
+        tap(VK_RETURN);
+        host.draw();
+        CHECK_FALSE(host.hotkeyCapturing());
+        REQUIRE(host.save());
+        const ini::Map saved = ini::parse(ini::readFile(save + "mxbmrp3\\mxbmrp3_settings.ini"));
+        for (const auto& kv : saved) {
+            if (kv.first.second == "webServerPort") return kv.second;
+        }
+        return std::string("<absent>");
+    };
+
+    CHECK(typePort("9A002") == "9002");       // a letter types nothing
+    CHECK(typePort("123456") == "12345");     // a sixth digit does not fit
+    CHECK(typePort("80") == "12345");         // under 1024: refused, the port stays
+
+    // Ctrl+V keeps what typing would: the digits, at most five. Paste replaces
+    // the field, so no Backspace runs first.
+    const auto pastePort = [&](const char* text) {
+        REQUIRE(OpenClipboard(nullptr));
+        EmptyClipboard();
+        const size_t n = strlen(text) + 1;
+        HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, n);
+        REQUIRE(mem);
+        memcpy(GlobalLock(mem), text, n);
+        GlobalUnlock(mem);
+        REQUIRE(SetClipboardData(CF_TEXT, mem));
+        CloseClipboard();
+        float x0 = 0.0f, y = 0.0f, w = 0.0f;
+        REQUIRE(host.settingsWebPortSpan(&x0, &y, &w));
+        host.clickAt(x0 + w * 0.5f, y);
+        REQUIRE(host.hotkeyCapturing());
+        host.holdKey(VK_CONTROL, true);
+        host.draw();
+        tap('V');
+        host.holdKey(VK_CONTROL, false);
+        host.draw();
+        tap(VK_RETURN);
+        host.draw();
+        REQUIRE(host.save());
+        const ini::Map saved = ini::parse(ini::readFile(save + "mxbmrp3\\mxbmrp3_settings.ini"));
+        for (const auto& kv : saved) {
+            if (kv.first.second == "webServerPort") return kv.second;
+        }
+        return std::string("<absent>");
+    };
+    CHECK(pastePort("port 6x0y0z0") == "6000");   // letters and spaces dropped
+    CHECK(pastePort("4321987") == "43219");       // cut at five digits
+
+    host.showSettings(false);
+    host.injectKeys(false);
     host.shutdown();
 }

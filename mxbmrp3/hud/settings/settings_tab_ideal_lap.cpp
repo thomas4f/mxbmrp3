@@ -19,19 +19,15 @@ BaseHud* SettingsHud::renderTabIdealLap(SettingsLayoutContext& ctx) {
     // === CONTENT SECTION ===
     ctx.addSectionHeading(TR("Content"));
 
+    ctx.beginToggles(2);
     // Sector rows (S1, S2, S3)
-    bool sectorsOn = (hud->m_enabledRows & IdealLapHud::ROW_SECTORS) != 0;
-    ctx.addToggleControl(TR("Sector times"), sectorsOn,
-        SettingsHud::ClickRegion::CHECKBOX, hud,
-        &hud->m_enabledRows, IdealLapHud::ROW_SECTORS, true,
-        "ideal_lap.sectors");
+    ctx.addToggleControl(TR("Sector times"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, IdealLapHud::ROW_SECTORS, hud), true, "ideal_lap.sectors");
 
     // Lap rows (Last, Best, Ideal)
-    bool lapsOn = (hud->m_enabledRows & IdealLapHud::ROW_LAPS) != 0;
-    ctx.addToggleControl(TR("Lap times"), lapsOn,
-        SettingsHud::ClickRegion::CHECKBOX, hud,
-        &hud->m_enabledRows, IdealLapHud::ROW_LAPS, true,
-        "ideal_lap.laps");
+    ctx.addToggleControl(TR("Lap times"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, IdealLapHud::ROW_LAPS, hud), true, "ideal_lap.laps");
+    ctx.endColumns();
 
     return hud;
 }

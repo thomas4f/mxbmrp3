@@ -591,10 +591,6 @@ msgstr "Terug"
 msgid "Back Marker"
 msgstr "Achterhoede"
 
-msgctxt "tooltip"
-msgid "Back to the More page."
-msgstr "Terug naar de pagina Meer."
-
 msgid "Backflips"
 msgstr "Backflips"
 
@@ -674,10 +670,6 @@ msgstr "Beste ronde"
 #. max 15 characters
 msgid "Best lap time"
 msgstr "Beste rondetijd"
-
-#. max 42 characters
-msgid "Best sectors combined"
-msgstr "Beste sectoren samen"
 
 #. max 4 characters
 msgid "Beta"
@@ -910,12 +902,11 @@ msgstr "Wis de mislukte download zodat je het opnieuw kunt proberen."
 msgid "Click Compare to load records"
 msgstr "Klik Vergelijk om records te laden"
 
-#, c-format
-msgid "Click here to get %s"
-msgstr "Klik hier voor %s"
-
 msgid "Click here to see what's new"
 msgstr "Klik hier om te zien wat er nieuw is"
+
+msgid "Click here to update the plugin"
+msgstr "Klik hier: plugin bijwerken"
 
 msgid "Click the menu button to open settings"
 msgstr "Klik op de menuknop om de instellingen te openen"
@@ -1745,10 +1736,6 @@ msgstr "Favoriete Plek"
 msgid "Fbr"
 msgstr "Vra"
 
-#. max 42 characters
-msgid "Feed of race events"
-msgstr "Overzicht van race-gebeurtenissen"
-
 #. max 15 characters
 msgid "Fender"
 msgstr "Spatbord"
@@ -1928,10 +1915,6 @@ msgstr "Frame Perfect"
 msgid "Frame Rate"
 msgstr "Framerate"
 
-#. max 42 characters
-msgid "Frame rate and plugin time"
-msgstr "Framerate en plugintijd"
-
 #. max 23 characters
 msgid "Frames per second"
 msgstr "Frames per seconde"
@@ -2040,10 +2023,6 @@ msgstr "Gapgrafiek"
 msgid "Gap Jumper"
 msgstr "Gatenspringer"
 
-#. max 42 characters
-msgid "Gap across the whole lap"
-msgstr "Gap over de hele ronde"
-
 msgctxt "tooltip"
 msgid "Gap chart: seconds behind the leader (best lap in practice/qual)."
 msgstr "Gapgrafiek: seconden achter de leider (beste ronde in training/kwalificatie)."
@@ -2078,12 +2057,6 @@ msgstr "Gat tot beste ronde"
 msgid "Gap to Leader"
 msgstr "Gat tot leider"
 
-msgid "Gaps"
-msgstr "Gaten"
-
-msgid "Gaps+order"
-msgstr "Gaten+volg."
-
 msgid "Gea"
 msgstr "Ver"
 
@@ -2093,7 +2066,7 @@ msgstr "Versnelling"
 
 #. max 23 characters
 msgid "Gear indicator"
-msgstr "Versnellingsindicator"
+msgstr "Versnelling"
 
 #. max 12 characters
 msgid "General"
@@ -2414,8 +2387,8 @@ msgid "In Progress"
 msgstr "Bezig"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
-msgstr "In races. Uit: bij de splits; Gaten: live gaten; Gaten+volg.: ook een live volgorde."
+msgid "In races: live gaps and a live order, between the splits."
+msgstr "In races: live gaten en een live volgorde, tussen de splits."
 
 msgid "In someone's roost is time spent racing close behind another rider."
 msgstr "In iemands roost is tijd die je vlak achter een andere rijder reed."
@@ -2702,10 +2675,6 @@ msgstr "Ronden brandstof over, de brandstof en het gemiddelde per ronde."
 #. max 23 characters
 msgid "Laps to show"
 msgstr "Te tonen ronden"
-
-#. max 42 characters
-msgid "Laps, crashes, top speed"
-msgstr "Ronden, crashes, topsnelheid"
 
 msgid "Last"
 msgstr "Laatste"
@@ -3156,10 +3125,6 @@ msgstr "Kortste shot"
 msgid "Mode"
 msgstr "Modus"
 
-#. max 9 characters
-msgid "More"
-msgstr "Meer"
-
 #. max 13 characters
 msgid "Motion"
 msgstr "Beweging"
@@ -3596,9 +3561,6 @@ msgstr "Perfecte Race"
 msgid "Performance"
 msgstr "Performance"
 
-msgid "Performance (threaded)"
-msgstr "Performance (threaded)"
-
 msgid "Personal Best"
 msgstr "Persoonlijk record"
 
@@ -3698,6 +3660,9 @@ msgctxt "tooltip"
 msgid "Popup cards when a hotkey hides a HUD, a profile switches, a report is saved, or a file or the web overlay fails."
 msgstr "Pop-ups als een sneltoets een HUD verbergt, een profiel wisselt, een rapport is bewaard of iets mislukt."
 
+msgid "Port"
+msgstr "Poort"
+
 msgctxt "tooltip"
 msgid "Port for the web server. Change if the default is in use by another application."
 msgstr "Poort van de webserver. Wijzig als de standaard al door een ander programma gebruikt wordt."
@@ -3705,10 +3670,6 @@ msgstr "Poort van de webserver. Wijzig als de standaard al door een ander progra
 #. max 11 characters
 msgid "Position"
 msgstr "Positie"
-
-#. max 42 characters
-msgid "Position and gap charts"
-msgstr "Positie- en gapgrafieken"
 
 #. max 11 characters
 msgid "Positive"
@@ -3805,8 +3766,8 @@ msgid "Profiler report saved"
 msgstr "Profilerrapport bewaard"
 
 #. max 60 characters
-msgid "Profiles"
-msgstr "Profielen"
+msgid "Session profiles"
+msgstr "Sessieprofielen"
 
 #. max 60 characters
 msgid "Progress"
@@ -4194,10 +4155,6 @@ msgstr "Weergave rijdernaam. Uit verbergt de kolom, Kort toont 3 letters, Lang t
 #. max 12 characters
 msgid "Riders"
 msgstr "Rijders"
-
-#. max 42 characters
-msgid "Riders around you"
-msgstr "Rijders om je heen"
 
 msgctxt "tooltip"
 msgid "Riders around you right now: behind, alongside, boxed in, backmarkers."
@@ -4707,10 +4664,6 @@ msgstr "Toon iconen"
 msgctxt "tooltip"
 msgid "Show icons next to each row. Off displays text only."
 msgstr "Toon iconen naast elke rij. Uit toont alleen tekst."
-
-msgctxt "tooltip"
-msgid "Show icons on HUD titles, settings tabs and controls, and the Toggles strip. Off uses text like [x]."
-msgstr "Toon iconen in HUD-titels, instellingentabs en knoppen, en de Schakelaars-strip. Uit gebruikt tekst als [x]."
 
 msgctxt "tooltip"
 msgid "Show lap number row."
@@ -5449,10 +5402,6 @@ msgid "The leader, then the riders around you: gaps to you."
 msgstr "De leider, dan de rijders om je heen: gat tot jou."
 
 msgctxt "tooltip"
-msgid "The less-used HUDs and tools. Click a name to open its settings."
-msgstr "De minder gebruikte HUD's en tools. Klik een naam om de instellingen te openen."
-
-msgctxt "tooltip"
 msgid "The rider's color on standings, map, and radar."
 msgstr "De kleur van de rijder in stand, kaart en radar."
 
@@ -5499,10 +5448,6 @@ msgid "Theme"
 msgstr "Thema"
 
 msgctxt "tooltip"
-msgid "Theme None draws every deck upright. Pick a theme to lean them."
-msgstr "Met thema Geen staat elk deck recht. Kies een thema om ze te laten hellen."
-
-msgctxt "tooltip"
 msgid "Thickness of the track outline line."
 msgstr "Dikte van de baanomtrek."
 
@@ -5513,6 +5458,9 @@ msgstr "Dit is een demonstratie, geen afgewerkte spotter."
 msgid "Thr"
 msgstr "Gas"
 
+msgid "Threaded"
+msgstr "Threaded"
+
 #. max 23 characters
 msgid "Throttle"
 msgstr "Gas"
@@ -5520,10 +5468,6 @@ msgstr "Gas"
 msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr "Gas en voorrem: de laatste 2 s en nu."
-
-#. max 42 characters
-msgid "Throttle, brake, suspension"
-msgstr "Gas, rem, vering"
 
 msgctxt "tooltip"
 msgid "Ticks at the bar's edges where the track's splits are."
@@ -5793,10 +5737,6 @@ msgstr "Volg bepaalde rijders met eigen kleuren en iconen. Uitgelicht in stand, 
 msgid "Track width"
 msgstr "Baanbreedte"
 
-#. max 42 characters
-msgid "Track, server and players"
-msgstr "Baan, server en spelers"
-
 #. max 60 characters
 msgid "Tracked Riders"
 msgstr "Gevolgde rijders"
@@ -5819,10 +5759,6 @@ msgstr "Trickstapel"
 
 msgid "Trick mix"
 msgstr "Trickmix"
-
-#. max 42 characters
-msgid "Trick scoring and combos"
-msgstr "Trickscore en combo's"
 
 #. max 23 characters
 msgid "Trick stack"
@@ -5899,15 +5835,8 @@ msgid "Tyre Temp"
 msgstr "Bandentemp."
 
 #. max 13 characters
-msgid "UI icons"
-msgstr "UI-iconen"
-
-#. max 13 characters
 msgid "UI scale"
 msgstr "UI-schaal"
-
-msgid "UPDATE AVAILABLE"
-msgstr "UPDATE BESCHIKBAAR"
 
 #, c-format
 msgid "UPDATED TO %s"
@@ -6171,9 +6100,6 @@ msgid "Web server"
 msgstr "Webserver"
 
 #. max 23 characters
-msgid "Web server port"
-msgstr "Webserverpoort"
-
 msgid "Well Travelled"
 msgstr "Bereisd"
 
@@ -6934,3 +6860,17 @@ msgstr "Schakelaar blijft aan"
 
 msgid "Bind a settings key to switch it off"
 msgstr "Geef de instellingen een toets om hem uit te zetten"
+
+msgid "Layouts"
+msgstr "Indelingen"
+
+msgid "My layout"
+msgstr "Mijn indeling"
+
+#, c-format
+msgid "%s (custom)"
+msgstr "%s (aangepast)"
+
+msgctxt "tooltip"
+msgid "A whole layout in one pick: HUDs, places and look. Your own layout is kept as My layout."
+msgstr "Een hele indeling in één keer: HUD's, plek en uiterlijk. Je eigen indeling blijft bewaard als Mijn indeling."

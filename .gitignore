@@ -441,3 +441,7 @@ nullplugin_*.txt
 # own copy is ignored by tests/web/.gitignore, but running `npx playwright test`
 # from the repo root drops one here instead -- and it was committed once that way.
 /test-results/
+
+# Race tapes from the game carry other riders' online names: never commit one
+# (test fixtures are .tape.gz; wasm/README.md).
+*.tape

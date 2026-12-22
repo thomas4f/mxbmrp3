@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="199.5" height="28" role="img" aria-label="DOWNLOAD INSTALLER">
+<!-- The README's main button: the "for-the-badge" style that img.shields.io
+     draws, kept here because the badge service sets white text on this pink,
+     which is hard to read. Dark text, the plugin's own pink (#ff69b4), the
+     same as the browser demo's Download installer button (wasm/index.html). -->
+<title>DOWNLOAD INSTALLER</title>
+<rect width="199.5" height="28" fill="#ff69b4" shape-rendering="crispEdges"/>
+<path transform="translate(9 7) scale(.5833)" fill="#000" d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/>
+<text transform="scale(.1)" x="1097.5" y="175" textLength="1555" fill="#000" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="100" font-weight="bold">DOWNLOAD INSTALLER</text>
+</svg>

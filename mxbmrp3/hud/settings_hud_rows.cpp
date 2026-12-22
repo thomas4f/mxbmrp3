@@ -74,7 +74,7 @@ void SettingsHud::addWhatsNewRowBands(const PanelPlan& plan, const PanelBox::Col
     // through the layout helpers, so a band spanned from the region changes
     // width by tab and does not line up with the accent band that replaces it on
     // hover.
-    // THE ROW'S OWN REGION ONLY: a cycler's arrows carry the row's tooltip id too
+    // THE ROW'S OWN REGION ONLY: a row's field or slider carries the row's tooltip id too
     // (so hovering them explains the row), and banding those as well spanned the
     // whole row across a two-column grid, covering the neighbouring cell.
 #if defined(MXBMRP3_TEST_BUILD)

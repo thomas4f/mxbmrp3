@@ -159,15 +159,16 @@ void PluginData::holdSplitGaps(int raceNum) {
     const int from = getDisplayRaceNum();
     if (from <= 0) return;
     if (m_splitGaps.from != from) {   // measured from someone else: start over
-        m_splitGaps.gaps.clear();
+        m_splitGaps.clear();
         m_splitGaps.from = from;
     }
     const auto hold = [this, from](int other, bool wantBehind) {
         int gap = 0;
         if (!liveGap(from, other, &gap)) {
-            m_splitGaps.gaps.erase(other);
+            m_splitGaps.erase(other);
         } else if ((gap >= 0) == wantBehind) {
             m_splitGaps.gaps[other] = gap;
+            m_splitGaps.at[other] = m_liveGapClock.now;   // the gap column holds it from here (RunningOrder::gapRow)
         }
     };
     if (raceNum != from) {
@@ -179,11 +180,15 @@ void PluginData::holdSplitGaps(int raceNum) {
     }
 }
 
-bool PluginData::splitGap(int refNum, int raceNum, int* gapMs) const {
+bool PluginData::splitGap(int refNum, int raceNum, int* gapMs, int* heldAt) const {
     if (refNum != m_splitGaps.from) return false;
     const auto it = m_splitGaps.gaps.find(raceNum);
     if (it == m_splitGaps.gaps.end()) return false;
     *gapMs = it->second;
+    if (heldAt) {
+        const auto at = m_splitGaps.at.find(raceNum);
+        *heldAt = at != m_splitGaps.at.end() ? at->second : INT_MIN;
+    }
     return true;
 }
 

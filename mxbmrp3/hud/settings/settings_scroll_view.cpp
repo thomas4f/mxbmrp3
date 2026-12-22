@@ -69,6 +69,7 @@ void SettingsLayoutContext::beginScroll(ScrollView::Id id, float viewLines) {
     // The Find index reads every row, wherever the list stands.
     m_scrollCull = !parent->m_find.indexing && !parent->m_outline.recording;   // a walk sees every row
     m_scrollJump = -1.0f;
+    m_revealTop = -1.0f;
     m_rowOpen = false;
     m_rowAnchor = false;
     m_groupCount = 0;
@@ -109,6 +110,12 @@ bool SettingsLayoutContext::scrollRow(float lines) {
 
 void SettingsLayoutContext::scrollToHere() {
     if (m_scroll) m_scrollJump = (currentY - m_scrollTop) / lineHeightNormal;
+}
+
+void SettingsLayoutContext::scrollIntoView(float lines) {
+    if (!m_scroll) return;
+    m_revealTop = (currentY - m_scrollTop) / lineHeightNormal;
+    m_revealLines = lines;
 }
 
 // The open row's primitives, moved up by the list's offset, and handed to
@@ -183,6 +190,9 @@ void SettingsLayoutContext::endScroll() {
     const float contentH = currentY - m_scrollTop;
     s.contentLines = contentH / lineHeightNormal;
     s.maxRest = ScrollView::maxRest(s.rowTops, s.contentLines, s.viewLines);
+    // Every row is known now, so the row to show can find its rest.
+    if (m_revealTop >= 0.0f && m_scrollJump < 0.0f)
+        m_scrollJump = ScrollView::reveal(s.rowTops, s.maxRest, s.target, s.viewLines, m_revealTop, m_revealLines);
     // A list that shrank under its rest (a rider left), or a row asked to be
     // the rest: settle there and draw again. Not glided -- nobody moved it.
     const float want = m_scrollJump >= 0.0f ? m_scrollJump : s.target;
@@ -300,6 +310,25 @@ PanelPlan& SettingsLayoutContext::planFilled(SettingsHud& hud, const ScaledDimen
                                              ScrollView::Fill& fill) {
     fill = ScrollView::Fill();
     std::vector<PanelWant::ColumnWant>& cols = want.bands.front().columns;
+    // THE SIDEBAR'S LAST CARD, the Session list, fills on every tab: the same
+    // measure with the content column stepped out, the spare to its last section.
+    if (cols.size() > 1 && !cols.front().sectionH.empty()) {
+        SettingsHud::FillMemo& memo = hud.m_sidebarFillMemo;
+        const SettingsHud::MetricsKey key = SettingsHud::MetricsKey::of(dim);
+        if (!(memo.key == key) || memo.contentW != cols.front().contentW || memo.captionW != want.captionW ||
+            memo.sections != cols.front().sectionH) {
+            PanelWant::ColumnWant content = std::move(cols.back());
+            cols.pop_back();
+            memo.height = hud.planBodyHeight(dim, want);
+            cols.push_back(std::move(content));
+            memo.key = key;
+            memo.contentW = cols.front().contentW;
+            memo.captionW = want.captionW;
+            memo.sections = cols.front().sectionH;
+        }
+        const float spare = want.minBodyH - memo.height;
+        if (spare > 0.0f) cols.front().sectionH.back() += spare;
+    }
     const bool fills = endList >= 0 && !sections.empty() && !cols.empty();
     if (fills) {
         // MEMOISED (SettingsHud::FillMemo): the vector compare and copy reuse

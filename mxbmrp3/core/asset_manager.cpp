@@ -99,6 +99,7 @@ void AssetManager::syncUserAssets(const char* savePath) {
     CreateDirectoryA((userBaseDir + "\\" + PITBOARDS_SUBDIR).c_str(), NULL);
     CreateDirectoryA((userBaseDir + "\\" + SPOTTERS_SUBDIR).c_str(), NULL);
     CreateDirectoryA((userBaseDir + "\\" + GAUGES_SUBDIR).c_str(), NULL);
+    CreateDirectoryA((userBaseDir + "\\" + PRESETS_SUBDIR).c_str(), NULL);
     CreateDirectoryA((userBaseDir + "\\" + WEB_SUBDIR).c_str(), NULL);
     CreateDirectoryA((userBaseDir + "\\" + WEB_SUBDIR + "\\logos").c_str(), NULL);
     CreateDirectoryA((userBaseDir + "\\" + WEB_SUBDIR + "\\js").c_str(), NULL);

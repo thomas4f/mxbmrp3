@@ -694,7 +694,9 @@ TEST_CASE("shipped: every pack's code-sized labels fit their boxes") {
         { "Confirm?", 8, "Copy button box (settings_tab_general.cpp, labelChars 8)" },
         { "Rebind in Settings > Hotkeys", 63, "Dash hint, char where[64] (dash_hud_pages.cpp)" },
         { "in Settings > Hotkeys", 63, "Dash hint, char where[64] (dash_hud_pages.cpp)" },
-        { "UPDATE AVAILABLE", 31, "Dash startup card, char name[32] (dash_hud_pages.cpp)" },
+        // Cut by count on the card's small row: CONTENT_WIDTH_CHARS 27 at
+        // font.size-s 0.75 (dash_hud.h, DashHud::addMessage)
+        { "Click here to update the plugin", 36, "Dash startup card, small row (dash_hud_pages.cpp)" },
     };
     int checked = 0;
     for (const fs::directory_entry& d : fs::directory_iterator(fs::path(LANGUAGES_DIR))) {

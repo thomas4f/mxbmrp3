@@ -28,11 +28,11 @@ TEST_CASE("settings outline: ids come from the tooltip id, else the label, and n
     State s;
     s.begin();
     s.heading("Display");
-    const int a = s.row("Opacity", "80%", "opacity", true, 0, 1);
-    const int b = s.row("Opacity", "80%", "opacity", true, 2, 3);   // same id twice
-    const int c = s.row("Show title", "On", nullptr, true, 4, 5);
+    const int a = s.row("Opacity", "80%", "opacity", true, 0);
+    const int b = s.row("Opacity", "80%", "opacity", true, 2);   // same id twice
+    const int c = s.row("Show title", "On", nullptr, true, 4);
     s.toggle(c, true);
-    const int d = s.row("Mode", "Full", nullptr, true, 6, 7);
+    const int d = s.row("Mode", "Full", nullptr, true, 6);
     s.choice(d, 0, 1, { "Compact", "Full" });
     s.button("Reset", nullptr, true, 8, true);
     s.note("Some text");
@@ -58,21 +58,28 @@ TEST_CASE("settings outline: nothing is kept outside a recording pass") {
     State s;
     s.heading("Display");
     s.note("text");
-    CHECK(s.row("Opacity", "80%", "opacity", true, 0, 1) == -1);
+    CHECK(s.row("Opacity", "80%", "opacity", true, 0) == -1);
     s.button("Reset", nullptr, true, 2);
     s.link("Docs", "https://example.org", true, 3);
     CHECK(s.items.empty());
 }
 
-TEST_CASE("settings outline: a row without both regions, or a list of one, is not interactive") {
+TEST_CASE("settings outline: a toggle without a region, a list of one, or a plain value is not interactive") {
     State s;
     s.begin();
-    const int a = s.row("Opacity", "80%", "opacity", true, -1, 1);
-    const int b = s.row("Mode", "Full", "mode", true, 0, 1);
-    s.choice(b, 0, 0, { "Full" });   // one entry: stays a stepper
+    const int a = s.row("Show title", "On", "title", true);
+    s.toggle(a, true);
+    const int b = s.row("Mode", "Full", "mode", true, 0);
+    s.choice(b, 0, 0, { "Full" });   // one entry: stays a plain value
+    const int v = s.row("Status", "Connected", "status", true, 1);
     s.end();
     CHECK_FALSE(s.items[static_cast<size_t>(a)].enabled);
-    CHECK(s.items[static_cast<size_t>(b)].kind == Kind::Stepper);
+    CHECK(s.items[static_cast<size_t>(b)].kind == Kind::Value);
+    CHECK(s.items[static_cast<size_t>(v)].kind == Kind::Value);
+    const nlohmann::json d = nlohmann::json::parse(SettingsOutline::description(
+        {}, "General", &s.items, nullptr, SettingsOutline::Profiles()));
+    CHECK(d["items"][static_cast<size_t>(v)]["type"] == "stepper");
+    CHECK(d["items"][static_cast<size_t>(v)]["enabled"] == false);
 }
 
 TEST_CASE("settings outline: a table cell is named by its row and column") {
@@ -81,9 +88,9 @@ TEST_CASE("settings outline: a table cell is named by its row and column") {
     s.cellRow = "Gear";
     s.cellRowEnglish = "Gear";
     s.cellColumn = "Visible";
-    const int v = s.row(nullptr, "On", "gear", true, 0, 1);
+    const int v = s.row(nullptr, "On", "gear", true, 0);
     s.cellColumn = "Scale";
-    const int sc = s.row(nullptr, "100%", "gear", true, 2, 3);
+    const int sc = s.row(nullptr, "100%", "gear", true, 2);
     s.end();
     CHECK(s.items[static_cast<size_t>(v)].label == "Gear - Visible");
     CHECK(s.items[static_cast<size_t>(v)].id == "gear.gear.visible");
@@ -93,9 +100,9 @@ TEST_CASE("settings outline: a table cell is named by its row and column") {
 TEST_CASE("settings outline: the description is HTML-UI's shape, in UTF-8") {
     State s;
     s.begin();
-    const int t = s.row("Caf\xE9", "On", "cafe", true, 0, 1);   // CP1252 e-acute
+    const int t = s.row("Caf\xE9", "On", "cafe", true, 0);   // CP1252 e-acute
     s.toggle(t, true);
-    const int c = s.row("Mode", "Full", "mode", false, 2, 3);
+    const int c = s.row("Mode", "Full", "mode", false, 2);
     s.choice(c, 0, 1, { "Compact", "Full" });
     s.button("Reset", nullptr, true, 4, true);
     s.end();
@@ -135,11 +142,11 @@ TEST_CASE("settings outline: the description is HTML-UI's shape, in UTF-8") {
 TEST_CASE("settings outline: sliders, palettes, text, keys and the footer") {
     State s;
     s.begin();
-    const int n = s.row("Opacity", "80%", "opacity", true, 0, 1);
+    const int n = s.row("Opacity", "80%", "opacity", true, 0);
     s.number(n, 3, 0.8, 0.0, 1.0, 0.01);
-    const int wide = s.row("RPM", "9000", "rpm", true, 2, 3);
-    s.number(wide, 4, 9000.0, 0.0, 20000.0, 1.0);   // 20000 positions: arrows stay
-    const int c = s.row("Tint", "Red", "tint", true, 4, 5);
+    const int wide = s.row("RPM", "9000", "rpm", true, 2);
+    s.number(wide, 4, 9000.0, 0.0, 20000.0, 1.0);   // 20000 positions: stays a plain value
+    const int c = s.row("Tint", "Red", "tint", true, 4);
     s.color(c, 7, 1, { "#000000", "#ff0000" });
     int applied = 0;
     const int t = s.custom(Kind::Text, "Channel", "name", "chat.channel", true,
@@ -150,7 +157,7 @@ TEST_CASE("settings outline: sliders, palettes, text, keys and the footer") {
 
     CHECK(s.items[static_cast<size_t>(n)].kind == Kind::Number);
     CHECK(s.items[static_cast<size_t>(n)].slider == 3);
-    CHECK(s.items[static_cast<size_t>(wide)].kind == Kind::Stepper);
+    CHECK(s.items[static_cast<size_t>(wide)].kind == Kind::Value);
     CHECK(s.items[static_cast<size_t>(c)].kind == Kind::Color);
     REQUIRE(s.items[static_cast<size_t>(t)].apply);
     s.items[static_cast<size_t>(t)].apply(nlohmann::json::object());

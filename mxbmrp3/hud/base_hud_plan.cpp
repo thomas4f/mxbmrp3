@@ -8,7 +8,6 @@
 #include "../diagnostics/call_counters.h"
 #include "../core/plugin_constants.h"
 #include "../core/plugin_utils.h"
-#include "../core/ui_config.h"
 #include "../core/asset_manager.h"
 #include "../handlers/draw_handler.h"
 #include <algorithm>
@@ -314,8 +313,7 @@ void BaseHud::addPlanTitle(const PanelPlan& p, const char* text, unsigned long c
     const float tx = p.X(p.g.captionX);
     // The identity icon (a plan caption is
     // always LEFT-justified — it sits at its own column, never centred).
-    const int spriteIndex = UiConfig::getInstance().getTitleIcons()
-        ? AssetManager::getInstance().getIconSpriteIndex(getIconName()) : 0;
+    const int spriteIndex = AssetManager::getInstance().getIconSpriteIndex(getIconName());
 
     if (spriteIndex <= 0) {
         // Centred captions (the settings menu; see centreTitle) hand the renderer the
@@ -416,7 +414,7 @@ void BaseHud::addPlanTitleNote(const PanelPlan& p, const ScaledDimensions& dim, 
     if (!m_bShowTitle || !p.g.hasCaptionRow || !text || !text[0]) return;
     const double boxCells = (p.g.titleBot - (p.g.T.b.b + p.g.T.p.b))
                           - p.g.captionY;
-    addString(text, p.contentRight(), inkCenteredY(p.Y(p.g.captionY), p.H(boxCells), dim.fontSizeSmall),
+    addString(text, p.lastColumnRight(), inkCenteredY(p.Y(p.g.captionY), p.H(boxCells), dim.fontSizeSmall),
               PluginConstants::Justify::RIGHT, getFont(FontCategory::STRONG),
               getColor(ColorSlot::TERTIARY), dim.fontSizeSmall);
 }
@@ -438,8 +436,7 @@ float BaseHud::planTitleWidth(const ScaledDimensions& dim, const char* text,
     const float fs = (tier == TitleTier::Large) ? dim.fontSizeLarge : dim.fontSize;
     float w = PluginUtils::calculateMonospaceTextWidth(
         static_cast<int>(std::strlen(text)), fs);
-    if (UiConfig::getInstance().getTitleIcons()
-        && AssetManager::getInstance().getIconSpriteIndex(getIconName()) > 0)
+    if (AssetManager::getInstance().getIconSpriteIndex(getIconName()) > 0)
         w += titleIconAdvance(fs * layout().titleIconSize);
     return w;
 }

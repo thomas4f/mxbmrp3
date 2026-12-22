@@ -7,6 +7,7 @@
 // ============================================================================
 #include "settings_hud.h"
 #include "helmet_overlay_hud.h"
+#include "achievement_widget.h"
 #include "../core/asset_manager.h"
 #include "../core/achievement_manager.h"
 #include "../core/color_config.h"
@@ -15,7 +16,6 @@
 #include "../core/plugin_data.h"
 #include "../core/plugin_utils.h"
 #include "../core/spotter_manager.h"
-#include "../core/ui_config.h"
 #include "../core/update_checker.h"
 #include "../core/xinput_reader.h"
 #include "../handlers/spectate_handler.h"
@@ -58,37 +58,79 @@ bool SettingsHud::tabToggleState(int tabId, BaseHud* tabHud, bool* enabled) cons
     return true;
 }
 
-// The click region a tab's on/off goes through, and the HUD it names --
-// wherever the toggle is drawn: the sidebar row's icon and the More page's
-// < On/Off >. One table, so the two cannot drift. Only meaningful where
+// The switch a tab's on/off IS, wherever it is drawn: the sidebar row's box
+// and the Toggles widget (toggleTab). One table, so they
+// cannot drift; it reads back through tabToggleState. Only meaningful where
 // tabToggleState() says the tab has a toggle.
-//
-// Each master toggle is handled by the COMMON switch, not a tab-scoped handler:
-// a sidebar checkbox is clicked from whatever tab is open, so a tab-scoped
-// handler would leave it dead everywhere but its own tab.
-SettingsHud::ClickRegion SettingsHud::tabToggleRegion(int tabId, BaseHud* tabHud,
-                                                      float x, float y, float w, float h) const {
-    BaseHud* target = nullptr;
-    ClickRegion::Type type = ClickRegion::TAB;   // unreachable with a toggle
-    if (tabHud) {
-        target = tabHud;
-        type = ClickRegion::HUD_TOGGLE;
-    } else if (HudManager::groupForTab(tabId) != HudManager::MasterGroup::Count) {
-        type = ClickRegion::MASTER_TOGGLE;   // which one: the region's tabIndex
-    } else {
-        switch (tabId) {
-            case TAB_RUMBLE:       type = ClickRegion::RUMBLE_TOGGLE; break;
-            case TAB_HELMET:       target = m_helmetOverlay; type = ClickRegion::HELMET_OVERLAY_TOGGLE; break;
-            case TAB_UPDATES:      type = ClickRegion::UPDATE_CHECK_TOGGLE; break;
-            case TAB_DIRECTOR:     type = ClickRegion::DIRECTOR_ENABLE_TOGGLE; break;
-            // The spoken-audio master, the same region type as the tab's own toggle.
-            case TAB_SPOTTER:      type = ClickRegion::SPOTTER_ENABLED_TOGGLE; break;
-            // The achievement-toast master.
-            case TAB_ACHIEVEMENTS: type = ClickRegion::ACHIEVEMENTS_TOASTS_TOGGLE; break;
-            default:               break;
-        }
+SettingsHud::CycleControl SettingsHud::tabToggleControl(int tabId, BaseHud* tabHud) {
+    if (tabHud) return hudVisibleToggle(tabHud);
+    const auto isOn = [this, tabId, tabHud]() { bool on = false; tabToggleState(tabId, tabHud, &on); return on; };
+    const HudManager::MasterGroup group = HudManager::groupForTab(tabId);
+    if (group != HudManager::MasterGroup::Count) {
+        return CycleControl::onOff(isOn, [group](bool on) { HudManager::getInstance().setGroupEnabled(group, on); });
     }
-    return ClickRegion(x, y, w, h, type, target, 0, false, tabId);
+    switch (tabId) {
+        case TAB_RUMBLE:
+            return CycleControl::onOff(isOn, [](bool on) {
+                XInputReader::getInstance().getGlobalRumbleConfig().enabled = on;
+            });
+        case TAB_HELMET:
+            // setVisible(), NOT toggleHudOnActiveSurface(): the helmet never renders
+            // on the companion (BaseHud::rendersOnCompanion), so the game flag is its
+            // only visibility and a companion one would be a switch with no effect.
+            // Visibility gate only: the helmet's own enable flags are untouched.
+            return CycleControl::onOff(isOn, [this](bool on) {
+                if (m_helmetOverlay) m_helmetOverlay->setVisible(on);
+            });
+        case TAB_UPDATES:      return updateCheckToggle();
+        case TAB_DIRECTOR:
+            return CycleControl::onOff(isOn, [](bool on) { DirectorManager::getInstance().setEnabled(on); });
+        // The spoken-audio master, the same switch as the tab's own first row.
+        case TAB_SPOTTER:
+            return CycleControl::onOff(isOn, [](bool on) { SpotterManager::getInstance().setEnabled(on); });
+        // The achievement-toast master.
+        case TAB_ACHIEVEMENTS:
+            return CycleControl::onOff(isOn, [](bool on) {
+                AchievementManager::getInstance().setToastsEnabled(on);
+                if (auto* w = HudManager::getInstance().getAchievementWidget()) w->setDataDirty();
+            });
+        default:
+            return CycleControl::onOff(isOn, [](bool) {});   // unreachable with a toggle
+    }
+}
+
+SettingsHud::ClickRegion SettingsHud::toggleRegion(const CycleControl& control,
+                                                   float x, float y, float w, float h) {
+    ClickRegion region(x, y, w, h, ClickRegion::TOGGLE);
+    region.cycleIndex = static_cast<int>(m_cycleControls.size());
+    m_cycleControls.push_back(control);
+    return region;
+}
+
+// A HUD's Visible: the FOCUSED surface's instance (toggleHudOnActiveSurface).
+SettingsHud::CycleControl SettingsHud::hudVisibleToggle(BaseHud* hud) {
+    return CycleControl::onOff([hud]() { return hud->isVisibleOnActiveSurface(); },
+                               [this, hud](bool on) {
+                                   if (on != hud->isVisibleOnActiveSurface()) toggleHudOnActiveSurface(hud);
+                               });
+}
+
+SettingsHud::CycleControl SettingsHud::hudTitleToggle(BaseHud* hud) {
+    return CycleControl::onOff([hud]() { return hud->getShowTitle(); },
+                               [hud](bool on) { hud->setShowTitle(on); });
+}
+
+// Update checks: switching them on starts a check at once, whether from the
+// Updates tab's row or the sidebar.
+SettingsHud::CycleControl SettingsHud::updateCheckToggle() {
+    return CycleControl::onOff([]() { return UpdateChecker::getInstance().isEnabled(); }, [this](bool on) {
+        UpdateChecker& checker = UpdateChecker::getInstance();
+        checker.setEnabled(on);
+        if (on && !checker.isChecking()) {
+            checker.setCompletionCallback([this]() { setDataDirty(); });
+            checker.checkForUpdates();
+        }
+    });
 }
 
 // A tab's identity icon: its HUD's own, else the master toggle's, else the
@@ -142,8 +184,7 @@ constexpr float INACTIVE_ICON_OPACITY = 0.5f;
 bool SettingsHud::drawTabIcon(float x, float y, const char* iconName, unsigned long color,
                               const ScaledDimensions& dim, float checkboxWidth) {
 
-    // Same global switch that drives the title-bar icons gates the tab icons.
-    int spriteIndex = (UiConfig::getInstance().getTitleIcons() && iconName && iconName[0])
+    int spriteIndex = (iconName && iconName[0])
         ? AssetManager::getInstance().getIconSpriteIndex(iconName) : 0;
     if (spriteIndex <= 0) return false;
     float cellW = checkboxWidth * 0.25f;
@@ -152,22 +193,51 @@ bool SettingsHud::drawTabIcon(float x, float y, const char* iconName, unsigned l
     return true;
 }
 
-// Draws a tab's enable/disable toggle in semantic colours: POSITIVE when enabled,
-// NEGATIVE when disabled (any icon lightens on hover as an affordance).
-// Falls back to the legacy "[x]"/"[ ]" text when no icon is available.
-// Call right after pushing the tab's toggle ClickRegion so the hover check targets it.
-void SettingsHud::drawTabToggle(int tabId, float x, float y, const char* iconName, bool enabled,
-                                bool onBand, const ScaledDimensions& dim, float checkboxWidth) {
+// A row's on/off as a box: filled in the on colour with a tick when on, an empty
+// button-surface box when off. ONE plain quad in addButtonQuad's colours, not the
+// theme's nine-slice BUTTON art: at box size the slices' corners and edges are a
+// pixel or two and the art reads as a plain square on every theme, so nine quads a
+// box (about 600 on the Widgets tab) bought nothing visible. Screenshots compared on
+// Carbon and Retro before the switch. Square on screen (width corrected by the UI
+// aspect), centred on the row.
+void SettingsHud::addTickBox(float x, float rowY, float rowH, float fontSize, bool on,
+                             bool enabled, bool hovered, unsigned long onColor) {
+    ColorConfig& cc = ColorConfig::getInstance();
+    const float h = fontSize * TICK_BOX_SCALE;
+    const float w = h / PluginConstants::UI_ASPECT_RATIO;
+    const float y = rowY + (rowH - h) * 0.5f;
+    unsigned long fill = on ? onColor : cc.getMuted();
+    if (!enabled) fill = PluginUtils::applyOpacity(fill, INACTIVE_ICON_OPACITY);
+    else if (hovered) fill = PluginUtils::lightenColor(fill, 0.25f);
+    SPluginQuad_t box;
+    float bx = x, by = y;
+    applyOffset(bx, by);
+    setQuadPositions(box, bx, by, w, h);
+    box.m_iSprite = PluginConstants::SpriteIndex::SOLID_COLOR;   // solid-quad-exempt: box-sized, the slices read as a plain square; colours via the opaque-fill helpers
+    box.m_ulColor = on ? opaqueButtonColor(fill) : buttonFillColor(fill);
+    m_quads.push_back(box);
+    if (!on) return;
+    const int sprite = AssetManager::getInstance().getIconSpriteIndex("hud-check");
+    const unsigned long tick = enabled ? cc.getPrimary() : cc.getMuted();
+    if (sprite > 0) {
+        addIcon(x + w * 0.5f, y + h * 0.5f, sprite, tick, h * TICK_GLYPH_SCALE);
+    } else {
+        addString("x", x + w * 0.5f, rowY, Justify::CENTER, Fonts::getNormal(), tick, fontSize);
+    }
+}
 
+// A tab's on/off in the sidebar: the same tick box as every setting row, in the
+// switch's on colour (tabToggleColor: green, or the Director's live state).
+// Call right after pushing the tab's toggle ClickRegion so the hover check targets it.
+void SettingsHud::drawTabToggle(int tabId, float x, float y, bool enabled, bool onBand,
+                                const ScaledDimensions& dim, float checkboxWidth) {
     const bool hovered = (m_hoveredRegionIndex >= 0 &&
                           m_hoveredRegionIndex == static_cast<int>(m_clickRegions.size()) - 1);
-    const unsigned long iconColor = tabToggleColor(tabId, enabled, hovered, onBand);
-    if (!drawTabIcon(x, y, iconName, iconColor, dim, checkboxWidth)) {
-        // Text checkbox when the tab has no icon to stand in for one (UI icons off)
-        addString(enabled ? "[x]" : "[ ]", x, y, Justify::LEFT,
-            Fonts::getNormal(), iconColor, dim.fontSize);
-    }
-
+    const unsigned long onColor = tabToggleColor(tabId, true, false, onBand);
+    // Centred where the identity icon sat (drawTabIcon's cell), so labels do not move.
+    const float boxW = dim.fontSize * TICK_BOX_SCALE / PluginConstants::UI_ASPECT_RATIO;
+    addTickBox(x + checkboxWidth * 0.375f - boxW * 0.5f, y, dim.lineHeightNormal, dim.fontSize,
+               enabled, true, hovered, onColor);
 }
 
 SettingsHud::DirectorState SettingsHud::directorState() {
@@ -240,22 +310,21 @@ void SettingsHud::toggleTab(int tabId) {
     BaseHud* hud = desc->hud ? desc->hud(*this) : nullptr;
     bool on = false;
     if (!tabToggleState(tabId, hud, &on)) return;
-    dispatchRegion(tabToggleRegion(tabId, hud, 0.0f, 0.0f, 0.0f, 0.0f));
+    stepCycle(tabToggleControl(tabId, hud), true);
+    setDataDirty();
+    markSettingsDirty();
 }
 
 // Rumble's split-effect disclosure caret, the same hud-caret-up the dropdown boxes
-// draw: turned 90 degrees (right, closed) or 180 (down, open). With UI icons off it draws nothing and returns false, so the
-// caller puts its text stand-in in the caret's place. With them on, a missing
-// sprite also draws nothing (but returns true): an install without its icons
-// gets the broken-install warning (HudManager::buildInstallWarning) instead.
-bool SettingsHud::addDisclosureCaret(float cx, float cy, float halfSize, bool open,
+// draw: turned 90 degrees (right, closed) or 180 (down, open). A missing sprite
+// draws nothing: an install without its icons gets the broken-install warning
+// (HudManager::buildInstallWarning) instead.
+void SettingsHud::addDisclosureCaret(float cx, float cy, float halfSize, bool open,
                                      unsigned long color) {
-    if (!UiConfig::getInstance().getTitleIcons()) return false;
     const int caret = AssetManager::getInstance().getIconSpriteIndex("hud-caret-up");
-    if (caret <= 0) return true;
+    if (caret <= 0) return;
     // Rotation is in uniform space: (cos, sin) of the turn, clockwise on screen.
     addRotatedSpriteQuad(cx, cy, halfSize, open ? -1.0f : 0.0f, open ? 0.0f : 1.0f, caret, color);
-    return true;
 }
 
 BaseHud* SettingsHud::tabHud(int tabId) const {

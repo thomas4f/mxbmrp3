@@ -146,6 +146,9 @@ void StandingsHud::update() {
     if (PluginData::getInstance().getRunningOrder().revision() != m_builtOrderRevision) {
         setDataDirty();
     }
+    // A row frozen on an exact gap goes live again when its Freeze runs out,
+    // whether or not any gap moved by then (RunningOrder::gapRow)
+    if (m_gapThawAt != INT_MAX && PluginData::getInstance().liveGapNow() >= m_gapThawAt) setDataDirty();
 
     // Clean up finished animations before rebuilds so we don't do wasteful lookups.
     // The last slide over: rebuild once, dropping the cut our own renderers
@@ -390,6 +393,9 @@ void StandingsHud::rebuildLayout() {
             // the two paths in sync.
             bool gapRightAlign = (col.columnIndex == COL_IDX_GAP && !isPlaceholder);
             float x = getColumnTextX(col.columnIndex, col.position, dim.fontSize, isPlaceholder, gapRightAlign);
+            if (gapRightAlign && i < static_cast<int>(m_displayEntries.size()) && m_displayEntries[i].gapTenths) {
+                x -= gapTenthsShift(dim.fontSize);
+            }
             float y = currentY + animOffset;
             positionString(stringIndex, x, y);
             stringIndex++;

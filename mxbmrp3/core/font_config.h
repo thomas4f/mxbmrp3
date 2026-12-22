@@ -59,9 +59,6 @@ public:
     // m_fontNames), which is the pattern to keep.
     static const char* getThemeOrDefaultFontName(FontCategory category);
 
-    // Cycle to next/previous font in the available fonts for a category
-    void cycleFont(FontCategory category, bool forward = true);
-
     // Reset all categories to defaults
     void resetToDefaults();
 

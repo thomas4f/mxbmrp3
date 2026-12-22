@@ -10,7 +10,7 @@
 //
 // A CHANGE from the page is the menu's own click. The tab is walked again, so
 // its regions and descriptors exist, and the item's region is dispatched
-// (dispatchRegion) with the tab active, exactly as a click on that arrow would
+// (dispatchRegion) with the tab active, exactly as a click on that control would
 // be; a pick from a named list is its dropdown entry's click. Every rule, side
 // effect, profile override and save is therefore the menu's.
 //
@@ -58,7 +58,7 @@ constexpr char PAGE_SEPARATOR = '/';
 }  // namespace
 
 int SettingsHud::htmlUiShownTab() const {
-    // A page the menu does not list (About, Find, More) is no page of HTML-UI's.
+    // A page the menu does not list (About, Find) is no page of HTML-UI's.
     if (m_htmlUi.tab >= 0 && isTabListed(m_htmlUi.tab) && m_htmlUi.tab != TAB_ACHIEVEMENTS) return m_htmlUi.tab;
     if (isTabListed(m_activeTab) && m_activeTab != TAB_ACHIEVEMENTS) return m_activeTab;
     return TAB_GENERAL;
@@ -73,10 +73,6 @@ void SettingsHud::outlineTab(int tabId) {
     const ScaledDimensions dim = getScaledDimensions();
     m_outline.begin();
     walkTab(tabId, dim, /*keep=*/true);
-    // The [Back] a More-group tab ends with (addBackButton) is the menu's own
-    // navigation, not a setting: a page in HTML-UI has nowhere to go back to.
-    m_outline.items.erase(std::remove_if(m_outline.items.begin(), m_outline.items.end(),
-        [](const SettingsOutline::Item& it) { return it.tooltipId == "more.back"; }), m_outline.items.end());
     m_outline.end();
 }
 
@@ -108,7 +104,7 @@ std::string SettingsHud::htmlUiDescribe(bool withItems) {
         SettingsOutline::Page page;
         page.id = row.name;
         page.label = getTabLabel(row.tabId);
-        page.group = (profileSection && &row > profileSection) ? TR("Profile") : TR("Global");
+        page.group = (profileSection && &row > profileSection) ? TR("Session") : TR("Global");
         if (row.tooltipId) page.tooltip = TooltipManager::getInstance().getTabTooltip(row.tooltipId);
         pages.push_back(std::move(page));
     }
@@ -143,7 +139,7 @@ std::string SettingsHud::htmlUiDescribe(bool withItems) {
     }
 
     SettingsOutline::Profiles profiles;
-    profiles.label = TR("Profile");
+    profiles.label = TR("Session");
     for (int p = 0; p < static_cast<int>(ProfileType::COUNT); ++p) {
         profiles.names.push_back(I18n::tr(ProfileManager::getProfileName(static_cast<ProfileType>(p))));
     }
@@ -212,7 +208,7 @@ std::string SettingsHud::htmlUiHandle(const char* eventJson) {
         }
         return htmlUiDescribe(true);
     }
-    if (type != "set" && type != "step" && type != "press" && type != "bind") return std::string();
+    if (type != "set" && type != "press" && type != "bind") return std::string();
 
     // "<page>/<row id>": the page names the tab, which must be one the menu lists.
     const auto idField = ev.find("id");
@@ -274,11 +270,7 @@ void SettingsHud::htmlUiApply(const std::string& type, int tab, const std::strin
             dispatchRegion(pick);
         };
         using Kind = SettingsOutline::Kind;
-        if (type == "step") {
-            const auto dir = ev.find("dir");
-            const bool up = dir == ev.end() || !dir->is_number() || dir->get<double>() > 0.0;
-            fire(up ? item->up : item->down);
-        } else if (type == "press") {
+        if (type == "press") {
             fire(item->up);
         } else if (item->apply) {
             // A row its tab records itself: that tab's own change (a binding, a channel).

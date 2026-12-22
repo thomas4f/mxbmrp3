@@ -20,6 +20,7 @@
 #include <unistd.h>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -284,4 +285,35 @@ TEST_CASE("housekeeping: a linked data folder, or a link inside it, is never wal
     CHECK(DataPack::housekeeping(std::string()) == 1);   // the real copy only
     CHECK(fs::exists(repo / "fonts" / "a.fnt"));
     CHECK(fs::is_symlink(L / "linked"));
+}
+
+TEST_CASE("housekeeping: puts back the loose folder an older updater moved to its backup") {
+    // Updaters from 1.37.1 to 1.38 moved plugins\mxbmrp3_data\ into
+    // mxbmrp3_update_backup\ with the DLO and the pack. Since the pack that folder
+    // holds only the player's files, so they stopped applying, and the next
+    // update's backup clear deleted them. The first start after such an update
+    // moves them back; the sweep then removes whatever was ours.
+    Scratch s;
+    const std::string art = "shipped";
+    writePack(s.pack(), {{"mxbmrp3_data/fonts/a.fnt", art},
+                         {std::string("mxbmrp3_data/") + DataPack::kHistoryEntry, historyLine(art, "fonts/a.fnt")}});
+    const fs::path B = s.root / "mxbmrp3_update_backup" / "mxbmrp3_data";
+    const fs::path L(s.loose());
+    writeFile(B / "fonts" / "a.fnt", art);                       // ours: back, then swept
+    writeFile(B / "themes" / "mine" / "theme.ini", "player's");  // theirs: back for good
+    writeFile(B / "textures" / "b.tga", "older copy");           // the live one wins
+    writeFile(L / "textures" / "b.tga", "live copy");
+    writeFile(B / "mxbmrp3_data.pkz", "an old misplaced pack");  // never back: it would replace the pack
+    DataPack::resetForTest(s.pack(), s.loose());
+
+    CHECK(DataPack::housekeeping(std::string()) == 1);
+    CHECK_FALSE(fs::exists(L / "fonts"));
+    CHECK(fs::exists(L / "themes" / "mine" / "theme.ini"));
+    std::ifstream live(L / "textures" / "b.tga");
+    CHECK(std::string(std::istreambuf_iterator<char>(live), {}) == "live copy");
+    CHECK_FALSE(fs::exists(L / "mxbmrp3_data.pkz"));
+    // What could not come back stays where it was; nothing is deleted.
+    CHECK(fs::exists(B / "textures" / "b.tga"));
+    CHECK(fs::exists(B / "mxbmrp3_data.pkz"));
+    CHECK_FALSE(fs::exists(B / "themes"));
 }

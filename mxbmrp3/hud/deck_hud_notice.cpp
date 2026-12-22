@@ -31,7 +31,6 @@
 #include "../core/i18n.h"
 #include "../core/input_manager.h"
 #include "../core/plugin_constants.h"
-#include "../core/ui_config.h"
 #include "notice_tracker.h"
 #include "notices_hud.h"
 #include "settings_hud.h"
@@ -242,8 +241,8 @@ bool DeckHud::gatherNotice(const DeckLayout::Deck* deck) {
     m_rows.ink[TITLE] = ink;
     m_rows.ink[NOTE] = ink;
     m_rows.ink[NOTE_ALONE] = ink;
-    // The icon, when the set has it and icons are on (as on the toast card)
-    if (icon[0] && UiConfig::getInstance().getTitleIcons()) {
+    // The icon, when the set has it (as on the toast card)
+    if (icon[0]) {
         // Looked up by name only when the name or the theme changes
         const AssetManager& assets = AssetManager::getInstance();
         if (m_noticeIconGen != assets.themeGeneration() || std::strcmp(m_noticeIconName, icon) != 0) {

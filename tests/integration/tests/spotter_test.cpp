@@ -2407,6 +2407,47 @@ TEST_CASE("spotter: a rider across the track is not a rider behind you") {
     CHECK(host.spotterCueLog().find("Rider behind.") != std::string::npos);
 }
 
+// Beside you is measured across your direction of TRAVEL, not across where the
+// chassis points. By the yaw, a whip (the bike turned 90 deg in the air, the
+// path still straight) swung a rider tucked in right behind you out to one
+// side, and the spotter called "Rider left/right" for somebody nose-to-tail
+// with you. core/travel_heading.h; the Radar and the rotated Map share it.
+TEST_CASE("spotter: a whip does not put the rider behind you beside you") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\spotter-whip\\");
+    host.spotterInstallPack(
+        "[Cues]\nrider_behind = Rider behind.\nrider_left = Rider left.\n"
+        "rider_right = Rider right.\n");
+    host.eventInit("TestTrack", "Player");
+    host.raceEvent("TestTrack");
+    host.addEntry(12, "Player");
+    host.addEntry(476, "Rival");
+    host.spotterEnable(true);
+    host.spotterCategoryMask(0x1F);
+    host.session(RACE1, /*numLaps=*/10);
+    host.classify(RACE1, 60000, { { .num = 12, .laps = 1 },
+                                  { .num = 476, .laps = 1 } });
+    host.raceSessionState(RACE1, /*IN_PROGRESS=*/16);
+
+    // Both riding north in line, the rival 1.5 m behind (the harness track is
+    // 1600 m, so 1.5 m is ~0.00094 of a lap), the chassis pointing the way
+    // they go. Then the whip: the last batch has the player's yaw at 90 deg.
+    const float gap = 1.5f / 1600.0f;
+    for (int i = 0; i <= 40; ++i) {
+        const float z = 0.25f * static_cast<float>(i);
+        const float tp = 0.5f + z / 1600.0f;
+        const float yaw = (i == 40) ? 90.0f : 0.0f;
+        host.raceTrackPosition({
+            { .num = 12,  .trackPos = tp,       .crashed = 0, .posX = 0.0f, .posZ = z,        .yaw = yaw },
+            { .num = 476, .trackPos = tp - gap, .crashed = 0, .posX = 0.0f, .posZ = z - 1.5f, .yaw = 0.0f },
+        });
+    }
+    const std::string log = host.spotterCueLog();
+    CHECK(log.find("Rider left.") == std::string::npos);
+    CHECK(log.find("Rider right.") == std::string::npos);
+}
+
 // {penalty_total} on penalty_you is the one place the standings column cannot
 // answer: the communication announcing a penalty IS how the plugin learns of
 // it, and the classification that absorbs it arrives afterwards. Read straight
@@ -2844,6 +2885,80 @@ TEST_CASE("spotter: the rider ahead's last lap is a variable") {
     // point two", not "one oh eight point two".
     CHECK(second.find("rider four seventy six ran one forty eight point two.") !=
           std::string::npos);
+}
+
+// Your own reference laps (SpotterManager::fillReferenceLapVars): the lap you
+// just finished, held against the lap before it and against your best, and the
+// best itself. They resolve from the same sources the Timing HUD compares
+// against. A first lap has no lap before it, so that group drops; a lap that
+// IS the new best is not held against itself (a zero gap stays empty, so the
+// group drops rather than saying "zero point zero slower").
+TEST_CASE("spotter: your last lap is held against the lap before it and your best") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\spotter-reflaps\\");
+    host.spotterInstallPack(
+        "[Cues]\nlap_completed = P {position}"
+        "[, best {best_lap_time}]"
+        "[, {gap_to_last_lap} than the lap before]"
+        "[, {gap_to_best_lap} than your best].\n");
+    host.eventInit("TestTrack", "Player");
+    host.raceEvent("TestTrack");
+    host.addEntry(12, "Player");
+    host.spotterEnable(true);
+    host.spotterCategoryMask(0x1F);
+    host.session(RACE1, /*numLaps=*/5, /*lengthMs=*/480000);
+
+    auto order = [&](int laps) {
+        host.classify(RACE1, 400000, { { .num = 12, .laps = laps } });
+    };
+    auto lastCue = [&host]() {
+        const std::string log = host.spotterCueLog();
+        const size_t at = log.rfind("P one");
+        return at == std::string::npos ? std::string() : log.substr(at);
+    };
+
+    order(0);
+    host.raceLap(RACE1, 12, 1, 108500, /*best=*/1);
+    order(1);
+    {
+        // The first lap is the best, and there is no lap before it.
+        const std::string cue = lastCue();
+        CHECK(cue.find("best one forty eight point five") != std::string::npos);
+        CHECK(cue.find("the lap before") == std::string::npos);
+        CHECK(cue.find("than your best") == std::string::npos);
+    }
+
+    host.raceLap(RACE1, 12, 2, 108900);
+    order(2);
+    {
+        // 0.4s slower than both the lap before and the best, which is still lap 1.
+        const std::string cue = lastCue();
+        CHECK(cue.find("best one forty eight point five") != std::string::npos);
+        CHECK(cue.find("point four slower than the lap before") != std::string::npos);
+        CHECK(cue.find("point four slower than your best") != std::string::npos);
+    }
+
+    host.raceLap(RACE1, 12, 3, 108000, /*best=*/1);
+    order(3);
+    {
+        // A new best: 0.9s quicker than the lap before, and not held against itself.
+        const std::string cue = lastCue();
+        CHECK(cue.find("best one forty eight.") == std::string::npos);
+        CHECK(cue.find("point nine quicker than the lap before") != std::string::npos);
+        CHECK(cue.find("than your best") == std::string::npos);
+    }
+
+    host.raceLap(RACE1, 12, 4, 108200);
+    order(4);
+    {
+        // The lap before is lap 3, not the second lap of the session: the log
+        // runs newest first, so the walk back starts at the front.
+        const std::string cue = lastCue();
+        CHECK(cue.find("point two slower than the lap before") != std::string::npos);
+        CHECK(cue.find("point two slower than your best") != std::string::npos);
+    }
+    host.shutdown();
 }
 
 // ============================================================================

@@ -146,9 +146,6 @@ private:
     bool verifyExtractedFiles(const std::string& pluginDir,
                               const std::vector<std::pair<std::string, size_t>>& expectedFiles);
 
-    // Map ZIP filename to install path (handles .dlo vs data files)
-    std::string mapToInstallPath(const std::string& zipFilename) const;
-
     // Notify state change
     void notifyStateChange();
 

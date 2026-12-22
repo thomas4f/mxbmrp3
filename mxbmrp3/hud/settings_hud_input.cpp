@@ -2,8 +2,8 @@
 // hud/settings_hud_input.cpp
 // SettingsHud user-interaction handling: click hit-testing and dispatch
 // (findClickRegionAt / handleClick / dispatchRegion / handleRightClick) and the
-// individual control handlers (checkbox / HUD toggle / title toggle / tab /
-// close). Split out of settings_hud.cpp, which keeps lifecycle and update();
+// shared handlers (tick boxes, dropdowns, tabs, reset, close; sliders are in
+// settings/settings_controls.cpp). Split out of settings_hud.cpp, which keeps lifecycle and update();
 // construction is settings_hud_render.cpp and the reset operations are in
 // settings_hud_reset.cpp. Per-tab layout lives in hud/settings/settings_tab_*.cpp.
 // ============================================================================
@@ -107,24 +107,16 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
         // Tab-specific handlers are in settings_tab_*.cpp files
         // ============================================
 
-        case ClickRegion::CHECKBOX:
-            handleCheckboxClick(region);
+        // Every on/off (see CycleControl::onOff): the region's cycleIndex
+        // selects the descriptor registered at layout time.
+        case ClickRegion::TOGGLE:
+            applyToggleControl(region);
             break;
-
-        // Shared data-driven stepped-value controls (see SteppedControl): the
-        // region's steppedIndex selects the descriptor registered at layout time.
-        case ClickRegion::STEPPED_UP:
-        case ClickRegion::STEPPED_DOWN:
-            applySteppedControl(region, region.type == ClickRegion::STEPPED_UP);
-            break;
-
-        // Shared data-driven mod-N cycle controls (see CycleControl): the
-        // region's cycleIndex selects the descriptor registered at layout time.
-        case ClickRegion::CYCLE_UP:
-        case ClickRegion::CYCLE_DOWN:
-            applyCycleControl(region, region.type == ClickRegion::CYCLE_UP);
-            break;
-        case ClickRegion::SLIDER: case ClickRegion::DROPDOWN_OPTION:
+        // A slider's press started a drag, which marks its own save when it ends
+        // (endSliderDrag); a release over the track is not a change.
+        case ClickRegion::SLIDER:
+            return;
+        case ClickRegion::DROPDOWN_OPTION:
             handleControlRegion(region);   // settings_controls.cpp
             break;
         // A dropdown's box only opens or shuts its list; the pick is a
@@ -135,160 +127,9 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
             handleControlRegion(region);   // settings_controls.cpp
             return;
 
-        case ClickRegion::HUD_TOGGLE:
-            handleHudToggleClick(region);
-            break;
-
-        // Pointer widget row's menu-only-cursor toggle (moved here from the General
-        // tab). In the common switch so it's reachable from the Widgets tab; the
-        // trailing auto-save at the end of this function persists it ([Display]).
-        case ClickRegion::MENU_ONLY_CURSOR_TOGGLE:
-            UiConfig::getInstance().setMenuOnlyCursor(!UiConfig::getInstance().getMenuOnlyCursor());
-            rebuildRenderData();
-            break;
-        case ClickRegion::MASTER_TOGGLE:
-            {
-                HudManager& hudManager = HudManager::getInstance();
-                const HudManager::MasterGroup group = HudManager::groupForTab(region.tabIndex);
-                if (group == HudManager::MasterGroup::Count) break;
-                hudManager.setGroupEnabled(group, !hudManager.isGroupEnabled(group));
-                rebuildRenderData();
-                DEBUG_INFO_F("Master toggle for tab %d: %s", region.tabIndex,
-                             hudManager.isGroupEnabled(group) ? "enabled" : "disabled");
-            }
-            break;
-        case ClickRegion::UPDATE_CHECK_TOGGLE:
-            {
-                UpdateChecker& checker = UpdateChecker::getInstance();
-                bool newState = !checker.isEnabled();
-                checker.setEnabled(newState);
-                if (newState && !checker.isChecking()) {
-                    // Trigger an update check when enabled
-                    checker.setCompletionCallback([this]() {
-                        setDataDirty();
-                    });
-                    checker.checkForUpdates();
-                }
-                rebuildRenderData();
-                DEBUG_INFO_F("Update checking toggle: %s", newState ? "enabled" : "disabled");
-            }
-            break;
-        case ClickRegion::RUMBLE_TOGGLE:
-            {
-                RumbleConfig& globalConfig = XInputReader::getInstance().getGlobalRumbleConfig();
-                globalConfig.enabled = !globalConfig.enabled;
-                rebuildRenderData();
-                DEBUG_INFO_F("Rumble master toggle: %s", globalConfig.enabled ? "enabled" : "disabled");
-            }
-            break;
-        case ClickRegion::DIRECTOR_ENABLE_TOGGLE:
-            {
-                DirectorManager& director = DirectorManager::getInstance();
-                director.setEnabled(!director.isEnabled());
-                rebuildRenderData();
-            }
-            break;
-        // Spotter spoken-audio master. Common (not tab-scoped) because the
-        // tab list's row checkbox emits this same region from any tab.
-        case ClickRegion::SPOTTER_ENABLED_TOGGLE:
-            {
-                SpotterManager& spotter = SpotterManager::getInstance();
-                spotter.setEnabled(!spotter.isEnabled());
-                rebuildRenderData();
-            }
-            break;
-        // Achievement-toast master: the same region from the tab list's checkbox
-        // and the tab's own row, so it lives here for the spotter's reason.
-        case ClickRegion::ACHIEVEMENTS_TOASTS_TOGGLE:
-            {
-                AchievementManager& ach = AchievementManager::getInstance();
-                ach.setToastsEnabled(!ach.isToastsEnabled());
-                if (auto* w = HudManager::getInstance().getAchievementWidget()) w->setDataDirty();
-                rebuildRenderData();
-            }
-            break;
-        case ClickRegion::DIRECTOR_GAMEPAD_TAKEOVER:
-            DirectorManager::getInstance().setGamepadTakeover(!DirectorManager::getInstance().getGamepadTakeover());
-            rebuildRenderData();
-            break;
-        case ClickRegion::DIRECTOR_FOLLOW_BATTLES:
-            DirectorManager::getInstance().setFollowBattles(!DirectorManager::getInstance().getFollowBattles());
-            rebuildRenderData();
-            break;
-        case ClickRegion::DIRECTOR_FOLLOW_INCIDENTS:
-            DirectorManager::getInstance().setFollowIncidents(!DirectorManager::getInstance().getFollowIncidents());
-            rebuildRenderData();
-            break;
-        case ClickRegion::DIRECTOR_FOLLOW_DROPS:
-            DirectorManager::getInstance().setFollowDrops(!DirectorManager::getInstance().getFollowDrops());
-            rebuildRenderData();
-            break;
-        case ClickRegion::DIRECTOR_FOLLOW_PACE:
-            DirectorManager::getInstance().setFollowPace(!DirectorManager::getInstance().getFollowPace());
-            rebuildRenderData();
-            break;
-        case ClickRegion::DIRECTOR_FOLLOW_FASTEST:
-            DirectorManager::getInstance().setFollowFastestLap(!DirectorManager::getInstance().getFollowFastestLap());
-            rebuildRenderData();
-            break;
-        case ClickRegion::DIRECTOR_FINISH_LOCK:
-            DirectorManager::getInstance().setFinishLock(!DirectorManager::getInstance().getFinishLock());
-            rebuildRenderData();
-            break;
-        case ClickRegion::DIRECTOR_CATCH_OVERTAKES:
-            DirectorManager::getInstance().setCatchOvertakes(!DirectorManager::getInstance().getCatchOvertakes());
-            rebuildRenderData();
-            break;
-        case ClickRegion::DIRECTOR_FOLLOW_LAPPERS:
-            DirectorManager::getInstance().setFollowLappers(!DirectorManager::getInstance().getFollowLappers());
-            rebuildRenderData();
-            break;
-        case ClickRegion::HELMET_OVERLAY_TOGGLE:
-            if (m_helmetOverlay) {
-                // Visibility gate only — doesn't touch individual enable flags
-                // (same pattern as MASTER_TOGGLE).
-                //
-                // setVisible(), NOT toggleHudOnActiveSurface(): the helmet never
-                // renders on the companion (BaseHud::rendersOnCompanion), so the game
-                // flag is its only visibility and editing a companion one would create
-                // a control with no effect. This is the one per-HUD toggle where
-                // reaching for the surface-aware helper would be wrong.
-                m_helmetOverlay->setVisible(!m_helmetOverlay->isVisible());
-                rebuildRenderData();
-                DEBUG_INFO_F("Helmet overlay master toggle: %s",
-                    m_helmetOverlay->isVisible() ? "visible" : "hidden");
-            }
-            break;
-        case ClickRegion::TITLE_TOGGLE:
-            handleTitleToggleClick(region);
-            break;
         // Note: ROW_COUNT, MAP_*, RADAR_* handlers moved to tab files
         // (Performance/Telemetry display style is a shared CYCLE control now.)
 
-        // Profile cycle controls are in sidebar, must work from ALL tabs
-        case ClickRegion::PROFILE_CYCLE_UP:
-            {
-                ProfileType nextProfile = ProfileManager::getNextProfile(
-                    ProfileManager::getInstance().getActiveProfile());
-                SettingsManager::getInstance().switchProfile(HudManager::getInstance(), nextProfile);
-                rebuildRenderData();
-            }
-            return;  // No save here - switchProfile marks settings dirty; the deferred save flushes it
-        case ClickRegion::PROFILE_CYCLE_DOWN:
-            {
-                ProfileType prevProfile = ProfileManager::getPreviousProfile(
-                    ProfileManager::getInstance().getActiveProfile());
-                SettingsManager::getInstance().switchProfile(HudManager::getInstance(), prevProfile);
-                rebuildRenderData();
-            }
-            return;  // No save here - switchProfile marks settings dirty; the deferred save flushes it
-        // Clock widget toggles (emitted by the Appearance tab; common so it works from any tab)
-        case ClickRegion::CLOCK_FORMAT_TOGGLE:
-            if (m_clock) {
-                m_clock->setFormat24h(!m_clock->getFormat24h());
-                rebuildRenderData();
-            }
-            break;
         case ClickRegion::RESET_TAB_BUTTON:
             // ARM, then PERFORM, like General's Reset pair: a tab's whole tuning
             // is gone on the second click and there is no undo.
@@ -381,7 +222,7 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
     }
 
     // Mark settings dirty after any modification (the cases that returned above
-    // handled it themselves), unless deferred (during hold-to-repeat).
+    // handled it themselves), unless the caller defers it (skipSave).
     // markSettingsDirty only sets the flag; the write is deferred.
     if (!skipSave) markSettingsDirty();
 }
@@ -395,27 +236,6 @@ void SettingsHud::handleRightClick(float mouseX, float mouseY) {
     }
 }
 
-
-void SettingsHud::handleCheckboxClick(const ClickRegion& region) {
-    if (!region.isRequired) {
-        auto* bitfield = std::get_if<uint32_t*>(&region.targetPointer);
-        if (bitfield && *bitfield && region.targetHud) {
-            uint32_t oldValue = **bitfield;
-            // For multi-bit flags, use set/clear instead of XOR
-            // If all bits are set, clear them; otherwise set all
-            if ((oldValue & region.flagBit) == region.flagBit) {
-                **bitfield &= ~region.flagBit;  // Clear all flag bits
-            } else {
-                **bitfield |= region.flagBit;   // Set all flag bits
-            }
-            uint32_t newValue = **bitfield;
-            region.targetHud->setDataDirty();
-            rebuildRenderData();
-            DEBUG_INFO_F("Data checkbox toggled: bit 0x%X, bitfield 0x%X -> 0x%X",
-                region.flagBit, oldValue, newValue);
-        }
-    }
-}
 
 // Note: gap toggle/scope/reference click handlers moved to settings_tab_standings.cpp
 
@@ -440,20 +260,6 @@ void SettingsHud::toggleHudOnActiveSurface(BaseHud* hud) {
     }
 }
 
-void SettingsHud::handleHudToggleClick(const ClickRegion& region) {
-    if (!region.targetHud) return;
-    toggleHudOnActiveSurface(region.targetHud);
-    rebuildRenderData();
-}
-
-void SettingsHud::handleTitleToggleClick(const ClickRegion& region) {
-    if (!region.targetHud) return;
-
-    region.targetHud->setShowTitle(!region.targetHud->getShowTitle());
-    rebuildRenderData();
-    DEBUG_INFO_F("HUD title toggled: %s", region.targetHud->getShowTitle() ? "shown" : "hidden");
-}
-
 // Tab-specific handlers live in their settings_tab_*.cpp files.
 
 // The sidebar's counterpart: a tab whose news bands its row (no room for the
@@ -464,13 +270,7 @@ void SettingsHud::dismissMarkedTab(int tabIndex) {
 }
 
 void SettingsHud::handleTabClick(const ClickRegion& region) {
-    // A More row names its group's first tab; it opens that group's More page.
-    if (region.flagBit == GROUP_HEADER) {
-        m_moreGroupRow = groupRowOf(region.tabIndex);
-        m_activeTab = TAB_MORE;
-    } else {
-        m_activeTab = region.tabIndex;
-    }
+    m_activeTab = region.tabIndex;
     recordTabOpened(m_activeTab);   // Grand Tour
     landListRow(m_activeTab);
     // OPENING a marked tab clears its "New" tag -- the tag's only claim is that
@@ -499,51 +299,86 @@ void SettingsHud::handleCloseButtonClick() {
 
 
 #if defined(MXBMRP3_TEST_BUILD)
-// Headless click seam - see the declaration comment in settings_hud.h.
-int SettingsHud::testSteppedRegionCount(bool up) const {
-    const auto want = up ? ClickRegion::STEPPED_UP : ClickRegion::STEPPED_DOWN;
+// Headless control seams - see the declaration comment in settings_hud.h.
+// The index-th region of a type in the active tab's content (the sidebar's
+// profile dropdown is not the tab's), in layout order; -1 if none.
+static int nthRegionOfType(const std::vector<SettingsHud::ClickRegion>& regions, size_t begin,
+                           SettingsHud::ClickRegion::Type type, int index) {
     int n = 0;
-    for (const auto& r : m_clickRegions) {
-        if (r.type == want) ++n;
+    for (size_t i = begin; i < regions.size(); ++i) {
+        if (regions[i].type != type) continue;
+        if (n++ == index) return static_cast<int>(i);
     }
+    return -1;
+}
+
+int SettingsHud::testSliderCount() const {
+    int n = 0;
+    while (nthRegionOfType(m_clickRegions, static_cast<size_t>(m_testContentRegionBegin), ClickRegion::SLIDER, n) >= 0) ++n;
     return n;
 }
 
-bool SettingsHud::testClickStepped(int index, bool up, int holdRepeats) {
-    const auto want = up ? ClickRegion::STEPPED_UP : ClickRegion::STEPPED_DOWN;
-    int n = 0;
-    for (const auto& r : m_clickRegions) {
-        if (r.type != want) continue;
-        if (n++ < index) continue;
-        // Copy the center out first: dispatch can dirty the layout, and a rebuild
-        // would invalidate the reference mid-call.
-        const float cx = r.x + r.width * 0.5f;
-        const float cy = r.y + r.height * 0.5f;
-        m_holdRepeatCount = holdRepeats;
-        handleClick(cx, cy);
-        m_holdRepeatCount = 0;
-        return true;
-    }
-    return false;
+bool SettingsHud::testStepSlider(int index, bool up) {
+    const int i = nthRegionOfType(m_clickRegions, static_cast<size_t>(m_testContentRegionBegin), ClickRegion::SLIDER, index);
+    if (i < 0) return false;
+    const ClickRegion& r = m_clickRegions[static_cast<size_t>(i)];
+    if (r.steppedIndex < 0 || r.steppedIndex >= static_cast<int>(m_sliders.size())) return false;
+    const SliderControl& control = m_sliders[r.steppedIndex];
+    if (!control.get || control.hi <= control.lo) return false;
+    const float target = std::clamp(control.get() + (up ? control.step : -control.step), control.lo, control.hi);
+    testSlideTo(static_cast<size_t>(i), (target - control.lo) / (control.hi - control.lo));
+    return true;
 }
 
-// Cycle-control twin of the stepped seam above (no hold tier - cycles never
-// accelerate, so there is nothing to force).
-int SettingsHud::testCycleRegionCount(bool up) const {
-    const auto want = up ? ClickRegion::CYCLE_UP : ClickRegion::CYCLE_DOWN;
+int SettingsHud::testDropdownCount() const {
     int n = 0;
-    for (const auto& r : m_clickRegions) {
-        if (r.type == want) ++n;
-    }
+    while (nthRegionOfType(m_clickRegions, static_cast<size_t>(m_testContentRegionBegin), ClickRegion::DROPDOWN, n) >= 0) ++n;
     return n;
 }
 
-int SettingsHud::testOnceCycleCount() const {
-    int n = 0;
-    for (const auto& r : m_clickRegions) {
-        if (r.type == ClickRegion::CYCLE_UP && !isRepeatableRegion(r)) ++n;
+int SettingsHud::testDropdownEntries(int index) const {
+    const int i = nthRegionOfType(m_clickRegions, static_cast<size_t>(m_testContentRegionBegin), ClickRegion::DROPDOWN, index);
+    if (i < 0) return -1;
+    const int c = m_clickRegions[static_cast<size_t>(i)].cycleIndex;
+    return (c >= 0 && c < static_cast<int>(m_cycleControls.size())) ? m_cycleControls[static_cast<size_t>(c)].count : -1;
+}
+
+bool SettingsHud::testPickDropdown(int index, bool up) {
+    const int i = nthRegionOfType(m_clickRegions, static_cast<size_t>(m_testContentRegionBegin), ClickRegion::DROPDOWN, index);
+    if (i < 0) return false;
+    const ClickRegion& r = m_clickRegions[static_cast<size_t>(i)];
+    if (r.cycleIndex < 0 || r.cycleIndex >= static_cast<int>(m_cycleControls.size())) return false;
+    const CycleControl& control = m_cycleControls[r.cycleIndex];
+    if (control.count <= 0) return false;
+    const int current = control.get ? control.get() : 0;
+    testPickEntry(static_cast<size_t>(i), (current + (up ? 1 : control.count - 1)) % control.count);
+    return true;
+}
+
+// Press the slider at region i at `fraction` along its track and release, as the
+// mouse does (handleControlPress -> updateSliderDrag).
+void SettingsHud::testSlideTo(size_t i, float fraction) {
+    const ClickRegion r = m_clickRegions[i];
+    float trackX = r.x, trackY = r.y;
+    applyOffset(trackX, trackY);
+    const float cursorX = trackX + r.width * fraction;
+    if (handleControlPress(static_cast<int>(i), cursorX)) {
+        updateSliderDrag(cursorX, false);   // release: ends the drag and saves, as the mouse does
     }
-    return n;
+}
+
+// Open the dropdown at region i, rebuild so its list exists, and click entry
+// `pick`. A list that does not open is left as it is: the caller sees no change.
+void SettingsHud::testPickEntry(size_t i, int pick) {
+    const ClickRegion r = m_clickRegions[i];
+    handleClick(r.x + r.width * 0.5f, r.y + r.height * 0.5f);
+    rebuildRenderData();
+    for (const ClickRegion& entry : m_clickRegions) {
+        if (entry.type != ClickRegion::DROPDOWN_OPTION || static_cast<int>(entry.flagBit) != pick) continue;
+        const ClickRegion picked = entry;
+        handleClick(picked.x + picked.width * 0.5f, picked.y + picked.height * 0.5f);
+        return;
+    }
 }
 
 int SettingsHud::testUnnamedListCount() const {
@@ -598,9 +433,8 @@ static bool isPerturbSafe(SettingsHud::ClickRegion::Type t) {
     switch (t) {
         // The controls under test, and the ones that reset far more than a tab.
         case CR::RESET_TAB_BUTTON:
-        case CR::RESET_BUTTON:
-        case CR::RESET_PROFILE_CHECKBOX:
-        case CR::RESET_ALL_CHECKBOX:
+        case CR::RESET_PROFILE_BUTTON:
+        case CR::RESET_ALL_BUTTON:
         // Not a setting at all: it trades the whole achievement ladder and the
         // lifetime counters under it for a prestige level.
         case CR::ACHIEVEMENTS_PRESTIGE:
@@ -611,8 +445,6 @@ static bool isPerturbSafe(SettingsHud::ClickRegion::Type t) {
         case CR::SAVE_BUTTON:
         case CR::TOOLTIP_ROW:
         case CR::VERSION_CLICK:
-        case CR::PROFILE_CYCLE_UP:
-        case CR::PROFILE_CYCLE_DOWN:
         // The Find box: it opens another page and starts typing, and its results
         // open other tabs -- navigation, no setting.
         case CR::FIND_FIELD:
@@ -641,15 +473,9 @@ static bool isPerturbSafe(SettingsHud::ClickRegion::Type t) {
     }
 }
 
-// Whether b is a's other half: the ">" beside a "<". A two-state row emits its
-// control twice with the same type and target; a stepper or cycle emits a DOWN and
-// an UP on the same descriptor.
+// Whether b is a's other half: the same control emitted twice in a row (same
+// type, target and descriptor), which one click already changed.
 static bool isPartnerRegion(const SettingsHud::ClickRegion& a, const SettingsHud::ClickRegion& b) {
-    using CR = SettingsHud::ClickRegion;
-    auto stepped = [](CR::Type t) { return t == CR::STEPPED_UP || t == CR::STEPPED_DOWN; };
-    auto cycle = [](CR::Type t) { return t == CR::CYCLE_UP || t == CR::CYCLE_DOWN; };
-    if (stepped(a.type) && stepped(b.type)) return a.type != b.type && a.steppedIndex == b.steppedIndex;
-    if (cycle(a.type) && cycle(b.type)) return a.type != b.type && a.cycleIndex == b.cycleIndex;
     return a.type == b.type && a.targetHud == b.targetHud && a.flagBit == b.flagBit &&
            a.steppedIndex == b.steppedIndex && a.cycleIndex == b.cycleIndex;
 }
@@ -668,17 +494,11 @@ bool SettingsHud::testPerturbRegion(size_t i, bool alternate) {
         if (r.steppedIndex < 0 || r.steppedIndex >= static_cast<int>(m_sliders.size())) return false;
         const SliderControl& control = m_sliders[r.steppedIndex];
         if (!control.get) return false;
-        // The end the value is not at; the other one when asked.
+        // The end the value is not at; the other one when asked. A press that
+        // does not take reports as changed, so the caller sees a slider that did
+        // not move rather than skipping it.
         const bool atHigh = std::fabs(control.valueAt(1.0f) - control.get()) < 1e-6f;
-        const float fraction = (atHigh != alternate) ? 0.0f : 1.0f;
-        float trackX = r.x, trackY = r.y;
-        applyOffset(trackX, trackY);
-        const float cursorX = trackX + r.width * fraction;
-        // A press that does not take reports as changed, so the caller sees a slider
-        // that did not move rather than skipping it.
-        if (handleControlPress(static_cast<int>(i), cursorX)) {
-            updateSliderDrag(cursorX, false);   // release: ends the drag and saves, as the mouse does
-        }
+        testSlideTo(i, (atHigh != alternate) ? 0.0f : 1.0f);
         return true;
     }
     if (r.type == ClickRegion::DROPDOWN) {
@@ -686,40 +506,22 @@ bool SettingsHud::testPerturbRegion(size_t i, bool alternate) {
         const int count = m_cycleControls[r.cycleIndex].count;
         if (count <= 1) return false;
         const int current = m_cycleControls[r.cycleIndex].get ? m_cycleControls[r.cycleIndex].get() : 0;
-        const int pick = (current + (alternate ? count - 1 : 1)) % count;
-        // Open the list, rebuild so its entries exist, then click the one wanted.
-        handleClick(r.x + r.width * 0.5f, r.y + r.height * 0.5f);
-        rebuildRenderData();
-        for (const ClickRegion& entry : m_clickRegions) {
-            if (entry.type != ClickRegion::DROPDOWN_OPTION || static_cast<int>(entry.flagBit) != pick) continue;
-            const ClickRegion picked = entry;
-            handleClick(picked.x + picked.width * 0.5f, picked.y + picked.height * 0.5f);
-            return true;
-        }
+        testPickEntry(i, (current + (alternate ? count - 1 : 1)) % count);
         return true;   // no list opened: reported as changed, so the caller sees it did not
     }
-    if ((r.type == ClickRegion::CYCLE_UP || r.type == ClickRegion::CYCLE_DOWN) &&
-        r.cycleIndex >= 0 && r.cycleIndex < static_cast<int>(m_cycleControls.size()) &&
-        m_cycleControls[r.cycleIndex].count <= 1) {
-        return false;
-    }
-    // Every other control is a click; its other way is the partner arrow beside it.
-    const bool partner = i + 1 < m_clickRegions.size() && isPartnerRegion(r, m_clickRegions[i + 1]);
-    const ClickRegion& target = (alternate && partner) ? m_clickRegions[i + 1] : r;
-    handleClick(target.x + target.width * 0.5f, target.y + target.height * 0.5f);
+    // Every other control is a click (a tick box has no other way: a second
+    // click is the first undone).
+    handleClick(r.x + r.width * 0.5f, r.y + r.height * 0.5f);
     return true;
 }
 
 // The sweep's walk, shared by the whole-tab and the one-control seams so the two
 // can never disagree about what "a control" is. ONE CLICK PER CONTROL, not per
-// region. Most row helpers emit a control TWICE - the "<" and ">" arrows are
-// separate regions - and for the two-state rows both carry the same type, so
-// clicking every region flipped each setting there and back and perturbed nothing
-// at all. So the region after each click is skipped when it is that control's
-// other half (isPartnerRegion) - and only then: skipping it blindly paired the
-// wrong regions in rows that emit three per value (the Rumble cells' "<", ">" and
-// slider), which left every second cell reached only by an arrow already at its
-// limit.
+// region: a helper that emits one control as two regions side by side would have
+// each click flip a tick box there and back, perturbing nothing. So the region
+// after each click is skipped when it is that control's other half
+// (isPartnerRegion) - and only then: skipping it blindly pairs the wrong regions
+// in rows that emit several controls (the Rumble cells).
 //
 // From the content pass only: the sidebar's per-tab checkboxes are click regions on
 // every tab, and they are not this tab's to reset. By INDEX, re-reading the vector
@@ -741,6 +543,10 @@ int SettingsHud::testPerturbWalk(int only, bool alternate, std::string* idOut, b
         // every row helper), so a pending skip cannot leak into the next row.
         if (r.type == ClickRegion::TOOLTIP_ROW) { skipNext = false; rowId = r.tooltipId; continue; }
         if (!isPerturbSafe(r.type)) continue;
+        // A layout preset is a load, not a setting: it replaces every HUD's place
+        // and look, which no tab's Reset is meant to undo (Default is the way
+        // back). preset_test.cpp covers it.
+        if (rowId == "appearance.preset") continue;
         if (skipNext) { skipNext = false; continue; }
         skipNext = i + 1 < m_clickRegions.size() && isPartnerRegion(r, m_clickRegions[i + 1]);
         if (only < 0) {
@@ -798,17 +604,4 @@ bool SettingsHud::testClickResetTab(int clicks) {
     return true;
 }
 
-bool SettingsHud::testClickCycle(int index, bool up) {
-    const auto want = up ? ClickRegion::CYCLE_UP : ClickRegion::CYCLE_DOWN;
-    int n = 0;
-    for (const auto& r : m_clickRegions) {
-        if (r.type != want) continue;
-        if (n++ < index) continue;
-        const float cx = r.x + r.width * 0.5f;
-        const float cy = r.y + r.height * 0.5f;
-        handleClick(cx, cy);
-        return true;
-    }
-    return false;
-}
 #endif

@@ -94,3 +94,51 @@ TEST_CASE("stats: PB written on RunDeinit, not while riding; only a faster lap r
 
     host.shutdown();   // clean teardown (stats already flushed on RunDeinit above)
 }
+
+// A stats file that parses as JSON but fails PART-WAY through the load must not
+// keep what was read before the failure. StatsManager::load reads its sections
+// in order (global, FMX, track/bike, achievements, exploration, calendar,
+// year copies) and its catch blocks start fresh; a value of the wrong type in
+// "exploration" throws only after the race count and the achievement tiers have
+// already been taken from the same file. Kept, they would be a half-loaded
+// career that the next save could not write back (the unreadable file blocks
+// saves), so the player would see numbers the file on disk does not hold.
+// The good file first is the control: the same race count and tier do load
+// when nothing after them throws.
+TEST_CASE("stats: a file that fails part-way through loading keeps nothing it read before the failure") {
+    const char* saveWin = "Z:\\tmp\\mxbmrp3-tests\\stats_partial\\";
+    const std::string dir = "Z:\\tmp\\mxbmrp3-tests\\stats_partial\\mxbmrp3\\";
+    const std::string statsPath = dir + "mxbmrp3_stats.json";
+    CreateDirectoryA("Z:\\tmp\\mxbmrp3-tests\\stats_partial", nullptr);
+    CreateDirectoryA(dir.c_str(), nullptr);
+
+    nlohmann::json file = {
+        { "version", 1 },
+        { "global", { { "raceCount", 50 } } },
+        { "achievements", { { "unlocked", { { "races", { { "tier", 2 } } } } } } },
+    };
+
+    {
+        ini::writeFile(statsPath, file.dump(2));
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup(saveWin);
+        CHECK(host.achievementValue("races") == doctest::Approx(50.0));
+        CHECK(host.achievementTier("races") >= 2);
+        host.shutdown();
+    }
+
+    // The same file with one field of the wrong type in a later section: the
+    // load throws there, and everything read before it is dropped.
+    file["exploration"] = { { "firstRunDate", 5 } };
+    {
+        ini::writeFile(statsPath, file.dump(2));
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.startup(saveWin);
+        CHECK(host.achievementValue("races") == doctest::Approx(0.0));
+        CHECK(host.achievementTier("races") == 0);
+        host.shutdown();
+    }
+    std::remove(statsPath.c_str());
+}

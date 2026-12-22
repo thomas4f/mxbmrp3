@@ -2,7 +2,8 @@
 // core/test_hooks_updater.cpp
 // The MXBMRP3_Test_* exports for updater_test: what the Updates tab's step rows
 // showed during an install, the checksum gate before it, and whether the
-// startup check ran (the checker's status). Split out of
+// startup check ran (the checker's status); and for data_pack_test, the
+// startup cleanup run on a staged pack. Split out of
 // core/test_hooks.cpp, which is at its file budget.
 //
 // Same rules as its parent: the whole file is gated on MXBMRP3_TEST_BUILD and
@@ -13,6 +14,8 @@
 
 #if defined(MXBMRP3_TEST_BUILD)
 
+#include "data_pack.h"
+#include "plugin_names.h"
 #include "update_checker.h"
 #include "update_downloader.h"
 #include <cstdio>
@@ -75,6 +78,20 @@ __declspec(dllexport) int MXBMRP3_Test_UpdaterChecksum(const char* data, int len
 // The update checker's status, as UpdateChecker::Status (0 = IDLE, never checked).
 __declspec(dllexport) int MXBMRP3_Test_UpdateStatus() {
     return static_cast<int>(UpdateChecker::getInstance().getStatus());
+}
+
+// The data pack's startup cleanup (DataPack::housekeeping) over a staged pack
+// and loose folder, so its Windows file calls run under Wine; the unit test
+// runs the std::filesystem branch. Returns the number of files removed. With
+// packFile null, puts the shipped paths back and returns 0.
+__declspec(dllexport) int MXBMRP3_Test_DataPackHousekeeping(const char* packFile,
+        const char* looseRoot, const char* userDir) {
+    if (!packFile) {
+        DataPack::resetForTest(DataPack::packPath(), "plugins\\" MXB_DATA_DIR_NAME);
+        return 0;
+    }
+    DataPack::resetForTest(packFile, looseRoot ? looseRoot : "");
+    return DataPack::housekeeping(userDir ? userDir : "");
 }
 
 }  // extern "C"

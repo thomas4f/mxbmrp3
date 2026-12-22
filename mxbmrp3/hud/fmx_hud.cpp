@@ -18,7 +18,6 @@
 #include "../core/plugin_data.h"
 #include "../core/fmx_manager.h"
 #include "../core/asset_manager.h"
-#include "../core/ui_config.h"
 
 using namespace PluginConstants;
 using namespace PluginConstants::Math;
@@ -725,8 +724,8 @@ void FmxHud::buildDebugValues(const BuildCtx& ctx, float currentY) {
 // ============================================================================
 // Four measurements of the same trick - how long, how far across the ground,
 // how high above where it left it, how far round - each with its unit letter
-// (s, m, m, d: the font has no degree sign) and, with title icons on, a glyph
-// that tells the two metre values apart.
+// (s, m, m, d: the font has no degree sign) and a glyph that tells the two
+// metre values apart.
 //
 // THE METRES ARE WHOLE, and the tenth of a second goes when it must. The panel
 // is 27 characters; a big air trick's "4.2s 58.3m 12.4m 1440d" ran past the
@@ -736,8 +735,7 @@ void FmxHud::buildDebugValues(const BuildCtx& ctx, float currentY) {
 // no room for four such values AND the tenth of a second: the row is measured
 // with it, and rebuilt without it when the four would overrun the content
 // width - the one place the strip changes shape, and only at the extreme.
-// With icons off height takes an "H" prefix, since two bare metre values are
-// the ambiguity the glyphs otherwise remove. Pinned by fmx_test.cpp.
+// Pinned by fmx_test.cpp.
 void FmxHud::CachedIcons::ensureInitialized() {
     if (initialized) return;
     const AssetManager& assets = AssetManager::getInstance();
@@ -749,8 +747,7 @@ void FmxHud::CachedIcons::ensureInitialized() {
 }
 
 void FmxHud::addTrickStatsRow(float x, float y, float maxWidth, const ScaledDimensions& dim, unsigned long color) {
-    const bool useIcons = UiConfig::getInstance().getTitleIcons();
-    if (useIcons) m_icons.ensureInitialized();
+    m_icons.ensureInitialized();
 
     const float cw = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
     const float iconSize = dim.fontSize * layout().titleIconSize;
@@ -776,7 +773,7 @@ void FmxHud::addTrickStatsRow(float x, float y, float maxWidth, const ScaledDime
         push(m_icons.rulerH, "%.0fm", m_statsSnapshot.distance);
         // Applicable only to a trick that actually flew; a wheelie has no height.
         if (m_statsSnapshot.hasHeight()) {
-            push(m_icons.rulerV, useIcons ? "%.0fm" : "H%.0fm", m_statsSnapshot.height);
+            push(m_icons.rulerV, "%.0fm", m_statsSnapshot.height);
         }
         if (m_statsSnapshot.hasRotation()) {
             push(m_icons.corner, "%.0fd", m_statsSnapshot.rotation);
@@ -784,7 +781,7 @@ void FmxHud::addTrickStatsRow(float x, float y, float maxWidth, const ScaledDime
         float width = 0.0f;
         for (int i = 0; i < count; ++i) {
             if (i > 0) width += itemGap;
-            if (useIcons && items[i].sprite > 0) width += iconW + iconGap;
+            if (items[i].sprite > 0) width += iconW + iconGap;
             width += PluginUtils::calculateMonospaceTextWidth(
                 static_cast<int>(strlen(items[i].text)), dim.fontSize);
         }
@@ -797,7 +794,7 @@ void FmxHud::addTrickStatsRow(float x, float y, float maxWidth, const ScaledDime
         if (i > 0) cursorX += itemGap;
         // A missing glyph degrades to the value alone rather than a blank gap -
         // the number is the point, the icon is the label.
-        if (useIcons && items[i].sprite > 0) {
+        if (items[i].sprite > 0) {
             addIcon(cursorX + iconW * 0.5f, centerY, items[i].sprite, color, iconSize);
             shadowLastIcon();
             cursorX += iconW + iconGap;

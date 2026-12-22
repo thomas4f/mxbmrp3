@@ -6,6 +6,8 @@ If you used the installer, remove the plugin like any other Windows app: open **
 
 Installed with the older `mxbmrp3-Setup.exe`? Its **Uninstall** lets you pick games and delete your settings too, and you can also run `mxbmrp3_uninstall.exe` from any game's `plugins\` folder.
 
+Removed an install from 1.37.0 or older that you had updated from inside the plugin? It leaves one file behind: see [Troubleshooting](troubleshooting.md#installing-over-or-removing-an-older-version).
+
 ## Manual Uninstallation
 
 If you installed from the ZIP, delete the files you added from each game's `plugins\` folder:

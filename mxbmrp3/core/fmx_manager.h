@@ -99,6 +99,14 @@ private:
 
     // Main update loop for trick detection
     void updateTrickDetection(const Unified::TelemetryData& telemetry, float dt);
+    // The ACTIVE state's steps, in the order they run; fmx_manager_active.cpp.
+    void updateActiveTrick(const Unified::TelemetryData& telemetry, float dt);
+    bool updateActiveTiming(const Unified::TelemetryData& telemetry, float dt, bool& justConfirmedAirborne);
+    bool bankOnDomainChange(const Unified::TelemetryData& telemetry, float dt, bool justConfirmedAirborne);
+    void updateTrickMeasures(const Unified::TelemetryData& telemetry, bool airborne);
+    Fmx::TrickType reclassifyActiveTrick(const Unified::TelemetryData& telemetry);
+    void updateTrickMultiplier();
+    bool failIfStuck(Fmx::TrickType rawType, float dt);
 
     // Classify trick type based on current state (called every frame during ACTIVE)
     // Returns the most appropriate trick type given accumulated metrics

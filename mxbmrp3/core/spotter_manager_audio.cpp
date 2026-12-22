@@ -8,6 +8,7 @@
 // file-budget: 1150 the SAPI guards, voice plumbing and worker thread are one safety story
 #include "spotter_manager.h"
 #include "data_pack.h"
+#include "thread_start.h"
 
 #include "spotter_mix.h"
 #include "spotter_tts_voice.h"
@@ -19,6 +20,7 @@
 #include <windows.h>
 #include <sapi.h>
 #include <mmsystem.h>
+#include "spotter_worker_state.h"   // after <sapi.h>, which it needs
 
 #include <algorithm>
 #include <chrono>
@@ -417,8 +419,20 @@ void SpotterManager::playWav(const std::string& path, bool perishable) {
     enqueue(std::move(cue));
 }
 
-void SpotterManager::startWorkerLocked() {
-    if (m_running.load(std::memory_order_acquire)) return;
+bool SpotterManager::startWorkerLocked() {
+    if (m_running.load(std::memory_order_acquire)) return true;
+#if defined(MXBMRP3_TEST_BUILD)
+    // Driven: the host runs the loop (testPumpWorker), so "running" is true
+    // with no thread behind it -- workerAwaitSpeech reads m_running as "not
+    // stopping", and shutdown() clears it as usual.
+    if (m_testDriven) {
+        m_running.store(true, std::memory_order_release);
+        return true;
+    }
+#endif
+    // The system refused the worker once (thread_start.h): the spotter stays
+    // quiet for the session rather than asking again on every cue.
+    if (m_startRefused) return false;
     // Reap a worker that exited by exception (finished but unjoined —
     // assigning over a joinable std::thread calls std::terminate()).
     if (m_workerThread.joinable()) {
@@ -426,14 +440,18 @@ void SpotterManager::startWorkerLocked() {
     }
     m_finished.store(false, std::memory_order_release);
     m_running.store(true, std::memory_order_release);
-    m_workerThread = std::thread(&SpotterManager::workerThread, this);
+    if (ThreadStart::start(m_workerThread, "SpotterManager", [this] { workerThread(); })) return true;
+    m_running.store(false, std::memory_order_release);
+    m_finished.store(true, std::memory_order_release);
+    m_startRefused = true;
+    return false;
 }
 
 bool SpotterManager::requestTtsVoicesFromWorker() {
     {
         MutexLock lock(m_mutex);
         if (m_shutdown.load(std::memory_order_acquire)) return false;   // enqueue()'s rule
-        startWorkerLocked();
+        if (!startWorkerLocked()) return false;
         m_voiceListWanted.store(true, std::memory_order_release);
     }
     m_cv.notify_one();
@@ -455,7 +473,7 @@ void SpotterManager::enqueue(SpotterCue cue) {
         // m_spectatedRaceNum directly and logs no events. This is the two lines
         // that keep it that way.
         if (m_shutdown.load(std::memory_order_acquire)) return;
-        startWorkerLocked();
+        if (!startWorkerLocked()) return;   // no worker to speak it: the cue goes unsaid
         if (m_queue.push(std::move(cue))) {
             DEBUG_WARN("Spotter: cue queue full, dropped oldest pending cue");
         }
@@ -487,42 +505,6 @@ void SpotterManager::shutdown() {
     PlaySoundA(nullptr, nullptr, 0);
     m_activeMixBuffer.clear();
 }
-
-// The worker thread's own state: everything workerThread() used to keep in
-// locals and share with its lambdas. Lives on the worker's stack, touched by
-// no other thread, so none of it needs a lock.
-struct SpotterManager::WorkerState {
-    bool comReady = false;
-    // The voice is created lazily on the first speech cue and lives only
-    // on this thread — no marshaling, no cross-thread COM rules to obey.
-    ISpVoice* voice = nullptr;
-    bool voiceFailedLogged = false;
-    // The voice token currently applied to voice, so SetVoice runs on a
-    // CHANGE rather than once per utterance. "" means the system default,
-    // which is also voice's state when it is first created.
-    std::string appliedVoiceName;
-
-    // A voice object whose engine never confirmed idle after a purge (see
-    // workerPurgeSpeech). Once set, the object is LEAKED and never
-    // called again -- and CoUninitialize is skipped too, because on an STA
-    // it pumps the remaining queue during teardown, which would execute
-    // that engine's pending dispatch unguarded. Sticky for the thread's
-    // lifetime; one leaked COM init per wedge is the accepted cost.
-    bool comWedged = false;
-
-    // TAKING TURNS (spotter_queue.h, TURN POLICY): a clip handed to winmm
-    // sounds until busyUntil and the next waits for it, since winmm has
-    // ONE channel and a new clip cuts the old one off mid-word. TTS needs
-    // none of this (speak() returns when SAPI is done); a file played
-    // straight from disk has no known length and leaves busyUntil at 0.
-    uint64_t busyUntil = 0;
-    bool busyCutsIn = false;
-
-    void markPlaying(const std::vector<uint8_t>& wav, bool cutsIn) {
-        busyUntil = GetTickCount64() + SpotterMix::durationMs(wav);
-        busyCutsIn = cutsIn;
-    }
-};
 
 // Whole-file read with the same 10MB sanity bound the chunk loader
 // uses: a cue wav is a second or two of PCM, anything larger is a
@@ -880,12 +862,17 @@ SpotterManager::WorkerWake SpotterManager::workerWaitForCue(WorkerState& w, Spot
     if (!m_running.load(std::memory_order_acquire)) return WorkerWake::Stop;
     // The list is read by the caller, outside the lock; no cue is popped.
     if (listVoices) return WorkerWake::ListVoices;
+    return workerTakeCueLocked(next, cue, cuttingIn) ? WorkerWake::Cue : WorkerWake::Retry;
+}
+
+bool SpotterManager::workerTakeCueLocked(SpotterCueQueue::Next next, SpotterCue& cue,
+                                         bool& cuttingIn) {
     const uint64_t now = GetTickCount64();
     if (next == SpotterCueQueue::Next::CutIn) {
-        if (!m_queue.popCutIn(cue, now)) return WorkerWake::Retry;
+        if (!m_queue.popCutIn(cue, now)) return false;
         cuttingIn = true;
     } else if (!m_queue.pop(cue, now)) {
-        return WorkerWake::Retry;
+        return false;
     }
     // Popping IS the moment nothing is speaking, so an interrupt
     // that nobody consumed dies here rather than cutting off the
@@ -905,7 +892,7 @@ SpotterManager::WorkerWake SpotterManager::workerWaitForCue(WorkerState& w, Spot
     // previewVoice for the window that opens when the two are
     // apart.
     m_interruptSpeech.store(false, std::memory_order_release);
-    return WorkerWake::Cue;
+    return true;
 }
 
 // The installed voices, with no lock held: a COM round trip worth
@@ -1063,6 +1050,24 @@ void SpotterManager::workerPlayWav(WorkerState& w, const SpotterCue& cue, bool w
     }
 }
 
+void SpotterManager::workerPlayCue(WorkerState& w, const SpotterCue& cue, bool cuttingIn) {
+    // The stumble before a cut-in - not when cutting off another
+    // urgent call ("left... right" is a correction) - or a lead-in.
+    const bool withFiller = !cue.fillerPath.empty() &&
+                            (cue.leadIn || (cuttingIn && !w.busyCutsIn));
+
+    if (cue.kind == SpotterCue::Kind::Speech) {
+        // Cutting in over a clip: silence it, since SAPI does not.
+        if (cuttingIn) PlaySoundA(nullptr, nullptr, 0);
+        w.busyUntil = 0;
+        workerSpeak(w, cue.payload);
+    } else if (cue.kind == SpotterCue::Kind::MixSpec) {
+        workerPlayMix(w, cue, cuttingIn, withFiller);
+    } else {  // WavFile
+        workerPlayWav(w, cue, withFiller);
+    }
+}
+
 void SpotterManager::workerThread() {
     // Top-level guard: an uncaught throw in a std::thread body calls
     // std::terminate() and takes the game down.
@@ -1111,22 +1116,7 @@ void SpotterManager::workerThread() {
                 workerDeliverVoiceList();
                 continue;
             }
-
-            // The stumble before a cut-in - not when cutting off another
-            // urgent call ("left... right" is a correction) - or a lead-in.
-            const bool withFiller = !cue.fillerPath.empty() &&
-                                    (cue.leadIn || (cuttingIn && !w.busyCutsIn));
-
-            if (cue.kind == SpotterCue::Kind::Speech) {
-                // Cutting in over a clip: silence it, since SAPI does not.
-                if (cuttingIn) PlaySoundA(nullptr, nullptr, 0);
-                w.busyUntil = 0;
-                workerSpeak(w, cue.payload);
-            } else if (cue.kind == SpotterCue::Kind::MixSpec) {
-                workerPlayMix(w, cue, cuttingIn, withFiller);
-            } else {  // WavFile
-                workerPlayWav(w, cue, withFiller);
-            }
+            workerPlayCue(w, cue, cuttingIn);
         }
 
         // Voice release + CoUninitialize: sapiCleanup, on every exit.

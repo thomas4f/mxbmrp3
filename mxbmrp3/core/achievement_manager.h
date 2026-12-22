@@ -166,7 +166,7 @@ public:
     void setToastsEnabled(bool on);
     int getToastDurationMs() const { return m_toastDurationMs; }
     void setToastDurationMs(int ms);
-    // For the settings tab's data-driven stepper (SteppedControl::clampInt),
+    // For the settings tab's data-driven stepper (SteppedControl::intRange),
     // which writes the member directly within the same bounds setToastDurationMs
     // enforces.
     int* toastDurationMsPtr() { return &m_toastDurationMs; }

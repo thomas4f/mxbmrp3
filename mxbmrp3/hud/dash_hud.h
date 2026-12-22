@@ -592,7 +592,7 @@ private:
         float x, y, w, h;
         float iconSize, sideIcon, sidePitch;
     };
-    void drawStrip(const StripFrame& f, const ScaledDimensions& dim);
+    void drawStrip(const StripFrame& f);
     PanelWant m_sideWant;   // the panel beside a Left/Right strip, refilled in place
     // What both Left/Right columns are asked for over the page's height, so the
     // panel rounds to whole cells with no remainder and both cards come out one

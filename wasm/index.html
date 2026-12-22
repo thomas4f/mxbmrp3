@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<!-- wasm/index.html: the browser build's page (wasm/README.md). -->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try MXBMRP3 in your browser</title>
+<meta name="description" content="The MXBMRP3 motocross HUD plugin compiled unchanged to WebAssembly, replaying a demo race tape in the browser: real HUDs, map, standings, layout presets and the settings menu on a canvas.">
+<style>
+html,body{margin:0;background:#15171b;color:#cfd3da;font:15px/1.45 system-ui,sans-serif}
+#stage{position:relative;width:100%;max-width:1600px;aspect-ratio:16/9;margin:0 auto;overflow:hidden;
+ background:linear-gradient(180deg,#5f84ab 0%,#a8bfd4 40%,#857256 41%,#5a4b37 100%);touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:none} /* the plugin draws its own cursor, as in the game */
+/* The loading cover: what is being fetched, how far along, then the plugin's
+   own startup log, until it draws its first frame. In the plugin's unthemed
+   look (its Settings panel): its title and mono fonts (fonts/, copied from the
+   data folder at build), the default colours (core/color_config.cpp:
+   PRIMARY #fff, SECONDARY #bebebe, TERTIARY #8c8c8c, MUTED #646464, ACCENT
+   #ff69b4), over the sky and ground the plugin first draws on. Sized like the
+   HUD (1/100 of the 16:9 picture's width a unit), but never below a readable
+   11 px a unit, so an upright phone can read it. Over the whole window, not
+   the picture, for that reason. */
+@font-face{font-family:MxbTitle;src:url(fonts/EnterSansman-Italic.ttf);font-display:swap}
+@font-face{font-family:MxbMono;src:url(fonts/RobotoMono-Regular.ttf);font-display:swap}
+@font-face{font-family:MxbMono;font-weight:700;src:url(fonts/RobotoMono-Bold.ttf);font-display:swap}
+#loading{position:fixed;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;
+ --u:max(min(1vw,1.7778vh,1.7778dvh),11px);color:#bebebe;font:calc(1.05*var(--u))/1.5 MxbMono,ui-monospace,Consolas,monospace}
+#loading[hidden]{display:none}
+#loading .panel{box-sizing:border-box;width:min(calc(28*var(--u)),94vw);background:rgba(0,0,0,.82);
+ padding:calc(.9*var(--u)) var(--u) var(--u)}
+#loading .title{font:calc(1.35*var(--u)) MxbTitle,system-ui,sans-serif;color:#fff;text-align:center;margin-bottom:calc(.7*var(--u))}
+#loading .sec{background:rgba(255,255,255,.06);padding:calc(.5*var(--u)) calc(.6*var(--u));margin-top:calc(.4*var(--u))}
+#loading .sec:has(pre:empty){display:none}
+#loading .h{font-weight:700;color:#fff}
+#loading .row{display:flex;gap:calc(.6*var(--u));align-items:center;white-space:nowrap}
+/* Three columns that line up whatever the size text says: the name and the
+   size keep their width, the bar takes what is left. A finished row dims
+   (no tick box: in the plugin a box is something to click). */
+#loading .row .name{flex:0 0 7em;color:#fff}
+#loading .row.done .name{color:#bebebe}
+#loading .row.done .size{color:#8c8c8c}
+#loading .row .size{flex:0 0 8em;text-align:right}
+#loading .row i{flex:1 1 auto;height:calc(.12*var(--u));background:#646464;position:relative}
+#loading .row i u{position:absolute;left:0;top:calc(-.06*var(--u));height:calc(.24*var(--u));width:0;background:#ff69b4}
+/* No total to measure against (no sizes.json, and a compressed download): a
+   moving band, not a full bar that reads as done. */
+#loading .row i.busy u{width:30%;animation:busy 1.2s ease-in-out infinite alternate}
+@keyframes busy{from{left:0}to{left:70%}}
+#loading pre{margin:0;color:#8c8c8c;font:inherit;font-size:calc(.95*var(--u));white-space:pre-wrap;word-break:break-all;
+ max-height:calc(11*var(--u));overflow:hidden}
+/* Full screen: the wrapper fills the screen (the browser forces that), the stage
+   inside keeps 16:9 and is centred, black around it */
+#wrap:fullscreen{display:flex;align-items:center;justify-content:center;background:#000}
+#wrap:fullscreen #stage{max-width:none;width:min(100vw,calc(100vh*16/9));margin:0}
+button{font:inherit;padding:5px 12px;background:#23262c;color:#e6e8ec;border:1px solid #3a3f48;border-radius:6px;cursor:pointer}
+#bar{max-width:1600px;margin:0 auto;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+select{font:inherit;padding:5px 8px;background:#23262c;color:#e6e8ec;border:1px solid #3a3f48;border-radius:6px}
+#status{opacity:.8}
+#time{flex:1 1 240px;display:flex;gap:8px;align-items:center}
+#seek{flex:1}
+#bar .push{margin-left:auto}
+#note{max-width:1600px;margin:0 auto;padding:0 12px 16px;opacity:.7;line-height:1.45}
+/* A player gets the plugin alone, filling the window at 16:9 (black around
+   it), and reaches everything through its own Toggles strip and menu. The
+   tester's bar and notes show with ?dev, or on a private page that bundles
+   real races. */
+body:not(.dev){background:#000;overflow:hidden}
+body:not(.dev) #wrap{display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;height:100dvh}
+body:not(.dev) #stage{max-width:none;width:min(100vw,calc(100dvh*16/9));margin:0}
+body:not(.dev) .dev{display:none!important}  /* over the ids' own display */
+/* The demo notice: always on, loading included, so nobody takes this page for
+   their own install. Same look and unit as the cover. At the window's foot:
+   in the black below the picture on an upright phone, over the picture's
+   bottom edge when the window is 16:9. A drag moves it (kept whole inside the
+   window, remembered here, forgotten by Reset); nothing hides it. In ?dev it
+   sits in the page's flow, under the picture. */
+#demo{position:fixed;left:50%;bottom:calc(.6*var(--u));transform:translateX(-50%);z-index:2;cursor:move;touch-action:none;user-select:none;
+ --u:max(min(1vw,1.7778vh,1.7778dvh),11px);box-sizing:border-box;width:max-content;max-width:94vw;
+ background:rgba(0,0,0,.72);padding:calc(.4*var(--u)) calc(.8*var(--u));
+ color:#bebebe;font:calc(.9*var(--u))/1.45 MxbMono,ui-monospace,Consolas,monospace}
+#demo b{display:block;font:calc(1.05*var(--u)) MxbTitle,system-ui,sans-serif;color:#fff;margin-bottom:calc(.1*var(--u))}
+/* The way to the real plugin: the same pink button, icon and words as the
+   README's (assets/download-installer.svg). A tap on it is a tap, not a drag. */
+#get{display:inline-flex;align-items:center;gap:calc(.45*var(--u));margin-top:calc(.35*var(--u));padding:calc(.25*var(--u)) calc(.7*var(--u));min-height:24px;box-sizing:border-box;
+ background:#ff69b4;color:#000;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+#get svg{width:1em;height:1em;fill:currentColor}
+body.dev #demo{position:static;transform:none;cursor:auto;margin:0 auto 12px;max-width:min(94vw,1576px)}
+</style></head><body>
+<div id="wrap"><div id="stage"><canvas id="canvas"></canvas>
+  <div id="loading"><div class="panel"><div class="title">MXBMRP3</div>
+    <div class="sec"><div class="h">Loading</div><div id="files"></div></div>
+    <div class="sec"><div class="h">Starting</div><pre id="bootlog"></pre></div></div></div>
+</div>
+<div id="demo"><b>Browser demo</b>A copy of MXBMRP3 that runs only in this page.<br>Nothing you change here reaches the game or your installed plugin.<br><a id="get" href="https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>Download installer</a></div></div>
+<div id="bar" class="dev">
+  <label>Layout <select id="preset"><option value="">Default</option></select></label>
+  <label>Race <select id="race"><option value="/tape/demo.tape">Demo race</option></select></label>
+  <input id="file" type="file" accept=".tape" hidden>
+  <span id="time"><input id="seek" type="range" min="0" max="1" step="1" value="0"><span id="clock">0:00</span></span>
+  <button id="settings" type="button" title="Open or close the plugin's settings menu">Settings</button>
+  <button id="full" type="button" hidden>Full screen</button>
+  <button id="reset" type="button" title="Forget this browser's saved settings, stats and achievements, as a fresh install">Reset</button>
+  <span id="status">Loading the plugin…</span>
+</div>
+<div id="note" class="dev">This is the real MXBMRP3 plugin, compiled unchanged to WebAssembly and replaying a demo
+race through its game API. Move the mouse (or tap) near the right edge to wake the Toggles strip,
+then open Settings, or press the key under Esc; the keyboard reaches the plugin
+(Full screen: Esc to leave). Changes are kept in this browser. Race plays a recorded race from the game
+(a .tape from the plugin's recorder); the slider jumps within it. The spotter speaks with the browser's voices (after a first
+click); web overlay, updates and Discord are off in the browser.</div>
+<script>
+var Module = {
+  canvas: document.getElementById('canvas'),
+  print: function (t) { console.log(t); bootLog(t); },
+  printErr: function (t) { console.log(t); bootLog(t); },
+};
+// The plugin reads the mouse once a frame, so a tap is spread over a few
+// frames: hover, then press, then release, as a real mouse would arrive.
+var buttons = 0, last = null, q = Promise.resolve();
+function pos(e) { var r = Module.canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+function put(p, b) { if (Module._wasm_mouse) Module._wasm_mouse(p[0], p[1], b); }
+function later(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var cv = document.getElementById('canvas');
+cv.addEventListener('pointermove', function (e) { last = pos(e); if (e.pointerType === 'mouse' || buttons) put(last, buttons); });
+cv.addEventListener('pointerdown', function (e) {
+  cv.setPointerCapture(e.pointerId); last = pos(e); var b = e.button === 2 ? 2 : 1;
+  q = q.then(function () { put(last, 0); return later(60); }).then(function () { buttons = b; put(last, b); return later(60); });
+});
+cv.addEventListener('pointerup', function (e) {
+  last = pos(e);
+  q = q.then(function () { buttons = 0; put(last, 0); });
+});
+// A mouse that leaves the picture (onto the demo notice, or out of the window)
+// takes the plugin's cursor with it, off screen, or it would stay drawn where
+// it left beside the browser's own. Queued behind a release still in flight.
+cv.addEventListener('pointerleave', function (e) {
+  if (e.pointerType === 'mouse') q = q.then(function () { put([-1, -1], 0); });
+});
+cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+// The wheel, as Windows counts it (120 a notch, positive = up the list): a
+// mouse notch is about 100 pixels, or 3 lines, in the browser.
+cv.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  var per = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 360 : 1.2;
+  if (Module._wasm_wheel) Module._wasm_wheel(Math.round(-e.deltaY * per));
+}, { passive: false });
+// The keyboard, by physical key (KeyboardEvent.code) as Windows virtual-key
+// codes on a US layout, so the key under Esc opens Settings on every layout.
+// F10-F12 and the Ctrl/Cmd shortcuts stay the browser's. A tap shorter than
+// two frames is held a little longer, so the plugin's next poll still sees it.
+var VK = { Backspace: 8, Enter: 13, Escape: 27, Space: 32, PageUp: 33, PageDown: 34, End: 35, Home: 36,
+  ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Insert: 45, Delete: 46,
+  ShiftLeft: 160, ShiftRight: 161, ControlLeft: 162, ControlRight: 163, AltLeft: 164, AltRight: 165,
+  NumpadMultiply: 106, NumpadAdd: 107, NumpadSubtract: 109, NumpadDecimal: 110, NumpadDivide: 111, NumpadEnter: 13,
+  Semicolon: 186, Equal: 187, Comma: 188, Minus: 189, Period: 190, Slash: 191, Backquote: 192,
+  BracketLeft: 219, Backslash: 220, BracketRight: 221, Quote: 222, IntlBackslash: 226 };
+var SIDE = { 160: 16, 161: 16, 162: 17, 163: 17, 164: 18, 165: 18 };  // and the either-side code
+for (var i = 0; i < 26; i++) VK['Key' + String.fromCharCode(65 + i)] = 65 + i;
+for (i = 0; i < 10; i++) { VK['Digit' + i] = 48 + i; VK['Numpad' + i] = 96 + i; }
+for (i = 1; i <= 9; i++) VK['F' + i] = 111 + i;
+var held = {};
+function key(vk, down) {
+  if (!Module._wasm_key) return;
+  Module._wasm_key(vk, down);
+  if (SIDE[vk]) Module._wasm_key(SIDE[vk], down);
+}
+function typing(e) { var t = e.target && e.target.tagName; return t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA'; }
+addEventListener('keydown', function (e) {
+  var vk = VK[e.code];
+  if (!vk || typing(e) || ((e.ctrlKey || e.metaKey) && !SIDE[vk])) return;
+  e.preventDefault();
+  if (e.repeat || held[e.code]) return;
+  held[e.code] = performance.now();
+  key(vk, 1);
+});
+addEventListener('keyup', function (e) {
+  var vk = VK[e.code], t = held[e.code];
+  if (!vk || !t) return;
+  delete held[e.code];
+  setTimeout(function () { if (!held[e.code]) key(vk, 0); }, Math.max(0, 40 - (performance.now() - t)));
+});
+addEventListener('blur', function () {
+  for (var c in held) key(VK[c], 0);
+  held = {};
+});
+var PICKED = 'mxbmrp3-play-layout';  // the Layout list's last pick (?dev)
+var NOTICE = 'mxbmrp3-play-notice';  // where the demo notice was dragged to
+if (/[?&]dev(=|&|$)/.test(location.search)) document.body.classList.add('dev');
+// Full screen, where the browser (or the frame the page sits in) allows it.
+// Reset: a fresh install. On a phone, with no keyboard for the settings key, a
+// saved layout without the Toggles strip would otherwise leave no way into Settings.
+document.getElementById('reset').addEventListener('click', function () {
+  try { localStorage.removeItem(PICKED); localStorage.removeItem(NOTICE); } catch (e) {}
+  if (Module.forgetSaves) Module.forgetSaves(function () { location.reload(); });
+});
+// The demo notice: dragged by mouse or finger, never off the window. Kept as
+// fractions of the window, so it lands in the same place after a resize.
+(function () {
+  var note = document.getElementById('demo'), grab = null;
+  function place(fx, fy) {
+    var w = note.offsetWidth, h = note.offsetHeight;
+    var x = Math.max(0, Math.min(innerWidth - w, fx * innerWidth)), y = Math.max(0, Math.min(innerHeight - h, fy * innerHeight));
+    note.style.left = x + 'px'; note.style.top = y + 'px'; note.style.bottom = 'auto'; note.style.transform = 'none';
+    return [x / innerWidth, y / innerHeight];
+  }
+  var kept = null;
+  try { kept = JSON.parse(localStorage.getItem(NOTICE)); } catch (e) {}
+  if (Array.isArray(kept) && !document.body.classList.contains('dev')) place(+kept[0] || 0, +kept[1] || 0);
+  addEventListener('resize', function () { if (kept && note.style.transform === 'none') kept = place(kept[0], kept[1]); });
+  note.addEventListener('pointerdown', function (e) {
+    if (document.body.classList.contains('dev') || e.target.closest('#get')) return;
+    var r = note.getBoundingClientRect();
+    grab = [e.clientX - r.left, e.clientY - r.top];
+    note.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  note.addEventListener('pointermove', function (e) {
+    if (grab) kept = place((e.clientX - grab[0]) / innerWidth, (e.clientY - grab[1]) / innerHeight);
+  });
+  note.addEventListener('pointercancel', function () { grab = null; });  // a touch the browser took over
+  note.addEventListener('pointerup', function () {
+    grab = null;
+    try { if (kept) localStorage.setItem(NOTICE, JSON.stringify(kept)); } catch (e) {}
+  });
+})();
+// Settings: the menu opens or closes as the Toggles strip's button does it,
+// so it works on every layout (some hide the strip), on a phone, and whatever
+// key the player bound. The button gives focus back, or Space and Enter, which
+// reach the plugin, would press it again.
+document.getElementById('settings').addEventListener('click', function (e) {
+  e.currentTarget.blur();
+  if (Module._wasm_toggle_settings) Module._wasm_toggle_settings();
+});
+// Esc (or the phone's back gesture) leaves it.
+var wrap = document.getElementById('wrap'), full = document.getElementById('full');
+if (document.fullscreenEnabled && wrap.requestFullscreen) {
+  full.hidden = false;
+  full.addEventListener('click', function () { wrap.requestFullscreen().catch(function () { full.hidden = true; }); });
+}
+function ready() {
+  var list = Module.UTF8ToString(Module._wasm_preset_list()).trim().split('\n').filter(Boolean);
+  var sel = document.getElementById('preset');
+  list.forEach(function (l) { var i = l.indexOf('='); var o = document.createElement('option'); o.value = l.slice(0, i); o.textContent = l.slice(i + 1); sel.appendChild(o); });
+  // The list shows the layout last picked here (the plugin's own Layouts row
+  // also says when it has been changed since); a new install starts on Default.
+  function pick(id) {
+    if (!Module.ccall('wasm_preset', 'number', ['string'], [id])) return false;
+    try { localStorage.setItem(PICKED, id); } catch (e) {}
+    return true;
+  }
+  try { var kept = localStorage.getItem(PICKED); if (kept !== null && sel.querySelector('option[value="' + kept + '"]')) sel.value = kept; } catch (e) {}
+  sel.addEventListener('change', function () { pick(sel.value); });
+  document.getElementById('loading').hidden = true;
+  // Races: the demo, any bundled into /tape (private builds), and a file.
+  var race = document.getElementById('race'), file = document.getElementById('file');
+  Module.FS.readdir('/tape').filter(function (n) { return /\.tape$/.test(n) && n !== 'demo.tape'; }).forEach(function (n) {
+    var o = document.createElement('option'); o.value = '/tape/' + n; o.textContent = n.replace(/\.tape$/, ''); race.appendChild(o);
+  });
+  if (race.options.length > 1) document.body.classList.add('dev');  // a private page, with real races
+  var open = document.createElement('option'); open.value = 'file'; open.textContent = 'Open a tape file…'; race.appendChild(open);
+  var current = race.value;
+  race.addEventListener('change', function () {
+    if (race.value === 'file') { race.value = current; file.click(); return; }
+    if (Module.ccall('wasm_load_tape', 'number', ['string'], [race.value])) current = race.value; else race.value = current;
+  });
+  file.addEventListener('change', function () {
+    var f = file.files[0];
+    if (!f) return;
+    f.arrayBuffer().then(function (buf) {
+      var path = '/tape/' + f.name.replace(/[^\w.-]/g, '_');
+      Module.FS.writeFile(path, new Uint8Array(buf));
+      if (!Module.ccall('wasm_load_tape', 'number', ['string'], [path])) { document.getElementById('status').textContent = 'Not a tape: ' + f.name; return; }
+      var o = document.createElement('option'); o.value = path; o.textContent = f.name.replace(/\.tape$/, '');
+      race.insertBefore(o, open); race.value = current = path;
+    });
+    file.value = '';
+  });
+  // The slider follows the replay unless a finger is on it.
+  var seek = document.getElementById('seek'), clock = document.getElementById('clock'), dragging = false;
+  function mmss(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }
+  seek.addEventListener('input', function () { dragging = true; clock.textContent = mmss(+seek.value); });
+  seek.addEventListener('change', function () { Module._wasm_seek(+seek.value); dragging = false; });
+  setInterval(function () {
+    if (dragging) return;
+    seek.max = Math.max(1, Math.floor(Module._wasm_tape_length()));
+    seek.value = Module._wasm_tape_time();
+    clock.textContent = mmss(Module._wasm_tape_time()) + ' / ' + mmss(Module._wasm_tape_length());
+  }, 250);
+  var lastN = 0, lastT = performance.now();
+  setInterval(function () {
+    var n = Module._wasm_frames(), t = performance.now();
+    document.getElementById('status').textContent = Math.round((n - lastN) * 1000 / (t - lastT)) + ' fps' + (Module._wasm_gpu() ? ', WebGL2' : ', software');
+    lastN = n; lastT = t;
+  }, 1000);
+}
+(function wait() { if (Module._wasm_frames && Module._wasm_frames() > 0) ready(); else setTimeout(wait, 200); })();
+</script>
+<script>
+// The page's files, fetched side by side with their progress on the loading
+// cover, then run in the order the module needs: the bundles and tapegen.js
+// before mxbmrp3.js, which is handed the .wasm already fetched. Run as inline
+// scripts, the way the page's own script runs, so no second download.
+var bootLines = [];
+function bootLog(t) {
+  var el = document.getElementById('bootlog');
+  if (!el || document.getElementById('loading').hidden) return;
+  bootLines.push(t);
+  if (bootLines.length > 14) bootLines.shift();
+  el.textContent = bootLines.join('\n');
+}
+function mb(n) { return (n / 1048576).toFixed(1) + ' MB'; }
+// sizes: each file's size in bytes (sizes.json, written at build, which also
+// carries the plugin's version for the title), the total a
+// bar fills against when the server compressed the file and sent no length.
+function fetchShown(name, what, binary, sizes) {
+  var row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = '<span class="name"></span><i><u></u></i><span class="size"></span>';
+  row.querySelector('.name').textContent = what;
+  document.getElementById('files').appendChild(row);
+  var bar = row.querySelector('u'), size = row.lastChild;
+  return fetch(name).then(function (r) {
+    if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
+    // A compressed response's length is not what the reader counts: the
+    // build's size is, then.
+    var sent = r.headers.get('content-encoding') ? 0 : +r.headers.get('content-length') || 0;
+    var total = sent || +sizes[name] || 0, got = 0, parts = [];
+    var reader = r.body.getReader();
+    function pump() {
+      return reader.read().then(function (c) {
+        if (c.done) return;
+        parts.push(c.value); got += c.value.length;
+        size.textContent = total ? (got / 1048576).toFixed(1) + '/' + mb(total) : mb(got);   // fits the size column
+        if (total) bar.style.width = Math.min(100, got * 100 / total) + '%';
+        else bar.parentNode.className = 'busy';
+        return pump();
+      });
+    }
+    return pump().then(function () {
+      var all = new Uint8Array(got), at = 0;
+      parts.forEach(function (p) { all.set(p, at); at += p.length; });
+      bar.parentNode.className = ''; bar.style.width = '100%'; row.className = 'row done';
+      size.textContent = got < 1024 && what === 'Races' ? 'none' : mb(got);
+      parts = null;
+      return binary ? all.buffer : new TextDecoder().decode(all);
+    });
+  });
+}
+// An inline script runs as it is appended; its text is dropped after, so the
+// 14 MB data text is not kept twice (once in the DOM) on a phone.
+function run(text) { var el = document.createElement('script'); el.textContent = text; document.body.appendChild(el); el.textContent = ''; }
+fetch('sizes.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (sizes) {
+  // The plugin's version, as its Settings title shows it ("MXBMRP3 v1.2.3.4").
+  if (sizes.version) document.querySelector('#loading .title').textContent = 'MXBMRP3 v' + sizes.version;
+  return Promise.all([
+    fetchShown('mxbmrp3-data.js', 'Data pack', false, sizes),
+    fetchShown('mxbmrp3-tapes.js', 'Races', false, sizes),
+    fetchShown('tapegen.js', 'Demo race', false, sizes),
+    fetchShown('mxbmrp3.wasm', 'Plugin', true, sizes),
+    fetchShown('mxbmrp3.js', 'Loader', false, sizes),
+  ]);
+}).then(function (f) {
+  bootLog('Starting the plugin…');
+  run(f[0]); run(f[1]); run(f[2]);
+  Module.wasmBinary = f[3];
+  run(f[4]);
+  f = null;  // the texts live on in the scripts only until they have run
+}).catch(function (e) { bootLog('Loading failed: ' + e.message); });
+</script>
+</body></html>

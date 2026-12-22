@@ -130,7 +130,7 @@ void PluginUtils::formatLapTime(int lapTimeMs, char* buffer, size_t bufferSize) 
     }
 }
 
-void PluginUtils::formatTimeDiff(char* buffer, size_t bufferSize, int diffMs) {
+void PluginUtils::formatTimeDiff(char* buffer, size_t bufferSize, int diffMs, bool tenths) {
     using namespace PluginConstants::TimeConversion;
 
     // Handle sign and protect against INT_MIN overflow
@@ -146,10 +146,15 @@ void PluginUtils::formatTimeDiff(char* buffer, size_t bufferSize, int diffMs) {
     int seconds = (absDiff % MS_PER_MINUTE) / MS_PER_SECOND;
     int ms = absDiff % MS_PER_SECOND;
 
-    // Always millisecond precision (matching the game UI and formatLapTime).
-    // Short time format only drops the leading "0:" for sub-minute gaps;
-    // full format always shows the minutes field.
-    if (PluginData::getInstance().isShortTimeFormat() && minutes == 0) {
+    // Millisecond precision (matching the game UI and formatLapTime), or
+    // tenths. Short time format only drops the leading "0:" for sub-minute
+    // gaps; full format always shows the minutes field.
+    const bool shortForm = PluginData::getInstance().isShortTimeFormat() && minutes == 0;
+    if (tenths) {
+        static_assert(TIME_DIFF_TENTHS_HIDDEN == 2, "tenths leave two of the three decimals off");
+        if (shortForm) snprintf(buffer, bufferSize, "%c%d.%d", sign, seconds, ms / 100);
+        else snprintf(buffer, bufferSize, "%c%d:%02d.%d", sign, minutes, seconds, ms / 100);
+    } else if (shortForm) {
         snprintf(buffer, bufferSize, "%c%d.%03d", sign, seconds, ms);
     } else {
         snprintf(buffer, bufferSize, "%c%d:%02d.%03d", sign, minutes, seconds, ms);

@@ -590,10 +590,6 @@ msgstr "Geri"
 msgid "Back Marker"
 msgstr "Arkadaki"
 
-msgctxt "tooltip"
-msgid "Back to the More page."
-msgstr "Diğer sayfasına dön."
-
 msgid "Backflips"
 msgstr "Backflip"
 
@@ -673,10 +669,6 @@ msgstr "En iyi tur"
 #. max 15 characters
 msgid "Best lap time"
 msgstr "En iyi tur"
-
-#. max 42 characters
-msgid "Best sectors combined"
-msgstr "En iyi sektörlerin toplamı"
 
 #. max 4 characters
 msgid "Beta"
@@ -909,12 +901,11 @@ msgstr "Yeniden deneyebilmen için başarısız indirmeyi temizle."
 msgid "Click Compare to load records"
 msgstr "Rekorları yüklemek için Karşılaştır'a tıkla"
 
-#, c-format
-msgid "Click here to get %s"
-msgstr "%s almak için buraya tıkla"
-
 msgid "Click here to see what's new"
 msgstr "Yenilikleri görmek için buraya tıkla"
+
+msgid "Click here to update the plugin"
+msgstr "Eklentiyi güncellemek için tıkla"
 
 msgid "Click the menu button to open settings"
 msgstr "Ayarları açmak için menü düğmesine tıkla"
@@ -1744,10 +1735,6 @@ msgstr "Favori Nokta"
 msgid "Fbr"
 msgstr "ÖFr"
 
-#. max 42 characters
-msgid "Feed of race events"
-msgstr "Yarış olayları akışı"
-
 #. max 15 characters
 msgid "Fender"
 msgstr "Çamurluk"
@@ -1927,10 +1914,6 @@ msgstr "Kare Kusursuz"
 msgid "Frame Rate"
 msgstr "Kare Hızı"
 
-#. max 42 characters
-msgid "Frame rate and plugin time"
-msgstr "Kare hızı ve eklenti süresi"
-
 #. max 23 characters
 msgid "Frames per second"
 msgstr "Saniyedeki kare"
@@ -2039,10 +2022,6 @@ msgstr "Fark Grafiği"
 msgid "Gap Jumper"
 msgstr "Boşluk Atlayan"
 
-#. max 42 characters
-msgid "Gap across the whole lap"
-msgstr "Tüm tur boyunca fark"
-
 msgctxt "tooltip"
 msgid "Gap chart: seconds behind the leader (best lap in practice/qual)."
 msgstr "Fark grafiği: liderin kaç saniye gerisinde (antrenman/kalif.'te en iyi tur)."
@@ -2076,12 +2055,6 @@ msgstr "En İyi Tura Fark"
 
 msgid "Gap to Leader"
 msgstr "Lidere Fark"
-
-msgid "Gaps"
-msgstr "Farklar"
-
-msgid "Gaps+order"
-msgstr "Fark+sıra"
 
 msgid "Gea"
 msgstr "Vts"
@@ -2413,8 +2386,8 @@ msgid "In Progress"
 msgstr "Sürüyor"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
-msgstr "Yarışlarda. Kapalı: aralarda; Farklar: canlı farklar; Fark+sıra: canlı sıra da."
+msgid "In races: live gaps and a live order, between the splits."
+msgstr "Yarışlarda: aralar arasında canlı farklar ve canlı sıra."
 
 msgid "In someone's roost is time spent racing close behind another rider."
 msgstr "Birinin roost'unda, başka bir sürücünün hemen arkasında yarıştığın süredir."
@@ -2702,10 +2675,6 @@ msgstr "Kalan yakıtla tur sayısı, yakıt ve tur başına ortalama."
 msgid "Laps to show"
 msgstr "Gösterilen tur"
 
-#. max 42 characters
-msgid "Laps, crashes, top speed"
-msgstr "Turlar, kazalar, maks. hız"
-
 msgid "Last"
 msgstr "Son"
 
@@ -2901,7 +2870,7 @@ msgstr "Satır sayısı"
 
 #. max 23 characters
 msgid "Live gap row"
-msgstr "Canlı fark satırı"
+msgstr "Canlı fark"
 
 #. max 15 characters
 msgid "Live overlay"
@@ -3154,10 +3123,6 @@ msgstr "Min. çekim"
 #. max 15 characters
 msgid "Mode"
 msgstr "Mod"
-
-#. max 9 characters
-msgid "More"
-msgstr "Diğer"
 
 #. max 13 characters
 msgid "Motion"
@@ -3595,9 +3560,6 @@ msgstr "Kusursuz Yarış"
 msgid "Performance"
 msgstr "Performans"
 
-msgid "Performance (threaded)"
-msgstr "Performans (iş parçacıklı)"
-
 msgid "Personal Best"
 msgstr "Kişisel En İyi"
 
@@ -3697,6 +3659,9 @@ msgctxt "tooltip"
 msgid "Popup cards when a hotkey hides a HUD, a profile switches, a report is saved, or a file or the web overlay fails."
 msgstr "Kısayol HUD gizleyince, profil değişince, rapor kaydedilince ya da dosya/web overlay hata verince kartlar."
 
+msgid "Port"
+msgstr "Port"
+
 msgctxt "tooltip"
 msgid "Port for the web server. Change if the default is in use by another application."
 msgstr "Web sunucusunun portu. Varsayılan başka bir uygulamada kullanılıyorsa değiştir."
@@ -3704,10 +3669,6 @@ msgstr "Web sunucusunun portu. Varsayılan başka bir uygulamada kullanılıyors
 #. max 11 characters
 msgid "Position"
 msgstr "Sıra"
-
-#. max 42 characters
-msgid "Position and gap charts"
-msgstr "Sıra ve fark grafikleri"
 
 #. max 11 characters
 msgid "Positive"
@@ -3804,8 +3765,8 @@ msgid "Profiler report saved"
 msgstr "Profil raporu kaydedildi"
 
 #. max 60 characters
-msgid "Profiles"
-msgstr "Profiller"
+msgid "Session profiles"
+msgstr "Oturum profilleri"
 
 #. max 60 characters
 msgid "Progress"
@@ -4193,10 +4154,6 @@ msgstr "Sürücü adı gösterimi. Kapalı sütunu gizler, Kısa 3 harf, Uzun ta
 #. max 12 characters
 msgid "Riders"
 msgstr "Sürücüler"
-
-#. max 42 characters
-msgid "Riders around you"
-msgstr "Çevrendeki sürücüler"
 
 msgctxt "tooltip"
 msgid "Riders around you right now: behind, alongside, boxed in, backmarkers."
@@ -4706,10 +4663,6 @@ msgstr "İkonları göster"
 msgctxt "tooltip"
 msgid "Show icons next to each row. Off displays text only."
 msgstr "Her satırın yanında ikon göster. Kapalı yalnız yazı gösterir."
-
-msgctxt "tooltip"
-msgid "Show icons on HUD titles, settings tabs and controls, and the Toggles strip. Off uses text like [x]."
-msgstr "HUD başlıkları, ayar sekmeleri, kontroller ve Anahtarlar şeridinde ikon. Kapalı [x] gibi yazı kullanır."
 
 msgctxt "tooltip"
 msgid "Show lap number row."
@@ -5448,10 +5401,6 @@ msgid "The leader, then the riders around you: gaps to you."
 msgstr "Lider, sonra çevrendeki sürücüler: sana olan farklar."
 
 msgctxt "tooltip"
-msgid "The less-used HUDs and tools. Click a name to open its settings."
-msgstr "Az kullanılan HUD'lar ve araçlar. Ayarlarını açmak için bir ada tıkla."
-
-msgctxt "tooltip"
 msgid "The rider's color on standings, map, and radar."
 msgstr "Sürücünün sıralama, harita ve radardaki rengi."
 
@@ -5498,10 +5447,6 @@ msgid "Theme"
 msgstr "Tema"
 
 msgctxt "tooltip"
-msgid "Theme None draws every deck upright. Pick a theme to lean them."
-msgstr "Tema Hiçbiri iken her deck dik durur. Eğmek için bir tema seç."
-
-msgctxt "tooltip"
 msgid "Thickness of the track outline line."
 msgstr "Pist dış çizgisinin kalınlığı."
 
@@ -5512,6 +5457,9 @@ msgstr "Bu bir gösterimdir, bitmiş bir spotter değil."
 msgid "Thr"
 msgstr "Gaz"
 
+msgid "Threaded"
+msgstr "İş parçacıklı"
+
 #. max 23 characters
 msgid "Throttle"
 msgstr "Gaz"
@@ -5519,10 +5467,6 @@ msgstr "Gaz"
 msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr "Gaz ve ön fren: son 2 sn ve şimdi."
-
-#. max 42 characters
-msgid "Throttle, brake, suspension"
-msgstr "Gaz, fren, süspansiyon"
 
 msgctxt "tooltip"
 msgid "Ticks at the bar's edges where the track's splits are."
@@ -5792,10 +5736,6 @@ msgstr "Belirli sürücüleri özel renk ve ikonla izle. Sıralama, harita ve ra
 msgid "Track width"
 msgstr "Pist genişliği"
 
-#. max 42 characters
-msgid "Track, server and players"
-msgstr "Pist, sunucu ve oyuncular"
-
 #. max 60 characters
 msgid "Tracked Riders"
 msgstr "İzlenen Sürücüler"
@@ -5819,17 +5759,13 @@ msgstr "Hareket Yığını"
 msgid "Trick mix"
 msgstr "Hareket karışımı"
 
-#. max 42 characters
-msgid "Trick scoring and combos"
-msgstr "Hareket puanı ve kombolar"
-
 #. max 23 characters
 msgid "Trick stack"
 msgstr "Hareket yığını"
 
 #. max 23 characters
 msgid "Trick stats"
-msgstr "Hareket istatistiği"
+msgstr "Hareket istat."
 
 #. max 15 characters
 msgid "Tricks"
@@ -5898,15 +5834,8 @@ msgid "Tyre Temp"
 msgstr "Lastik Sıc."
 
 #. max 13 characters
-msgid "UI icons"
-msgstr "Arayüz ikonu"
-
-#. max 13 characters
 msgid "UI scale"
 msgstr "Arayüz ölç."
-
-msgid "UPDATE AVAILABLE"
-msgstr "GÜNCELLEME VAR"
 
 #, c-format
 msgid "UPDATED TO %s"
@@ -6170,9 +6099,6 @@ msgid "Web server"
 msgstr "Web sunucusu"
 
 #. max 23 characters
-msgid "Web server port"
-msgstr "Web sunucusu portu"
-
 msgid "Well Travelled"
 msgstr "Çok Gezmiş"
 
@@ -6271,7 +6197,7 @@ msgstr "Whl"
 
 #. max 9 characters
 msgid "Widgets"
-msgstr "Widgetlar"
+msgstr "Widget"
 
 msgid "Widgets hidden"
 msgstr "Widget'lar gizlendi"
@@ -6933,3 +6859,17 @@ msgstr "Anahtarlar açık kaldı"
 
 msgid "Bind a settings key to switch it off"
 msgstr "Kapatmak için ayarlara bir tuş ata"
+
+msgid "Layouts"
+msgstr "Düzenler"
+
+msgid "My layout"
+msgstr "Benim düzenim"
+
+#, c-format
+msgid "%s (custom)"
+msgstr "%s (özel)"
+
+msgctxt "tooltip"
+msgid "A whole layout in one pick: HUDs, places and look. Your own layout is kept as My layout."
+msgstr "Tek seçimle tüm düzen: HUD'lar, konumlar ve görünüm. Kendi düzenin Benim düzenim olarak saklanır."

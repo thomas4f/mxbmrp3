@@ -5,6 +5,7 @@
 #include "discord_manager.h"
 #include "plugin_data.h"
 #include "plugin_utils.h"
+#include "thread_start.h"
 #include "../game/game_config.h"
 #include "../diagnostics/logger.h"
 #include "../vendor/nlohmann/json.hpp"
@@ -70,8 +71,9 @@ void DiscordManager::initialize() {
     // (empty) snapshot as "In Menus" even when a session is already active.
     updateSnapshot();
 
-    // Start background connection thread
-    m_connectionThread = std::thread(&DiscordManager::connectionThread, this);
+    // Start background connection thread. Refused (thread_start.h): no
+    // presence, as with Discord not running; enabling it again retries.
+    ThreadStart::start(m_connectionThread, "DiscordManager", [this] { connectionThread(); });
 }
 
 void DiscordManager::shutdown() {
@@ -622,8 +624,8 @@ void DiscordManager::setEnabled(bool enabled) {
             // initialize(): the first presence frame after enabling needs a
             // current snapshot, not the default one.
             updateSnapshot();
-            m_connectionThread = std::thread(&DiscordManager::connectionThread, this);
-            DEBUG_INFO("DiscordManager: Started connection thread (was disabled at startup)");
+            if (ThreadStart::start(m_connectionThread, "DiscordManager", [this] { connectionThread(); }))
+                DEBUG_INFO("DiscordManager: Started connection thread (was disabled at startup)");
         }
     }
     // Note: disconnect is handled by connection thread when it sees m_enabled=false

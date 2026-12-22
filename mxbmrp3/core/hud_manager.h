@@ -21,6 +21,7 @@
 #include "thread_safety.h"     // Mutex, for the GL pre-warm list handoff
 
 enum class HotkeyAction : uint8_t;   // core/hotkey_config.h
+class HotkeyManager;
 enum class ProfileType : uint8_t;    // core/profile_manager.h
 
 // Forward declarations to avoid circular dependency with plugin_data.h
@@ -541,6 +542,14 @@ private:
 
     void updateHuds();
     void processKeyboardInput();
+    // processKeyboardInput's steps, in the order it runs them; hud_manager_input.cpp.
+    bool settingsKeyTriggered(HotkeyManager& hotkeyMgr) const;
+    void toggleHudByHotkey(HotkeyAction action, BaseHud* hud, const char* name, int tab);
+    void stepDashAndCarousel(HotkeyManager& hotkeyMgr);
+    void observeHotkeyToggles(HotkeyManager& hotkeyMgr);
+    void runActionHotkeys(HotkeyManager& hotkeyMgr);
+    void reloadConfigByHotkey();
+    void refreshSettingsAfterHotkeys(HotkeyManager& hotkeyMgr);
     // The Toggles strip back on when no keyboard key opens the menu; hud_manager_input.cpp.
     void keepWayIntoSettings(uint8_t settingsKey);
     // System toasts for the hotkeys (core/system_messages.h); hud_manager_input.cpp.

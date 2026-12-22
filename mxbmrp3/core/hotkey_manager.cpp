@@ -457,7 +457,8 @@ void HotkeyManager::updateTextCapture() {
     // Virtual-key codes, not the layout's characters: letters and digits sit on
     // the same VK codes on every layout, which is all a channel name needs.
     // Anything else can be pasted.
-    for (int vk = 'A'; vk <= 'Z'; ++vk) {
+    const bool digitsOnly = m_captureKeys == TextKeys::DIGITS;
+    for (int vk = 'A'; vk <= 'Z' && !digitsOnly; ++vk) {
         if (isKeyClicked(static_cast<uint8_t>(vk))) {
             append(shift ? static_cast<char>(vk) : static_cast<char>(vk - 'A' + 'a'));
         }
@@ -478,6 +479,7 @@ void HotkeyManager::updateTextCapture() {
     // Shift+minus is '_' on most layouts. A bare '-' (and '.') is typed only
     // for a YouTube handle or a search: a Twitch name cannot contain one, and its
     // normalizeChannel would silently cut "abc-def" to "abc" at it.
+    if (digitsOnly) return;
     if (shift && isKeyClicked(VK_OEM_MINUS)) append('_');
     if (m_captureKeys == TextKeys::SEARCH && isKeyClicked(VK_SPACE)) append(' ');
     if (m_captureKeys != TextKeys::NAME && !shift) {
@@ -506,7 +508,10 @@ void HotkeyManager::pasteClipboardText() {
             // pasted is a whole name or URL, and one spliced into the old name
             // would normalize to neither. Raw (the caller normalizes), capped
             // generously so a URL fits.
-            m_captureEdit.replaceAll(pastedText(text));
+            std::string pasted = pastedText(text);
+            // A number field (the web port): the paste obeys what typing obeys.
+            if (m_captureKeys == TextKeys::DIGITS) pasted = TextEdit::digitsOnly(pasted, m_captureEdit.maxLen);
+            m_captureEdit.replaceAll(pasted);
             GlobalUnlock(data);
         }
     }

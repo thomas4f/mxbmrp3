@@ -15,6 +15,11 @@ Windows warning about the download or the installer? That one is in the README: 
 ## Installer Detected the Wrong Game Directory
 - If you have multiple installations (e.g., standalone and Steam), the installer may pick the wrong one. Verify the plugin ended up in the `plugins\` folder next to the game `.exe` you actually launch. If not, run the installer again and select the correct path, or install manually.
 
+## Installing Over or Removing an Older Version
+- Installed with the older `mxbmrp3-Setup.exe`? The `.msi` takes that install over
+- To add a game later, run a newer release's installer, or uninstall (your settings are kept) and install again
+- Uninstalled a version from 1.37.0 or older that you had updated from inside the plugin? That version's uninstaller predates `mxbmrp3_data.pkz` and leaves it behind: delete it from the game's `plugins\` folder by hand. It does nothing on its own
+
 ## Text or Icons Not Appearing
 - The Dash shows "Not installed correctly" in block letters when the plugin finds no fonts or icons, even with the Dash switched off
 - `mxbmrp3_data.pkz` holds the fonts, textures and icons, and must sit in `plugins\` beside the DLO (see [directory structure](../README.md#manual-installation))
@@ -22,14 +27,11 @@ Windows warning about the download or the installer? That one is in the README: 
 
 ## Settings Not Saved
 - The plugin couldn't write `Documents\PiBoSo\[Game]\mxbmrp3\mxbmrp3_settings.ini`, so each launch starts from the defaults. The in-game notice says why
-- **"Windows blocked ..."**: allow the game's `.exe` in Windows Security > Virus & threat protection > Manage ransomware protection > Allow an app through Controlled folder access, or add an exception in your antivirus
+- **"Windows blocked ..."**: allow the game's `.exe` in Windows Security > Virus & threat protection > Manage ransomware protection > Allow an app through Controlled folder access. An antivirus *exclusion* in Windows Security does not lift this block
+- To confirm the cause, open Windows Security > Protection history: the game's `.exe` is listed there as blocked, and can be allowed from that entry too
+- With another antivirus, add the game's `.exe` as an exception in its ransomware or folder protection
+- If OneDrive backs up your Documents folder, the file is at `OneDrive\Documents\PiBoSo\[Game]\mxbmrp3\` instead. A file OneDrive is holding for a moment is saved at the next pause or pit stop
 - **"... is read-only"**: right-click the file > Properties and untick **Read-only**
-
-## Gamepad Widget Appears Cut Off
-- Click **Reset Widgets** (Settings > Widgets) to correct the button positions
-
-## Elements Appearing Twice (Ghost/Duplicate)
-- Check for duplicate MXBMRP3 DLO files - only [the one for your game](../README.md#manual-installation) should exist in your plugins folder. Other plugins' DLO files are fine.
 
 ## Controller or Rumble Not Working
 - Verify the correct **Controller** is selected (Settings > General)
@@ -48,7 +50,7 @@ Windows warning about the download or the installer? That one is in the README: 
 
 ## Stutters or FPS Drops
 - The plugin's cost is steady: about the same work every frame, growing with the HUDs you have on and the riders on track. While you ride it writes no files and makes no network calls on the game's thread (it saves when you pause, pit or leave the track). A stutter that comes and goes very likely has a cause that comes and goes too, such as background apps, Windows updates or antivirus scans, recording software, or the PC running hot; see the [MX Bikes Troubleshooting Guide](https://gist.github.com/thomas4f/1fd379fafb4ab402b48424ae1c9cf2bd)
-- To check, turn on **Benchmark profiler** (Settings > Performance, under More), ride until it happens, and send the report from `Documents\PiBoSo\[Game]\mxbmrp3\benchmarks\` together with `mxbmrp3_log.txt`
+- To check, turn on **Benchmark profiler** (Settings > Performance), ride until it happens, and send the report from `Documents\PiBoSo\[Game]\mxbmrp3\benchmarks\` together with `mxbmrp3_log.txt`
 
 ## Game Uses a Lot of Memory
 - Turn on **Memory** (Settings > Performance) to watch four figures in the Performance HUD, each with a trend line over the last ten minutes, its value now and the most since launch. **Plugin RAM** is what MXBMRP3 itself allocates (a few MB; the game also keeps the plugin's pictures and fonts in memory, a steady few hundred MB that counts as the game's) and **Game RAM** is the whole game with everything loaded into it. **Plugin VRAM** and **Game VRAM** are the same pair for graphics memory; the plugin's is its own count of the pictures and fonts it brings, and the game's needs Windows 10 or later. The log notes all of them whenever one moves, and at least every ten minutes. If the game's figure keeps climbing, send `mxbmrp3_log.txt` before you restart the game, as each launch starts a new log

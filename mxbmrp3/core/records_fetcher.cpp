@@ -10,6 +10,7 @@
 #include <cstring>
 #include <mutex>
 #include "thread_safety.h"
+#include "thread_start.h"
 
 #include "../diagnostics/logger.h"
 #include "plugin_constants.h"
@@ -20,6 +21,7 @@
 #pragma comment(lib, "winhttp.lib")
 
 #include "../vendor/nlohmann/json.hpp"
+#include "winhttp_send.h"
 
 // ============================================================================
 // Lifecycle
@@ -50,8 +52,14 @@ void RecordsFetcher::start(DataProvider provider, std::string trackName,
     m_category = std::move(category);
     m_onDone = std::move(onDone);
 
-    // Start new fetch thread
-    m_thread = std::thread(&RecordsFetcher::performFetch, this);
+    // Start new fetch thread. Refused (thread_start.h): the fetch failed, and
+    // says so through the same callback, here on the calling thread.
+    if (!ThreadStart::start(m_thread, "RecordsFetcher", [this] { performFetch(); })) {
+        Result r;
+        r.provider = m_provider;
+        r.error = "Could not start";
+        if (m_onDone) m_onDone(std::move(r));
+    }
 }
 
 // ============================================================================
@@ -317,9 +325,9 @@ void RecordsFetcher::performFetch() {
                                  (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
 
         // Send request
-        BOOL bResults = WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS,
-                                            0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-        if (!bResults) {
+        const WinHttpSend sendResult = winHttpSendAndReceive(
+            hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0);
+        if (sendResult == WinHttpSend::SendFailed) {
             WinHttpCloseHandle(hRequest);
             WinHttpCloseHandle(hConnect);
             WinHttpCloseHandle(hSession);
@@ -329,8 +337,7 @@ void RecordsFetcher::performFetch() {
         }
 
         // Receive response
-        bResults = WinHttpReceiveResponse(hRequest, NULL);
-        if (!bResults) {
+        if (sendResult == WinHttpSend::NoResponse) {
             WinHttpCloseHandle(hRequest);
             WinHttpCloseHandle(hConnect);
             WinHttpCloseHandle(hSession);

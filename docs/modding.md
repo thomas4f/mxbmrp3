@@ -4,7 +4,7 @@ Textures, packs, fonts, icons, language packs and the web overlay files. Spotter
 
 Put your files in `Documents\PiBoSo\[Game]\mxbmrp3\`, never in the install folder (`[Game]\plugins\`): the plugin copies them from Documents on every start, so they survive updates and win over the files it ships. Updates and uninstall clear `plugins\mxbmrp3_data\`, so a file you edit there is lost. The web overlay's `custom.css` goes there too - you create that one yourself.
 
-Fonts, textures and icons are loose files in their own subfolders. Themes, gamepad packs, pit boards, gauges, spotter voices and languages are **packs** - a folder holding that pack's art or audio plus a `<type>.ini` describing it (`theme.ini`, `gamepad.ini`, `pitboard.ini`, `gauge.ini`, `spotter.ini`, `language.ini` - a fixed name, so copying a pack and renaming the folder is the whole job). Every pack's ini opens with the same `[pack]` section, and `base = <pack>` layers yours over a shipped one so a reskin is one or two files. Both kinds sync to the plugin on startup, and your choice is stored by **folder** name, so adding or removing other packs never reassigns it.
+Fonts, textures and icons are loose files in their own subfolders. Themes, gamepad packs, pit boards, gauges, spotter voices, languages and layout presets are **packs** - a folder holding that pack's art or audio plus a `<type>.ini` describing it (`theme.ini`, `gamepad.ini`, `pitboard.ini`, `gauge.ini`, `spotter.ini`, `language.ini`, `preset.ini` - a fixed name, so copying a pack and renaming the folder is the whole job). Every pack's ini opens with the same `[pack]` section, and `base = <pack>` layers yours over a shipped one so a reskin is one or two files. Both kinds sync to the plugin on startup, and your choice is stored by **folder** name, so adding or removing other packs never reassigns it.
 
 The files the plugin ships are inside `plugins\mxbmrp3_data.pkz`, a plain zip: open it with 7-Zip (or copy it and rename the copy to `.zip`) to take one as a starting point.
 
@@ -23,6 +23,7 @@ mxbmrp3/
 ├── spotters/    ← Spotter voice packs, one folder per voice (<name>/ + spotter.ini)
 ├── gauges/      ← Gauges packs, one folder per dial set (<name>/ + gauge.ini)
 ├── languages/   ← Language packs, one folder per language (<code>/ + language.ini + strings.po)
+├── presets/     ← Layout presets, one folder per layout (<name>/ + preset.ini)
 └── web/         ← Overlay files (index.html, style.css, custom.css)
     ├── js/      ← Overlay scripts (overlay-config.js and the rest)
     ├── fonts/   ← Overlay fonts
@@ -34,7 +35,7 @@ A pack's payload is its own `.tga` art, or `.wav` audio for a voice, alongside i
 
 **`base = <pack>` is one rule for every pack type.** Your ini layers over the named pack: whatever your folder and ini state wins, and everything they leave out - art, geometry, colors, offsets - is answered from the base. So a reskin is a folder holding a `<type>.ini` with a `base` line and the one or two files you actually changed. A base must itself be a pack with no `base` of its own.
 
-**What needs a restart and what does not.** ADDING or REMOVING a `.tga` needs one: sprites are handed to the game once at startup and everything holds them by number afterwards. Everything else the **Reload** hotkey picks up - a changed `.ini` (theme, gamepad, pit board, gauges), and a voice pack's `.wav` outright, since audio is opened by path as it plays. Redrawn `.tga` art is the case in between: the companion window re-reads it on the hotkey, while the game keeps the old art until you relaunch.
+**What needs a restart and what does not.** ADDING or REMOVING a `.tga` needs one: sprites are handed to the game once at startup and everything holds them by number afterwards. Everything else the **Reload** hotkey picks up - a changed `.ini` (theme, gamepad, pit board, gauges), a new layout preset, and a voice pack's `.wav` outright, since audio is opened by path as it plays. Redrawn `.tga` art is the case in between: the companion window re-reads it on the hotkey, while the game keeps the old art until you relaunch.
 
 ## Panel themes
 
@@ -97,7 +98,7 @@ pitboards\
 
 Nine skins of it ship - the same board with a recolored frame, in the same nine brand colors as the gamepad skins, each one ini whose `[paint]` colors draw the frame and logo layers like a pad's - and any of them is the template for your own board: rename the folder, change the colors or drop in your own `background.tga` (a board with its own picture draws no paint layers), and its `base = classic` line answers every row offset, so you add `[offset]` keys only for rows your art puts somewhere else (`classic\pitboard.ini` names them all). Row text defaults to marker black for a white writing surface; a board with a DARK surface needs a `[text] color`, which the same file documents. The board's **aspect ratio comes from its own art**. Pick it in Settings > Pitboard.
 
-**Decks** - The decks are part of the theme. A theme's `decks.ini` is its Upright deck layout and `decks-slanted.ini` its leaning one, and the Shape on the Decks tab picks between them (the set's, in the Style card, or a deck's own in place of its Default): Upright, Lean / (`decks-slanted.ini`) or Lean \\ (`decks-slanted.ini` mirrored by the plugin, about the `lean` its `[pack]` states, in its pictures' `_mirror` copies, which `tools/themeslice` cuts; a theme without them, or without the `lean`, has no Lean \\ and stands those decks Upright), or Auto, one of those three by the corner of the screen the deck sits in; an Auto deck at the screen's left or right edge stands its outer end upright and leans only the inner one, drawn in `decks.ini` from the theme's frame pieces and `frame_slant_*` ends (the Standings deck keeps the full lean). Theme None has no deck art of its own, so under it every deck stands Upright whatever its Shape. A layout places every box, string and meter of each deck in grid cells, as `theme.ini` measures them (columns across, rows down; a font size in text sizes, 1 = normal text), and turns a dial the way `gauge.ini` does (0 straight up, clockwise). A box is the theme's slices (`art = panel`), a plain quad, or one of the theme's `deck_<name>.tga` pictures (`art = image`, `image = <name>`), drawn white and tinted with a palette colour:
+**Decks** - The decks are part of the theme. A theme's `decks.ini` is its Upright deck layout and `decks-slanted.ini` its leaning one, and the Shape on the Decks tab picks between them (the set's, in the Style card, or a deck's own in place of its Default): Upright, Lean / (`decks-slanted.ini`) or Lean \\ (`decks-slanted.ini` mirrored by the plugin, about the `lean` its `[pack]` states, in its pictures' `_mirror` copies, which `tools/themeslice` cuts; a theme without them, or without the `lean`, has no Lean \\ and stands those decks Upright), or Auto, one of those three by the corner of the screen the deck sits in; an Auto deck at the screen's left or right edge stands its outer end upright and leans only the inner one, drawn in `decks.ini` from the theme's frame pieces and `frame_slant_*` ends (the Standings deck keeps the full lean). Theme None has no deck art of its own, so under it a leaning deck draws its flat fills alone, without the frames. A layout places every box, string and meter of each deck in grid cells, as `theme.ini` measures them (columns across, rows down; a font size in text sizes, 1 = normal text), and turns a dial the way `gauge.ini` does (0 straight up, clockwise). A box is the theme's slices (`art = panel`), a plain quad, or one of the theme's `deck_<name>.tga` pictures (`art = image`, `image = <name>`), drawn white and tinted with a palette colour:
 
 ```
 themes\
@@ -129,6 +130,10 @@ If you had drawn your own `tacho_widget_1.tga` before this, the plugin copies it
 ## Language packs
 
 Each language is a folder under `languages\` named by its code, holding a `language.ini` and the translated `strings.po`; pick one in Settings > Appearance > Language. [Language packs](../mxbmrp3_data/languages/README.md) is the full guide, including how to translate.
+
+## Layout presets
+
+A layout preset is a whole layout - which HUDs show, where, and how they look - picked in one go in Settings > Appearance > Layouts. Each is a folder under `presets\` holding one `preset.ini`, in the settings file's own syntax but carrying only what differs from the default layout. It carries everything that draws on screen - including where the achievement card sits and how stream chat looks - and nothing else: hotkeys, units, language, rumble, the spotter, the Helmet overlay and whether achievements show stay the player's. The easiest start is your own: once you pick a preset over a layout you made, it is kept as `mxbmrp3_my_layout.ini` beside your settings file, already in this format. Copy it to `presets\<name>\preset.ini`, change its `[pack] name`, and press **Reload**: it joins the list. A preset takes no `base`.
 
 ## Custom Fonts
 

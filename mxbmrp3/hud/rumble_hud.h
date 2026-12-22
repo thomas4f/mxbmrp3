@@ -9,6 +9,9 @@
 #include "../core/plugin_constants.h"
 #include "../core/widget_constants.h"
 
+struct RumbleConfig;
+class XInputReader;
+
 class RumbleHud : public BaseHud {
 public:
     RumbleHud();
@@ -25,6 +28,26 @@ public:
 
 private:
     void rebuildRenderData() override;
+
+    // rebuildRenderData's parts, in the order it draws them; rumble_hud.cpp.
+    struct EffectsOn {
+        bool bumpsPrimary = false;
+        bool bumpsRear = false;
+        bool lockupPrimary = false;
+        bool lockupRear = false;
+        int legendLines = 0;
+    };
+    static EffectsOn effectsOn(const RumbleConfig& config);
+    bool addNoticeIfBlocked(const PanelPlan& plan, float currentY, float contentHeight,
+                            const ScaledDimensions& dims);
+    void addEffectTraces(const RumbleConfig& config, const XInputReader& xinput,
+                         const EffectsOn& on, float x, float y, float w, float h);
+    float addMotorBars(const XInputReader& xinput, float barsStartX, float barsStartY,
+                       float barWidth, float barHeight, float gapWidth, bool isOnTrack,
+                       const ScaledDimensions& dims);
+    void addEffectLegend(const RumbleConfig& config, const XInputReader& xinput,
+                         const EffectsOn& on, float legendStartX, float legendY,
+                         bool isOnTrack, const ScaledDimensions& dims);
 
     // Helper to draw a vertical bar (similar to BarsWidget)
     void addVerticalBar(float x, float y, float barWidth, float barHeight,

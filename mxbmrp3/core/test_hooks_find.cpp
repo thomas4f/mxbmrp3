@@ -57,7 +57,7 @@ __declspec(dllexport) int MXBMRP3_Test_SettingsFindLanding(char* out, int cap) {
 // The settings panel as drawn now, one line per text:
 // "room<TAB>overlap<TAB>text<TAB>next<TAB>x,y". `room` is how many characters
 // fit before the next text on that row starts (the monospace cell the grid lays
-// out by) or, with nothing after it ("|"), before its column's edge; a centred
+// out by) or, with nothing after it ("|"), before its row's cell or column's edge; a centred
 // text is held by the nearer edge on both sides. `overlap` is 1 when the text
 // already runs past its room; x,y is where it starts (in 1/10000), which a
 // longer translation of a left-aligned text does not move. A label's room is
@@ -107,7 +107,19 @@ __declspec(dllexport) int MXBMRP3_Test_SettingsTextRoom(char* out, int cap) {
             const float left = inSidebar ? sidebarEdge - (sidebarRight - contentLeft) : labelX;
             room = 2.0f * std::fmin(s.m_afPos[0] - left, edge - s.m_afPos[0]);
         } else {
+            // A row's tooltip region is its cell (endRow trims it to the column
+            // run's cell): the row's LABEL (at the cell's start, or two cells in
+            // after a tick box) is held by the cell's edge too, even with no text
+            // after it -- a lone or greyed tick box, whose neighbour may be
+            // compiled out of this build. A value further in keeps the room to
+            // its closing arrow.
             float next = edge;
+            for (const auto& r : hud.testClickRegions()) {
+                if (r.type != SettingsHud::ClickRegion::TOOLTIP_ROW || r.width <= 0.0f) continue;
+                if (s.m_afPos[1] < r.y || s.m_afPos[1] >= r.y + r.height) continue;
+                if (s.m_afPos[0] < r.x || s.m_afPos[0] > r.x + cell * 2.5f) continue;
+                next = std::fmin(next, r.x + r.width);
+            }
             for (const auto& o : strings) {
                 if (&o == &s || !drawn(o) || std::fabs(o.m_afPos[1] - s.m_afPos[1]) > s.m_fSize * 0.25f) continue;
                 const float l = leftOf(o);

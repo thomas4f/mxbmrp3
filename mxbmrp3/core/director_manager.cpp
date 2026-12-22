@@ -130,8 +130,8 @@ void DirectorManager::setMaxShotSec(int sec) {
     // clamps INTO the range" contract. Only an explicit 0 means Off: a below-range value
     // clamps UP to the floor, so a hand-edited `maxShotSec=3` reads as "cut fast", not as
     // the inverse ("never rotate"). Hand-editing the INI is a supported workflow and this
-    // setter is the load path, so the two steppers - not the setter - own the Off jumps at
-    // either end of the range (see settings_hud_input.cpp).
+    // setter is the load path, so the settings slider - not the setter - owns the Off end of
+    // the range (its offBelow, settings_tab_director.cpp).
     if (sec <= 0) { m_maxShotSec = 0; return; }
     m_maxShotSec = std::clamp(sec, MAX_SHOT_LO, MAX_SHOT_HI);
     if (m_minShotSec > m_maxShotSec) m_minShotSec = m_maxShotSec;  // keep min <= max

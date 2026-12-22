@@ -6,7 +6,7 @@
 //
 // What it must not get wrong, each a case below:
 //  - It mirrors the sidebar: the same tabs in the same order, both sections, the
-//    More groups' included, under Settings -- all but Updates. A hand-kept list would lose the next
+//    ones scrolled out of the Session list included, under Settings -- all but Updates. A hand-kept list would lose the next
 //    HUD; the strip reads SettingsHud::tabToggles, which walks the tab registry.
 //  - A click is the sidebar checkbox's click: it switches the HUD on the surface,
 //    and switching it back restores it.
@@ -53,8 +53,10 @@
 #include "integration_main.h"
 #include "plugin_host.h"
 #include "ini.h"
+#include <windows.h>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -89,7 +91,7 @@ void clickRow(PluginHost& host, int row) {
 
 }  // namespace
 
-TEST_CASE("toggle strip: mirrors the sidebar's switches, both sections, More included") {
+TEST_CASE("toggle strip: mirrors the sidebar's switches, both sections, the whole Session list") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup(kSave);
@@ -110,7 +112,7 @@ TEST_CASE("toggle strip: mirrors the sidebar's switches, both sections, More inc
     CHECK(rowNamed(host, "Decks") == widgets + 1);   // the decks' master, like the widgets'
     CHECK(rowNamed(host, "Dash") == widgets + 2);
     CHECK(rowNamed(host, "Map") == widgets + 3);
-    CHECK(last == "Charts");       // the More group's last tab: More is inline
+    CHECK(last == "Charts");       // the Session list's last tab, scrolled out or not
     CHECK(rowNamed(host, "General") < 0);      // no toggle on the row: not in the strip
     CHECK(rowNamed(host, "Appearance") < 0);
     CHECK(rowNamed(host, "Updates") < 0);      // a setting, not a switch to flip mid-session
@@ -514,40 +516,57 @@ TEST_CASE("toggle strip: its Director switch is the old camera button, on track 
     host.injectMouse(false);
 }
 
-// The colour of the strip's switch at row `row`, as text: the harness has no
-// icons folder, so the case runs with UI icons off, where each switch is the
-// first two letters of its name in the icon's colour.
-unsigned long rowTextColor(PluginHost& host, int row, const char* text) {
+// Startup with every shipped icon, which the harness does not ship (a missing
+// one draws nothing): from a discovery tree of the strip's own, for the length
+// of Startup -- dash_test's startDash says why not the save dir.
+void startupWithIcons(PluginHost& host, const char* saveWin) {
+    const std::filesystem::path tree = "Z:\\tmp\\mxbmrp3-tests\\toggle_strip_icons_tree";
+    const std::filesystem::path icons = tree / "plugins" / "mxbmrp3_data" / "icons";
+    std::filesystem::create_directories(icons);
+    for (const auto& e : std::filesystem::directory_iterator(MXB_REPO_DATA_DIR "/icons")) {
+        if (e.path().extension() != ".tga") continue;
+        REQUIRE(CopyFileA(e.path().string().c_str(), (icons / e.path().filename()).string().c_str(),
+                          FALSE) != 0);
+    }
+    const std::filesystem::path prev = std::filesystem::current_path();
+    std::filesystem::current_path(tree);
+    host.startup(saveWin);
+    std::filesystem::current_path(prev);   // integration_main's sentinel is CWD-relative
+}
+
+// The colour of the strip's icon at row `row`: the quad centred on the row. The
+// harness ships no icons, so the case that reads this starts with
+// startupWithIcons.
+unsigned long rowIconColor(PluginHost& host, int row) {
     float x = 0.0f, y = 0.0f;
     REQUIRE(host.toggleStripRow(row, &x, &y) > row);
     const char* hud = "toggle_strip_widget";
-    const std::vector<PluginHost::StringRow> rows = host.hudStringRows(hud);
-    for (size_t i = 0; i < rows.size(); ++i) {
-        if (rows[i].text == text && std::abs(rows[i].y - y) < 0.03)
-            return host.stringColor(hud, static_cast<int>(i));
+    const std::vector<PluginHost::QuadRect> quads = host.hudQuadRects(hud);
+    for (size_t i = 0; i < quads.size(); ++i) {
+        const PluginHost::QuadRect& q = quads[i];
+        if (std::abs((q.l + q.r) * 0.5 - x) < 0.005 && std::abs((q.t + q.b) * 0.5 - y) < 0.005)
+            return host.quadColor(hud, static_cast<int>(i));
     }
-    FAIL("no '" << text << "' at the row");
+    FAIL("no icon at the row");
     return 0;
 }
 
 TEST_CASE("toggle strip: the Director icon shows the director's state while spectating") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.startup(kSave);
-    REQUIRE_MESSAGE((host.hasInjectedMouse() && host.hasToggleStrip() && host.hasStringRows() &&
+    startupWithIcons(host, "Z:\\tmp\\mxbmrp3-tests\\toggle_strip_director\\");
+    REQUIRE_MESSAGE((host.hasInjectedMouse() && host.hasToggleStrip() && host.hasQuadRects() &&
                      host.hasInkHooks()), "build without the hooks");
-    host.writeSettingsFile(kSave, "[Settings]\nversion=11\n\n[Display]\ntitleIcons=0\n");
-    host.loadSettings(kSave);
     host.directorSetEnabled(true);
     host.injectMouse(true, 0.45f, 0.5f, 0); host.drawWithState(0);
     host.injectMouse(true, 0.5f, 0.5f, 0); host.drawWithState(0);
     const int row = rowNamed(host, "Director");
     REQUIRE(row > 0);
-    const unsigned long onTrack = rowTextColor(host, row, "Di");   // on: plain green
+    const unsigned long onTrack = rowIconColor(host, row);   // on: plain green
 
     // Spectating with nobody to follow yet: waiting.
     host.drawWithState(1); host.drawWithState(1);
-    const unsigned long waiting = rowTextColor(host, row, "Di");
+    const unsigned long waiting = rowIconColor(host, row);
     std::string name;
     host.toggleStripRow(row, nullptr, nullptr, &name);
     CHECK(name == "Director: waiting");
@@ -556,7 +575,7 @@ TEST_CASE("toggle strip: the Director icon shows the director's state while spec
     // The rider lock: its own colour, and named.
     host.directorToggleLock();
     host.drawWithState(1); host.drawWithState(1);
-    const unsigned long locked = rowTextColor(host, row, "Di");
+    const unsigned long locked = rowIconColor(host, row);
     host.toggleStripRow(row, nullptr, nullptr, &name);
     CHECK(name == "Director: locked");
     CHECK(locked != onTrack);
@@ -566,7 +585,7 @@ TEST_CASE("toggle strip: the Director icon shows the director's state while spec
     // Off while spectating: red, the plain name.
     host.directorSetEnabled(false);
     host.drawWithState(1); host.drawWithState(1);
-    const unsigned long off = rowTextColor(host, row, "Di");
+    const unsigned long off = rowIconColor(host, row);
     host.toggleStripRow(row, nullptr, nullptr, &name);
     CHECK(name == "Director");
     CHECK(off != onTrack);
@@ -576,7 +595,7 @@ TEST_CASE("toggle strip: the Director icon shows the director's state while spec
     // Back on track: green again, whatever the director was doing.
     host.directorSetEnabled(true);
     host.drawWithState(0); host.drawWithState(0);
-    CHECK(rowTextColor(host, row, "Di") == onTrack);
+    CHECK(rowIconColor(host, row) == onTrack);
     host.toggleStripRow(row, nullptr, nullptr, &name);
     CHECK(name == "Director");
     host.directorSetEnabled(false);
@@ -698,7 +717,7 @@ TEST_CASE("toggle strip: unfolding fades the switches in with Motion, at once wi
     constexpr int OFF = 0, NORMAL = 2;
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.startup(kFoldSave);
+    startupWithIcons(host, kFoldSave);   // the switches' icons are what fades
     REQUIRE_MESSAGE((host.hasInjectedMouse() && host.hasToggleStrip() && host.hasMotion()),
                     "build without the hooks");
     host.writeSettingsFile(kFoldSave, "[Settings]\nversion=11\n");

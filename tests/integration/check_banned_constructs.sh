@@ -18,6 +18,16 @@
 #      Every key and mouse-button read goes through InputManager::isKeyDown,
 #      which reads nothing while the game isn't focused. Its one call carries
 #      the escape hatch below.
+#   5. No bare WinHttpSendRequest. Every request goes through
+#      winHttpSendAndReceive (core/winhttp_send.h), which makes the process's
+#      first send alone: two simultaneous first sends crash the game under old
+#      ReShade (core/first_send_gate.h). The wrapper's own call carries the
+#      escape hatch.
+#   6. No bare std::thread construction. Every thread starts through
+#      ThreadStart::start (core/thread_start.h), which turns the system's
+#      refusal into a false return: std::thread's own throw, from a game
+#      callback, left Startup half done. Its one construction carries the
+#      escape hatch.
 #
 # SCOPE. mxbmrp3/** (.cpp/.h/.inc) minus third-party vendor/ - vendor/piboso is
 # ours and stays in. Comments and string/char literals (raw strings included)
@@ -125,6 +135,10 @@ scan() {
                 printf "  %s:%d: [printf] %s\n", FILENAME, FNR, raw
             if (code ~ /(^|[^A-Za-z0-9_.>])(GetAsyncKeyState|GetKeyState|GetKeyboardState)[ \t]*\(/)
                 printf "  %s:%d: [direct key read] %s\n", FILENAME, FNR, raw
+            if (code ~ /(^|[^A-Za-z0-9_.>])WinHttpSendRequest[ \t]*\(/)
+                printf "  %s:%d: [bare WinHttpSendRequest] %s\n", FILENAME, FNR, raw
+            if (code ~ /std::thread[ \t]*[({]/ || code ~ /std::thread[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*[({]/)
+                printf "  %s:%d: [bare std::thread] %s\n", FILENAME, FNR, raw
         }
 
         function recount(    k) {
@@ -174,6 +188,13 @@ if [[ "${1:-}" == "--self-test" ]]; then
     expect yes "GetAsyncKeyState"    '    bool d = (GetAsyncKeyState(VK_F1) & 0x8000) != 0;'
     expect yes "::GetKeyState"       '    SHORT k = ::GetKeyState(VK_SHIFT);'
     expect yes "GetKeyboardState"    '    GetKeyboardState(keys);'
+    expect yes "WinHttpSendRequest"  '    BOOL ok = WinHttpSendRequest(h, nullptr, 0, nullptr, 0, 0, 0);'
+    expect yes "std::thread temp"    '    m_t = std::thread([this] { run(); });'
+    expect yes "std::thread member"  '    m_t = std::thread(&X::run, this);'
+    expect yes "std::thread local"   '    std::thread t([] {});' '    std::thread u{f};'
+    expect no  "std::thread decl"    '    std::thread m_thread;' '    void join(std::thread& t);'
+    expect no  "ThreadStart"         '    ThreadStart::start(m_t, "X", [this] { run(); });'
+    expect no  "send wrapper"        '    auto r = winHttpSendAndReceive(h, nullptr, 0, nullptr, 0, 0);'
     expect no  "isKeyDown"           '    bool d = input.isKeyDown(VK_F1);'
     expect no  "rethrow"             '    throw;'
     expect no  "rethrow spaced"      '    } catch (...) { cleanup(); throw ; }'
@@ -232,4 +253,4 @@ exception elsewhere carries `// banned-ok: <reason>` on the line.
 EOF
     exit 1
 fi
-echo "Banned constructs clean (${#FILES[@]} sources: no own throw, no unbounded C string calls, no printf, no direct key reads)."
+echo "Banned constructs clean (${#FILES[@]} sources: no own throw, no unbounded C string calls, no printf, no direct key reads, no bare WinHttpSendRequest, no bare std::thread)."

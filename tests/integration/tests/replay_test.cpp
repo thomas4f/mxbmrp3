@@ -12,7 +12,9 @@
 #include "plugin_host.h"
 #include "assertions.h"
 #include "tape.h"
+#include <cmath>
 #include <cstring>
+#include <filesystem>
 
 static void put(char* dst, size_t cap, const char* s) {
     std::strncpy(dst, s, cap - 1); dst[cap - 1] = '\0';
@@ -85,4 +87,57 @@ TEST_CASE("replay: a recorded callback tape reconstructs plugin state") {
     });
 
     host.shutdown();
+}
+
+// A TrackCenterline record carries the marker floats (start/finish, splits,
+// holeshot) only when tools/demo_reel/tapegen wrote it: the recorder leaves
+// them out. Replayed, the floats reach the plugin, so the demo race's Gap Bar
+// shows its split ticks; without them (a recorded tape) it shows none.
+namespace {
+std::vector<TrackSegmentRow> replayCircle(float len, int segs = 64) {
+    std::vector<TrackSegmentRow> v(segs);
+    for (int i = 0; i < segs; ++i) {
+        v[i] = TrackSegmentRow{};
+        v[i].type = 1; v[i].length = len / segs; v[i].radius = len / (2.0f * 3.14159265f);
+    }
+    return v;
+}
+size_t splitTicks(PluginHost& host) {
+    size_t n = 0;
+    for (const auto& q : host.hudQuadRects("gap_bar_hud")) {
+        const double w = std::abs(q.r - q.l), h = std::abs(q.b - q.t);
+        if (h > 0.0 && w < h * 0.25) ++n;
+    }
+    return n;
+}
+size_t replayCenterline(const char* dir, const std::vector<float>& raceData) {
+    const std::string tapePath = std::string(dir) + "track.rec";
+    std::filesystem::create_directories(dir);
+    {
+        tape::TapeWriter w;
+        REQUIRE(w.open(tapePath));
+        w.writeTrackCenterline(replayCircle(1600.0f), raceData);
+        w.close();
+    }
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup(dir);
+    host.eventInit("TestTrack", "Alice");
+    host.raceEvent("TestTrack");
+    host.session(6, 10, 0);
+    host.addEntry(10, "Alice");
+    REQUIRE(host.setHudVisible("gap_bar_hud", true));
+    CHECK(host.replayTape(tapePath) == 1);
+    host.raceTrackPosition({ { 10, 0.1f } });
+    REQUIRE(host.gapBarForceGap(-1500, true));
+    host.draw();
+    const size_t n = splitTicks(host);
+    host.shutdown();
+    return n;
+}
+}  // namespace
+
+TEST_CASE("replay: a centerline's marker floats reach the plugin; a recorded one without them shows no splits") {
+    CHECK(replayCenterline("Z:\\tmp\\mxbmrp3-tests\\replay_markers\\", { 100.0f, 500.0f, 1100.0f, 160.0f }) == 4u);
+    CHECK(replayCenterline("Z:\\tmp\\mxbmrp3-tests\\replay_nomarkers\\", {}) == 0u);
 }

@@ -7,6 +7,7 @@
 // ============================================================================
 #include "analytics_manager.h"
 #include "analytics_manager_internal.h"
+#include "thread_start.h"
 #include "../vendor/nlohmann/json.hpp"
 
 #include <cwchar>
@@ -61,8 +62,7 @@ std::string AnalyticsManager::testBuildAppStarted() { return buildEventBody(); }
 bool AnalyticsManager::testStartEventWorker() {
     if (m_eventWorker.joinable()) return true;   // never overwrite a live std::thread
     m_shutdownRequested = false;
-    m_eventWorker = std::thread(&AnalyticsManager::eventWorkerLoop, this);
-    return m_eventWorker.joinable();
+    return ThreadStart::start(m_eventWorker, "AnalyticsManager events", [this] { eventWorkerLoop(); });
 }
 
 bool AnalyticsManager::testEventWorkerRunning() const { return m_eventWorker.joinable(); }

@@ -1,7 +1,7 @@
 // ============================================================================
 // hud/settings/settings_controls.h
-// The settings panel's standard components beyond the cycler: a SLIDER for a
-// bounded number and a DROPDOWN for a choice of three or more. Both are drawn
+// The settings panel's standard components beyond the tick box: a SLIDER for a
+// bounded number and a DROPDOWN for a choice. Both are drawn
 // from plain quads and strings, so they look the same with or without a panel
 // theme, and both are descriptors rebuilt in lockstep with the click regions
 // (like SteppedControl / CycleControl): a region carries an index into the
@@ -56,7 +56,7 @@ struct SliderControl {
 struct SliderDrag {
     int index = -1;
     float trackX = 0.0f, trackW = 0.0f;
-    float lastValue = 0.0f;
+    bool changed = false;   // set() ran: the drag must mark the settings for save
 };
 
 // The open dropdown list. `open` is the CycleControl index, `tab` the tab it was

@@ -181,7 +181,7 @@ private:
     // the stranded queue, and latches threaded mode off (m_abortLatched, game-thread
     // only) so a persistent failure can't respawn a worker every frame.
     std::atomic<bool> m_aborted{ false };
-    bool m_abortLatched = false;  // mt-plain: written and read only by reconcileEnabled() on the game thread (the worker signals via m_aborted)
+    bool m_abortLatched = false;  // mt-plain: game thread only (reconcileEnabled() and a refused start(); the worker signals via m_aborted)
 #ifdef MXBMRP3_TEST_BUILD
     std::atomic<bool> m_testAbort{ false };   // see testAbortWorker()
     std::atomic<bool> m_testSwallow{ false }; // see testSwallowBatches()

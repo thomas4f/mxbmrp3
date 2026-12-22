@@ -158,22 +158,4 @@ inline DrainVerdict drainVerdict(long waitHr, int slicesDone, int sliceCap) {
     return slicesDone >= sliceCap ? DrainVerdict::Wedged : DrainVerdict::Again;
 }
 
-// Step the selection one place through [system default] + available voices,
-// wrapping at both ends. The empty string is a real entry (position 0), not
-// an absence — "System default" is a choice a player can cycle back to.
-// A stored name that is no longer installed cycles from the default rather
-// than getting lost, and an empty list always yields the default.
-inline std::string cycle(const std::vector<std::string>& available,
-                         const std::string& current, bool forward) {
-    if (available.empty()) return std::string();
-    // Index 0 = default; 1..N = available[0..N-1].
-    size_t idx = 0;
-    for (size_t i = 0; i < available.size(); ++i) {
-        if (available[i] == current) { idx = i + 1; break; }
-    }
-    const size_t count = available.size() + 1;
-    idx = forward ? (idx + 1) % count : (idx + count - 1) % count;
-    return idx == 0 ? std::string() : available[idx - 1];
-}
-
 }  // namespace SpotterTtsVoice

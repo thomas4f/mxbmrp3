@@ -120,7 +120,7 @@ TEST_CASE("PACK_TYPES: every row names a real shipped pack root") {
 TEST_CASE("PACK_TYPES: no pack carries payload its row's pattern would drop") {
     for (const auto& pt : AssetManager::PACK_TYPES) {
         CAPTURE(pt.subdir);
-        const std::string ext = extensionOf(pt.media);
+        const std::string ext = pt.media ? extensionOf(pt.media) : std::string();   // null: ini only
         for (const fs::path& pack : packFoldersIn(fs::path(MXB_DATA_DIR) / pt.subdir)) {
             CAPTURE(pack.filename().string());
             for (const auto& f : fs::directory_iterator(pack)) {

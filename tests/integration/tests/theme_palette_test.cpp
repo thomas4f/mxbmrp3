@@ -3,13 +3,13 @@
 // THE THREE-STEP PRECEDENCE for colours and fonts: built-in default -> THEME ->
 // user override. And what "overridden" means, which is the part that broke.
 //
-// WHY THIS EXISTS. This surface had no test of any kind. The Appearance tab's
-// colour and font rows build their click regions BY HAND rather than through
-// SettingsLayoutContext, so MXBMRP3_Test_SettingsClickCycle cannot reach them, and
-// ColorConfig/FontConfig do not link into the unit suite (they drag in the asset
-// stack). So the only check was someone looking at the menu.
+// WHY THIS EXISTS. This surface had no test of any kind: the Appearance tab's
+// colour and font rows once built their click regions by hand, out of reach of
+// the click hooks, and ColorConfig/FontConfig do not link into the unit suite
+// (they drag in the asset stack). So the only check was someone looking at the
+// menu.
 //
-// THE BUG IT PINS, which shipped: when themes gained a palette, cycleColor() still
+// THE BUG IT PINS, which shipped: when themes gained a palette, the colour step still
 // wrote the slot array directly instead of going through setColor(). That skipped
 // the override flag, so isOverridden() stayed false, so getColor() kept preferring
 // the THEME's value -- and cycling a colour in Appearance did visibly nothing. The
@@ -59,7 +59,8 @@ TEST_CASE("colour precedence: built-in -> theme -> user") {
     CHECK(host.colorOverridden(SLOT_ACCENT) == 0);   // inherited, not overridden
 
     // --- Step 3: the USER beats the theme ------------------------------------
-    // THE REGRESSION. cycleColor() has to go through setColor() so the override
+    // THE REGRESSION. A colour pick (SettingsHud::colorCycle, the Appearance
+    // list) has to go through setColor() so the override
     // flag is set; writing the slot array directly leaves isOverridden() false and
     // getColor() keeps returning the theme's value -- cycling does nothing on
     // screen. Asserted as BOTH halves, because either alone still passes with the
@@ -113,8 +114,8 @@ TEST_CASE("colour precedence: built-in -> theme -> user") {
 }
 
 TEST_CASE("font precedence behaves the same way") {
-    // NOT via cycleFont(). That early-returns when AssetManager has discovered no
-    // fonts, and the integration suite stages no .fnt files -- so cycling is a no-op
+    // NOT via the font list (SettingsHud::fontCycle). With no fonts discovered -- the
+    // integration suite stages no .fnt files -- it holds only Default, so stepping is a no-op
     // here and an assertion on it would be testing the empty environment, not the
     // code. (Found the honest way: this case first asserted the override flag after a
     // cycle and failed 0 == 1.)
@@ -124,10 +125,9 @@ TEST_CASE("font precedence behaves the same way") {
     // reaches that without any assets. The stepping itself stays covered only by the
     // in-game menu; noted rather than faked.
     //
-    // THE GAP GREW: cycleFont() now carries a "Default" stop (the ring has one more
-    // position than the font list, entered by wrapping off either end, and it calls
-    // clearOverride) so a pinned category can be un-pinned without the Appearance
-    // reset -- matching ColorConfig::cycleColor, whose ring IS covered above. None
+    // THE GAP: the font list carries a "Default" entry (one more than the font list;
+    // picking it calls clearOverride) so a pinned category can be un-pinned without
+    // the Appearance reset -- as the colour list does, whose stepping IS covered above. None
     // of that stepping is asserted anywhere, for the reason in the paragraph above.
     // Closing it means staging a couple of .fnt files into the discovery dir before
     // startup(); the fontCount() message below is what tells you whether that has
@@ -155,7 +155,7 @@ TEST_CASE("font precedence behaves the same way") {
     CHECK(host.effectiveFont(CAT_TITLE) == builtIn);
 
     // Documents the environment the case above works around, so a future reader can
-    // see at a glance whether staging fonts would let cycleFont() be covered here.
+    // see at a glance whether staging fonts would let the font list be covered here.
     MESSAGE("fonts discovered in this environment: " << host.fontCount());
 }
 
@@ -204,4 +204,29 @@ TEST_CASE("palette: a colour absent from the file is released, not left pinned")
     CHECK(host.colorOverridden(SLOT_ACCENT) == 0);
     // ...and the one colour the file DID state is still applied.
     CHECK(host.colorOverridden(SLOT_PRIMARY) == 1);
+}
+
+// A colour pick must REPAINT: the Appearance list's postStep marks every HUD
+// dirty, and without it the new colour waits for whatever change next rebuilds
+// each panel. The hook steps the same list the menu does, so a dropped postStep
+// fails here; the Fuel widget stands in for every panel (it rebuilds on
+// new data only, so an idle frame leaves its profiler counter still).
+TEST_CASE("palette: a colour pick rebuilds the panels") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasPaletteHooks());
+    const char* save = "Z:\\tmp\\mxbmrp3-tests\\theme_palette_repaint\\";
+    host.writeSettingsFile(save, "[Settings]\nversion=11\n[FuelWidget]\nvisible=1\n");
+    host.startup(save);
+    host.bmSetVisible(true);   // the rebuild counter moves only while the profiler runs
+    host.draw();
+    host.draw();
+    const int before = host.hudRebuildCount("fuel_widget");
+    REQUIRE(before >= 0);
+    for (int i = 0; i < 5; ++i) host.draw();
+    REQUIRE_MESSAGE(host.hudRebuildCount("fuel_widget") == before, "idle frames rebuild nothing");
+    host.cycleColor(SLOT_ACCENT, true);
+    host.draw();
+    CHECK_MESSAGE(host.hudRebuildCount("fuel_widget") > before, "a pick, a rebuild");
+    host.shutdown();
 }

@@ -1030,7 +1030,7 @@ TEST_CASE("timing: the Position readout follows the live order with Live updates
     REQUIRE(host.loaded());
     REQUIRE(host.hasStringRows());
     const char* save = "Z:\\tmp\\mxbmrp3-tests\\timing_live_position\\";
-    host.writeSettingsFile(save, "[Settings]\nversion=11\n[General]\nliveUpdates=2\n"
+    host.writeSettingsFile(save, "[Settings]\nversion=11\n[General]\nliveUpdates=1\n"
                                  "[TimingHud]\nvisible=1\nreadout_position=1\n");
     host.startup(save);
     host.eventInit("TestTrack", "Alice");

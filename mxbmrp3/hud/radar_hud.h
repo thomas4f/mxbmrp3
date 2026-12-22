@@ -176,6 +176,8 @@ public:
     // Allow SettingsHud and SettingsManager to access private members
     friend class SettingsHud;
     friend class SettingsManager;
+    // Test-only: the heading the radar's forward is (test_hooks_map_view.cpp).
+    friend float MXBMRP3_Test_RadarHeadingImpl();
 
 protected:
     void rebuildRenderData() override;
@@ -256,7 +258,8 @@ private:
         const Unified::TrackPositionData* localPlayer;  // null when not in the batch
         int displayRaceNum;
         float playerX, playerZ;
-        float cosYaw, sinYaw;
+        float cosYaw, sinYaw;   // of headingDeg
+        float headingDeg;       // display rider's direction of travel (core/travel_heading.h)
     };
     // Number of sectors for proximity highlighting (4 = front, right, back, left)
     static constexpr int NUM_SECTORS = 4;

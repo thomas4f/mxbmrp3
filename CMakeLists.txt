@@ -81,7 +81,7 @@ endif()
 # with GCC flags; it is a Linux-side target and was never meant for MSVC, where
 # `-O1` becomes `/O1` and collides with the Debug config's `/RTC1`. Configure it
 # only where it can actually build.
-if(NOT MSVC)
+if(NOT MSVC AND NOT EMSCRIPTEN)
     add_subdirectory(tests/unit)
 endif()
 
@@ -92,6 +92,11 @@ endif()
 if(WIN32)
     add_subdirectory(mxbmrp3)
     add_subdirectory(tools)   # the dev tools that shared the old solution
+elseif(EMSCRIPTEN)
+    # The browser build (wasm/README.md): the plugin as a static library, then
+    # the page around it. Configured only through the `wasm` preset.
+    add_subdirectory(mxbmrp3)
+    add_subdirectory(wasm)
 endif()
 
 # Register one gate script as a CTest test.
@@ -290,6 +295,11 @@ mxb_gate(web-overlay fast 900 "node" "./tests/web/run.sh")
 # not run (`codeql` is opt-in, and runs the SECURITY suite). Three recommended
 # rules are off for the shipped overlay — eslint.config.mjs says which and why.
 mxb_gate(eslint fast 600 "node" "./tests/web/lint.sh")
+# The browser build (wasm/README.md): builds the plugin with Emscripten and runs
+# its smoke test under node. Slow (a full plugin compile, ~5 min on 4 cores).
+# Emscripten is not a PATH binary (emsdk activates per shell), so smoke.sh
+# itself exits 3 when it finds no emsdk; tools/install_deps.sh emsdk provides it.
+mxb_gate(wasm slow 1800 "node python3" "./wasm/smoke.sh")
 
 # --- slow: needs mingw-w64, wine, clang, cppcheck or nsis. The TOOLS column is
 #     what turns "not installed" into SKIPPED here; the scripts themselves exit 1

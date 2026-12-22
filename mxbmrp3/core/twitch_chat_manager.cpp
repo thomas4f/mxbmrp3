@@ -4,8 +4,10 @@
 // cancellation model; the parsing lives in twitch_irc.h.
 // ============================================================================
 #include "twitch_chat_manager.h"
+#include "thread_start.h"
 #include "thread_detach_grace.h"
 #include "winhttp_guard.h"
+#include "winhttp_send.h"
 #include "plugin_constants.h"
 #include "../diagnostics/logger.h"
 
@@ -112,6 +114,12 @@ void TwitchChatManager::ensureWorker() {
 #ifdef MXBMRP3_TEST_BUILD
     if (m_testStatus.load() >= 0) return;  // a forced status means "stay offline"
 #endif
+    if (m_startRefused) {
+        // The system refused the last start: ask again at the restart pace.
+        const long long now = nowMs();
+        if (now - m_lastRestartMs < RESTART_INTERVAL_MS) return;
+        m_lastRestartMs = now;
+    }
     if (m_thread.joinable()) {
         if (!m_workerFinished.load(std::memory_order_acquire)) return;  // alive
         // The worker left through its top-level catch: reap it and start a
@@ -127,7 +135,14 @@ void TwitchChatManager::ensureWorker() {
     }
     m_run.store(true);
     m_workerFinished.store(false);
-    m_thread = std::thread([this]() { workerMain(); });
+    m_startRefused = !ThreadStart::start(m_thread, "TwitchChatManager", [this]() { workerMain(); });
+    if (m_startRefused) {
+        // Refused (thread_start.h): offline, retrying like a failed connection.
+        m_run.store(false);
+        m_workerFinished.store(true);
+        m_status.store(static_cast<uint8_t>(Status::RETRYING));
+        m_lastRestartMs = nowMs();
+    }
 }
 
 void TwitchChatManager::cancelActive() {
@@ -333,8 +348,8 @@ bool TwitchChatManager::runSession(const std::string& channel, uint32_t generati
         const ScopeExit releaseRequest([&]() { if (unpublish(hRequest)) WinHttpCloseHandle(hRequest); });
         const bool upgraded =
             WinHttpSetOption(hRequest, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0) &&
-            WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, nullptr, 0, 0, 0) &&
-            WinHttpReceiveResponse(hRequest, nullptr);
+            winHttpSendAndReceive(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, nullptr, 0, 0) ==
+                WinHttpSend::Ok;
         // A canceller may close hRequest between ReceiveResponse and this call
         // (and hWs between a receive and the PONG send below). The call then
         // fails with ERROR_INVALID_HANDLE and the session ends -- the intended

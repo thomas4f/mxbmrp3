@@ -23,6 +23,7 @@
 #include "history_ring.h"
 #include "wrong_way_detect.h"
 
+#include <climits>
 #include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
@@ -271,6 +272,10 @@ struct StandingsData {
     int gapLaps;        // gap to leader in laps
     int realTimeGap;    // live gap to the leader in milliseconds, penalties in (0: none, or the leader)
     int liveGapNotified = 0;  // realTimeGap at the last Standings notification it asked for
+    // The live gaps' clock (PluginData::liveGapNow) when gap or gapLaps last
+    // changed: a new official gap came in, which the gap column holds for
+    // General's Freeze before it goes live again. INT_MIN: never.
+    int gapAt = INT_MIN;
     int penalty;        // penalty time in milliseconds
     int pit;            // 0 = on track, 1 = in pits
     int finishTime;     // total race time in milliseconds (-1 if not finished)
@@ -349,9 +354,17 @@ struct RiderTrackState {
 // live. See PluginData::holdSplitGaps.
 struct SplitGaps {
     FlatIntMap<int> gaps;   // raceNum -> ms behind the display rider (negative: ahead)
+    FlatIntMap<int> at;     // raceNum -> the live gaps' clock when that gap was held (the freeze starts there)
     int from = -1;          // the display rider they are measured from
-    size_t erase(int raceNum) { return gaps.erase(raceNum); }
-    void clear() { gaps.clear(); from = -1; }
+    size_t erase(int raceNum) {
+        at.erase(raceNum);
+        return gaps.erase(raceNum);
+    }
+    void clear() {
+        gaps.clear();
+        at.clear();
+        from = -1;
+    }
 };
 
 // The clock the live gap trails are stamped with. Track positions carry no

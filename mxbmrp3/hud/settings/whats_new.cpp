@@ -22,25 +22,22 @@ namespace {
 // check_whats_new.sh fails the build if a version here falls behind resource.h,
 // so the review is not optional.
 //
-// 1.37.0 is the first stable release since 1.36.1 (1.36.2 was a
-// pre-release), so it marks what a 1.36.1 player has not seen: Live updates,
-// whose third choice is now Gaps+order and whose gaps are measured rider to
-// rider since 1.36.2. Brapped needs no row: it has its own animated button at
-// the top left of Settings. Deck colours and the smaller pictures change every
-// row of a tab rather than one. 1.36.2's Memory row is on the Performance tab,
-// inside a closed More, where a tag would show nowhere (whats_new_test). The
-// other 1.36 rows are pruned.
+// 1.38.0 is the first stable release since 1.37.0 (1.37.1 and 1.37.2 were
+// pre-releases), so it marks what a 1.37.0 player has not seen: Layouts, and
+// 1.37.1's spotter Language row, re-marked 1.38 so it tags for them too. The
+// tick boxes, dropdowns and sliders change every row of every tab rather than
+// one, and the rows greyed N/A are not new choices. 1.37's Live updates row is
+// pruned.
 //
 // Prestige is the table's one Gate::Unlocked row: it is not new in a release,
 // it is new the moment a player trades their ladder for it, and the row it
 // bands does not exist on the Widgets tab until then.
 //
-// A row a PATCH release adds names that patch ("1.37.1"), so its tab tags
-// again for a player who opened it earlier in the line (tabKey). 1.37.1 adds
-// the spotter's Language row.
+// A row a PATCH release adds names that patch ("1.38.1"), so its tab tags
+// again for a player who opened it earlier in the line (tabKey).
 const Marker kMarkers[] = {
-    { SettingsHud::TAB_GENERAL,      "general.live_updates",     "1.37" },
-    { SettingsHud::TAB_SPOTTER,      "spotter.language",         "1.37.1" },
+    { SettingsHud::TAB_APPEARANCE,   "appearance.preset",        "1.38" },
+    { SettingsHud::TAB_SPOTTER,      "spotter.language",         "1.38" },
     { SettingsHud::TAB_WIDGETS,      "widgets.prestige",         nullptr, Gate::Unlocked },
 };
 
@@ -150,13 +147,11 @@ bool isLive(const Marker& m) {
     return d.find(rowKey(m.tabId, m.rowTooltipId)) == d.end();
 }
 
-// A tab whose name fills the sidebar's label cells gets no "New" tag: the
-// Achievements, Stream Chat and Delta Trace rows in s_tabRegistry (settings_hud_render.cpp)
-// have the arithmetic. Their markers still band their rows, and the sidebar
-// bands their ROW instead (tabHighlightsRow).
+// A tab whose name, as translated, leaves no room for the "New" tag on its
+// sidebar row (SettingsHud::sidebarRowFitsTag has the arithmetic). Its markers
+// still band their rows, and the sidebar bands its ROW instead (tabHighlightsRow).
 bool tabCanTag(int tabId) {
-    return tabId != SettingsHud::TAB_ACHIEVEMENTS && tabId != SettingsHud::TAB_STREAM_CHAT
-        && tabId != SettingsHud::TAB_DELTA_TRACE;
+    return SettingsHud::sidebarRowFitsTag(tabId, I18n::tr("New"));
 }
 
 // Undismissed news on this tab, whichever way the sidebar shows it.

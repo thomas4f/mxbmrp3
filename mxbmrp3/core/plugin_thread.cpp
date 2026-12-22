@@ -4,6 +4,7 @@
 // ============================================================================
 #include "plugin_thread.h"
 #include "thread_detach_grace.h"
+#include "thread_start.h"
 
 #include "ui_config.h"
 #include "hud_manager.h"
@@ -56,7 +57,7 @@ void PluginThread::start() {
     m_run.store(true, std::memory_order_release);
     m_workerFinished.store(false, std::memory_order_release);
     m_aborted.store(false, std::memory_order_release);
-    m_thread = std::thread([this]() {
+    const bool started = ThreadStart::start(m_thread, "PluginThread", [this]() {
         // Top-level guard: an uncaught throw in a std::thread body calls
         // std::terminate() and takes the host game down with it.
         try {
@@ -78,6 +79,15 @@ void PluginThread::start() {
         // LAST: signal the destructor's spin-wait that we've left our code.
         m_workerFinished.store(true, std::memory_order_release);
     });
+    if (!started) {
+        // Refused (thread_start.h): every callback runs inline, as with the
+        // option off, and stays so until the option is toggled off and on (the
+        // abort's latch: reconcileEnabled() would otherwise ask every frame).
+        m_run.store(false, std::memory_order_release);
+        m_workerFinished.store(true, std::memory_order_release);
+        m_abortLatched = true;
+        return;
+    }
     m_workerId = m_thread.get_id();
     m_enabled.store(true, std::memory_order_release);
     DEBUG_INFO("PluginThread: worker started (game-thread isolation ON)");

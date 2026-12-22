@@ -1,10 +1,17 @@
 # What the nightly usage-survey job (.github/workflows/usage-survey.yml) installs
 # to rebuild usage_survey/REPORT.md + index.html: tools/analytics_report.py and
-# tools/analytics_page.py, and none of the icon/font/minidump tools. Versions
-# are NOT repeated here: they come from requirements.in through the -c line, so
-# a bump there moves this lock too. requirements-survey.txt is the hash lock
-# generated from this file (command in its header).
--c requirements.in
-pandas
-pyarrow
-markdown-it-py
+# tools/analytics_page.py, and none of the icon/font/minidump tools. These pins
+# are the only ones for these packages: requirements.in pulls this file in with
+# -r, so a bump here (by hand or by Renovate) regenerates both locks.
+# requirements-survey.txt is the hash lock generated from this file (command in
+# its header).
+#
+# tools/analytics_report.py (Aptabase export -> usage_survey/REPORT.md + SVG charts):
+#   - pyarrow: only needed for PARQUET exports; CSV exports need pandas alone.
+#   - pandas:  REQUIRED for the aggregations.
+#   - markdown-it-py: REQUIRED; renders REPORT.md into the interactive Pages
+#               copy, usage_survey/index.html (tools/analytics_page.py).
+#   The SVG charting (tools/analytics_svg.py) is pure-stdlib, no extra dep.
+pyarrow==26.0.1
+pandas==3.1.2
+markdown-it-py==4.4.0

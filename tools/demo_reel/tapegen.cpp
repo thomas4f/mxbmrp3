@@ -12,6 +12,8 @@
 // AHEAD), then 22 crashes just ahead (HAZARD AHEAD), is passed while down and
 // rejoins behind, then the PB lap ends. Telemetry, positions and a Draw at 100 Hz.
 //   wine tapegen.exe mxbmrp3_test.dlo out.tape [tailSecs] [liveSecs]
+// The browser build runs it too, compiled to WebAssembly (wasm/CMakeLists.txt):
+// its page replays this race, so a change here changes that page.
 // The harness's own builders fill the payloads (PluginHost's export pointers are
 // swapped for writers), so the bytes are what those callbacks carry.
 // ============================================================================
@@ -159,8 +161,14 @@ void trackPos(int n, void* a, int es) {
     tape::TrackPositionPrefix pre{ n };
     put(tape::EventType::RaceTrackPosition, &pre, sizeof(pre), a, static_cast<size_t>(es) * n);
 }
-void centerline(int n, void* segs, void*) {
-    put(tape::EventType::TrackCenterline, &n, sizeof(n), segs, sizeof(TrackSegmentRow) * n);
+// The segments, then the marker floats (start/finish, splits, holeshot) the
+// recorder leaves out, so the demo race's map and Gap Bar show its splits (tape.h).
+void centerline(int n, void* segs, void* raceData) {
+    std::vector<uint8_t> body(static_cast<const uint8_t*>(segs), static_cast<const uint8_t*>(segs) + sizeof(TrackSegmentRow) * n);
+    if (raceData)
+        body.insert(body.end(), static_cast<const uint8_t*>(raceData),
+                    static_cast<const uint8_t*>(raceData) + tape::RACE_DATA_FLOATS * sizeof(float));
+    put(tape::EventType::TrackCenterline, &n, sizeof(n), body.data(), body.size());
 }
 // The rider's stance, sent as a game build that has it does: one int after
 // the struct (0 seated, 1 standing; Adapter::readRiderStance).
@@ -210,7 +218,8 @@ int main(int argc, char** argv) {
     for (const Rider& r : grid) host.addEntry(r.num, r.name, r.bike);
     host.runInit(6);
     host.runStart();
-    host.trackCenterline(toSegments(pieces), { 8.0f, L / 3.0f, 2.0f * L / 3.0f, 0.0f });
+    // Start/finish, the two splits and the holeshot, in metres (raceData).
+    host.trackCenterline(toSegments(pieces), { 8.0f, L / 3.0f, 2.0f * L / 3.0f, 8.0f + 0.1f * L });
 
     // The centerline in world metres, sampled every 0.25 m (midpoint heading, the
     // same geometry the Map draws), so riders carry real positions and headings.

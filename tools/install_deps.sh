@@ -78,6 +78,11 @@ DEP_GROUPS=(
     # OpenSSF Scorecard's CLI for the offline `scorecard` gate: no apt/pip
     # package either, so the fixup below fetches the pinned release.
     "scorecard|||scorecard"
+    # Emscripten, for the browser build (wasm/README.md). No apt package is
+    # current enough, so the fixup below clones emsdk and installs the pinned
+    # SDK (~1 GB). It provides no binary on PATH: wasm/smoke.sh activates it
+    # from EMSDK, or from /opt/emsdk or ~/emsdk when EMSDK is unset.
+    "emsdk|||"
     # Both groups install the gates' own hash lock (gcovr + ruff together; the
     # other one is a few MB). Pins + reasons: tools/requirements-ci.in.
     "coverage||-r tools/requirements-ci.txt|gcovr"
@@ -167,6 +172,23 @@ for c in "${CHOSEN[@]}"; do
             $SUDO install -m 0755 "${tmp}/scorecard" /usr/local/bin/scorecard
             rm -rf "${tmp}"
         fi
+        ;;
+    emsdk)
+        # Pinned: a new Emscripten can change the module's code and size, so a
+        # bump is a commit (Renovate-style), not a surprise on the next install.
+        EMSDK_VERSION=7.0.5
+        # EMSDK picks the folder (CI points it at a cached one in $HOME); sudo
+        # only where that folder's parent is not ours to write.
+        EMSDK_HOME="${EMSDK:-/opt/emsdk}"
+        S=""; [ -w "$(dirname "${EMSDK_HOME}")" ] || S="$SUDO"
+        if [ ! -x "${EMSDK_HOME}/emsdk" ]; then
+            echo "==> emsdk: cloning into ${EMSDK_HOME}"
+            # The tag of the same name: the installer script is pinned with the SDK.
+            $S git clone --depth 1 --branch "${EMSDK_VERSION}" https://github.com/emscripten-core/emsdk.git "${EMSDK_HOME}"
+        fi
+        echo "==> emsdk: installing Emscripten ${EMSDK_VERSION} (~1 GB the first time)"
+        $S "${EMSDK_HOME}/emsdk" install "${EMSDK_VERSION}"
+        $S "${EMSDK_HOME}/emsdk" activate "${EMSDK_VERSION}" >/dev/null
         ;;
     codeql)
         # The bundle (CLI + precompiled query packs) is what the codeql-action

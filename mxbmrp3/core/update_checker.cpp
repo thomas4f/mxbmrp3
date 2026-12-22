@@ -13,6 +13,8 @@
 
 // JSON parsing
 #include "../vendor/nlohmann/json.hpp"
+#include "winhttp_send.h"
+#include "thread_start.h"
 
 #include <sstream>
 #include <vector>
@@ -101,8 +103,10 @@ void UpdateChecker::checkForUpdates() {
     m_status = Status::CHECKING;
     m_shutdownRequested = false;
 
-    // Start worker thread
-    m_workerThread = std::thread(&UpdateChecker::workerThread, this);
+    // Start worker thread. Refused (thread_start.h): the check failed, as a
+    // network error would leave it; the Updates tab's Check Now tries again.
+    if (!ThreadStart::start(m_workerThread, "UpdateChecker", [this] { workerThread(); }))
+        m_status = Status::CHECK_FAILED;
 }
 
 bool UpdateChecker::isOnCooldown() const {
@@ -354,16 +358,15 @@ bool UpdateChecker::fetchLatestRelease(std::string& outVersion, std::string& out
 
     // --- Blocking calls begin (cancellable by shutdown via closeHttpHandles) ---
 
-    BOOL bResults = WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS,
-                                        0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-    if (!bResults) {
+    const WinHttpSend sendResult = winHttpSendAndReceive(
+        hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0);
+    if (sendResult == WinHttpSend::SendFailed) {
         closeHttpHandles();
         outError = "Send failed";
         return false;
     }
 
-    bResults = WinHttpReceiveResponse(hRequest, NULL);
-    if (!bResults) {
+    if (sendResult == WinHttpSend::NoResponse) {
         closeHttpHandles();
         outError = "No response";
         return false;

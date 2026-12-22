@@ -6,8 +6,7 @@
 // SpotterManager::getInstance() directly and returns nullptr (no backing
 // HUD). The subtitle widget's appearance rows come before the voice settings.
 //
-// Category checkboxes ride the generic CHECKBOX region on the manager's
-// mask; volume and speed are data-driven stepped controls writing the
+// Category checkboxes switch bits of the manager's mask (CycleControl::bits); volume and speed are data-driven stepped controls writing the
 // manager's members, with a postStep that republishes to the audio worker's
 // atomic copies (see SpotterManager::publishAudioSettings). Speed is a
 // decimal MULTIPLIER because it drives both backends — the wav paths
@@ -22,6 +21,9 @@
 #include "../../core/spotter_manager.h"
 #include "../../core/spotter_stretch.h"
 #include "../../core/spotter_tts_voice.h"
+#include "../../core/color_config.h"
+#include "../../core/platform_caps.h"
+#include "../../core/plugin_constants.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -77,35 +79,262 @@ const SpotterLists& spotterLists(unsigned openSerial, bool measuring) {
 }
 }  // namespace
 
-bool SettingsHud::handleClickTabSpotter(const ClickRegion& region) {
+// The Voice section: the audio side. A member for the pack and voice lists
+// the menu caches per opening (spotterLists).
+void SettingsHud::addSpotterVoiceSection(SettingsLayoutContext& ctx) {
     SpotterManager& spotter = SpotterManager::getInstance();
+    const bool on = spotter.isEnabled();
+    char buf[16];
 
-    // SPOTTER_ENABLED_TOGGLE is deliberately NOT here: the tab list carries
-    // that same toggle as its row checkbox, and a tab-scoped handler only
-    // runs while its own tab is open — so it lives in dispatchRegion's
-    // common switch (settings_hud_input.cpp), like the director's.
-    switch (region.type) {
-        case ClickRegion::SPOTTER_SUBTITLES_TOGGLE:
-            spotter.setSubtitlesEnabled(!spotter.isSubtitlesEnabled());
-            HudManager::getInstance().getSpotterWidget().setDataDirty();
-            setDataDirty();
-            markSettingsDirty();
-            return true;
+    // --- Voice: the audio side. ---
+    // With no sound device (the browser build has none) the four audio-only
+    // rows grey, Spoken audio reading N/A, like Steam without Steam
+    // (core/platform_caps.h). The pack and the language stay live: they set
+    // the subtitle text too.
+    const bool sound = PlatformCaps::has(PlatformCaps::Cap::Sound);
+    const bool audioLive = on && sound;
+    ctx.addSectionHeading(TR("Voice"));
+    ctx.addToggleControl(TR("Spoken audio"),
+        ctx.parent->tabToggleControl(TAB_SPOTTER, nullptr),
+        sound, "spotter.enabled", sound ? nullptr : PluginConstants::Placeholders::NOT_AVAILABLE,
+        ColorConfig::getInstance().getMuted());
 
-        default:
-            return false;
+    snprintf(buf, sizeof(buf), "%d%%", spotter.getVolume());
+    {
+        auto sc = SettingsHud::SteppedControl::intRange(
+            spotter.volumePtr(), 5, 0, 100, nullptr);
+        sc.postStep = []() { SpotterManager::getInstance().publishAudioSettings(); };
+        ctx.addSteppedControl(TR("Volume"), buf, sc, nullptr, audioLive, false,
+                              "spotter.volume");
     }
+
+    // Speed as a MULTIPLIER, in 0.05 steps: it drives both backends (the wav
+    // paths time-stretch, SAPI takes the mapped integer rate), so a decimal
+    // here is not cosmetic — 1.15x is a real setting that SAPI's coarse
+    // -10..10 scale could not express.
+    snprintf(buf, sizeof(buf), "%.2fx", spotter.getSpeed());
+    {
+        auto sc = SettingsHud::SteppedControl::floatRange(
+            spotter.speedPtr(), 0.05f, SpotterStretch::kMinSpeed,
+            SpotterStretch::kMaxSpeed, nullptr);
+        sc.postStep = []() { SpotterManager::getInstance().publishAudioSettings(); };
+        ctx.addSteppedControl(TR("Speed"), buf, sc, nullptr, audioLive, false,
+                              "spotter.speed");
+    }
+
+    // Voice pack: a folder under mxbmrp3_data/spotters. `default` is the
+    // shipped one and is also the BASE every other pack layers over, so a
+    // recorded pack covering half the cues still speaks the other half. Cycle
+    // even while audio is off — a pack sets the subtitle text too.
+    // Shown by its title, cycled and stored by its folder name -- see
+    // SpotterManager::getPackDisplayName.
+    const std::string& packName = spotter.getPackName();
+    //
+    // The list is the installed pack folders. There is no "None" entry: the
+    // shipped `default` pack is the wording, so "None" would mean silence, which
+    // is what the Spoken audio switch is for. The CURRENT name stays in the list
+    // even when its folder is missing (at its sorted place), so picking away and
+    // back never rewrites a temporarily-absent pack out of the INI.
+    //
+    // Both lists play the sample line after a pick: a pack is a folder name until
+    // you hear it, and two voices differ in a way no label can carry.
+    const SpotterLists& lists = spotterLists(ctx.parent->m_openSerial, ctx.parent->m_measuringTallest);
+    auto packs = std::make_shared<std::vector<std::string>>(*lists.packs);
+    if (!packName.empty() && std::find(packs->begin(), packs->end(), packName) == packs->end()) {
+        packs->push_back(packName);
+        std::sort(packs->begin(), packs->end());
+    }
+    SettingsHud::CycleControl pack;
+    pack.count = static_cast<int>(packs->size());
+    pack.get = [packs]() {
+        const auto it = std::find(packs->begin(), packs->end(), SpotterManager::getInstance().getPackName());
+        return it == packs->end() ? 0 : static_cast<int>(it - packs->begin());
+    };
+    pack.set = [packs](int i) { SpotterManager::getInstance().setPackName((*packs)[static_cast<size_t>(i)]); };
+    pack.nameOf = [packs](int i) { return (*packs)[static_cast<size_t>(i)]; };
+    pack.postStep = []() { SpotterManager::getInstance().previewVoice(); };
+    ctx.addCycleControl(TR("Voice pack"), spotter.getPackDisplayName().c_str(), pack,
+        nullptr, true, packName == "default", "spotter.pack");
+
+    // Language: follow the menus, or stay on the shipped English lines. Two
+    // entries, since the plugin holds one translation at a time. Off under a
+    // selected voice pack, which speaks its own (English) words either way,
+    // and live while audio is off: it sets the subtitle text too.
+    SettingsHud::CycleControl language;
+    language.count = 2;
+    language.get = []() { return SpotterManager::getInstance().isSpeakEnglish() ? 1 : 0; };
+    language.set = [](int i) { SpotterManager::getInstance().setSpeakEnglish(i == 1); };
+    language.nameOf = [](int i) { return std::string(i == 1 ? TR("English") : TR("Same as menus")); };
+    language.postStep = []() { SpotterManager::getInstance().previewVoice(); };
+    ctx.addCycleControl(TR("Language"), spotter.isSpeakEnglish() ? TR("English") : TR("Same as menus"),
+        language, nullptr, packName == "default", !spotter.isSpeakEnglish(), "spotter.language");
+
+    // TTS voice: which Windows voice speaks the text-to-speech cues. Enabled
+    // whenever spoken audio is — NOT only on the default (TTS) pack: a pack
+    // that doesn't cover a cue falls back down the ladder to TTS, so the
+    // voice is audible with a pack selected too. The list is empty where
+    // SAPI isn't (every Wine prefix), which "System default" reads correctly.
+    const std::string& ttsVoice = spotter.getTtsVoice();
+    // Shortened for the row, not for the setting — see displayName().
+    const std::string ttsShown = ttsVoice.empty()
+        ? std::string(TR("System default"))
+        : SpotterTtsVoice::displayName(ttsVoice);
+    // [System default] + the installed voices. A stored voice that is no longer
+    // installed reads as System default (the setting is kept: resolve()).
+    const std::shared_ptr<const std::vector<std::string>> voices = lists.voices;
+    SettingsHud::CycleControl voice;
+    voice.count = static_cast<int>(voices->size()) + 1;
+    voice.get = [voices]() {
+        const std::string& cur = SpotterManager::getInstance().getTtsVoice();
+        for (size_t i = 0; i < voices->size(); ++i) {
+            if ((*voices)[i] == cur) return static_cast<int>(i) + 1;
+        }
+        return 0;
+    };
+    voice.set = [voices](int i) {
+        SpotterManager::getInstance().setTtsVoice(i <= 0 ? std::string() : (*voices)[static_cast<size_t>(i) - 1]);
+    };
+    voice.nameOf = [voices](int i) {
+        return i <= 0 ? std::string(TR("System default")) : SpotterTtsVoice::displayName((*voices)[static_cast<size_t>(i) - 1]);
+    };
+    voice.postStep = []() { SpotterManager::getInstance().previewVoice(/*ttsOnly=*/true); };
+    // Not while the list is still with the worker: the dropdown would list only
+    // "System default", and picking it would store that over the saved choice.
+    ctx.addCycleControl(TR("TTS voice"), ttsShown.c_str(), voice,
+        nullptr, audioLive && !spotter.isTtsVoiceListPending(), ttsVoice.empty(), "spotter.tts_voice");
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
+namespace {
+
+void addSpotterCallouts(SettingsLayoutContext& ctx, SpotterManager& spotter, SpotterWidget& widget) {
+    // --- Callouts: which cue categories are announced (audio AND subtitle —
+    // the gate sits before composition, so a muted category is truly silent,
+    // whatever the pack says; nobody has to edit an ini to quieten a group).
+    //
+    // The ORDER here is the order of the headings in the shipped pack, so the
+    // file reads as the same groups these switches name. Reorder one and
+    // reorder the other. The mapping itself is checked:
+    // test_spotter_pack_census.cpp asserts every cue sits under the heading
+    // for the category that actually mutes it. ---
+    ctx.addSectionHeading(TR("Callouts"));
+    struct { const char* label; SpotterPhrase::Category cat; const char* tip; } kRows[] = {
+        { N_("General"),   SpotterPhrase::Category::General,   "spotter.cat_general" },
+        { N_("Timing"),    SpotterPhrase::Category::Timing,    "spotter.cat_timing" },
+        { N_("Opponents"), SpotterPhrase::Category::Opponents, "spotter.cat_opponents" },
+        { N_("Proximity"), SpotterPhrase::Category::Proximity, "spotter.cat_proximity" },
+        { N_("Hazards"),   SpotterPhrase::Category::Hazard,    "spotter.cat_hazard" },
+        // The two for-fun switches, last (Tricks ships off); each only where
+        // its game has the feature behind it.
+#if GAME_HAS_FMX
+        { N_("Tricks"),    SpotterPhrase::Category::Tricks,    "spotter.cat_tricks" },
+#endif
+#if GAME_HAS_ACHIEVEMENTS
+        { N_("Achievements"), SpotterPhrase::Category::Achievements, "spotter.cat_achievements" },
+#endif
+    };
+    ctx.beginToggles(static_cast<int>(sizeof(kRows) / sizeof(kRows[0])));
+    for (const auto& row : kRows) {
+        const uint32_t bit = 1u << static_cast<unsigned>(row.cat);
+        ctx.addToggleControl(I18n::tr(row.label),
+            SettingsHud::CycleControl::bits(spotter.categoryMaskPtr(), bit, &widget), true, row.tip);
+    }
+
+    ctx.endColumns();
+}
+
+void addSpotterProximity(SettingsLayoutContext& ctx, SpotterManager& spotter) {
+    const bool on = spotter.isEnabled();
+    char buf[16];
+
+    // --- Proximity: how close a rider has to be before the PROXIMITY
+    // category's cues fire at all — the distances behind the switch of the
+    // same name directly above. Its own section because these are the only
+    // rows that tune WHEN a cue happens rather than what is said or how it
+    // sounds.
+    //
+    // Live whenever either output is on: the gate runs before composition, so
+    // it decides the subtitles as much as the audio.
+    //
+    // The four rows are a BOX around you. Three give its length — how far
+    // back a rider is called at all, and how much overlap counts as alongside
+    // in each direction — and the fourth its width. They do overlap by
+    // design: a rider inside both the behind distance and the alongside
+    // window gets the alongside call, because the detector ranks a rival
+    // beside you above one merely behind you.
+    //
+    // Their release thresholds ([Spotter] behind_clear_m / alongside_clear_m)
+    // and the repeat cooldowns stay INI-only: those exist to stop chatter,
+    // and a rider who wants a quieter spotter is served by moving a trigger,
+    // not a release.
+    ctx.addSectionHeading(TR("Proximity"));
+    const bool proxLive = on || spotter.isSubtitlesEnabled();
+    ctx.beginColumns(2, 4);
+
+    snprintf(buf, sizeof(buf), "%.0fm", spotter.hazardConfig().behindOnMeters);
+    {
+        auto sc = SettingsHud::SteppedControl::floatRange(
+            spotter.behindOnMetersPtr(), 1.0f, 2.0f, 60.0f, nullptr);
+        // Re-enter the setter: it owns the "release must stay above trigger"
+        // contract, and a raw write past behind_clear_m would invert the
+        // hysteresis band and turn behind/clear into a chatter machine.
+        sc.postStep = []() {
+            SpotterManager& s = SpotterManager::getInstance();
+            s.setBehindOnMeters(s.hazardConfig().behindOnMeters);
+        };
+        ctx.addSteppedControl(TR("Behind distance"), buf, sc, nullptr,
+                              proxLive, false, "spotter.behind_on_m");
+    }
+
+    // The alongside window is two rows because it is asymmetric: it reaches
+    // well BACK into the blind spot and only a little FORWARD, since a rider
+    // up the road is one you are already looking at. Front at 0 calls nobody
+    // you could see by turning your head.
+    snprintf(buf, sizeof(buf), "%.0fm",
+             spotter.hazardConfig().alongsideOnMeters);
+    {
+        auto sc = SettingsHud::SteppedControl::floatRange(
+            spotter.alongsideOnMetersPtr(), 1.0f, 1.0f, 20.0f, nullptr);
+        sc.postStep = []() {
+            SpotterManager& s = SpotterManager::getInstance();
+            s.setAlongsideOnMeters(s.hazardConfig().alongsideOnMeters);
+        };
+        ctx.addSteppedControl(TR("Alongside back"), buf, sc, nullptr,
+                              proxLive, false, "spotter.alongside_on_m");
+    }
+
+    snprintf(buf, sizeof(buf), "%.0fm",
+             spotter.hazardConfig().alongsideAheadMeters);
+    {
+        auto sc = SettingsHud::SteppedControl::floatRange(
+            spotter.alongsideAheadMetersPtr(), 1.0f, 0.0f, 20.0f, nullptr);
+        ctx.addSteppedControl(TR("Alongside front"), buf, sc, nullptr,
+                              proxLive, false, "spotter.alongside_ahead_m");
+    }
+
+    // How far ACROSS the track a rider can be and still be called. The Radar
+    // HUD's "Alert distance" is the same idea: the radar filters on
+    // straight-line distance, so a rider on the far side of a wide straight
+    // is nowhere near, and without this width the proximity calls, measured
+    // along the racing line only, would announce them anyway.
+    // Same units, same kind of control — this one is the WIDTH of the gate,
+    // where the three above are its length.
+    snprintf(buf, sizeof(buf), "%.0fm", spotter.hazardConfig().lateralMeters);
+    {
+        auto sc = SettingsHud::SteppedControl::floatRange(
+            spotter.lateralMetersPtr(), 1.0f, 3.0f, 60.0f, nullptr);
+        ctx.addSteppedControl(TR("Width"), buf, sc, nullptr, proxLive, false,
+                              "spotter.lateral_m");
+    }
+    ctx.endColumns();
+}
+
+}  // namespace
+
 BaseHud* SettingsHud::renderTabSpotter(SettingsLayoutContext& ctx) {
     ctx.addTabTooltip("spotter");
 
     SpotterManager& spotter = SpotterManager::getInstance();
     SpotterWidget& widget = HudManager::getInstance().getSpotterWidget();
-    const bool on = spotter.isEnabled();
-
-    char buf[16];
 
     // --- What "Beta" means here, in the reader's terms. -------------------
     //
@@ -171,248 +400,19 @@ BaseHud* SettingsHud::renderTabSpotter(SettingsLayoutContext& ctx) {
 
     // --- Subtitles: the on-screen text widget (also the testing surface). ---
     ctx.addSectionHeading(TR("Subtitles"));
-    ctx.beginColumns(2, 3);   // side by side (beginColumns)
-    ctx.addToggleControl(TR("Subtitles"), spotter.isSubtitlesEnabled(),
-        SettingsHud::ClickRegion::SPOTTER_SUBTITLES_TOGGLE, nullptr,
-        nullptr, 0, true, "spotter.subtitles");
+    ctx.addToggleControl(TR("Subtitles"),
+        SettingsHud::CycleControl::onOff(&spotter, &SpotterManager::isSubtitlesEnabled,
+            &SpotterManager::setSubtitlesEnabled, &widget),
+        true, "spotter.subtitles");
+    ctx.beginColumns(2, 2);   // side by side (beginColumns)
     ctx.addOpacityControl(&widget, spotter.isSubtitlesEnabled());
     ctx.addScaleControl(&widget, spotter.isSubtitlesEnabled());
 
     ctx.endColumns();
 
-    // --- Voice: the audio side. ---
-    ctx.addSectionHeading(TR("Voice"));
-    ctx.addToggleControl(TR("Spoken audio"), on,
-        SettingsHud::ClickRegion::SPOTTER_ENABLED_TOGGLE, nullptr,
-        nullptr, 0, true, "spotter.enabled");
-
-    snprintf(buf, sizeof(buf), "%d%%", spotter.getVolume());
-    {
-        auto sc = SettingsHud::SteppedControl::clampInt(
-            spotter.volumePtr(), 5, 0, 100, nullptr);
-        sc.postStep = []() { SpotterManager::getInstance().publishAudioSettings(); };
-        ctx.addSteppedControl(TR("Volume"), buf, sc, nullptr, on, false,
-                              "spotter.volume");
-    }
-
-    // Speed as a MULTIPLIER, in 0.05 steps: it drives both backends (the wav
-    // paths time-stretch, SAPI takes the mapped integer rate), so a decimal
-    // here is not cosmetic — 1.15x is a real setting that SAPI's coarse
-    // -10..10 scale could not express.
-    snprintf(buf, sizeof(buf), "%.2fx", spotter.getSpeed());
-    {
-        auto sc = SettingsHud::SteppedControl::fixedFloat(
-            spotter.speedPtr(), 0.05f, SpotterStretch::kMinSpeed,
-            SpotterStretch::kMaxSpeed, nullptr);
-        sc.postStep = []() { SpotterManager::getInstance().publishAudioSettings(); };
-        ctx.addSteppedControl(TR("Speed"), buf, sc, nullptr, on, false,
-                              "spotter.speed");
-    }
-
-    // Voice pack: a folder under mxbmrp3_data/spotters. `default` is the
-    // shipped one and is also the BASE every other pack layers over, so a
-    // recorded pack covering half the cues still speaks the other half. Cycle
-    // even while audio is off — a pack sets the subtitle text too.
-    // Shown by its title, cycled and stored by its folder name -- see
-    // SpotterManager::getPackDisplayName.
-    const std::string& packName = spotter.getPackName();
-    //
-    // The list is the installed pack folders. There is no "None" entry: the
-    // shipped `default` pack is the wording, so "None" would mean silence, which
-    // is what the Spoken audio switch is for. The CURRENT name stays in the list
-    // even when its folder is missing (at its sorted place), so picking away and
-    // back never rewrites a temporarily-absent pack out of the INI.
-    //
-    // Both lists play the sample line after a pick: a pack is a folder name until
-    // you hear it, and two voices differ in a way no label can carry.
-    const SpotterLists& lists = spotterLists(ctx.parent->m_openSerial, ctx.parent->m_measuringTallest);
-    auto packs = std::make_shared<std::vector<std::string>>(*lists.packs);
-    if (!packName.empty() && std::find(packs->begin(), packs->end(), packName) == packs->end()) {
-        packs->push_back(packName);
-        std::sort(packs->begin(), packs->end());
-    }
-    SettingsHud::CycleControl pack;
-    pack.count = static_cast<int>(packs->size());
-    pack.get = [packs]() {
-        const auto it = std::find(packs->begin(), packs->end(), SpotterManager::getInstance().getPackName());
-        return it == packs->end() ? 0 : static_cast<int>(it - packs->begin());
-    };
-    pack.set = [packs](int i) { SpotterManager::getInstance().setPackName((*packs)[static_cast<size_t>(i)]); };
-    pack.nameOf = [packs](int i) { return (*packs)[static_cast<size_t>(i)]; };
-    pack.postStep = []() { SpotterManager::getInstance().previewVoice(); };
-    pack.repeat = false;   // a step loads the pack and plays a preview
-    ctx.addCycleControl(TR("Voice pack"), spotter.getPackDisplayName().c_str(), pack,
-        nullptr, true, packName == "default", "spotter.pack");
-
-    // Language: follow the menus, or stay on the shipped English lines. Two
-    // entries, since the plugin holds one translation at a time. Off under a
-    // selected voice pack, which speaks its own (English) words either way,
-    // and live while audio is off: it sets the subtitle text too.
-    SettingsHud::CycleControl language;
-    language.count = 2;
-    language.get = []() { return SpotterManager::getInstance().isSpeakEnglish() ? 1 : 0; };
-    language.set = [](int i) { SpotterManager::getInstance().setSpeakEnglish(i == 1); };
-    language.nameOf = [](int i) { return std::string(i == 1 ? TR("English") : TR("Same as menus")); };
-    language.postStep = []() { SpotterManager::getInstance().previewVoice(); };
-    language.repeat = false;   // a step reloads the lines and plays a preview
-    ctx.addCycleControl(TR("Language"), spotter.isSpeakEnglish() ? TR("English") : TR("Same as menus"),
-        language, nullptr, packName == "default", !spotter.isSpeakEnglish(), "spotter.language");
-
-    // TTS voice: which Windows voice speaks the text-to-speech cues. Enabled
-    // whenever spoken audio is — NOT only on the default (TTS) pack: a pack
-    // that doesn't cover a cue falls back down the ladder to TTS, so the
-    // voice is audible with a pack selected too. The list is empty where
-    // SAPI isn't (every Wine prefix), which "System default" reads correctly.
-    const std::string& ttsVoice = spotter.getTtsVoice();
-    // Shortened for the row, not for the setting — see displayName().
-    const std::string ttsShown = ttsVoice.empty()
-        ? std::string(TR("System default"))
-        : SpotterTtsVoice::displayName(ttsVoice);
-    // [System default] + the installed voices -- SpotterTtsVoice::cycle's ring,
-    // whose step the arrows keep.
-    const std::shared_ptr<const std::vector<std::string>> voices = lists.voices;
-    SettingsHud::CycleControl voice;
-    voice.count = static_cast<int>(voices->size()) + 1;
-    voice.get = [voices]() {
-        const std::string& cur = SpotterManager::getInstance().getTtsVoice();
-        for (size_t i = 0; i < voices->size(); ++i) {
-            if ((*voices)[i] == cur) return static_cast<int>(i) + 1;
-        }
-        return 0;
-    };
-    voice.set = [voices](int i) {
-        SpotterManager::getInstance().setTtsVoice(i <= 0 ? std::string() : (*voices)[static_cast<size_t>(i) - 1]);
-    };
-    voice.step = [voices](bool forward) {
-        SpotterManager& s = SpotterManager::getInstance();
-        s.setTtsVoice(SpotterTtsVoice::cycle(*voices, s.getTtsVoice(), forward));
-    };
-    voice.nameOf = [voices](int i) {
-        return i <= 0 ? std::string(TR("System default")) : SpotterTtsVoice::displayName((*voices)[static_cast<size_t>(i) - 1]);
-    };
-    voice.postStep = []() { SpotterManager::getInstance().previewVoice(/*ttsOnly=*/true); };
-    voice.repeat = false;  // a step plays a preview
-    // Not while the list is still with the worker: an arrow would step through
-    // an empty list and store "System default" over the saved choice.
-    ctx.addCycleControl(TR("TTS voice"), ttsShown.c_str(), voice,
-        nullptr, on && !spotter.isTtsVoiceListPending(), ttsVoice.empty(), "spotter.tts_voice");
-
-    // --- Callouts: which cue categories are announced (audio AND subtitle —
-    // the gate sits before composition, so a muted category is truly silent,
-    // whatever the pack says; nobody has to edit an ini to quieten a group).
-    //
-    // The ORDER here is the order of the headings in the shipped pack, so the
-    // file reads as the same groups these switches name. Reorder one and
-    // reorder the other. The mapping itself is checked:
-    // test_spotter_pack_census.cpp asserts every cue sits under the heading
-    // for the category that actually mutes it. ---
-    ctx.addSectionHeading(TR("Callouts"));
-    const uint32_t mask = spotter.getCategoryMask();
-    struct { const char* label; SpotterPhrase::Category cat; const char* tip; } kRows[] = {
-        { N_("General"),   SpotterPhrase::Category::General,   "spotter.cat_general" },
-        { N_("Timing"),    SpotterPhrase::Category::Timing,    "spotter.cat_timing" },
-        { N_("Opponents"), SpotterPhrase::Category::Opponents, "spotter.cat_opponents" },
-        { N_("Proximity"), SpotterPhrase::Category::Proximity, "spotter.cat_proximity" },
-        { N_("Hazards"),   SpotterPhrase::Category::Hazard,    "spotter.cat_hazard" },
-        // The two for-fun switches, last (Tricks ships off); each only where
-        // its game has the feature behind it.
-#if GAME_HAS_FMX
-        { N_("Tricks"),    SpotterPhrase::Category::Tricks,    "spotter.cat_tricks" },
-#endif
-#if GAME_HAS_ACHIEVEMENTS
-        { N_("Achievements"), SpotterPhrase::Category::Achievements, "spotter.cat_achievements" },
-#endif
-    };
-    ctx.beginColumns(2, static_cast<int>(sizeof(kRows) / sizeof(kRows[0])));
-    for (const auto& row : kRows) {
-        const uint32_t bit = 1u << static_cast<unsigned>(row.cat);
-        ctx.addToggleControl(I18n::tr(row.label), (mask & bit) != 0,
-            SettingsHud::ClickRegion::CHECKBOX, &widget,
-            spotter.categoryMaskPtr(), bit, true, row.tip);
-    }
-
-    ctx.endColumns();
-
-    // --- Proximity: how close a rider has to be before the PROXIMITY
-    // category's cues fire at all — the distances behind the switch of the
-    // same name directly above. Its own section because these are the only
-    // rows that tune WHEN a cue happens rather than what is said or how it
-    // sounds.
-    //
-    // Live whenever either output is on: the gate runs before composition, so
-    // it decides the subtitles as much as the audio.
-    //
-    // The four rows are a BOX around you. Three give its length — how far
-    // back a rider is called at all, and how much overlap counts as alongside
-    // in each direction — and the fourth its width. They do overlap by
-    // design: a rider inside both the behind distance and the alongside
-    // window gets the alongside call, because the detector ranks a rival
-    // beside you above one merely behind you.
-    //
-    // Their release thresholds ([Spotter] behind_clear_m / alongside_clear_m)
-    // and the repeat cooldowns stay INI-only: those exist to stop chatter,
-    // and a rider who wants a quieter spotter is served by moving a trigger,
-    // not a release.
-    ctx.addSectionHeading(TR("Proximity"));
-    const bool proxLive = on || spotter.isSubtitlesEnabled();
-    ctx.beginColumns(2, 4);
-
-    snprintf(buf, sizeof(buf), "%.0fm", spotter.hazardConfig().behindOnMeters);
-    {
-        auto sc = SettingsHud::SteppedControl::fixedFloat(
-            spotter.behindOnMetersPtr(), 1.0f, 2.0f, 60.0f, nullptr);
-        // Re-enter the setter: it owns the "release must stay above trigger"
-        // contract, and a raw write past behind_clear_m would invert the
-        // hysteresis band and turn behind/clear into a chatter machine.
-        sc.postStep = []() {
-            SpotterManager& s = SpotterManager::getInstance();
-            s.setBehindOnMeters(s.hazardConfig().behindOnMeters);
-        };
-        ctx.addSteppedControl(TR("Behind distance"), buf, sc, nullptr,
-                              proxLive, false, "spotter.behind_on_m");
-    }
-
-    // The alongside window is two rows because it is asymmetric: it reaches
-    // well BACK into the blind spot and only a little FORWARD, since a rider
-    // up the road is one you are already looking at. Front at 0 calls nobody
-    // you could see by turning your head.
-    snprintf(buf, sizeof(buf), "%.0fm",
-             spotter.hazardConfig().alongsideOnMeters);
-    {
-        auto sc = SettingsHud::SteppedControl::fixedFloat(
-            spotter.alongsideOnMetersPtr(), 1.0f, 1.0f, 20.0f, nullptr);
-        sc.postStep = []() {
-            SpotterManager& s = SpotterManager::getInstance();
-            s.setAlongsideOnMeters(s.hazardConfig().alongsideOnMeters);
-        };
-        ctx.addSteppedControl(TR("Alongside back"), buf, sc, nullptr,
-                              proxLive, false, "spotter.alongside_on_m");
-    }
-
-    snprintf(buf, sizeof(buf), "%.0fm",
-             spotter.hazardConfig().alongsideAheadMeters);
-    {
-        auto sc = SettingsHud::SteppedControl::fixedFloat(
-            spotter.alongsideAheadMetersPtr(), 1.0f, 0.0f, 20.0f, nullptr);
-        ctx.addSteppedControl(TR("Alongside front"), buf, sc, nullptr,
-                              proxLive, false, "spotter.alongside_ahead_m");
-    }
-
-    // How far ACROSS the track a rider can be and still be called. The Radar
-    // HUD's "Alert distance" is the same idea: the radar filters on
-    // straight-line distance, so a rider on the far side of a wide straight
-    // is nowhere near, and without this width the proximity calls, measured
-    // along the racing line only, would announce them anyway.
-    // Same units, same kind of control — this one is the WIDTH of the gate,
-    // where the three above are its length.
-    snprintf(buf, sizeof(buf), "%.0fm", spotter.hazardConfig().lateralMeters);
-    {
-        auto sc = SettingsHud::SteppedControl::fixedFloat(
-            spotter.lateralMetersPtr(), 1.0f, 3.0f, 60.0f, nullptr);
-        ctx.addSteppedControl(TR("Width"), buf, sc, nullptr, proxLive, false,
-                              "spotter.lateral_m");
-    }
-    ctx.endColumns();
+    addSpotterVoiceSection(ctx);
+    addSpotterCallouts(ctx, spotter, widget);
+    addSpotterProximity(ctx, spotter);
 
     return nullptr;  // No specific HUD for this tab
 }

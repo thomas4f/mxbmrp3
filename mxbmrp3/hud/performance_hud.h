@@ -75,6 +75,11 @@ private:
 
     void rebuildRenderData() override;
 
+    // The Memory section: switched on, and this machine can say what memory is
+    // in use (core/platform_caps.h; the browser build cannot). Without the
+    // answer it is left out rather than drawn as empty rows.
+    bool showsMemory() const;
+
     // Calculate dynamic width based on enabled elements
     int getBackgroundWidthChars() const {
         switch (m_displayMode) {
@@ -83,7 +88,7 @@ private:
             case DISPLAY_VALUES:
                 // Values only: 9 chars, or the Memory table's label and two
                 // value columns when that section is on.
-                return (m_enabledElements & ELEM_MEMORY) != 0 ? MEMORY_TABLE_CHARS : LEGEND_WIDTH_CHARS;
+                return showsMemory() ? MEMORY_TABLE_CHARS : LEGEND_WIDTH_CHARS;
             case DISPLAY_BOTH:
             default:
                 return GRAPH_WIDTH_CHARS + 1 + LEGEND_WIDTH_CHARS;  // Both: 33 + 1 gap + 9 = 43 chars

@@ -403,102 +403,118 @@ void MapHud::ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelt
     m_worldRibbonValid = true;
 }
 
+float MapHud::markerTrackWidth() const {
+    // Same formula as renderTrack: the markers span the track FILL, not fill +
+    // outline rim (the rim is user-scalable, and a marker sized to it looked like
+    // it overflowed the track whenever the rim was slimmer than the classic 1.4x).
+    const float trackWidth = m_maxX - m_minX;
+    const float trackHeight = m_maxY - m_minY;
+    const float baseWidthMeters = std::min(trackWidth, trackHeight) * TRACK_WIDTH_BASE_RATIO;
+    return std::clamp(baseWidthMeters * m_fTrackWidthScale, 1.0f, 30.0f);
+}
+
+MapHud::MarkerFrame MapHud::markerFrame(const RaceMarker& marker) const {
+    // Heading 0 = +Y; +across is heading + 90 degrees (the rider's right on the map).
+    const float fwd = marker.angleDeg * DEG_TO_RAD;
+    const float fx = std::sin(fwd), fy = std::cos(fwd);
+    return { marker.worldX, marker.worldY, fx, fy, fy, -fx, markerTrackWidth() };
+}
+
+void MapHud::markerToScreen(const MarkerFrame& f, float along, float across,
+                            const RotationCache& rotation, float& sx, float& sy) const {
+    const float wx = f.x + (f.fx * along + f.rx * across) * f.width;
+    const float wy = f.y + (f.fy * along + f.ry * across) * f.width;
+    worldToScreen(wx, wy, sx, sy, rotation);
+    sx += m_fContentDX; sy += m_fContentDY;
+    applyOffset(sx, sy);
+}
+
+namespace {
+// Every corner inside the clip, or the piece is dropped (clean cutoff, no distortion).
+bool quadInClip(const SPluginQuad_t& q, float clipLeft, float clipTop, float clipRight, float clipBottom) {
+    for (int i = 0; i < 4; ++i) {
+        const float x = q.m_aafPos[i][0], y = q.m_aafPos[i][1];
+        if (x < clipLeft || x > clipRight || y < clipTop || y > clipBottom) return false;
+    }
+    return true;
+}
+}  // namespace
+
+bool MapHud::markerBoxQuad(const MarkerFrame& f, const TrackMarkerLayout::Box& box, const RotationCache& rotation,
+                           float clipLeft, float clipTop, float clipRight, float clipBottom, SPluginQuad_t& quad) const {
+    markerToScreen(f, box.along1, box.across0, rotation, quad.m_aafPos[0][0], quad.m_aafPos[0][1]);
+    markerToScreen(f, box.along0, box.across0, rotation, quad.m_aafPos[1][0], quad.m_aafPos[1][1]);
+    markerToScreen(f, box.along0, box.across1, rotation, quad.m_aafPos[2][0], quad.m_aafPos[2][1]);
+    markerToScreen(f, box.along1, box.across1, rotation, quad.m_aafPos[3][0], quad.m_aafPos[3][1]);
+    quad.m_iSprite = PluginConstants::SpriteIndex::SOLID_COLOR;
+    return quadInClip(quad, clipLeft, clipTop, clipRight, clipBottom);
+}
+
+bool MapHud::markerArrowQuad(const MarkerFrame& f, const RotationCache& rotation,
+                             float clipLeft, float clipTop, float clipRight, float clipBottom, SPluginQuad_t& quad) const {
+    using namespace TrackMarkerLayout;
+    markerToScreen(f, ARROW_LENGTH, 0.0f, rotation, quad.m_aafPos[0][0], quad.m_aafPos[0][1]);         // point
+    // Point, left, right: the game's winding. It culls the other order and our
+    // renderers don't (pinned by map_render_test's MapReversedQuads check).
+    markerToScreen(f, 0.0f, -ARROW_HALF_WIDTH, rotation, quad.m_aafPos[1][0], quad.m_aafPos[1][1]);    // base left
+    markerToScreen(f, 0.0f, ARROW_HALF_WIDTH, rotation, quad.m_aafPos[2][0], quad.m_aafPos[2][1]);     // base right
+    quad.m_aafPos[3][0] = quad.m_aafPos[2][0];                                                         // twice, to close
+    quad.m_aafPos[3][1] = quad.m_aafPos[2][1];
+    quad.m_iSprite = PluginConstants::SpriteIndex::SOLID_COLOR;
+    return quadInClip(quad, clipLeft, clipTop, clipRight, clipBottom);
+}
+
 void MapHud::renderStartMarker(const RotationCache& rotation,
                                float clipLeft, float clipTop, float clipRight, float clipBottom) {
+    using namespace TrackMarkerLayout;
     if (m_trackSegments.empty()) {
         return;
     }
 
-    // Calculate effective track width (same formula as renderTrack)
-    float trackWidth = m_maxX - m_minX;
-    float trackHeight = m_maxY - m_minY;
-    float baseWidthMeters = std::min(trackWidth, trackHeight) * TRACK_WIDTH_BASE_RATIO;
-    float effectiveWidthMeters = std::clamp(baseWidthMeters * m_fTrackWidthScale, 1.0f, 30.0f);
-
-    // Get start position. Prefer the actual S/F line from raceData (resolved on
-    // track update); fall back to segment[0] (the data start) if unavailable
-    // (older game build, or N/A in raceData).
-    float startX, startY, startAngle;
-    if (m_raceMarkers[MARKER_SF].valid) {
-        startX = m_raceMarkers[MARKER_SF].worldX;
-        startY = m_raceMarkers[MARKER_SF].worldY;
-        startAngle = m_raceMarkers[MARKER_SF].angleDeg;
-    } else {
-        startX = m_trackSegments[0].startX;
-        startY = m_trackSegments[0].startY;
-        startAngle = m_trackSegments[0].angle;
+    // The actual S/F line from raceData (resolved on track update); segment[0] (the
+    // data start) when the game gave none (older build, or N/A in raceData).
+    RaceMarker sf = m_raceMarkers[MARKER_SF];
+    if (!sf.valid) {
+        sf.worldX = m_trackSegments[0].startX;
+        sf.worldY = m_trackSegments[0].startY;
+        sf.angleDeg = m_trackSegments[0].angle;
     }
+    const MarkerFrame f = markerFrame(sf);
 
-    // Cull if start marker is outside current bounds (with margin for marker size)
     float cullMinX, cullMinY, cullMaxX, cullMaxY;
-    viewCullRect(rotation, effectiveWidthMeters, cullMinX, cullMinY, cullMaxX, cullMaxY);
-    if (startX < cullMinX || startX > cullMaxX || startY < cullMinY || startY > cullMaxY) {
+    viewCullRect(rotation, f.width, cullMinX, cullMinY, cullMaxX, cullMaxY);
+    if (sf.worldX < cullMinX || sf.worldX > cullMaxX || sf.worldY < cullMinY || sf.worldY > cullMaxY) {
         return;
     }
 
-
-    // Draw triangle quad at track start pointing in direction.
-    // Base spans the TRACK FILL width (not fill + outline rim): the outline width
-    // is user-scalable now, and a marker sized to the rim looked like it
-    // overflowed the track whenever the rim was slimmer than the classic 1.4x.
-    float forwardAngleRad = startAngle * DEG_TO_RAD;
-    float baseHalfWidth = effectiveWidthMeters * 0.5f;
-    float pointLength   = effectiveWidthMeters * 0.5f;
-    float pointX = startX + std::sin(forwardAngleRad) * pointLength;
-    float pointY = startY + std::cos(forwardAngleRad) * pointLength;
-
-    // Base endpoints (perpendicular to track at start)
-    float perpAngle = startAngle + 90.0f;
-    float perpAngleRad = perpAngle * DEG_TO_RAD;
-
-    float baseLeftX = startX + std::sin(perpAngleRad) * baseHalfWidth;
-    float baseLeftY = startY + std::cos(perpAngleRad) * baseHalfWidth;
-    float baseRightX = startX - std::sin(perpAngleRad) * baseHalfWidth;
-    float baseRightY = startY - std::cos(perpAngleRad) * baseHalfWidth;
-
-    // Convert to screen coordinates
-    float screenPointX, screenPointY;
-    worldToScreen(pointX, pointY, screenPointX, screenPointY, rotation);
-    screenPointX += m_fContentDX; screenPointY += m_fContentDY;
-
-    float screenBaseLeftX, screenBaseLeftY;
-    worldToScreen(baseLeftX, baseLeftY, screenBaseLeftX, screenBaseLeftY, rotation);
-    screenBaseLeftX += m_fContentDX; screenBaseLeftY += m_fContentDY;
-
-    float screenBaseRightX, screenBaseRightY;
-    worldToScreen(baseRightX, baseRightY, screenBaseRightX, screenBaseRightY, rotation);
-    screenBaseRightX += m_fContentDX; screenBaseRightY += m_fContentDY;
-
-    // Apply HUD offset
-    applyOffset(screenPointX, screenPointY);
-    applyOffset(screenBaseLeftX, screenBaseLeftY);
-    applyOffset(screenBaseRightX, screenBaseRightY);
-
-    // Skip if any vertex is outside clip bounds (clean cutoff, no distortion)
-    auto isPointInClip = [&](float x, float y) -> bool {
-        return x >= clipLeft && x <= clipRight && y >= clipTop && y <= clipBottom;
-    };
-    if (!isPointInClip(screenPointX, screenPointY) ||
-        !isPointInClip(screenBaseLeftX, screenBaseLeftY) ||
-        !isPointInClip(screenBaseRightX, screenBaseRightY)) {
+    // Strip + arrow are one piece: all of it fits the clip, or none of it draws.
+    constexpr int SQUARES = CHECKER_ROWS * CHECKER_COLS;
+    SPluginQuad_t pieces[SQUARES + 1];
+    for (int row = 0; row < CHECKER_ROWS; ++row) {
+        for (int col = 0; col < CHECKER_COLS; ++col) {
+            if (!markerBoxQuad(f, checkerSquare(row, col), rotation, clipLeft, clipTop, clipRight, clipBottom,
+                               pieces[row * CHECKER_COLS + col])) {
+                return;
+            }
+        }
+    }
+    if (!markerArrowQuad(f, rotation, clipLeft, clipTop, clipRight, clipBottom, pieces[SQUARES])) {
         return;
     }
 
-    // Create triangle quad (duplicate one vertex to make 4 points)
-    SPluginQuad_t triangle;
-    triangle.m_aafPos[0][0] = screenPointX;       // Point
-    triangle.m_aafPos[0][1] = screenPointY;
-    triangle.m_aafPos[1][0] = screenBaseRightX;   // Base right
-    triangle.m_aafPos[1][1] = screenBaseRightY;
-    triangle.m_aafPos[2][0] = screenBaseLeftX;    // Base left
-    triangle.m_aafPos[2][1] = screenBaseLeftY;
-    triangle.m_aafPos[3][0] = screenBaseLeftX;    // Duplicate base left to complete quad
-    triangle.m_aafPos[3][1] = screenBaseLeftY;
-
-    triangle.m_iSprite = PluginConstants::SpriteIndex::SOLID_COLOR;
-    triangle.m_ulColor = fadeAlpha(this->getColor(ColorSlot::PRIMARY),   // White start/finish indicator
-                                   edgeFade(screenPointX, screenPointY));
-    m_quads.push_back(triangle);
+    // Light squares + arrow in the primary colour (the white S/F of old); dark
+    // squares in the track fill colour, so the strip reads as a chequer on any theme.
+    float cx, cy;
+    markerToScreen(f, 0.0f, 0.0f, rotation, cx, cy);
+    const float fade = edgeFade(cx, cy);
+    const unsigned long light = fadeAlpha(this->getColor(ColorSlot::PRIMARY), fade);
+    const unsigned long dark = fadeAlpha(this->getColor(ColorSlot::BACKGROUND), fade);
+    for (int i = 0; i < SQUARES; ++i) {
+        pieces[i].m_ulColor = checkerLight(i / CHECKER_COLS, i % CHECKER_COLS) ? light : dark;
+        m_quads.push_back(pieces[i]);
+    }
+    pieces[SQUARES].m_ulColor = light;
+    m_quads.push_back(pieces[SQUARES]);
 }
 
 void MapHud::drawDirectionMarker(const RaceMarker& marker, unsigned long color,
@@ -506,72 +522,25 @@ void MapHud::drawDirectionMarker(const RaceMarker& marker, unsigned long color,
                                  float clipLeft, float clipTop, float clipRight, float clipBottom) {
     if (!marker.valid) return;
 
-    // Effective track width (matches renderTrack and renderStartMarker)
-    float trackWidth = m_maxX - m_minX;
-    float trackHeight = m_maxY - m_minY;
-    float baseWidthMeters = std::min(trackWidth, trackHeight) * TRACK_WIDTH_BASE_RATIO;
-    float effectiveWidthMeters = std::clamp(baseWidthMeters * m_fTrackWidthScale, 1.0f, 30.0f);
-
-    // Triangle dimensions (matches renderStartMarker: track-fill width, not
-    // fill + user-scalable outline rim). Base sits at the marker position; the
-    // point extends forward in travel direction.
-    float baseHalfWidth = effectiveWidthMeters * 0.5f;
-    float pointLength   = effectiveWidthMeters * 0.5f;
-
-    // Cull if marker is outside what the map can show
+    const MarkerFrame f = markerFrame(marker);
     float cullMinX, cullMinY, cullMaxX, cullMaxY;
-    viewCullRect(rotation, effectiveWidthMeters, cullMinX, cullMinY, cullMaxX, cullMaxY);
+    viewCullRect(rotation, f.width, cullMinX, cullMinY, cullMaxX, cullMaxY);
     if (marker.worldX < cullMinX || marker.worldX > cullMaxX ||
         marker.worldY < cullMinY || marker.worldY > cullMaxY) {
         return;
     }
 
-    // Triangle vertices: base sits at the marker position, point extends forward.
-    float fwdRad = marker.angleDeg * DEG_TO_RAD;
-    float perpRad = (marker.angleDeg + 90.0f) * DEG_TO_RAD;
-
-    float pointX = marker.worldX + std::sin(fwdRad) * pointLength;
-    float pointY = marker.worldY + std::cos(fwdRad) * pointLength;
-    float baseLeftX  = marker.worldX + std::sin(perpRad) * baseHalfWidth;
-    float baseLeftY  = marker.worldY + std::cos(perpRad) * baseHalfWidth;
-    float baseRightX = marker.worldX - std::sin(perpRad) * baseHalfWidth;
-    float baseRightY = marker.worldY - std::cos(perpRad) * baseHalfWidth;
-
-    // Convert to screen coordinates
-    float sPointX, sPointY, sLeftX, sLeftY, sRightX, sRightY;
-    worldToScreen(pointX, pointY, sPointX, sPointY, rotation);
-    worldToScreen(baseLeftX, baseLeftY, sLeftX, sLeftY, rotation);
-    worldToScreen(baseRightX, baseRightY, sRightX, sRightY, rotation);
-    sPointX += m_fContentDX; sPointY += m_fContentDY;
-    sLeftX  += m_fContentDX; sLeftY  += m_fContentDY;
-    sRightX += m_fContentDX; sRightY += m_fContentDY;
-    applyOffset(sPointX, sPointY);
-    applyOffset(sLeftX,  sLeftY);
-    applyOffset(sRightX, sRightY);
-
-    // Skip if any vertex outside clip bounds (clean cutoff, no distortion)
-    auto isPointInClip = [&](float x, float y) -> bool {
-        return x >= clipLeft && x <= clipRight && y >= clipTop && y <= clipBottom;
-    };
-    if (!isPointInClip(sPointX, sPointY) ||
-        !isPointInClip(sLeftX, sLeftY) ||
-        !isPointInClip(sRightX, sRightY)) {
+    SPluginQuad_t triangle;
+    if (!markerArrowQuad(f, rotation, clipLeft, clipTop, clipRight, clipBottom, triangle)) {
         return;
     }
-
-    // Triangle as a quad with one duplicated vertex (matches renderStartMarker)
-    SPluginQuad_t triangle;
-    triangle.m_aafPos[0][0] = sPointX;   triangle.m_aafPos[0][1] = sPointY;
-    triangle.m_aafPos[1][0] = sRightX;   triangle.m_aafPos[1][1] = sRightY;
-    triangle.m_aafPos[2][0] = sLeftX;    triangle.m_aafPos[2][1] = sLeftY;
-    triangle.m_aafPos[3][0] = sLeftX;    triangle.m_aafPos[3][1] = sLeftY;
-    triangle.m_iSprite = PluginConstants::SpriteIndex::SOLID_COLOR;
-    triangle.m_ulColor = fadeAlpha(color, edgeFade(sPointX, sPointY));
+    triangle.m_ulColor = fadeAlpha(color, edgeFade(triangle.m_aafPos[0][0], triangle.m_aafPos[0][1]));
     m_quads.push_back(triangle);
 }
 
 void MapHud::renderRaceMarkers(const RotationCache& rotation,
                                float clipLeft, float clipTop, float clipRight, float clipBottom) {
+    using namespace TrackMarkerLayout;
     if (!m_bHasTrackData || m_trackSegments.empty()) {
         return;
     }
@@ -580,10 +549,56 @@ void MapHud::renderRaceMarkers(const RotationCache& rotation,
     unsigned long holeshotColor = this->getColor(ColorSlot::NEUTRAL);  // yellow for holeshot
                                                                        // (accent is reserved for
                                                                        // the player's own segments)
+    const unsigned long slotColor[SLOT_COUNT] = { 0, splitColor, splitColor, holeshotColor };
 
     drawDirectionMarker(m_raceMarkers[MARKER_SPLIT_1], splitColor, rotation, clipLeft, clipTop, clipRight, clipBottom);
     drawDirectionMarker(m_raceMarkers[MARKER_SPLIT_2], splitColor, rotation, clipLeft, clipTop, clipRight, clipBottom);
     drawDirectionMarker(m_raceMarkers[MARKER_HOLESHOT], holeshotColor, rotation, clipLeft, clipTop, clipRight, clipBottom);
+
+    // Labels: which fit is decided from the four marker points (start/finish at its
+    // drawn spot, the data start when the game gave none), then each kept label is
+    // drawn in block letters, as one piece like the arrows: all in the clip or none.
+    Point points[SLOT_COUNT];
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        const RaceMarker& m = m_raceMarkers[i];
+        points[i] = { m.valid, m.worldX, m.worldY, m.angleDeg };
+    }
+    if (!points[SLOT_SF].valid) {
+        points[SLOT_SF] = { true, m_trackSegments[0].startX, m_trackSegments[0].startY, m_trackSegments[0].angle };
+    }
+    bool show[SLOT_COUNT];
+    visibleLabels(points, markerTrackWidth(), show);
+
+    float cullMinX, cullMinY, cullMaxX, cullMaxY;
+    viewCullRect(rotation, markerTrackWidth(), cullMinX, cullMinY, cullMaxX, cullMaxY);
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        if (!show[i]) continue;
+        const RaceMarker& m = m_raceMarkers[i];
+        if (m.worldX < cullMinX || m.worldX > cullMaxX || m.worldY < cullMinY || m.worldY > cullMaxY) continue;
+
+        const char* text = labelText(i);
+        const int chars = textLength(text);
+        const MarkerFrame f = markerFrame(m);
+        // Two letters of 5x7 block glyphs: at most 2 x 5 x 7 runs.
+        SPluginQuad_t runs[2 * PixelText::GLYPH_W * PixelText::CAP_H];
+        constexpr int MAX_RUNS = static_cast<int>(sizeof(runs) / sizeof(runs[0]));
+        int count = 0;
+        bool fits = true;
+        PixelText::forEachRun(text, [&](int glyph, int col, int row, int len) {
+            if (!fits || count >= MAX_RUNS) { fits = false; return; }
+            fits = markerBoxQuad(f, labelRunBox(chars, glyph, col, row, len), rotation,
+                                 clipLeft, clipTop, clipRight, clipBottom, runs[count++]);
+        });
+        if (!fits) continue;
+
+        float cx, cy;
+        markerToScreen(f, 0.0f, 0.0f, rotation, cx, cy);
+        const unsigned long color = fadeAlpha(slotColor[i], edgeFade(cx, cy));
+        for (int r = 0; r < count; ++r) {
+            runs[r].m_ulColor = color;
+            m_quads.push_back(runs[r]);
+        }
+    }
 }
 
 void MapHud::renderSegmentMarkers(const RotationCache& rotation,

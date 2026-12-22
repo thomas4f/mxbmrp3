@@ -35,8 +35,7 @@ namespace ColorPalette {
     // persist as hex and getColorName maps value -> label), so a rename costs
     // nobody their setting -- whereas repointing one of these at a pack colour
     // would silently move every WARNING slot, every yellow flag and the gear
-    // readout, and cycleColor snaps an off-palette colour to White on the first
-    // click. The rename landed on its own first, so the compiler had to find
+    // readout, and an off-palette colour reads as Default in the colour list. The rename landed on its own first, so the compiler had to find
     // every call site before the names were reused.
     constexpr unsigned long BRIGHT_YELLOW = PluginUtils::makeColor(255, 255, 0); // #ffff00
     constexpr unsigned long AMBER = PluginUtils::makeColor(255, 165, 0);         // #ffa500
@@ -203,9 +202,6 @@ public:
     // The colour in effect for a slot when the user has NOT pinned it: the active
     // theme's if it states one, else the built-in default.
     static unsigned long getThemeOrDefaultColor(ColorSlot slot);
-
-    // Cycle to next/previous color in the palette for a slot
-    void cycleColor(ColorSlot slot, bool forward = true);
 
     // Reset all colors to defaults
     void resetToDefaults();

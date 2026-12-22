@@ -130,9 +130,9 @@ void HudScroll::drawBar(BaseHud& hud, const ScrollView::State& s, int hoveredPar
     solid(s.barX, s.thumbY, s.barW, s.thumbH,
           (s.dragging || hoveredPart == ScrollView::PART_TRACK) ? accent : idle);
 
-    // The arrows: the dropdown's caret, up and down ("^"/"v" with icons off).
-    const bool useIcons = UiConfig::getInstance().getTitleIcons();
-    const int caret = useIcons ? AssetManager::getInstance().getIconSpriteIndex("hud-caret-up") : 0;
+    // The arrows: the dropdown's caret, up and down (an icons folder without it
+    // gets the broken-install warning, HudManager::buildInstallWarning).
+    const int caret = AssetManager::getInstance().getIconSpriteIndex("hud-caret-up");
     const float cx = s.barX + s.barW * 0.5f;
     for (int end = 0; end < 2; ++end) {
         const int dir = end == 0 ? -1 : 1;
@@ -141,9 +141,6 @@ void HudScroll::drawBar(BaseHud& hud, const ScrollView::State& s, int hoveredPar
         if (caret > 0) {
             hud.addRotatedSpriteQuad(cx, cellY + s.lineH * 0.5f, fontSize * 0.2f, end == 0 ? 1.0f : -1.0f, 0.0f,
                                      caret, lit ? accent : idle);
-        } else if (!useIcons) {
-            hud.addString(end == 0 ? "^" : "v", cx, cellY, PluginConstants::Justify::CENTER,
-                          PluginConstants::Fonts::getNormal(), lit ? accent : idle, fontSize);
         }
     }
 }

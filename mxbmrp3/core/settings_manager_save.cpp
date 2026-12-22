@@ -218,36 +218,22 @@ void SettingsManager::announceSaveResult(bool ok) {
     SystemMessages::getInstance().post(t);
 }
 
-// An INI that would not open starts the session on defaults, and the next save
-// would replace it: every HUD layout gone for a file that may only have been held
-// by a sync tool for a moment. So it is copied aside first, named by the time,
+// An INI that would not open, or opened with no section in it (the empty or
+// zero-filled file a power loss right after a save can leave), starts the session
+// on defaults, and the next save would replace it: every HUD layout gone for a
+// file that may only have been held by a sync tool for a moment, and no trace of
+// what was there. So it is copied aside first, named by the time,
 // never overwriting an earlier copy -- the same rule as the stats file
 // (StatsManager::keepUnreadableFile). If even that fails, saveSettings() writes
 // nothing this session. Either way the first Draw says so
 // (HudManager::announceStartupProblems).
 void SettingsManager::keepUnreadableFile(const std::string& filePath) {
-    // A probe for the reason, which the stream does not give.
-    HANDLE h = CreateFileA(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    const DWORD openErr = (h == INVALID_HANDLE_VALUE) ? GetLastError() : ERROR_SUCCESS;
-    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
-    DEBUG_WARN_F("Settings file could not be opened (error %lu): %s (using defaults)",
-                 static_cast<unsigned long>(openErr), filePath.c_str());
-
-    time_t now = time(nullptr);
-    struct tm timeInfo;
-    // cppcheck-suppress uninitvar
-    localtime_s(&timeInfo, &now);
-    char stamp[20];
-    strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &timeInfo);
-    const std::string base = filePath.substr(0, filePath.find_last_of("\\/") + 1);
-    const std::string copy = base + "mxbmrp3_settings_unreadable_" + stamp + ".ini";
-    if (CopyFileA(filePath.c_str(), copy.c_str(), TRUE)) {
+    const std::string copy = AtomicFileWriter::keepCopy(filePath, "mxbmrp3_settings_unreadable", ".ini");
+    if (!copy.empty()) {
         DEBUG_WARN_F("Unreadable settings file copied to %s", copy.c_str());
     } else {
         m_writesBlocked = true;
-        DEBUG_WARN_F("Unreadable settings file could not be copied (error %lu): "
-                     "settings are not saved this session", GetLastError());
+        DEBUG_WARN("Unreadable settings file could not be copied: settings are not saved this session");
     }
 }
 

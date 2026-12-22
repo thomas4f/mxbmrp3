@@ -11,7 +11,6 @@
 #include "../core/input_manager.h"
 #include "../core/plugin_constants.h"
 #include "../core/plugin_utils.h"
-#include "../core/ui_config.h"
 
 #include <algorithm>
 #include <cstring>
@@ -64,12 +63,9 @@ void DropdownList::drawBox(BaseHud& hud, float x, float rowY, float width, float
     const float caretX = x + width - cw * 0.3f - caretHalf;
     const float caretY = rowY + rowH * 0.5f;
     const unsigned long caretColor = enabled ? style.accent : style.muted;
-    // Unturned (up) while open, turned 180 (down) while closed; "^"/"v" with UI icons off.
-    const bool useIcons = UiConfig::getInstance().getTitleIcons();
-    const int caret = useIcons ? AssetManager::getInstance().getIconSpriteIndex("hud-caret-up") : 0;
+    // Unturned (up) while open, turned 180 (down) while closed.
+    const int caret = AssetManager::getInstance().getIconSpriteIndex("hud-caret-up");
     if (caret > 0) hud.addRotatedSpriteQuad(caretX, caretY, caretHalf, open ? 1.0f : -1.0f, 0.0f, caret, caretColor);
-    else if (!useIcons) hud.addString(open ? "^" : "v", caretX, rowY, Justify::CENTER,
-                                      style.font, caretColor, fontSize);
 }
 
 // The open list, drawn LAST so its quads cover the rows beneath. The game draws

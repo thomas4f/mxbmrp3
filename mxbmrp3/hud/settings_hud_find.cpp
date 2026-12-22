@@ -294,7 +294,7 @@ BaseHud* SettingsHud::renderTabFind(SettingsLayoutContext& ctx) {
             end = start;
         }
         // Where it lives ("Gap Bar > Layout") at the row's end, and the value where a
-        // row shows it, muted and without arrows (read-only), cut short of the former.
+        // row shows it, muted and read-only, cut short of the former.
         char where[48];
         if (e.isTab) snprintf(where, sizeof(where), "%s", TR("Tab"));   // the label names which
         else if (e.section[0]) snprintf(where, sizeof(where), "%s > %s", self.getTabLabel(e.tab), e.section);
@@ -331,6 +331,7 @@ bool SettingsHud::handleClickTabFind(const ClickRegion& region) {
     const bool isTab = d && d->tooltipId && region.tooltipId == d->tooltipId;
     m_find.landTooltipId = isTab ? std::string() : region.tooltipId;
     m_hoveredRegionIndex = -1;
+    m_hoveredControlIndex = -1;
     m_hoveredTooltipId = region.tooltipId;
     handleTabClick(tab);   // cancels the typing, persists the tab, rebuilds
     return true;

@@ -272,21 +272,17 @@ struct LayoutMetrics {
     // there for why a frame of 3+ cells cannot be made to.
     // Sidebar column's content ask, in characters. It has to hold, on one row:
     //   4  the icon/checkbox column (drawTabToggle / drawTabIcon)
-    //  11  the longest tab name ("Performance")
-    // ...and, on a badged row, the status tag right-aligned on the same edge
-    // (settings_hud_render.cpp): 0.75 for a Small-size space plus 3 x fontSizeS
-    // (2.25) for "New" -- 3 cells, on top of that row's own name.
-    //
-    // 17 rather than 16 because the WORST ROW is not the longest name: it is
-    // "Appearance" (10) plus a "New", at 4 + 10 + 3 = 17. At 16 the tag starts
-    // exactly where the label's last glyph ends and the row reads "AppearanceNew"
-    // -- not visible in any layout test, which count strings and rows rather than
-    // looking at them.
-    //
-    // Badging a LONGER name than "Appearance" means redoing this sum. Nothing
-    // automates it: the sidebar is one row per tab with no wrap and no ellipsis, so
-    // a collision is a rendering artefact rather than a measurable overflow.
-    int settingsSidebarWidth = 17;
+    //   1  on a Session row, the scrollbar's cell (buildSessionList)
+    //  12  the longest tab names, as the packs translate them ("Achievements",
+    //      French "Performances", Turkish "Delta Eğrisi")
+    //   3  a "New" tag right-aligned on the same edge: 0.75 for a Small-size
+    //      space plus 3 x fontSizeS (2.25) for its letters
+    // = 20 on a Session row, 19 on a Global one. Below that a tab simply bands
+    // its row instead of tagging (SettingsHud::sidebarRowFitsTag measures every
+    // row), so this sum is about how many rows get their tag, not about overflow.
+    // It also holds the Session card's "Session profiles" caption on one line
+    // in every pack (Spanish "Perfiles de sesión", 18).
+    int settingsSidebarWidth = 20;
     // The content column's stated ask, characters. The panel's width is
     // COMPOSED from the columns — sidebar + trough + this + the theme/padding
     // chrome — growing outward with the terms like any plan panel's, not a

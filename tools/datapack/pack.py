@@ -195,7 +195,7 @@ def build(repo, out):
 # a path bug that drops a folder would otherwise ship a pack that loads fine and
 # draws nothing.
 REQUIRED = ("web/index.html", "web/sw.js", "web/js/overlay-render.js", "fonts/", "textures/",
-            "icons/", "themes/", "gamepads/", "pitboards/", "gauges/", "spotters/", "languages/",
+            "icons/", "themes/", "gamepads/", "pitboards/", "gauges/", "spotters/", "languages/", "presets/",
             "brapped/", "LICENSE", "THIRD_PARTY_LICENSES.md", HISTORY_ENTRY)
 
 

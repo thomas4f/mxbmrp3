@@ -39,6 +39,7 @@ static constexpr int PRACTICE = 1;
 static constexpr int STATE_IDLE   = 0;
 static constexpr int STATE_ACTIVE = 1;
 static constexpr int STATE_CHAIN  = 3;
+static constexpr int TYPE_WHEELIE    = 1;
 static constexpr int TYPE_ENDO       = 3;
 static constexpr int TYPE_STOPPIE    = 4;
 static constexpr int TYPE_AIR        = 11;
@@ -812,6 +813,135 @@ TEST_CASE("fmx: a lost chain freezes its multiplier in red beside its score, and
     CHECK(afterMult.color == liveMult.color);
     CHECK(afterChain.text == "0");
     CHECK(!hasStrip());
+
+    host.fmxSetNowUs(-1);
+    host.runDeinit();
+    host.shutdown();
+}
+
+// A trick that changes domain is banked at the switch and the next one starts
+// fresh (FmxManager::bankOnDomainChange): a wheelie ridden off a jump banks the
+// wheelie once airborne is confirmed, and a flip landed onto the front wheel
+// and held there banks the flip once the hold passes the ground debounce. Each
+// switch is ONE bank: the chain grows by exactly one, and the trick that
+// follows is the new domain's. Then the stuck guard (failIfStuck): a wheelie
+// slowed under walking pace is not a trick, it fails once, and nothing else
+// is banked or failed with it.
+TEST_CASE("fmx: a wheelie off a jump and a flip landed onto the front wheel each bank once at the switch; a stuck wheelie fails once") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\fmxdomain\\");
+    REQUIRE(host.hasFmx());
+    host.eventInit("TestTrack", "Alice");
+    host.raceEvent("TestTrack");
+    host.session(PRACTICE, 0, 480000);
+    host.addEntry(10, "Alice");
+    host.runInit(PRACTICE);
+    host.runStart();
+
+    long long t = 1'000'000;
+    float x = 0.0f;
+    auto tick = [&](TelemetryRow r) {
+        t += 10'000;
+        x += r.speed * 0.01f;
+        r.posX = x;
+        r.time = t / 1.0e6f;
+        host.fmxSetNowUs(t);
+        host.telemetryFrame(r);
+    };
+    auto rolling = [&](int n) { for (int i = 0; i < n; ++i) tick(TelemetryRow{}); };
+    // On the back wheel, nose 30 degrees up (world pitch: negative = nose up).
+    auto wheelie = [&](int n, float speed) {
+        for (int i = 0; i < n; ++i) {
+            TelemetryRow r;
+            r.speed = speed;
+            r.pitch = -30.0f;
+            r.frontMaterial = 0;
+            tick(r);
+        }
+    };
+    auto flip = [&](int n) {
+        for (int i = 0; i < n; ++i) {
+            TelemetryRow r;
+            r.pitch = -30.0f;
+            r.frontMaterial = 0; r.rearMaterial = 0;
+            r.pitchVel = -300.0f;
+            tick(r);
+        }
+    };
+    // On the front wheel, nose 25 degrees down.
+    auto noseDown = [&](int n) {
+        for (int i = 0; i < n; ++i) {
+            TelemetryRow r;
+            r.speed = 8.0f;
+            r.pitch = 25.0f;
+            r.rearMaterial = 0;
+            tick(r);
+        }
+    };
+
+    rolling(20);
+
+    // --- Ground to air. A held wheelie, then off the jump.
+    wheelie(150, 10.0f);
+    REQUIRE(host.fmxState().activeType == TYPE_WHEELIE);
+    flip(40);   // still under the 0.5s airborne debounce: nothing banked yet
+    CHECK(host.fmxState().chainCount == 0);
+    flip(20);   // airborne confirmed: the wheelie banks, once
+    {
+        auto s = host.fmxState();
+        CHECK(s.chainCount == 1);
+        CHECK(s.lastTrickType == TYPE_WHEELIE);
+        CHECK(s.activeType != TYPE_WHEELIE);
+    }
+    flip(150);  // the air portion rotates on into a backflip of its own
+    {
+        auto s = host.fmxState();
+        CHECK(s.chainCount == 1);
+        CHECK(s.activeState == STATE_ACTIVE);
+        CHECK(s.activeType == TYPE_BACKFLIP);
+    }
+
+    // --- Air to ground. Landed onto the front wheel and held: the flip banks
+    // once the hold passes the 0.5s ground debounce, and the endo is next.
+    noseDown(40);
+    CHECK(host.fmxState().chainCount == 1);
+    noseDown(20);
+    {
+        auto s = host.fmxState();
+        CHECK(s.chainCount == 2);
+        CHECK(s.lastTrickType == TYPE_BACKFLIP);
+    }
+    noseDown(150);
+    CHECK(host.fmxState().activeType == TYPE_ENDO);
+
+    // Ride away: the endo lands, and the chain window banks all three.
+    rolling(300);
+    {
+        auto s = host.fmxState();
+        CHECK(s.activeState == STATE_IDLE);
+        CHECK(s.tricksCompleted == 3);
+        CHECK(s.tricksFailed == 0);
+        CHECK(s.chainCount == 0);
+        CHECK(s.sessionScore > 0);
+    }
+    const int sessionBefore = host.fmxState().sessionScore;
+
+    // --- Stuck. A wheelie opened at speed and slowed under 1.389 m/s fails
+    // after 0.5s there, once: a bike that slow cannot open a new trick.
+    wheelie(100, 10.0f);
+    REQUIRE(host.fmxState().activeType == TYPE_WHEELIE);
+    wheelie(100, 1.0f);
+    {
+        auto s = host.fmxState();
+        CHECK(s.activeState == STATE_IDLE);
+        CHECK(s.tricksFailed == 1);
+        CHECK(s.tricksCompleted == 3);
+        CHECK(s.sessionScore == sessionBefore);
+    }
+    rolling(300);
+    CHECK(host.fmxState().tricksFailed == 1);
+    CHECK(host.fmxState().sessionScore == sessionBefore);
 
     host.fmxSetNowUs(-1);
     host.runDeinit();

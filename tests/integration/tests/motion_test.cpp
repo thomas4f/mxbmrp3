@@ -16,7 +16,7 @@
 // The positive controls are what make those mean anything: with Motion on, a
 // hidden HUD keeps drawing (its ghost, from the last frame it handed over)
 // while it fades, and a shown one comes in changed and settles to the steady
-// frame; the settings menu's tab body fades on a tab switch; and the Map's
+// frame; and the Map's
 // outline, under its fill, fades faster than the fill so it never shows through.
 // The timing itself is pinned in tests/unit/test_motion.cpp.
 // ============================================================================
@@ -172,7 +172,12 @@ TEST_CASE("motion: Normal fades a shown HUD in, and it settles to the steady fra
     host.shutdown();
 }
 
-TEST_CASE("motion: a settings tab switch fades the tab body, and settles") {
+// A settings tab switch draws the new tab at once, Motion or not. It used to
+// fade the tab body in, and the list cards in it faded with it - but the panel
+// fill is cut away under every card, so mid-fade the track showed through the
+// cards for a split second. The first frame
+// after the switch must already be the steady frame Motion Off draws.
+TEST_CASE("motion: a settings tab switch is instant, the steady frame at once") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasMotion());
@@ -199,7 +204,7 @@ TEST_CASE("motion: a settings tab switch fades the tab body, and settles") {
     host.setActiveTab("General");
     const Shot switching = advance(host, now, 1, 16);
     CHECK(switching.quads == general.quads);
-    CHECK(switching.hash != general.hash);
+    CHECK(switching.hash == general.hash);
     CHECK(advance(host, now, 30, 16).hash == general.hash);
 
     host.shutdown();

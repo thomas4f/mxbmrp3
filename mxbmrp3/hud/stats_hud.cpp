@@ -15,6 +15,7 @@
 
 #include <cstdio>
 #include <cmath>
+#include <initializer_list>
 
 using namespace PluginConstants;
 
@@ -166,7 +167,190 @@ void StatsHud::rebuildLayout() {
     }
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
+namespace {
+
+// One cell of the table: its text and its colour.
+struct StatsCell {
+    char text[32];
+    unsigned long color;
+};
+
+// One column's ten rows, top to bottom as drawn.
+struct StatsColumn {
+    StatsCell best, laps, time, dist, crash, shift, penCnt, penTime, speed, avg;
+};
+
+struct StatsColors {
+    unsigned long value;
+    unsigned long muted;
+};
+
+struct StatsUnits {
+    bool useKmh;
+    float speedFactor;
+    const char* speedLabel;
+};
+
+void setText(StatsCell& c, const char* text) {
+    snprintf(c.text, sizeof(c.text), "%s", text);
+}
+
+void setMuted(StatsCell& c, const char* text, const StatsColors& col) {
+    setText(c, text);
+    c.color = col.muted;
+}
+
+void setAllMuted(StatsColumn& c, const char* text, const StatsColors& col) {
+    for (StatsCell* cell : {&c.best, &c.laps, &c.time, &c.dist, &c.crash, &c.shift,
+                            &c.penCnt, &c.penTime, &c.speed, &c.avg}) {
+        setMuted(*cell, text, col);
+    }
+}
+
+// Format avg speed from distance (meters) and time (ms)
+void formatAvgSpeed(StatsCell& c, double distM, int64_t timeMs, const StatsUnits& u,
+                    const StatsColors& col) {
+    if (distM > 0.0 && timeMs > 0) {
+        double avgMs = distM / (timeMs / 1000.0);  // m/s
+        snprintf(c.text, sizeof(c.text), "%.0f %s", avgMs * u.speedFactor, u.speedLabel);
+        return;
+    }
+    setMuted(c, Placeholders::GENERIC, col);
+}
+
+void formatTopSpeed(StatsCell& c, float topMs, const StatsUnits& u, const StatsColors& col) {
+    if (topMs > 0.0f) {
+        snprintf(c.text, sizeof(c.text), "%.0f %s", topMs * u.speedFactor, u.speedLabel);
+    } else {
+        setMuted(c, Placeholders::GENERIC, col);
+    }
+}
+
+void formatPenaltyCount(StatsCell& c, int count, const StatsColors& col) {
+    snprintf(c.text, sizeof(c.text), "%d", count);
+    if (count == 0) c.color = col.muted;
+}
+
+// Last completed lap. Best lap and laps have no per-lap value. Ride time,
+// distance, crashes and shifts are muted until a lap is complete.
+void fillLastColumn(StatsColumn& c, const StatsManager& stats, const StatsUnits& u,
+                    const StatsColors& col) {
+    setMuted(c.best, Placeholders::GENERIC, col);
+    setMuted(c.laps, Placeholders::GENERIC, col);
+    if (!stats.hasLastLapData()) {
+        // No completed lap yet — all placeholders
+        setAllMuted(c, Placeholders::GENERIC, col);
+        return;
+    }
+    int lastLapMs = stats.getLastLapTimeMs();
+    PluginUtils::formatDuration(static_cast<int64_t>(lastLapMs), c.time.text, sizeof(c.time.text));
+
+    double lastDist = stats.getLastLapDistance();
+    PluginUtils::formatDistance(lastDist, c.dist.text, sizeof(c.dist.text), !u.useKmh);
+
+    snprintf(c.crash.text, sizeof(c.crash.text), "%d", stats.getLastLapCrashes());
+    snprintf(c.shift.text, sizeof(c.shift.text), "%d", stats.getLastLapGearShifts());
+
+    formatPenaltyCount(c.penCnt, stats.getLastLapPenaltyCount(), col);
+
+    int64_t lastPenMs = stats.getLastLapPenaltyTimeMs();
+    if (lastPenMs > 0) {
+        snprintf(c.penTime.text, sizeof(c.penTime.text), "%ds", static_cast<int>((lastPenMs + 500) / 1000));
+    } else {
+        setMuted(c.penTime, Placeholders::GENERIC, col);
+    }
+
+    formatTopSpeed(c.speed, stats.getLastLapTopSpeedMs(), u, col);
+    formatAvgSpeed(c.avg, lastDist, static_cast<int64_t>(lastLapMs), u, col);
+}
+
+void fillSessionColumn(StatsColumn& c, const StatsManager& stats, bool shown, const StatsUnits& u,
+                       const StatsColors& col) {
+    int sessionBestLapMs = shown ? stats.getSessionBestLapMs() : 0;
+    if (sessionBestLapMs > 0) {
+        PluginUtils::formatLapTime(sessionBestLapMs, c.best.text, sizeof(c.best.text));
+    } else {
+        setMuted(c.best, Placeholders::GENERIC, col);
+    }
+    snprintf(c.laps.text, sizeof(c.laps.text), "%d", shown ? stats.getSessionLaps() : 0);
+    int64_t sessionDurMs = shown ? stats.getSessionDurationMs() : 0;
+    PluginUtils::formatDuration(sessionDurMs, c.time.text, sizeof(c.time.text));
+    double sessionDistM = shown ? stats.getSessionTripDistance() : 0.0;
+    PluginUtils::formatDistance(sessionDistM, c.dist.text, sizeof(c.dist.text), !u.useKmh);
+    snprintf(c.crash.text, sizeof(c.crash.text), "%d", shown ? stats.getSessionCrashes() : 0);
+    snprintf(c.shift.text, sizeof(c.shift.text), "%d", shown ? stats.getSessionGearShifts() : 0);
+
+    formatPenaltyCount(c.penCnt, shown ? stats.getSessionPenaltyCount() : 0, col);
+
+    int64_t sessionPenMs = shown ? stats.getSessionPenaltyTimeMs() : 0;
+    if (sessionPenMs > 0) {
+        snprintf(c.penTime.text, sizeof(c.penTime.text), "%llds", (long long)(sessionPenMs + 500) / 1000);
+    } else {
+        setMuted(c.penTime, Placeholders::GENERIC, col);
+    }
+
+    formatTopSpeed(c.speed, shown ? stats.getSessionTopSpeedMs() : 0.0f, u, col);
+    formatAvgSpeed(c.avg, sessionDistM, sessionDurMs, u, col);
+}
+
+void fillAllTimeColumn(StatsColumn& c, const StatsManager& stats, const TrackBikeStats* tbStats,
+                       bool shown, const StatsUnits& u, const StatsColors& col) {
+    if (tbStats && tbStats->bestLapTimeMs > 0) {
+        PluginUtils::formatLapTime(tbStats->bestLapTimeMs, c.best.text, sizeof(c.best.text));
+    } else {
+        setMuted(c.best, Placeholders::GENERIC, col);
+    }
+    snprintf(c.laps.text, sizeof(c.laps.text), "%d", tbStats ? tbStats->validLaps : 0);
+    int64_t allTimeMs = stats.getCurrentTotalTimeOnTrackMs();
+    PluginUtils::formatDuration(allTimeMs, c.time.text, sizeof(c.time.text));
+    double allTimeDistM = shown ? stats.getCurrentTotalDistanceM() : 0.0;
+    PluginUtils::formatDistance(allTimeDistM, c.dist.text, sizeof(c.dist.text), !u.useKmh);
+    snprintf(c.crash.text, sizeof(c.crash.text), "%d", tbStats ? tbStats->crashCount : 0);
+    snprintf(c.shift.text, sizeof(c.shift.text), "%d", tbStats ? tbStats->gearShiftCount : 0);
+
+    formatPenaltyCount(c.penCnt, tbStats ? tbStats->penaltyCount : 0, col);
+
+    int64_t allTimePenMs = tbStats ? tbStats->penaltyTimeMs : 0;
+    if (allTimePenMs > 0) {
+        snprintf(c.penTime.text, sizeof(c.penTime.text), "%llds", (long long)(allTimePenMs + 500) / 1000);
+    } else {
+        setMuted(c.penTime, Placeholders::GENERIC, col);
+    }
+
+    formatTopSpeed(c.speed, tbStats ? tbStats->topSpeedMs : 0.0f, u, col);
+    // Average speed is never tracked all-time (no per-session distance persistence)
+    // even for the player, so it is GENERIC muted regardless of mode.
+    setMuted(c.avg, Placeholders::GENERIC, col);
+}
+
+// Spectating: the session column from per-rider sources where possible (best
+// lap, laps and penalty time from standings, crashes from the per-rider edge-
+// detection counter); the rest is N/A muted.
+void fillSpectatedSessionColumn(StatsColumn& c, const PluginData& pd, int displayRaceNum,
+                                const StatsColors& col) {
+    // Not available per-rider: ride time, distance, shifts, penalty count
+    // (standings only carries cumulative time), top speed, avg speed.
+    setAllMuted(c, Placeholders::NOT_AVAILABLE, col);
+
+    const StandingsData* spec = pd.getStanding(displayRaceNum);
+    if (spec && spec->bestLap > 0) {
+        PluginUtils::formatLapTime(spec->bestLap, c.best.text, sizeof(c.best.text));
+        c.best.color = col.value;
+    }
+    if (spec) {
+        snprintf(c.laps.text, sizeof(c.laps.text), "%d", spec->numLaps);
+        c.laps.color = col.value;
+    }
+    snprintf(c.crash.text, sizeof(c.crash.text), "%d", pd.getRiderSessionCrashCount(displayRaceNum));
+    c.crash.color = col.value;
+    if (spec && spec->penalty > 0) {
+        snprintf(c.penTime.text, sizeof(c.penTime.text), "%ds", static_cast<int>((spec->penalty + 500) / 1000));
+        c.penTime.color = col.value;
+    }
+}
+
+}  // namespace
+
 void StatsHud::rebuildRenderData() {
     clearStrings();
     m_quads.clear();
@@ -183,8 +367,7 @@ void StatsHud::rebuildRenderData() {
     float currentY = lay.contentStartY;
 
     unsigned long labelColor = this->getColor(ColorSlot::TERTIARY);
-    unsigned long valueColor = this->getColor(ColorSlot::SECONDARY);
-    unsigned long mutedColor = this->getColor(ColorSlot::MUTED);
+    const StatsColors col{this->getColor(ColorSlot::SECONDARY), this->getColor(ColorSlot::MUTED)};
     unsigned long primaryColor = this->getColor(ColorSlot::PRIMARY);
 
     // Spectator detection: when the display rider isn't the local player,
@@ -208,8 +391,8 @@ void StatsHud::rebuildRenderData() {
     if (hm.isInitialized()) {
         useKmh = hm.getSpeedWidget().getSpeedUnit() == SpeedWidget::SpeedUnit::KMH;
     }
-    float speedFactor = useKmh ? UnitConversion::MS_TO_KMH : UnitConversion::MS_TO_MPH;
-    const char* speedLabel = UnitConversion::speedLabel(useKmh);
+    const StatsUnits units{useKmh, useKmh ? UnitConversion::MS_TO_KMH : UnitConversion::MS_TO_MPH,
+                           UnitConversion::speedLabel(useKmh)};
 
     // Build column header names
     const char* headerNames[3];
@@ -227,300 +410,54 @@ void StatsHud::rebuildRenderData() {
     }
     currentY += lay.dim.lineHeightNormal;
 
-    // Helper: add a row with label + one value per enabled column
-    struct ColValue { const char* text; unsigned long color; };
+    StatsColumn last{}, session{}, allTime{};
+    for (StatsColumn* c : {&last, &session, &allTime}) {
+        for (StatsCell* cell : {&c->best, &c->laps, &c->time, &c->dist, &c->crash, &c->shift,
+                                &c->penCnt, &c->penTime, &c->speed, &c->avg}) {
+            cell->color = col.value;
+        }
+    }
+    fillLastColumn(last, stats, units, col);
+    fillSessionColumn(session, stats, m_showSession, units, col);
+    fillAllTimeColumn(allTime, stats, tbStats, m_showAllTime, units, col);
 
-    auto addRow = [&](const char* label, ColValue lap, ColValue session, ColValue allTime) {
+    // ---- Spectator mode overrides ----
+    // When we're displaying a non-player rider, most of the StatsManager-sourced
+    // values above are meaningless (they belong to the local player).
+    if (isSpectating) {
+        // Last-lap column: no lap-level data is tracked for other riders.
+        setAllMuted(last, Placeholders::NOT_AVAILABLE, col);
+        setMuted(last.best, Placeholders::GENERIC, col);
+        setMuted(last.laps, Placeholders::GENERIC, col);
+        if (m_showSession) fillSpectatedSessionColumn(session, pd, displayRaceNum, col);
+        // All-time column: cross-session stats only exist for the local player.
+        if (m_showAllTime) setAllMuted(allTime, Placeholders::NOT_AVAILABLE, col);
+    }
+
+    // ---- Emit rows with descriptive labels ----
+    // A row: label + one value per enabled column.
+    auto row = [&](const char* label, StatsCell StatsColumn::*cell) {
         addLabel(label, lay.contentStartX, currentY, Justify::LEFT, labelColor, lay.dim);
-
         int ci = 0;
-        if (m_showLap) {
-            addString(lap.text, lay.col[ci], currentY, Justify::RIGHT,
-                this->getFont(FontCategory::DIGITS), lap.color, lay.dim.fontSize);
-            ci++;
-        }
-        if (m_showSession) {
-            addString(session.text, lay.col[ci], currentY, Justify::RIGHT,
-                this->getFont(FontCategory::DIGITS), session.color, lay.dim.fontSize);
-            ci++;
-        }
-        if (m_showAllTime) {
-            addString(allTime.text, lay.col[ci], currentY, Justify::RIGHT,
-                this->getFont(FontCategory::DIGITS), allTime.color, lay.dim.fontSize);
+        for (const StatsColumn* c : {m_showLap ? &last : nullptr, m_showSession ? &session : nullptr,
+                                     m_showAllTime ? &allTime : nullptr}) {
+            if (!c) continue;
+            addString((c->*cell).text, lay.col[ci], currentY, Justify::RIGHT,
+                this->getFont(FontCategory::DIGITS), (c->*cell).color, lay.dim.fontSize);
             ci++;
         }
         currentY += lay.dim.lineHeightNormal;
     };
-
-    // Helper: format avg speed from distance (meters) and time (ms)
-    auto formatAvgSpeed = [speedFactor, speedLabel](double distM, int64_t timeMs, char* buf, size_t bufSize) -> bool {
-        if (distM > 0.0 && timeMs > 0) {
-            double avgMs = distM / (timeMs / 1000.0);  // m/s
-            snprintf(buf, bufSize, "%.0f %s", avgMs * speedFactor, speedLabel);
-            return true;
-        }
-        snprintf(buf, bufSize, "%s", Placeholders::GENERIC);
-        return false;
-    };
-
-    // ---- Format last completed lap values ----
-    char lTimeBuf[16], lDistBuf[32], lCrashBuf[8], lShiftBuf[8];
-    char lPenCntBuf[8], lPenTimeBuf[16], lSpeedBuf[24], lAvgBuf[24];
-    unsigned long lPenCntColor = valueColor, lPenTimeColor = valueColor;
-    unsigned long lSpeedColor = valueColor, lAvgColor = valueColor;
-
-    bool hasLast = stats.hasLastLapData();
-    if (hasLast) {
-        int lastLapMs = stats.getLastLapTimeMs();
-        PluginUtils::formatDuration(static_cast<int64_t>(lastLapMs), lTimeBuf, sizeof(lTimeBuf));
-
-        double lastDist = stats.getLastLapDistance();
-        PluginUtils::formatDistance(lastDist, lDistBuf, sizeof(lDistBuf), !useKmh);
-
-        snprintf(lCrashBuf, sizeof(lCrashBuf), "%d", stats.getLastLapCrashes());
-        snprintf(lShiftBuf, sizeof(lShiftBuf), "%d", stats.getLastLapGearShifts());
-
-        int lastPenCnt = stats.getLastLapPenaltyCount();
-        snprintf(lPenCntBuf, sizeof(lPenCntBuf), "%d", lastPenCnt);
-        if (lastPenCnt == 0) lPenCntColor = mutedColor;
-
-        int64_t lastPenMs = stats.getLastLapPenaltyTimeMs();
-        if (lastPenMs > 0) {
-            snprintf(lPenTimeBuf, sizeof(lPenTimeBuf), "%ds", static_cast<int>((lastPenMs + 500) / 1000));
-        } else {
-            snprintf(lPenTimeBuf, sizeof(lPenTimeBuf), "%s", Placeholders::GENERIC);
-            lPenTimeColor = mutedColor;
-        }
-
-        float lastTopMs = stats.getLastLapTopSpeedMs();
-        if (lastTopMs > 0.0f) {
-            snprintf(lSpeedBuf, sizeof(lSpeedBuf), "%.0f %s", lastTopMs * speedFactor, speedLabel);
-        } else {
-            snprintf(lSpeedBuf, sizeof(lSpeedBuf), "%s", Placeholders::GENERIC);
-            lSpeedColor = mutedColor;
-        }
-
-        if (!formatAvgSpeed(lastDist, static_cast<int64_t>(lastLapMs), lAvgBuf, sizeof(lAvgBuf)))
-            lAvgColor = mutedColor;
-    } else {
-        // No completed lap yet — all placeholders
-        snprintf(lTimeBuf, sizeof(lTimeBuf), "%s", Placeholders::GENERIC);
-        snprintf(lDistBuf, sizeof(lDistBuf), "%s", Placeholders::GENERIC);
-        snprintf(lCrashBuf, sizeof(lCrashBuf), "%s", Placeholders::GENERIC);
-        snprintf(lShiftBuf, sizeof(lShiftBuf), "%s", Placeholders::GENERIC);
-        snprintf(lPenCntBuf, sizeof(lPenCntBuf), "%s", Placeholders::GENERIC);
-        snprintf(lPenTimeBuf, sizeof(lPenTimeBuf), "%s", Placeholders::GENERIC);
-        snprintf(lSpeedBuf, sizeof(lSpeedBuf), "%s", Placeholders::GENERIC);
-        snprintf(lAvgBuf, sizeof(lAvgBuf), "%s", Placeholders::GENERIC);
-        lPenCntColor = mutedColor;
-        lPenTimeColor = mutedColor;
-        lSpeedColor = mutedColor;
-        lAvgColor = mutedColor;
-    }
-
-    // ---- Format session values ----
-    char sBestBuf[16], sLapsBuf[8], sTimeBuf[16], sDistBuf[32], sCrashBuf[8], sShiftBuf[8];
-    char sPenCntBuf[8], sPenTimeBuf[16], sSpeedBuf[24], sAvgBuf[24];
-    unsigned long sBestColor = valueColor, sPenCntColor = valueColor, sPenTimeColor = valueColor;
-    unsigned long sSpeedColor = valueColor, sAvgColor = valueColor;
-    // Spectate-mode overrideable colors for the remaining rows.
-    unsigned long sLapsColor = valueColor, sTimeColor = valueColor, sDistColor = valueColor;
-    unsigned long sCrashColor = valueColor, sShiftColor = valueColor;
-
-    int sessionBestLapMs = m_showSession ? stats.getSessionBestLapMs() : 0;
-    if (sessionBestLapMs > 0) {
-        PluginUtils::formatLapTime(sessionBestLapMs, sBestBuf, sizeof(sBestBuf));
-    } else {
-        snprintf(sBestBuf, sizeof(sBestBuf), "%s", Placeholders::GENERIC);
-        sBestColor = mutedColor;
-    }
-    snprintf(sLapsBuf, sizeof(sLapsBuf), "%d", m_showSession ? stats.getSessionLaps() : 0);
-    int64_t sessionDurMs = m_showSession ? stats.getSessionDurationMs() : 0;
-    PluginUtils::formatDuration(sessionDurMs, sTimeBuf, sizeof(sTimeBuf));
-    double sessionDistM = m_showSession ? stats.getSessionTripDistance() : 0.0;
-    PluginUtils::formatDistance(sessionDistM, sDistBuf, sizeof(sDistBuf), !useKmh);
-    snprintf(sCrashBuf, sizeof(sCrashBuf), "%d", m_showSession ? stats.getSessionCrashes() : 0);
-    snprintf(sShiftBuf, sizeof(sShiftBuf), "%d", m_showSession ? stats.getSessionGearShifts() : 0);
-
-    int sessionPenCnt = m_showSession ? stats.getSessionPenaltyCount() : 0;
-    snprintf(sPenCntBuf, sizeof(sPenCntBuf), "%d", sessionPenCnt);
-    if (sessionPenCnt == 0) sPenCntColor = mutedColor;
-
-    int64_t sessionPenMs = m_showSession ? stats.getSessionPenaltyTimeMs() : 0;
-    if (sessionPenMs > 0) {
-        snprintf(sPenTimeBuf, sizeof(sPenTimeBuf), "%llds", (long long)(sessionPenMs + 500) / 1000);
-    } else {
-        snprintf(sPenTimeBuf, sizeof(sPenTimeBuf), "%s", Placeholders::GENERIC);
-        sPenTimeColor = mutedColor;
-    }
-
-    float sessionTopMs = m_showSession ? stats.getSessionTopSpeedMs() : 0.0f;
-    if (sessionTopMs > 0.0f) {
-        snprintf(sSpeedBuf, sizeof(sSpeedBuf), "%.0f %s", sessionTopMs * speedFactor, speedLabel);
-    } else {
-        snprintf(sSpeedBuf, sizeof(sSpeedBuf), "%s", Placeholders::GENERIC);
-        sSpeedColor = mutedColor;
-    }
-
-    if (!formatAvgSpeed(sessionDistM, sessionDurMs, sAvgBuf, sizeof(sAvgBuf)))
-        sAvgColor = mutedColor;
-
-    // ---- Format all-time values ----
-    char aBestBuf[16], aLapsBuf[8], aTimeBuf[16], aDistBuf[32], aCrashBuf[8], aShiftBuf[8];
-    char aPenCntBuf[8], aPenTimeBuf[16], aSpeedBuf[24], aAvgBuf[24];
-    unsigned long aBestColor = valueColor, aPenCntColor = valueColor, aPenTimeColor = valueColor;
-    unsigned long aSpeedColor = valueColor;
-    // Spectate-mode overrideable colors for the remaining rows.
-    unsigned long aLapsColor = valueColor, aTimeColor = valueColor, aDistColor = valueColor;
-    unsigned long aCrashColor = valueColor, aShiftColor = valueColor;
-    // Average speed is never tracked all-time (no per-session distance persistence)
-    // even for the player, so it starts as GENERIC muted regardless of mode.
-    snprintf(aAvgBuf, sizeof(aAvgBuf), "%s", Placeholders::GENERIC);
-    unsigned long aAvgColor = mutedColor;
-
-    if (tbStats && tbStats->bestLapTimeMs > 0) {
-        PluginUtils::formatLapTime(tbStats->bestLapTimeMs, aBestBuf, sizeof(aBestBuf));
-    } else {
-        snprintf(aBestBuf, sizeof(aBestBuf), "%s", Placeholders::GENERIC);
-        aBestColor = mutedColor;
-    }
-    snprintf(aLapsBuf, sizeof(aLapsBuf), "%d", tbStats ? tbStats->validLaps : 0);
-    int64_t allTimeMs = stats.getCurrentTotalTimeOnTrackMs();
-    PluginUtils::formatDuration(allTimeMs, aTimeBuf, sizeof(aTimeBuf));
-    double allTimeDistM = m_showAllTime ? stats.getCurrentTotalDistanceM() : 0.0;
-    PluginUtils::formatDistance(allTimeDistM, aDistBuf, sizeof(aDistBuf), !useKmh);
-    snprintf(aCrashBuf, sizeof(aCrashBuf), "%d", tbStats ? tbStats->crashCount : 0);
-    snprintf(aShiftBuf, sizeof(aShiftBuf), "%d", tbStats ? tbStats->gearShiftCount : 0);
-
-    int allTimePenCnt = tbStats ? tbStats->penaltyCount : 0;
-    snprintf(aPenCntBuf, sizeof(aPenCntBuf), "%d", allTimePenCnt);
-    if (allTimePenCnt == 0) aPenCntColor = mutedColor;
-
-    int64_t allTimePenMs = tbStats ? tbStats->penaltyTimeMs : 0;
-    if (allTimePenMs > 0) {
-        snprintf(aPenTimeBuf, sizeof(aPenTimeBuf), "%llds", (long long)(allTimePenMs + 500) / 1000);
-    } else {
-        snprintf(aPenTimeBuf, sizeof(aPenTimeBuf), "%s", Placeholders::GENERIC);
-        aPenTimeColor = mutedColor;
-    }
-
-    if (tbStats && tbStats->topSpeedMs > 0.0f) {
-        snprintf(aSpeedBuf, sizeof(aSpeedBuf), "%.0f %s", tbStats->topSpeedMs * speedFactor, speedLabel);
-    } else {
-        snprintf(aSpeedBuf, sizeof(aSpeedBuf), "%s", Placeholders::GENERIC);
-        aSpeedColor = mutedColor;
-    }
-
-    // ---- Spectator mode overrides ----
-    // When we're displaying a non-player rider, most of the StatsManager-sourced
-    // values above are meaningless (they belong to the local player). Replace
-    // them with N/A muted, and populate the cells we *can* derive from per-rider
-    // data: best lap, laps, crash count, and penalty time (all from
-    // StandingsData + per-rider crash counter).
-    if (isSpectating) {
-        // Last-lap column: no lap-level data is tracked for other riders.
-        snprintf(lTimeBuf,    sizeof(lTimeBuf),    "%s", Placeholders::NOT_AVAILABLE);
-        snprintf(lDistBuf,    sizeof(lDistBuf),    "%s", Placeholders::NOT_AVAILABLE);
-        snprintf(lCrashBuf,   sizeof(lCrashBuf),   "%s", Placeholders::NOT_AVAILABLE);
-        snprintf(lShiftBuf,   sizeof(lShiftBuf),   "%s", Placeholders::NOT_AVAILABLE);
-        snprintf(lPenCntBuf,  sizeof(lPenCntBuf),  "%s", Placeholders::NOT_AVAILABLE);
-        snprintf(lPenTimeBuf, sizeof(lPenTimeBuf), "%s", Placeholders::NOT_AVAILABLE);
-        snprintf(lSpeedBuf,   sizeof(lSpeedBuf),   "%s", Placeholders::NOT_AVAILABLE);
-        snprintf(lAvgBuf,     sizeof(lAvgBuf),     "%s", Placeholders::NOT_AVAILABLE);
-        hasLast = false;  // propagates mutedColor to the hasLast-gated cells
-        lPenCntColor  = mutedColor;
-        lPenTimeColor = mutedColor;
-        lSpeedColor   = mutedColor;
-        lAvgColor     = mutedColor;
-
-        // Session column: populate from per-rider sources where possible.
-        if (m_showSession) {
-            const StandingsData* spec = pd.getStanding(displayRaceNum);
-
-            // Best lap — from standings
-            if (spec && spec->bestLap > 0) {
-                PluginUtils::formatLapTime(spec->bestLap, sBestBuf, sizeof(sBestBuf));
-                sBestColor = valueColor;
-            } else {
-                snprintf(sBestBuf, sizeof(sBestBuf), "%s", Placeholders::NOT_AVAILABLE);
-                sBestColor = mutedColor;
-            }
-
-            // Laps — from standings
-            if (spec) {
-                snprintf(sLapsBuf, sizeof(sLapsBuf), "%d", spec->numLaps);
-                sLapsColor = valueColor;
-            } else {
-                snprintf(sLapsBuf, sizeof(sLapsBuf), "%s", Placeholders::NOT_AVAILABLE);
-                sLapsColor = mutedColor;
-            }
-
-            // Crashes — from per-rider edge-detection counter
-            snprintf(sCrashBuf, sizeof(sCrashBuf), "%d", pd.getRiderSessionCrashCount(displayRaceNum));
-            sCrashColor = valueColor;
-
-            // Penalty time — from standings
-            if (spec && spec->penalty > 0) {
-                snprintf(sPenTimeBuf, sizeof(sPenTimeBuf), "%ds", static_cast<int>((spec->penalty + 500) / 1000));
-                sPenTimeColor = valueColor;
-            } else {
-                snprintf(sPenTimeBuf, sizeof(sPenTimeBuf), "%s", Placeholders::NOT_AVAILABLE);
-                sPenTimeColor = mutedColor;
-            }
-
-            // Not available per-rider: ride time, distance, shifts,
-            // penalty count (standings only carries cumulative time), top
-            // speed, avg speed.
-            snprintf(sTimeBuf,   sizeof(sTimeBuf),   "%s", Placeholders::NOT_AVAILABLE);
-            sTimeColor = mutedColor;
-            snprintf(sDistBuf,   sizeof(sDistBuf),   "%s", Placeholders::NOT_AVAILABLE);
-            sDistColor = mutedColor;
-            snprintf(sShiftBuf,  sizeof(sShiftBuf),  "%s", Placeholders::NOT_AVAILABLE);
-            sShiftColor = mutedColor;
-            snprintf(sPenCntBuf, sizeof(sPenCntBuf), "%s", Placeholders::NOT_AVAILABLE);
-            sPenCntColor = mutedColor;
-            snprintf(sSpeedBuf,  sizeof(sSpeedBuf),  "%s", Placeholders::NOT_AVAILABLE);
-            sSpeedColor = mutedColor;
-            snprintf(sAvgBuf,    sizeof(sAvgBuf),    "%s", Placeholders::NOT_AVAILABLE);
-            sAvgColor = mutedColor;
-        }
-
-        // All-time column: cross-session stats only exist for the local player.
-        if (m_showAllTime) {
-            snprintf(aBestBuf,    sizeof(aBestBuf),    "%s", Placeholders::NOT_AVAILABLE);
-            aBestColor = mutedColor;
-            snprintf(aLapsBuf,    sizeof(aLapsBuf),    "%s", Placeholders::NOT_AVAILABLE);
-            aLapsColor = mutedColor;
-            snprintf(aTimeBuf,    sizeof(aTimeBuf),    "%s", Placeholders::NOT_AVAILABLE);
-            aTimeColor = mutedColor;
-            snprintf(aDistBuf,    sizeof(aDistBuf),    "%s", Placeholders::NOT_AVAILABLE);
-            aDistColor = mutedColor;
-            snprintf(aCrashBuf,   sizeof(aCrashBuf),   "%s", Placeholders::NOT_AVAILABLE);
-            aCrashColor = mutedColor;
-            snprintf(aShiftBuf,   sizeof(aShiftBuf),   "%s", Placeholders::NOT_AVAILABLE);
-            aShiftColor = mutedColor;
-            snprintf(aPenCntBuf,  sizeof(aPenCntBuf),  "%s", Placeholders::NOT_AVAILABLE);
-            aPenCntColor = mutedColor;
-            snprintf(aPenTimeBuf, sizeof(aPenTimeBuf), "%s", Placeholders::NOT_AVAILABLE);
-            aPenTimeColor = mutedColor;
-            snprintf(aSpeedBuf,   sizeof(aSpeedBuf),   "%s", Placeholders::NOT_AVAILABLE);
-            aSpeedColor = mutedColor;
-            snprintf(aAvgBuf,     sizeof(aAvgBuf),     "%s", Placeholders::NOT_AVAILABLE);
-            aAvgColor = mutedColor;
-        }
-    }
-
-    // ---- Emit rows with descriptive labels ----
-    addRow(TR("Best lap"),   {Placeholders::GENERIC, mutedColor},            {sBestBuf,    sBestColor},    {aBestBuf,    aBestColor});
-    addRow(TR("Laps"),       {Placeholders::GENERIC, mutedColor},            {sLapsBuf,    sLapsColor},    {aLapsBuf,    aLapsColor});
-    addRow(TR("Ride time"),  {lTimeBuf,  hasLast ? valueColor : mutedColor}, {sTimeBuf,    sTimeColor},    {aTimeBuf,    aTimeColor});
-    addRow(TR("Distance"),   {lDistBuf,  hasLast ? valueColor : mutedColor}, {sDistBuf,    sDistColor},    {aDistBuf,    aDistColor});
-    addRow(TR("Crashes"),    {lCrashBuf, hasLast ? valueColor : mutedColor}, {sCrashBuf,   sCrashColor},   {aCrashBuf,   aCrashColor});
-    addRow(TR("Shifts"),     {lShiftBuf, hasLast ? valueColor : mutedColor}, {sShiftBuf,   sShiftColor},   {aShiftBuf,   aShiftColor});
-    addRow(TR("Penalties"),  {lPenCntBuf,  lPenCntColor},                    {sPenCntBuf,  sPenCntColor},  {aPenCntBuf,  aPenCntColor});
-    addRow(TR("Pen. time"),  {lPenTimeBuf, lPenTimeColor},                   {sPenTimeBuf, sPenTimeColor}, {aPenTimeBuf, aPenTimeColor});
-    addRow(TR("Top speed"),  {lSpeedBuf,   lSpeedColor},                     {sSpeedBuf,   sSpeedColor},   {aSpeedBuf,   aSpeedColor});
-    addRow(TR("Avg speed"),  {lAvgBuf,     lAvgColor},                       {sAvgBuf,     sAvgColor},     {aAvgBuf,     aAvgColor});
+    row(TR("Best lap"),  &StatsColumn::best);
+    row(TR("Laps"),      &StatsColumn::laps);
+    row(TR("Ride time"), &StatsColumn::time);
+    row(TR("Distance"),  &StatsColumn::dist);
+    row(TR("Crashes"),   &StatsColumn::crash);
+    row(TR("Shifts"),    &StatsColumn::shift);
+    row(TR("Penalties"), &StatsColumn::penCnt);
+    row(TR("Pen. time"), &StatsColumn::penTime);
+    row(TR("Top speed"), &StatsColumn::speed);
+    row(TR("Avg speed"), &StatsColumn::avg);
 }
 
 void StatsHud::resetToDefaults() {

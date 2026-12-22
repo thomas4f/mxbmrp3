@@ -588,10 +588,6 @@ msgstr "Voltar"
 msgid "Back Marker"
 msgstr "Retardatário"
 
-msgctxt "tooltip"
-msgid "Back to the More page."
-msgstr "Volta para a página Mais."
-
 msgid "Backflips"
 msgstr "Backflips"
 
@@ -671,10 +667,6 @@ msgstr "Melhor volta"
 #. max 15 characters
 msgid "Best lap time"
 msgstr "Melhor volta"
-
-#. max 42 characters
-msgid "Best sectors combined"
-msgstr "Melhores setores somados"
 
 #. max 4 characters
 msgid "Beta"
@@ -907,12 +899,11 @@ msgstr "Limpa o download que falhou para tentar de novo."
 msgid "Click Compare to load records"
 msgstr "Clique em Comparar para carregar recordes"
 
-#, c-format
-msgid "Click here to get %s"
-msgstr "Clique aqui para obter %s"
-
 msgid "Click here to see what's new"
 msgstr "Clique aqui para ver as novidades"
+
+msgid "Click here to update the plugin"
+msgstr "Clique aqui para atualizar o plugin"
 
 msgid "Click the menu button to open settings"
 msgstr "Clique no botão de menu para abrir as configurações"
@@ -1742,10 +1733,6 @@ msgstr "Lugar Favorito"
 msgid "Fbr"
 msgstr "FrD"
 
-#. max 42 characters
-msgid "Feed of race events"
-msgstr "Feed de eventos da corrida"
-
 #. max 15 characters
 msgid "Fender"
 msgstr "Para-lama"
@@ -1925,13 +1912,9 @@ msgstr "Quadro Perfeito"
 msgid "Frame Rate"
 msgstr "Taxa de Quadros"
 
-#. max 42 characters
-msgid "Frame rate and plugin time"
-msgstr "Taxa de quadros e tempo do plugin"
-
 #. max 23 characters
 msgid "Frames per second"
-msgstr "Quadros por segundo"
+msgstr "Quadros/s"
 
 msgctxt "tooltip"
 msgid "Freestyle trick detection with scoring, chain combos, and rotation visualization."
@@ -1967,7 +1950,7 @@ msgstr "Freio dianteiro"
 
 #. max 23 characters
 msgid "Front suspension"
-msgstr "Suspensão dianteira"
+msgstr "Susp. dianteira"
 
 msgid "Frontflips"
 msgstr "Frontflips"
@@ -2037,10 +2020,6 @@ msgstr "Gráfico Dif."
 msgid "Gap Jumper"
 msgstr "Saltador de Gaps"
 
-#. max 42 characters
-msgid "Gap across the whole lap"
-msgstr "Diferença ao longo da volta"
-
 msgctxt "tooltip"
 msgid "Gap chart: seconds behind the leader (best lap in practice/qual)."
 msgstr "Gráfico de diferença: segundos atrás do líder (melhor volta em treino/classif.)."
@@ -2074,12 +2053,6 @@ msgstr "Dif. p/ melhor volta"
 
 msgid "Gap to Leader"
 msgstr "Dif. p/ líder"
-
-msgid "Gaps"
-msgstr "Difs."
-
-msgid "Gaps+order"
-msgstr "Difs.+ordem"
 
 msgid "Gea"
 msgstr "Mar"
@@ -2411,8 +2384,8 @@ msgid "In Progress"
 msgstr "Em Andamento"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
-msgstr "Em corridas. Off: nos parciais; Difs.: ao vivo; Difs.+ordem: e também a ordem ao vivo."
+msgid "In races: live gaps and a live order, between the splits."
+msgstr "Em corridas: diferenças e ordem ao vivo, entre os parciais."
 
 msgid "In someone's roost is time spent racing close behind another rider."
 msgstr "No roost de outro é o tempo correndo colado atrás de outro piloto."
@@ -2700,10 +2673,6 @@ msgstr "Voltas de combustível restantes, o combustível e a média por volta."
 msgid "Laps to show"
 msgstr "Voltas exibidas"
 
-#. max 42 characters
-msgid "Laps, crashes, top speed"
-msgstr "Voltas, quedas, vel. máxima"
-
 msgid "Last"
 msgstr "Última"
 
@@ -2899,7 +2868,7 @@ msgstr "Linhas exibidas"
 
 #. max 23 characters
 msgid "Live gap row"
-msgstr "Linha dif. ao vivo"
+msgstr "Dif. ao vivo"
 
 #. max 15 characters
 msgid "Live overlay"
@@ -3152,10 +3121,6 @@ msgstr "Cena mín."
 #. max 15 characters
 msgid "Mode"
 msgstr "Modo"
-
-#. max 9 characters
-msgid "More"
-msgstr "Mais"
 
 #. max 13 characters
 msgid "Motion"
@@ -3593,9 +3558,6 @@ msgstr "Corrida Perfeita"
 msgid "Performance"
 msgstr "Desempenho"
 
-msgid "Performance (threaded)"
-msgstr "Desempenho (thread)"
-
 msgid "Personal Best"
 msgstr "Recorde Pessoal"
 
@@ -3695,6 +3657,9 @@ msgctxt "tooltip"
 msgid "Popup cards when a hotkey hides a HUD, a profile switches, a report is saved, or a file or the web overlay fails."
 msgstr "Cartões quando um atalho oculta um HUD, troca de perfil, relatório salvo, ou falha de arquivo ou overlay web."
 
+msgid "Port"
+msgstr "Porta"
+
 msgctxt "tooltip"
 msgid "Port for the web server. Change if the default is in use by another application."
 msgstr "Porta do servidor web. Mude se a padrão estiver em uso por outro programa."
@@ -3702,10 +3667,6 @@ msgstr "Porta do servidor web. Mude se a padrão estiver em uso por outro progra
 #. max 11 characters
 msgid "Position"
 msgstr "Posição"
-
-#. max 42 characters
-msgid "Position and gap charts"
-msgstr "Gráficos de posição e dif."
 
 #. max 11 characters
 msgid "Positive"
@@ -3802,8 +3763,8 @@ msgid "Profiler report saved"
 msgstr "Relatório do profiler salvo"
 
 #. max 60 characters
-msgid "Profiles"
-msgstr "Perfis"
+msgid "Session profiles"
+msgstr "Perfis de sessão"
 
 #. max 60 characters
 msgid "Progress"
@@ -3997,7 +3958,7 @@ msgstr "Freio traseiro"
 
 #. max 23 characters
 msgid "Rear suspension"
-msgstr "Suspensão traseira"
+msgstr "Susp. traseira"
 
 msgctxt "tooltip"
 msgid "Rear wheel spin live: how much, how long, the longest."
@@ -4191,10 +4152,6 @@ msgstr "Nome do piloto. Off oculta a coluna, Curto mostra abreviação de 3 letr
 #. max 12 characters
 msgid "Riders"
 msgstr "Pilotos"
-
-#. max 42 characters
-msgid "Riders around you"
-msgstr "Pilotos ao seu redor"
 
 msgctxt "tooltip"
 msgid "Riders around you right now: behind, alongside, boxed in, backmarkers."
@@ -4704,10 +4661,6 @@ msgstr "Mostrar ícones"
 msgctxt "tooltip"
 msgid "Show icons next to each row. Off displays text only."
 msgstr "Mostra ícones ao lado de cada linha. Off mostra só texto."
-
-msgctxt "tooltip"
-msgid "Show icons on HUD titles, settings tabs and controls, and the Toggles strip. Off uses text like [x]."
-msgstr "Mostra ícones nos títulos do HUD, abas, controles e na faixa de botões. Off usa texto como [x]."
 
 msgctxt "tooltip"
 msgid "Show lap number row."
@@ -5446,10 +5399,6 @@ msgid "The leader, then the riders around you: gaps to you."
 msgstr "O líder e os pilotos à sua volta: distância até si."
 
 msgctxt "tooltip"
-msgid "The less-used HUDs and tools. Click a name to open its settings."
-msgstr "Os HUDs e ferramentas menos usados. Clique num nome para abrir as configurações."
-
-msgctxt "tooltip"
 msgid "The rider's color on standings, map, and radar."
 msgstr "A cor do piloto na classificação, mapa e radar."
 
@@ -5496,10 +5445,6 @@ msgid "Theme"
 msgstr "Tema"
 
 msgctxt "tooltip"
-msgid "Theme None draws every deck upright. Pick a theme to lean them."
-msgstr "Com o tema Nenhum, cada deck fica direito. Escolhe um tema para os inclinar."
-
-msgctxt "tooltip"
 msgid "Thickness of the track outline line."
 msgstr "Espessura da linha de contorno da pista."
 
@@ -5510,6 +5455,9 @@ msgstr "Isto é uma demonstração, não um spotter acabado."
 msgid "Thr"
 msgstr "Ace"
 
+msgid "Threaded"
+msgstr "Thread"
+
 #. max 23 characters
 msgid "Throttle"
 msgstr "Acelerador"
@@ -5517,10 +5465,6 @@ msgstr "Acelerador"
 msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr "Acelerador e travão dianteiro: últimos 2 s e agora."
-
-#. max 42 characters
-msgid "Throttle, brake, suspension"
-msgstr "Acelerador, freio, suspensão"
 
 msgctxt "tooltip"
 msgid "Ticks at the bar's edges where the track's splits are."
@@ -5790,10 +5734,6 @@ msgstr "Segue pilotos específicos com cores e ícones próprios. Destacados na 
 msgid "Track width"
 msgstr "Largura pista"
 
-#. max 42 characters
-msgid "Track, server and players"
-msgstr "Pista, servidor e jogadores"
-
 #. max 60 characters
 msgid "Tracked Riders"
 msgstr "Pilotos Seguidos"
@@ -5817,17 +5757,13 @@ msgstr "Pilha de Manobras"
 msgid "Trick mix"
 msgstr "Mix de truques"
 
-#. max 42 characters
-msgid "Trick scoring and combos"
-msgstr "Pontuação e combos de manobras"
-
 #. max 23 characters
 msgid "Trick stack"
 msgstr "Pilha de manobras"
 
 #. max 23 characters
 msgid "Trick stats"
-msgstr "Estatísticas manobras"
+msgstr "Estat. manobras"
 
 #. max 15 characters
 msgid "Tricks"
@@ -5896,15 +5832,8 @@ msgid "Tyre Temp"
 msgstr "Temp. Pneus"
 
 #. max 13 characters
-msgid "UI icons"
-msgstr "Ícones UI"
-
-#. max 13 characters
 msgid "UI scale"
 msgstr "Escala UI"
-
-msgid "UPDATE AVAILABLE"
-msgstr "ATUALIZAÇÃO DISPONÍVEL"
 
 #, c-format
 msgid "UPDATED TO %s"
@@ -6168,9 +6097,6 @@ msgid "Web server"
 msgstr "Servidor web"
 
 #. max 23 characters
-msgid "Web server port"
-msgstr "Porta servidor web"
-
 msgid "Well Travelled"
 msgstr "Viajado"
 
@@ -6931,3 +6857,17 @@ msgstr "Botões mantidos ativos"
 
 msgid "Bind a settings key to switch it off"
 msgstr "Defina uma tecla para as configurações para desligá-los"
+
+msgid "Layouts"
+msgstr "Layouts"
+
+msgid "My layout"
+msgstr "Meu layout"
+
+#, c-format
+msgid "%s (custom)"
+msgstr "%s (personalizado)"
+
+msgctxt "tooltip"
+msgid "A whole layout in one pick: HUDs, places and look. Your own layout is kept as My layout."
+msgstr "Um layout completo de uma vez: HUDs, posições e visual. O seu layout fica guardado como Meu layout."

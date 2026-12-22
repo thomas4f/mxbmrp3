@@ -24,13 +24,12 @@ void UiConfig::resetToDefaults() {
     m_pbScope = PBScope::CATEGORY;
     m_defaultReference = 0;
     m_defaultFreezeMs = 5000;
-    m_liveUpdates = LiveUpdates::OFF;
+    m_bLiveUpdates = false;
     m_fUiScale = 1.0f;
     m_bSnapSegmentsToSplits = true;
     m_fSegmentSnapThreshold = 0.02f;
     m_holdRepeatFastMs = 50;
     m_fCursorActivationThreshold = 0.015f;
-    m_bTitleIcons = true;
     m_bGridOverlay = false;
     m_gridOverlayMajorEvery = 10;
     m_ulGridOverlayColor = 0x22FFFFFF;

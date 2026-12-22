@@ -306,6 +306,7 @@ void StandingsHud::formatDisplayEntries(const std::vector<int>& classificationOr
     // Resolve effective gap reference mode (ALTERNATING → current LEADER or PLAYER)
     const GapReferenceMode effectiveGapRef = getEffectiveGapReferenceMode();
     const StandingsGap::Table gapTable = buildGapTable(classificationOrder, displayRaceNum, effectiveGapRef);
+    m_gapThawAt = INT_MAX;
 
     for (size_t entryIdx = 0; entryIdx < m_displayEntries.size(); ++entryIdx) {
         auto& entry = m_displayEntries[entryIdx];
@@ -330,6 +331,7 @@ void StandingsHud::formatDisplayEntries(const std::vector<int>& classificationOr
                                                               isPlayerRow, entry.position == Position::FIRST);
 
         const StandingsGap::Plan gapPlan = StandingsGap::planGap(gapTable, gapRow);
+        if (gapRow.frozen) m_gapThawAt = std::min(m_gapThawAt, gapRow.thawAt);
 
         formatEntryGap(entry, gapPlan, effectiveGapRef);
         formatEntryLapColumns(entry, entryIdx);
@@ -393,6 +395,7 @@ StandingsGap::Table StandingsHud::buildGapTable(const std::vector<int>& classifi
 void StandingsHud::formatEntryGap(DisplayEntry& entry, const StandingsGap::Plan& gapPlan,
                                   GapReferenceMode effectiveGapRef) const {
     entry.gapStyle = static_cast<DisplayEntry::GapStyle>(gapPlan.style);
+    entry.gapTenths = false;
 
     switch (gapPlan.kind) {
     case StandingsGap::Kind::Empty:
@@ -414,7 +417,9 @@ void StandingsHud::formatEntryGap(DisplayEntry& entry, const StandingsGap::Plan&
         break;
     }
     case StandingsGap::Kind::TimeDiff:
-        PluginUtils::formatTimeDiff(entry.formattedGap, sizeof(entry.formattedGap), gapPlan.value);
+        // A live gap in tenths: in thousandths it never sits still
+        entry.gapTenths = gapPlan.style == StandingsGap::Style::LIVE;
+        PluginUtils::formatTimeDiff(entry.formattedGap, sizeof(entry.formattedGap), gapPlan.value, entry.gapTenths);
         break;
     case StandingsGap::Kind::LapDiff:
         snprintf(entry.formattedGap, sizeof(entry.formattedGap), "%+dL", gapPlan.value);

@@ -117,8 +117,8 @@ TEST_CASE("palette: every entry is nameable, unique and findable") {
 
         CHECK(ColorPalette::getColorIndex(c) == static_cast<int>(i));
     }
-    // An off-palette colour must report as absent, not as index 0 -- cycleColor
-    // reads that answer to decide whether it can step from here.
+    // An off-palette colour must report as absent, not as index 0 -- the colour
+    // list (SettingsHud::colorCycle) reads that answer as Default.
     CHECK(ColorPalette::getColorIndex(0xFF123456) == -1);
     CHECK(std::string(ColorPalette::getColorName(0xFF123456)) == "Custom");
 }

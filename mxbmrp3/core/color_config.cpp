@@ -112,60 +112,6 @@ void ColorConfig::setColor(ColorSlot slot, unsigned long color) {
     }
 }
 
-void ColorConfig::cycleColor(ColorSlot slot, bool forward) {
-    size_t slotIndex = static_cast<size_t>(slot);
-    if (slotIndex >= m_colors.size()) return;
-
-    // THE RING HAS ONE MORE STOP THAN THE PALETTE: "Default", meaning the slot is
-    // not pinned and follows the active theme (or the built-in value where the theme
-    // says nothing). It is a real position, entered by wrapping off either end.
-    //
-    // Without it, one press of an arrow was irreversible. A theme's colour is almost
-    // never a palette entry -- Inspector's panel grey and ink are not -- so there was
-    // no index to cycle back TO, and the only way to un-pin a slot was the reset that
-    // clears all ten. Reported as exactly that: cycle away from a theme's colour and
-    // there is no way back to it.
-    //
-    // constexpr + static_assert rather than a runtime guard: ALL_COLORS is a
-    // constexpr std::array, so `if (paletteSize <= 0)` is a constant condition --
-    // MSVC rejects it under C4127-as-error, and it was never a real check anyway.
-    // The requirement is real, so it is stated where it can be proved.
-    constexpr int paletteSize = static_cast<int>(ColorPalette::ALL_COLORS.size());
-    static_assert(paletteSize > 0, "the colour ring needs at least one palette entry");
-
-    // On the Default stop: step onto the first (or last) palette entry.
-    if (!isOverridden(slot)) {
-        setColor(slot, ColorPalette::ALL_COLORS[forward ? 0 : paletteSize - 1]);
-        return;
-    }
-
-    // The EFFECTIVE colour, not the raw slot. Once a theme can supply a palette, an
-    // un-overridden slot's raw value is whatever was last written there and is not
-    // what is on screen -- so cycling from it started from the wrong entry.
-    int paletteIndex = ColorPalette::getColorIndex(getColor(slot));
-    if (paletteIndex < 0) {
-        // Pinned to something off-palette (a hand-edited ini). Land on a known entry
-        // rather than guessing a neighbour it has no position among.
-        setColor(slot, ColorPalette::ALL_COLORS[0]);
-        return;
-    }
-
-    paletteIndex += forward ? 1 : -1;
-    if (paletteIndex >= paletteSize || paletteIndex < 0) {
-        // Off the end in either direction -> the Default stop. clearOverride is what
-        // makes the slot follow the theme again AND what stops it being written to
-        // the settings file (see isOverridden).
-        clearOverride(slot);
-        return;
-    }
-
-    // Through setColor(), which is what MARKS THE SLOT AS OVERRIDDEN. Writing
-    // m_colors directly stored the new value where getColor() would never read it:
-    // the slot was still following the theme, so the Appearance menu's colour arrows
-    // did nothing at all -- the value changed and the screen did not.
-    setColor(slot, ColorPalette::ALL_COLORS[paletteIndex]);
-}
-
 void ColorConfig::resetToDefaults() {
     // Clears the OVERRIDES, which is what "reset" means once a theme can state a
     // palette: the slots go back to following the theme, not back to the built-in

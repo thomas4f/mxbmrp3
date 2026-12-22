@@ -14,6 +14,7 @@
 #include "../core/ui_config.h"
 #include "../core/asset_manager.h"
 #include "../core/tracked_riders_manager.h"
+#include "../core/travel_heading.h"
 #include "../diagnostics/logger.h"
 #include <cmath>
 #include <algorithm>
@@ -107,9 +108,11 @@ float MapHud::calculateRotationAngle() {
                     m_fLastPlayerX = pos.posX;
                     m_fLastPlayerZ = pos.posZ;
 
-                    // Only update rotation angle if rotation mode is enabled
+                    // Only update rotation angle if rotation mode is enabled.
+                    // The direction of TRAVEL, not the chassis yaw: a whip
+                    // turns the bike, not the path (core/travel_heading.h).
                     if (m_bRotateToPlayer) {
-                        rotationAngle = pos.yaw;
+                        rotationAngle = DisplayHeading::getInstance().headingFor(pos.raceNum, pos.yaw);
                         m_fLastRotationAngle = rotationAngle;
                     }
                 } else {

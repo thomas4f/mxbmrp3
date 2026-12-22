@@ -69,7 +69,7 @@ constexpr Profile profileFor(Level level) {
 // so what changed while nothing was drawn still animates when drawing resumes.
 constexpr float MAX_STEP_MS = 50.0f;
 
-// A tab's content fading in over its unchanged panel rises by this fraction of
+// A marked sub-range fading in over its unchanged panel rises by this fraction of
 // the profile's rise.
 constexpr float PART_RISE_SCALE = 0.5f;
 
@@ -95,7 +95,7 @@ constexpr float easeOut(float t, float k) {
 // One HUD's motion state on one surface.
 struct Track {
     float p = 0.0f;           // 0 hidden .. 1 shown
-    float partP = 1.0f;       // a sub-range's own fade in (the settings tab body)
+    float partP = 1.0f;       // a sub-range's own fade in (the Toggles strip opening)
     uint32_t partEpoch = 0;   // the HUD's part epoch this track last saw
     bool seen = false;        // false: settle on the next step instead of animating
 };

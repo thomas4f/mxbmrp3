@@ -178,6 +178,13 @@ no copy of the game, so point it at one you installed:
 (`./tools/install_deps.sh gamedemo` adds xdotool). The script's header has why
 the game cannot be trimmed and what `-testing` needs.
 
+`./wasm/smoke.sh` (CTest gate `wasm`, slow) builds the **browser build**: the
+unchanged plugin compiled to WebAssembly, replaying the demo reel's race in a
+page (`build/wasm/site/`), for previewing where there is no game. The gate
+checks it starts, reads the data pack, draws and opens Settings; run it before
+pushing a change that adds a Win32 call, since the build fails on any call
+`wasm/shim` lacks. `./tools/install_deps.sh emsdk` once; wasm/README.md has the rest.
+
 `check_session_hook.sh` is the odd one out: it tests a *script*, not the plugin.
 `.claude/hooks/session-start.sh` is what makes an unprovisioned box
 distinguishable from a healthy one - and a box missing a gate's tool produces

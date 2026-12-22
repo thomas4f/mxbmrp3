@@ -1,6 +1,7 @@
 #include "atomic_file_writer.h"
 
 #include "thread_detach_grace.h"
+#include "thread_start.h"
 #include "thread_safety.h"
 #include "../diagnostics/logger.h"
 #include "../diagnostics/memory_watch.h"
@@ -13,6 +14,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>    // std::remove, snprintf
+#include <ctime>
 #include <deque>
 #include <string>
 #include <thread>
@@ -294,6 +296,15 @@ WriteFailure classify(DWORD err, const char* target) {
 // CREATE_ALWAYS with FILE_ATTRIBUTE_NORMAL, which ends as the usual notice.
 // Every use is logged: it is the evidence that a player's setup refuses the
 // normal way.
+// FlushFileBuffers, where a drive that has no cache to flush (some RAM disks and
+// virtual drives answer ERROR_INVALID_FUNCTION or ERROR_NOT_SUPPORTED) counts as
+// flushed: treating that as a failed write would fail every save on such a drive.
+BOOL flushed(HANDLE f) {
+    if (FlushFileBuffers(f)) return TRUE;
+    const DWORD err = GetLastError();
+    return err == ERROR_INVALID_FUNCTION || err == ERROR_NOT_SUPPORTED;
+}
+
 bool writeInPlace(const std::string& path, const std::string& bytes, DWORD refusedErr) {
     HANDLE f = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -303,10 +314,10 @@ bool writeInPlace(const std::string& path, const std::string& bytes, DWORD refus
         return false;
     }
     DWORD written = 0;
-    const BOOL wrote = bytes.empty() ||
+    BOOL wrote = bytes.empty() ||
         WriteFile(f, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+    if (wrote) wrote = flushed(f);   // what MOVEFILE_WRITE_THROUGH gave the normal path
     const DWORD err = wrote ? ERROR_SUCCESS : GetLastError();
-    if (wrote) FlushFileBuffers(f);   // what MOVEFILE_WRITE_THROUGH gave the normal path
     CloseHandle(f);
     if (!wrote || written != bytes.size()) {
         DEBUG_WARN_F("[AtomicFileWriter] in-place fallback failed writing (err %lu): %s",
@@ -338,8 +349,16 @@ WriteFailure writeAtomic(const std::string& path, const std::string& bytes) {
             return refused(path, bytes, err, classify(err, nullptr));
         }
         DWORD written = 0;
-        const BOOL wrote = bytes.empty() ||
+        BOOL wrote = bytes.empty() ||
             WriteFile(f, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+        // The temp's DATA must be on disk before the rename below makes it the
+        // real file: MOVEFILE_WRITE_THROUGH commits only the rename, so without
+        // this a power loss seconds after a save left the name pointing at an
+        // empty or zero-filled file (a player's settings reset to defaults). A
+        // flush that fails counts as a failed write, so the last good file stays.
+        // On the disk-writer thread, or on the game thread for writeNow() callers
+        // (a settings click, startup), never per frame.
+        if (wrote) wrote = flushed(f);
         const DWORD err = wrote ? ERROR_SUCCESS : GetLastError();
         CloseHandle(f);
         if (!wrote || written != bytes.size()) {
@@ -349,7 +368,7 @@ WriteFailure writeAtomic(const std::string& path, const std::string& bytes) {
             return refused(path, bytes, err, classify(err, nullptr));
         }
     }
-    // Atomic replace; MOVEFILE_WRITE_THROUGH flushes to disk. The one copy of this
+    // Atomic replace; MOVEFILE_WRITE_THROUGH commits the rename. The one copy of this
     // pattern for every persisted file.
     if (!MoveFileExA(temp.c_str(), path.c_str(),
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
@@ -410,6 +429,24 @@ bool AtomicFileWriter::submit(const std::string& path, std::string bytes) {
     return writeNow(path, bytes);  // NOLINT(bugprone-use-after-move): see above
 }
 
+std::string AtomicFileWriter::keepCopy(const std::string& path, const char* stem, const char* ext) {
+    time_t now = time(nullptr);
+    struct tm timeInfo;
+    // cppcheck-suppress uninitvar
+    localtime_s(&timeInfo, &now);
+    char stamp[20];
+    strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &timeInfo);
+    const std::string base = path.substr(0, path.find_last_of("\\/") + 1) + stem + "_" + stamp;
+    for (int n = 1; n <= 9; ++n) {
+        const std::string copy = n == 1 ? base + ext : base + "_" + std::to_string(n) + ext;
+        if (CopyFileA(path.c_str(), copy.c_str(), TRUE)) return copy;   // TRUE: never over a copy
+        if (GetLastError() != ERROR_FILE_EXISTS) break;
+    }
+    DEBUG_WARN_F("[AtomicFileWriter] could not keep a copy of %s (error %lu)", path.c_str(),
+                 static_cast<unsigned long>(GetLastError()));
+    return std::string();
+}
+
 void AtomicFileWriter::flush() {
     if (!s_running.load()) return;
     Worker& w = Worker::get();
@@ -432,7 +469,12 @@ void AtomicFileWriter::start() {
         w.logWake = false;
     }
     w.finished.store(false);
-    w.thread = std::thread([&w]() { runWorker(w); });
+    if (!ThreadStart::start(w.thread, "AtomicFileWriter", [&w]() { runWorker(w); })) {
+        // Refused (thread_start.h): every save is written on the calling
+        // thread, as before start() and in the test build.
+        w.finished.store(true);
+        return;
+    }
     s_started = true;
     s_running.store(true);
     DEBUG_INFO("[AtomicFileWriter] disk writer thread started");

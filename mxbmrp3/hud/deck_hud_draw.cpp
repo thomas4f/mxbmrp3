@@ -215,6 +215,7 @@ void DeckHud::drawDeck(const Deck& deck) {
         for (int f = 0; f < ROW_FIELD_COUNT; ++f) {
             snprintf(m_rows.text[ROW_FIELD_FIRST + f], sizeof(m_rows.text[0]), "%s", m_rows.rowText[r][f]);
             m_rows.tone[ROW_FIELD_FIRST + f] = m_rows.rowTone[r][f];
+            m_rows.ghost[ROW_FIELD_FIRST + f] = m_rows.rowGhost[r][f];
         }
         const float shift = m_rows.rowShift[r];
         sliding = sliding || shift != 0.0f;
@@ -324,7 +325,11 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
             }
         }
         const float arrowW = t.arrow != ARROW_NONE ? t.size * ARROW_ADVANCE : 0.0f;   // the triangle and its gap
-        float w = width(L.str, L.fs) / lx(1.0f) + arrowW;
+        // Figures left off the end keep their room (Rows::ghost): the run
+        // is placed as if they were there, so the ones drawn do not move
+        const float ghostW = m_rows.ghost[t.field] > 0
+            ? assets.textWidth(L.font, "0", L.fs) * static_cast<float>(m_rows.ghost[t.field]) : 0.0f;
+        float w = (width(L.str, L.fs) + ghostW) / lx(1.0f) + arrowW;
         // A carousel's title holds the widest of its names, so the dots after
         // it keep one place from deck to deck (the tab with them)
         if (t.field == TITLE && markerWidth(t) > 0.0f) {
@@ -351,10 +356,18 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
         L.left = L.right - w;
     }
 
+    // THEME NONE LEANS PLAIN (his pick, 19 Dec; before, it stood every deck
+    // Upright): under None a leaning deck draws its flat fills alone, smoothed
+    // at the slant, and none of the outlines of the layout it borrows (Cabinet
+    // Dark's slanted frame, tab and stamp frames), which would read as a theme.
+    // Pinned by deck_shape_test's Theme None case.
+    const bool plainLean = m_drawLayout && m_drawLayout->shape != DeckLayout::SHAPE_UPRIGHT && !activeTheme()->hasArt();
+
     // Boxes, in order: the first is under the rest.
     for (int i = 0; i < deck.boxCount; ++i) {
         const Box& b = deck.boxes[i];
         if (!b.present || b.row != rows) continue;
+        if (plainLean && (b.uncapped || std::strstr(b.image, "frame"))) continue;
         // The row under the pointer takes your row's band, muted, as the
         // Standings HUD bands it (your own row keeps its own), at least
         // HOVER_BAND_OPACITY strong
@@ -425,7 +438,7 @@ void DeckHud::drawPass(const Deck& deck, bool rows) {
         }
         if (b.uncapped || (b.caps && b.upright && b.hug == F_NONE)) {
             const ThemeAsset* theme = activeTheme();
-            if (theme->hasSlantCaps(leansBack())) {
+            if (!plainLean && theme->hasSlantCaps(leansBack())) {
                 // The frame stands in for the deck's panel, so at the panel's
                 // opacity: the box's own is the fallback art's
                 if (b.caps) addSlantFrame(*theme, x, y, w, h, PluginUtils::applyOpacity(color, bgOpacity));

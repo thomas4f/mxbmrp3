@@ -215,10 +215,9 @@ struct SettingsLayoutContext {
     // One flat rectangle in the given colour: the band's quads, a tile behind an
     // icon. Solid by definition (a fill level, a swatch), not a themed control.
     void addSolidQuad(float x, float y, float width, float height, unsigned long color);
-    // A SLIDER under a cycle row's value field (x..x+width on the row at rowY):
-    // a thin track along the foot of the row, the filled part and a knob, plus a
-    // SLIDER region over the field to click or drag. The arrows either side stay
-    // for single steps, which a short track cannot give over a wide range.
+    // A SLIDER under a number row's value (x..x+width on the row at rowY): a thin
+    // track along the foot of the row, the filled part and a knob, plus a SLIDER
+    // region over the field to click or drag.
     // A HUD's background Opacity (0-100%) and Scale (10-300%) rows: stepped
     // descriptors over its own getter/setter, so they draw as sliders. Every tab
     // that shows them comes through here (addStandardHudControls, Director).
@@ -248,34 +247,34 @@ struct SettingsLayoutContext {
                           const char* value, unsigned long valueColor,
                           int valueColumn = -1);
 
-    // An INLINE "< value >" cell at x on the current row: the arrows in the accent
-    // colour with a click region each (downType / upType, aimed at `target`), the
-    // value padded to `valueChars` between them. A disabled cell draws the arrows
-    // and value muted, with no click regions (the addCycleControl look); `muted`
-    // also mutes an enabled value (an Off toggle). Does NOT
-    // advance the row -- table rows put several side by side. Returns the index of
-    // the first region pushed, so a data-driven caller can stamp both arrows.
-    // The same cell over a shared descriptor (CYCLE_* / STEPPED_* regions), with
-    // the row's dropdown box or slider track over its value.
-    size_t addInlineCycleControl(float x, const char* value, int valueChars,
-                                 const SettingsHud::CycleControl& control,
-                                 BaseHud* target, bool enabled, const char* tooltipId);
-    size_t addInlineSteppedControl(float x, const char* value, int valueChars,
-                                   const SettingsHud::SteppedControl& control,
-                                   BaseHud* target, bool enabled, const char* tooltipId,
-                                   bool muted = false);
-    size_t addInlineCycle(float x, const char* value, int valueChars,
-                          SettingsHud::ClickRegion::Type downType,
-                          SettingsHud::ClickRegion::Type upType,
-                          BaseHud* target, bool enabled, bool muted = false);
+    // An INLINE cell at x on the current row: the value on the cell's value
+    // column (two cells in), padded to `valueChars`, and over it the cell's field
+    // -- a dropdown box (a named list) or a slider track (a bounded number) --
+    // running to the cell's right edge (fieldWidth). A disabled cell draws muted
+    // with no click region; `muted` also mutes an enabled value. Does NOT advance
+    // the row -- table rows put several side by side.
+    void addInlineCycleControl(float x, const char* value, int valueChars,
+                               const SettingsHud::CycleControl& control,
+                               bool enabled, const char* tooltipId);
+    void addInlineSteppedControl(float x, const char* value, int valueChars,
+                                 const SettingsHud::SteppedControl& control,
+                                 bool enabled, const char* tooltipId, bool muted = false);
+    // A table's on/off CELL: the tick box centred in the space a value cell takes
+    // (valueChars + 4), the whole cell one click. Does not advance.
+    void addInlineToggle(float x, int valueChars, const SettingsHud::CycleControl& control, bool enabled);
+    // A field's width for a value `valueChars` wide: from the value column to the
+    // cell's (or row's) right edge, the two cells past the value holding the
+    // dropdown's caret.
+    static constexpr float FIELD_EXTRA_CHARS = 2.0f;
+    float fieldWidth(int valueChars) const;
 
     // SIDE-BY-SIDE ROWS. Between beginColumns and endColumns, the next `items`
     // rows (addCycleControl / addSteppedControl / addToggleControl and everything
     // built on them) are laid out in `columns` columns of equal cells, filled
     // COLUMN by column: down the left, then down the right, so they are emitted in
-    // the order they are called. Each cell is "label  < value >" with the control
-    // `labelChars` characters in and the closing arrow on the cell's right edge, so
-    // a column's arrows line up -- across sections too, since every run but the
+    // the order they are called. Each cell is "label  field" with the control
+    // `labelChars` characters in and the field ending on the cell's right edge, so
+    // a column's fields line up -- across sections too, since every run but the
     // colour swatches takes the one default (a 15-character label, a 9-character
     // value); its tooltip region is marked with its cell, so
     // the hover band lights the cell rather than the row. The callers are
@@ -291,6 +290,15 @@ struct SettingsLayoutContext {
     // opens every tab and reads s_testColumnMiscounts.
     void beginColumns(int columns, int items, int labelChars = 16);
     void endColumns();
+    // A run of on/off tick boxes (addToggleControl), two to a row: the same two
+    // columns beginColumns(2, ...) lays choices out on, so the second box column
+    // starts where the second choice column does (desktop forms align peers on
+    // one left edge). A section
+    // opens with its boxes and keeps its choices (lists, sliders) below them, so
+    // the dropdown and slider rows read as the decisions. Same contract as beginColumns:
+    // `items` is the number of boxes; endColumns closes it.
+    static constexpr int TOGGLE_COLUMNS = 2;
+    void beginToggles(int items) { beginColumns(TOGGLE_COLUMNS, items, 0); }
 #if defined(MXBMRP3_TEST_BUILD)
     // Column runs that ended with a row count other than the one they declared,
     // since the last reset (MXBMRP3_Test_SettingsColumnMiscounts).
@@ -299,7 +307,7 @@ struct SettingsLayoutContext {
     // Full-width rows with a beginColumns run's label column: the controls start
     // where the run's do, and the value takes the rest of the row. For a row that
     // shares a section with cells (General's Controller under its switches), so
-    // the section's arrows stand in one column. 0 restores the standard column.
+    // the section's fields stand in one column. 0 restores the standard column.
     void setRowLabelChars(int labelChars);
     // Where cell `cellIndex` of `cellCount` starts on the row, and how many
     // characters wide each cell is.
@@ -314,12 +322,25 @@ struct SettingsLayoutContext {
     // grid for any Normal font. The text is cut to the field. `active` (a running
     // capture or edit) lights the box in the accent with a line under it, and
     // cursorColumn >= 0 draws a caret before that column. The box spans
-    // [x + 0.7 cell, x + fieldChars + 1 cells], so a field at controlX - one cell
-    // with valueChars + 1 characters lines up with a row's dropdown box. No click
-    // region: the caller owns it. box = false leaves out the idle tint, for a
-    // caller that draws its own box under the field (the Find box's card).
+    // [x + 0.7 cell, x + fieldChars + 1 + boxExtraChars cells]. No click region:
+    // the caller owns it. box = false leaves out the idle tint, for a caller that
+    // draws its own box under the field (the Find box's card).
     void addInputField(float x, int fieldChars, const char* text, unsigned long color,
-                       bool active = false, int cursorColumn = -1, bool box = true);
+                       bool active = false, int cursorColumn = -1, bool box = true,
+                       float boxExtraChars = 0.0f);
+    // A TEXT ROW: the label, then a typed field whose box spans a choice row's
+    // dropdown box, so the two read as one column. The caller formats what the
+    // field shows (`text`, `color`, the caret's `cursorColumn` while `editing`)
+    // and handles `regionType`, the field's click (start or commit typing).
+    // Advances one row, or in a beginColumns run to the next cell, whose field
+    // it then spans.
+    // !enabled: drawn as is but nothing to click (the row's tooltip stays), the
+    // field of a feature this machine cannot run (core/platform_caps.h).
+    void addTextField(const char* label, const char* text, unsigned long color, bool editing,
+                      int cursorColumn, SettingsHud::ClickRegion::Type regionType, const char* tooltipId,
+                      bool enabled = true);
+    // Characters a text row's field shows (its box is the dropdown box's).
+    int textFieldChars() const { return valueChars() + 1; }
 
     // Background for a button drawn INSIDE a tab's content: takes the theme's button
     // slices when there are any, a solid quad otherwise, and fills its row. `color`
@@ -378,18 +399,19 @@ struct SettingsLayoutContext {
     //
     // Both take the same width so neither reads as the default, which for a pair
     // where one is destructive is the point.
-    // A "label: url" row where only the URL is clickable and lights on hover.
+    // A LINK standing as a row, or as a cell of a beginColumns run: the URL at
+    // labelX, clickable and lit on hover. `name` is not drawn; it names the link
+    // in the outline (Find, the MXB-UI pages), so a bare URL still says what it
+    // opens.
     //
     // ONE OWNER for that styling and hit-testing (with addLinkCell, the About page's
-    // links): the web server's "live overlay at ..." line is a link the moment the
+    // links): the web server's live overlay address is a link the moment the
     // server is actually serving, and a second hand-rolled copy is how links would
     // drift into looking like different kinds of thing.
     //
-    // `prefix` is drawn muted at labelX and `url` in the accent colour after it;
-    // prefixChars fixes the column so a group of rows aligns. A disabled link is
-    // drawn muted with no region: the row keeps its place while what it points at
-    // is off, so the rows below it do not move.
-    void addLinkRow(const char* prefix, const char* url, int prefixChars,
+    // A disabled link is drawn muted with no region: the row keeps its place
+    // while what it points at is off, so the rows below it do not move.
+    void addLinkRow(const char* name, const char* url,
                     SettingsHud::ClickRegion::Type type, float fontScale = 0.9f,
                     bool enabled = true);
     // One link at x on the current row, styled and hit-tested like addLinkRow's
@@ -408,7 +430,9 @@ struct SettingsLayoutContext {
     // endScroll moves what was drawn into place, fades the rows on the edges,
     // draws the scrollbar and leaves the cursor under the view. One list open
     // at a time. scrollToHere() makes the row about to start the list's
-    // resting place (a toast's click, a Find landing).
+    // resting place (a toast's click, a Find landing); scrollIntoView(lines)
+    // moves the list only as far as it takes to show that row whole (the
+    // sidebar's open tab).
     void beginScroll(ScrollView::Id id, float viewLines);
     // FILL TO THE FOOTER: the list `listFill.list` opens `listFill.lines` taller than
     // it asks. Set by the drawing pass only, from planFilled; a measuring pass
@@ -428,6 +452,7 @@ struct SettingsLayoutContext {
     int listAtEnd() const;
     bool scrollRow(float lines = -1.0f);
     void scrollToHere();
+    void scrollIntoView(float lines);
     void endScroll();
     // A group's name INSIDE a list: one row in the heading face. Drawn in the
     // same row as the group's first entry, so a name never rests alone at the
@@ -450,9 +475,10 @@ struct SettingsLayoutContext {
     PlanButtonTerms bt{};
     // Close the final section's card; earlier ones close at the next header.
     void finishSections();
-    // A section with no heading, below the last one (the More tabs' Back): its
-    // own box, so it reads as under the content rather than part of it. The
-    // settings panel draws no card for it (SettingsHud::rebuildRenderData).
+    // A section with no heading, below the last one (a list of group cards, the
+    // Find results): its own box, so it reads as under the content rather than
+    // part of it. The settings panel draws no card for it where the list's cards
+    // are its art (SettingsHud::rebuildRenderData).
     void beginUntitledSection();
 
     // Add tab tooltip area (string sourced from TooltipManager)
@@ -461,50 +487,14 @@ struct SettingsLayoutContext {
     // The row-wide hover region for a labelled row (nothing when tooltipId is empty).
     void addRowTooltip(const char* label, const char* tooltipId);
 
-    // Add a cycle control with < value > pattern
-    // If enabled is false, no click regions are added and muted color is used
-    // If isOff is true, the value is muted (for "Off" state visual consistency)
-    // tooltipId is optional - if provided, a row-wide hover region is created
+    // A CHOICE ROW: the label, then the value in a dropdown box that lists every
+    // state the CycleControl names (nameOf; a descriptor without names is a test
+    // failure, see addChoiceField). A pick sets the state through the descriptor.
+    // If enabled is false the box is greyed and takes no click; isOff mutes the
+    // value (an "Off" state). tooltipId gives the row its hover region.
     // valueColor - 0 derives the value colour from enabled/isOff (the common
-    //   case); pass a colour for a control whose value carries a THIRD state the
-    //   primary/muted pair can't say, e.g. a live connection reading green
-    //   (Controller / Steam / Analytics). Arrows and label are unaffected.
-    void addCycleControl(
-        const char* label,
-        const char* value,
-        SettingsHud::ClickRegion::Type downType,
-        SettingsHud::ClickRegion::Type upType,
-        BaseHud* targetHud,
-        bool enabled = true,
-        bool isOff = false,
-        const char* tooltipId = nullptr,
-        unsigned long valueColor = 0
-    );
-
-    // Add a cycle control whose arrows carry a TYPED TARGET the click handler
-    // reads back out of ClickRegion::TargetPointer -- a FontCategory, a
-    // ColorSlot, a HotkeyAction. Same row as the plain overload, emitted through
-    // it and stamped afterwards (the shape the CycleControl/SteppedControl
-    // overloads already use), so a payload-carrying row cannot pick its own
-    // column geometry -- a hand-rolled "< value >" run gets its own value width
-    // and skips formatValue.
-    void addCycleControl(
-        const char* label,
-        const char* value,
-        SettingsHud::ClickRegion::Type downType,
-        SettingsHud::ClickRegion::Type upType,
-        const SettingsHud::ClickRegion::TargetPointer& payload,
-        const char* tooltipId = nullptr
-    );
-
-    // Add a cycle control whose arrows step a mod-N state through the shared
-    // data-driven cycle handler (ClickRegion::CYCLE_UP/CYCLE_DOWN + a
-    // CycleControl descriptor registered for this rebuild). Use this instead of
-    // a dedicated enum pair when the handler would be the plain archetype
-    // "value = (value ± 1) mod N; hud->setDataDirty(); setDataDirty();"
-    // (optionally with uniform postStep work). Cycles never hold-accelerate.
-    // tooltipOnArrows mirrors addSteppedControl: also stamp tooltipId onto the
-    // two arrow regions; pass false for controls whose arrows show no tooltip.
+    //   case); pass a colour for a value carrying a THIRD state the primary/muted
+    //   pair can't say. 0 cannot mean transparent: pass applyOpacity(c, 0) for that.
     void addCycleControl(
         const char* label,
         const char* value,
@@ -513,18 +503,12 @@ struct SettingsLayoutContext {
         bool enabled = true,
         bool isOff = false,
         const char* tooltipId = nullptr,
-        bool tooltipOnArrows = true,
         unsigned long valueColor = 0
     );
 
-    // Add a cycle control whose arrows step a numeric HUD member through the
-    // shared data-driven stepped handler (ClickRegion::STEPPED_UP/STEPPED_DOWN +
-    // a SteppedControl descriptor registered for this rebuild). Use this instead
-    // of a dedicated enum pair when the handler would be the plain archetype
-    // "value = applyAccelerated*(...); hud->setDataDirty(); setDataDirty();".
-    // Handlers with any other side effect keep their own enum pair.
-    // tooltipOnArrows: also stamp tooltipId onto the two arrow regions; pass
-    // false for controls whose arrows show no tooltip.
+    // A NUMBER ROW: the label, then the value over a slider track running to
+    // the row's right edge; a click or drag sets it within the SteppedControl's
+    // bounds and step (a duration included: its ends are the range's, clamped).
     void addSteppedControl(
         const char* label,
         const char* value,
@@ -532,12 +516,11 @@ struct SettingsLayoutContext {
         BaseHud* targetHud,
         bool enabled = true,
         bool isOff = false,
-        const char* tooltipId = nullptr,
-        bool tooltipOnArrows = true
+        const char* tooltipId = nullptr
     );
 
     // The freeze-duration row the Timing, Gap Bar, Lap Log and Pitboard tabs
-    // share: "Off" / "N s" on FreezeDuration's range and step, wrapping.
+    // share: "Off" / "N s" on FreezeDuration's range and step, as a slider.
     // allowOff=false is the Pitboard's At Splits hold, which starts at one step.
     // allowDefault adds "Default" one step below Off: General's Freeze
     // (FreezeDuration::FOLLOW_DEFAULT, hud_defaults.h).
@@ -558,33 +541,15 @@ struct SettingsLayoutContext {
     void addReferenceControl(const char* label, bool* followDefault, PbGapTracker::Ref* ref,
                              BaseHud* targetHud, const char* tooltipId, bool* enabled = nullptr);
 
-    // Add a toggle control with < On/Off > pattern
-    // Both arrows trigger the same toggle action
-    // tooltipId is optional - if provided, a row-wide hover region is created
-    // valueOverride - if provided, shows this text instead of "On"/"Off"
-    void addToggleControl(
-        const char* label,
-        bool isOn,
-        SettingsHud::ClickRegion::Type toggleType,
-        BaseHud* targetHud,
-        uint32_t* bitfield = nullptr,
-        uint32_t flag = 0,
-        bool enabled = true,
-        const char* tooltipId = nullptr,
-        const char* valueOverride = nullptr
-    );
-
-    // Overload for bool* toggle controls (e.g., LAP_LOG_GAP_ROW_TOGGLE)
-    void addToggleControl(
-        const char* label,
-        bool isOn,
-        SettingsHud::ClickRegion::Type toggleType,
-        BaseHud* targetHud,
-        bool* boolPtr,
-        bool enabled = true,
-        const char* tooltipId = nullptr,
-        const char* valueOverride = nullptr
-    );
+    // An on/off row: a tick box and the label, the whole cell one click. Every
+    // on/off in the menu is a two-state CycleControl (CycleControl::onOff and
+    // friends), flipped by applyToggleControl. tooltipId, if given, also creates the row-wide hover region.
+    // `status`, if given, is what the switch reports beyond on/off (Connected,
+    // Failed), written on the value column in `statusColor`, so a box reads
+    // "[x] Discord   Connected" -- the desktop shape for a switch with a state.
+    void addToggleControl(const char* label, const SettingsHud::CycleControl& control,
+                          bool enabled = true, const char* tooltipId = nullptr,
+                          const char* status = nullptr, unsigned long statusColor = 0);
 
     // Per-HUD panel-theme row (Default / None / <installed themes>). Shown in place
     // of the Texture row for HUDs that have no background texture variants.
@@ -608,10 +573,10 @@ struct SettingsLayoutContext {
     // What addSpacing() advances, for a block that has to be as tall as one.
     float spacingHeight() const;
 
-    // Width of a `< value >` row's VALUE field, in characters: whatever the row has
-    // left once the label column and the two arrow cells ("< " and " >") are paid,
-    // so the closing arrow lands on the row's right edge and every row's arrows sit
-    // in the same two columns. The usual label-left / control-right layout of
+    // Width of a row's VALUE, in characters: whatever the row has left once the
+    // label column, two cells of lead-in and the field's caret are paid
+    // (fieldWidth), so every row's field ends on the row's right edge and every
+    // row's value starts in the same column. The usual label-left / control-right layout of
     // settings menus; a fixed 10 stopped mid-row, cut longer values and left the
     // rest of the row empty. In CHARACTERS from the layout's own content ask, not
     // derived from a measured width, so it is the same on every theme and scale.
@@ -707,6 +672,7 @@ private:
     float charWidth() const;
 
     void placeCell();
+    float cellSpanWidth() const;   // the row's span, or the open column cell's
     int m_gridCols = 0;          // 0 = no run
     int m_gridRows = 0;
     int m_gridItem = 0;
@@ -723,8 +689,16 @@ private:
     // the overloads that know more about it (a named list, a toggle) to finish.
     int m_outlineRow = -1;
     void outlineChoice(const SettingsHud::CycleControl& control, int cycleIndex, const char* tooltipId);
-    void outlineToggle(const char* label, const char* shown, bool isOn, const char* tooltipId,
-                       bool enabled, int downRegion, int upRegion);
+
+    // The pieces every choice and number row is built from: the label and the
+    // value on the value column (a row, or a table cell), and a named list's box.
+    // addValueRow does not end the row: its caller draws the field on it first
+    // (in a column run, endRow moves controlX on to the next cell).
+    void addValueRow(const char* label, const char* value, bool enabled, bool isOff,
+                     const char* tooltipId, unsigned long valueColor = 0);
+    void addInlineValue(float x, const char* value, int valueChars, bool enabled, bool muted = false);
+    void addChoiceField(const SettingsHud::CycleControl& control, int cycleIndex, float x, float rowY,
+                        float width, bool enabled, const char* tooltipId);
 
     // The open list (beginScroll .. endScroll) and its open row.
     void closeScrollRow();
@@ -734,6 +708,7 @@ private:
     float m_lastListEndY = 0.0f;
     float m_scrollTop = 0.0f, m_scrollViewH = 0.0f, m_scrollOffset = 0.0f;
     float m_scrollRowRight = 0.0f, m_scrollJump = -1.0f;
+    float m_revealTop = -1.0f, m_revealLines = 0.0f;   // scrollIntoView's row; -1 = none
     bool m_scrollCull = true;
     bool m_scrollMoving = false;   // gliding or held: an edge row fades rather than vanishes
     bool m_rowOpen = false;

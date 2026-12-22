@@ -7,6 +7,7 @@
 #include "../diagnostics/logger.h"
 #include "plugin_constants.h"
 #include "thread_detach_grace.h"
+#include "thread_start.h"
 #include <algorithm>
 #include <chrono>
 
@@ -180,7 +181,7 @@ void XInputReader::startIoThread() {
     }
     m_ioFinished.store(false, std::memory_order_release);
     m_ioRun.store(true, std::memory_order_release);
-    m_ioThread = std::thread([this]() {
+    const bool started = ThreadStart::start(m_ioThread, "XInputReader", [this]() {
         // Top-level guard: an uncaught throw in a std::thread body calls
         // std::terminate() and takes the host game down with it.
         try {
@@ -196,6 +197,13 @@ void XInputReader::startIoThread() {
         // the final statement so no more of our (potentially-unmapped-soon) code runs.
         m_ioFinished.store(true, std::memory_order_release);
     });
+    if (!started) {
+        // No thread, so no controller: input reads stay at "not connected" and
+        // rumble posts go nowhere. See the header for why this must not throw.
+        m_ioRun.store(false, std::memory_order_release);
+        m_ioFinished.store(true, std::memory_order_release);
+        return;
+    }
     DEBUG_INFO("XInputReader: I/O thread started");
 }
 

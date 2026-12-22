@@ -18,6 +18,7 @@
 #include "doctest.h"
 #include "integration_main.h"
 #include "plugin_host.h"
+#include "../../../mxbmrp3/core/pixel_text.h"
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -148,8 +149,11 @@ TEST_CASE("map: world-ribbon cache is transparent across LOD + view-mode round-t
     // straddled the old clip edge now culls in one of the two ribbon passes. An
     // ODD delta can only be culling — a centerline-sample change moves both passes
     // together and is always even — so the ribbon geometry itself is untouched.
+    // The chequered start/finish took it to 559: ten strip squares beside the old
+    // arrow, plus the block-letter runs of the S1 and S2 labels (29 here; the
+    // holeshot is 0 = absent). Markers only, so the ribbon is untouched.
     // If a deliberate LOD/geometry change moves it, re-baseline this number.
-    CHECK(base.count == 520);
+    CHECK(base.count == 559);
 
     // --- Detail-LOD round-trip: forces the world cache to rebuild -------------
     // HIGH subdivides the ribbon more finely (strictly more quads), LOW less; on
@@ -252,6 +256,71 @@ TEST_CASE("map: a straight's pieces draw as one quad, covering the same area") {
     double pieceArea = 0.0, runArea = 0.0;
     CHECK(frame(0, pieceArea) == frame(1, runArea));
     Runs(1);
+    host.shutdown();
+}
+
+// Start/finish is a chequered strip behind its arrow, and every other marker
+// gets a block-letter label behind its arrow (S1, S2, HS) unless it would crowd
+// another marker (hud/track_marker_layout.h; the geometry is unit-tested in
+// test_track_marker_layout.cpp). Here the real map: a holeshot far from the
+// line draws its "HS"; moved to just past the line, the label goes and only
+// the label - the arrow stays, so the frame is short by exactly the runs of "HS".
+// And no marker piece is wound against the game's order, in any view.
+TEST_CASE("map: a holeshot crowding start/finish loses its label, not its arrow") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.startup("Z:\\tmp\\mxbmrp3-tests\\map-labels\\") >= 0);
+    auto MapVisible = host.sym<PFN_MapI>("MXBMRP3_Test_MapSetVisible");
+    auto MapRotate  = host.sym<PFN_MapI>("MXBMRP3_Test_MapSetRotate");
+    auto MapZoom    = host.sym<PFN_MapI>("MXBMRP3_Test_MapSetZoom");
+    auto MapStatsFn = host.sym<PFN_MapQuadStats>("MXBMRP3_Test_MapQuadStats");
+    REQUIRE(MapVisible); REQUIRE(MapRotate); REQUIRE(MapZoom); REQUIRE(MapStatsFn);
+
+    host.eventInit("PerfTrack", "Player");
+    host.raceEvent("PerfTrack");
+    host.session(6, 2);
+    host.addEntry(1, "Rider 1");
+    host.classify(6, 120000, { { .num = 1, .best = 90000, .gap = 0 } });
+    MapVisible(1);
+    MapRotate(0); MapZoom(0);
+    host.mapFlatOverview();
+
+    auto quadsWithHoleshotAt = [&](float metres) {
+        host.trackCenterline(circleTrack(), { 800.0f, 400.0f, 1200.0f, metres });
+        host.raceTrackPosition({ { .num = 1, .trackPos = 0.50f } });
+        host.draw();
+        double sx = 0, sy = 0; int bad = 0;
+        const int n = MapStatsFn(&sx, &sy, &bad);
+        CHECK(bad == 0);
+        return n;
+    };
+    int hsRuns = 0;
+    PixelText::forEachRun("HS", [&](int, int, int, int) { ++hsRuns; });
+
+    const int apart = quadsWithHoleshotAt(1000.0f);
+    const int crowded = quadsWithHoleshotAt(802.0f);   // 2 m past the line
+    INFO("apart=" << apart << " crowded=" << crowded << " HS runs=" << hsRuns);
+    CHECK(hsRuns > 0);
+    CHECK(apart - crowded == hsRuns);
+
+    // Every marker piece is wound as the game draws: it culls the other way, and
+    // our renderers don't, so a reversed arrow vanished in game while every
+    // screenshot and gate here still showed it. Each view, holeshot apart.
+    auto Reversed = host.sym<int (*)()>("MXBMRP3_Test_MapReversedQuads");
+    auto MapTilt  = host.sym<PFN_MapI>("MXBMRP3_Test_MapSetTilt");
+    REQUIRE(Reversed); REQUIRE(MapTilt);
+    quadsWithHoleshotAt(1000.0f);
+    for (int tilt : { 0, 30 }) {
+        for (int rotate : { 0, 1 }) {
+            for (int zoom : { 0, 1 }) {
+                MapTilt(tilt); MapRotate(rotate); MapZoom(zoom);
+                host.raceTrackPosition({ { .num = 1, .trackPos = 0.50f, .posX = 0.0f, .posZ = 0.0f, .yaw = 30.0f } });
+                host.draw();
+                INFO("tilt=" << tilt << " rotate=" << rotate << " zoom=" << zoom);
+                CHECK(Reversed() == 0);
+            }
+        }
+    }
     host.shutdown();
 }
 
@@ -892,7 +961,7 @@ TEST_CASE("map: in a race the leader's marker is the crown, in podium gold") {
     }
 }
 
-// The rider markers follow Live updates on Gaps+order, as Standings and the
+// The rider markers follow Live updates on, as Standings and the
 // Position widget do: the Map's, the Radar's, the Gap Bar's and the Dash Flat
 // map's position labels read the running order (RunningOrder::positionOf), and
 // the Map's and the Dash Flat map's crown the running order's leader, so a
@@ -901,7 +970,7 @@ TEST_CASE("map: in a race the leader's marker is the crown, in podium gold") {
 // official classification before (12 Dec playtest: "when passing someone their
 // icon on the map should change"). Fails if any of them goes back to it. Here,
 // beside the Map's own tests, as one pass drives all four.
-TEST_CASE("map: rider markers' labels and crown follow the live order with Live updates on Gaps+order") {
+TEST_CASE("map: rider markers' labels and crown follow the live order with Live updates on") {
     constexpr int RACE = 6, PLAYER = 10, BOB = 22, CARL = 33;
     constexpr unsigned long GOLD_BGR = 0x0000D7FFul;   // PodiumColors::GOLD, packed ABGR
     PluginHost host(dllPath());
@@ -909,7 +978,7 @@ TEST_CASE("map: rider markers' labels and crown follow the live order with Live 
     REQUIRE(host.hasStringRows());
     const char* save = "Z:\\tmp\\mxbmrp3-tests\\map_live_order\\";
     // The Dash on its Flat map page, which labels its markers as the Gap Bar does
-    host.writeSettingsFile(save, "[Settings]\nversion=11\n[General]\nliveUpdates=2\n"
+    host.writeSettingsFile(save, "[Settings]\nversion=11\n[General]\nliveUpdates=1\n"
                                  "[Messages]\ndashTried=1\n"
                                  "[MapHud]\nvisible=1\nlabelMode=BOTH\n"
                                  "[RadarHud]\nvisible=1\nradarMode=ON\nradarRange=50\nlabelMode=BOTH\n"

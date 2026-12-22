@@ -10,6 +10,7 @@
 #include "../core/color_config.h"
 #include "../core/asset_manager.h"
 #include "../core/tracked_riders_manager.h"
+#include "../core/travel_heading.h"
 #include "../diagnostics/logger.h"
 #include <cmath>
 #include <algorithm>
@@ -402,18 +403,21 @@ RadarHud::PlayerFrame RadarHud::findPlayerFrame(int displayRaceNum) const {
     // Pre-calculate player position for proximity arrows (needed even when radar is off)
     float playerX = localPlayer ? localPlayer->posX : 0.0f;
     float playerZ = localPlayer ? localPlayer->posZ : 0.0f;
+    // "Forward" = direction of TRAVEL, not chassis yaw (core/travel_heading.h).
+    float headingDeg = 0.0f;
     float cosYaw = 1.0f, sinYaw = 0.0f;
     if (localPlayer) {
-        float yawRad = localPlayer->yaw * DEG_TO_RAD;
-        cosYaw = std::cos(yawRad);
-        sinYaw = std::sin(yawRad);
+        headingDeg = DisplayHeading::getInstance().headingFor(localPlayer->raceNum, localPlayer->yaw);
+        float headingRad = headingDeg * DEG_TO_RAD;
+        cosYaw = std::cos(headingRad);
+        sinYaw = std::sin(headingRad);
     }
-    return { localPlayer, displayRaceNum, playerX, playerZ, cosYaw, sinYaw };
+    return { localPlayer, displayRaceNum, playerX, playerZ, cosYaw, sinYaw, headingDeg };
 }
 
 void RadarHud::computeSectorProximity(const PlayerFrame& pf, SectorProximity& out) const {
     const PluginData& pluginData = PluginData::getInstance();
-    const auto [localPlayer, displayRaceNum, playerX, playerZ, cosYaw, sinYaw] = pf;
+    const auto [localPlayer, displayRaceNum, playerX, playerZ, cosYaw, sinYaw, headingDeg] = pf;
     float (&sectionClosestDist)[NUM_SECTORS] = out.closestDist;
     bool (&sectionHasLapper)[NUM_SECTORS] = out.hasLapper;
     float (&sectionLapperDist)[NUM_SECTORS] = out.lapperDist;
@@ -594,7 +598,7 @@ void RadarHud::addProximitySectors(const SectorProximity& prox, const ProximityG
 // uniform, overridden by a flag marker) and label, faded by track separation.
 void RadarHud::addRiderMarkers(const PlayerFrame& pf, float centerX, float centerY, float radarRadius) {
     const PluginData& pluginData = PluginData::getInstance();
-    const auto [localPlayer, displayRaceNum, playerX, playerZ, cosYaw, sinYaw] = pf;
+    const auto [localPlayer, displayRaceNum, playerX, playerZ, cosYaw, sinYaw, headingDeg] = pf;
 
     for (const auto& pos : m_riderPositions) {
         if (pos.raceNum == displayRaceNum) continue;
@@ -635,7 +639,7 @@ void RadarHud::addRiderMarkers(const PlayerFrame& pf, float centerX, float cente
         float radarX = rotatedX / m_fRadarRangeMeters;
         float radarY = rotatedZ / m_fRadarRangeMeters;
 
-        float relativeYaw = pos.yaw - localPlayer->yaw;
+        float relativeYaw = pos.yaw - headingDeg;
         while (relativeYaw > 180.0f) relativeYaw -= 360.0f;
         while (relativeYaw < -180.0f) relativeYaw += 360.0f;
 

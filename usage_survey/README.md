@@ -216,6 +216,8 @@ these against [`crash_analysis/known_game_crashes.json`](../crash_analysis/known
 (the machine-readable crash registry) on `(game_build, offset)` and annotates matched crashes
 with their catalogued name + whether a workaround exists. When a new build is catalogued there,
 re-running this tool automatically classifies more of the crash tail.
+Full 16-frame stacks and crash timing come from the Errors API instead
+([`crash_analysis/README.md`](../crash_analysis/README.md#full-stacks-from-crash-reports-no-dump)).
 
 Crash stats are computed over plugin **1.27.5+ only** - the release that made crash telemetry
 fully instrumented: it added the faulting-thread backtrace and the access-violation type on top

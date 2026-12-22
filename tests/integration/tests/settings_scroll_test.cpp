@@ -29,7 +29,8 @@
 //     undrawn past the claim's deadline (the game's own menus, which make no
 //     plugin calls), and once the panel closes, every notch is the game's --
 //     and closing, Shutdown(), and an unload WITHOUT Shutdown() each give the
-//     window its own procedure back. The first attach asks for the pin.
+//     window its own procedure back. The first attach asks for the pin. The
+//     sidebar's Session list takes the wheel the same way.
 // Motion is Off in the test build, so every move lands on the next draw; the
 // glide itself is test_scroll_view.cpp's.
 // ============================================================================
@@ -52,6 +53,7 @@ constexpr int ACHIEVEMENTS = 2;     // ScrollView::ACHIEVEMENTS
 constexpr int FIND_RESULTS = 3;     // ScrollView::FIND_RESULTS
 constexpr int WIDGETS = 4;          // ScrollView::WIDGETS
 constexpr int DECKS = 6;            // ScrollView::DECKS
+constexpr int SIDEBAR = 7;          // ScrollView::SIDEBAR, the Session tabs
 
 void start(PluginHost& host, const char* dir) {
     REQUIRE(host.loaded());
@@ -436,6 +438,27 @@ TEST_CASE("settings scroll: the wheel steps the list under the cursor, and is th
     CHECK((host.wheelState() & 1) == 0);
     CHECK(PluginHost::gameOwnsWheelWindow());
     CHECK(PluginHost::wheelSend(-NOTCH) == game0 + 3);
+    host.injectMouse(false);
+    host.shutdown();
+}
+
+// The sidebar's Session list is a list like any other: the wheel over it moves
+// it, and leaves the content's list where it was.
+TEST_CASE("settings scroll: the wheel over the sidebar steps its Session list") {
+    PluginHost host(dllPath());
+    const PluginHost::ScrollView ach = startWheel(host, "Z:\\tmp\\mxbmrp3-tests\\settings_scroll_wheel_sidebar\\");
+    const PluginHost::ScrollView side = host.settingsScroll(SIDEBAR);
+    REQUIRE(side.laidOut);
+    REQUIRE(side.maxRest > 0.0f);
+    CHECK(side.x + side.w < ach.x);   // beside the content, not over it
+    const int game0 = PluginHost::wheelGameCount();
+    host.injectMouse(true, side.x + side.w * 0.5f, side.y + side.h * 0.5f, 0);
+    host.draw();
+    PluginHost::wheelSend(-NOTCH);
+    host.draw();
+    CHECK(host.settingsScroll(SIDEBAR).target > 0.0f);
+    CHECK(host.settingsScroll(ACHIEVEMENTS).target == doctest::Approx(0.0f));
+    CHECK(PluginHost::wheelGameCount() == game0);
     host.injectMouse(false);
     host.shutdown();
 }

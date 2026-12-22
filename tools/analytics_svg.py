@@ -490,13 +490,22 @@ def lines(title, x_labels, series, subtitle="", value_fmt=_fmt, width=760, heigh
     half = (plot_w / max(1, n - 1)) / 2 if n > 1 else plot_w / 2
     for g in gaps or ():
         i0, i1 = g[0], g[1]
-        label = g[2] if len(g) > 2 else "no data"
+        label = g[2] if len(g) > 2 else "not recorded"
         x0, x1 = px(i0) - half, px(i1) + half
-        parts.append('<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" class="gap"/>'.format(
-            x=x0, y=pad_t, w=max(1.0, x1 - x0), h=plot_h))
+        # The label rides the band as a hover title too: a band a day or two wide
+        # has no room for text, and unlabelled it read as a mystery stripe.
+        parts.append('<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{h}" class="gap">'
+                     '<title>{t}</title></rect>'.format(
+                         x=x0, y=pad_t, w=max(1.0, x1 - x0), h=plot_h, t=escape(label)))
         if x1 - x0 > 7 * len(label):
             parts.append('<text x="{x:.1f}" y="{y}" class="gaplbl" text-anchor="middle">{t}</text>'
                          .format(x=(x0 + x1) / 2, y=pad_t + 12, t=escape(label)))
+        elif x1 - x0 >= 12 and plot_h > 7 * len(label):
+            # Too narrow across, wide enough to read standing up (a week or two).
+            xm, ym = (x0 + x1) / 2 + 3.5, pad_t + 6
+            parts.append('<text x="{x:.1f}" y="{y}" class="gaplbl" text-anchor="end" '
+                         'transform="rotate(-90 {x:.1f} {y})">{t}</text>'
+                         .format(x=xm, y=ym, t=escape(label)))
 
     # RELEASE LINES through the plot, behind the series; their chips above it.
     for x, x0, w, row, label in chips:

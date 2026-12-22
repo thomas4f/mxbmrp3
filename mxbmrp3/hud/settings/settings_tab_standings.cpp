@@ -14,48 +14,6 @@
 #include <chrono>
 #include <string>
 
-// Static member function of SettingsHud - handles click events for Standings tab
-bool SettingsHud::handleClickTabStandings(const ClickRegion& region) {
-    StandingsHud* standingsHud = dynamic_cast<StandingsHud*>(region.targetHud);
-    if (!standingsHud) standingsHud = m_standings;
-
-    switch (region.type) {
-        // Gap column (Off/Player/Adjacent/All) is a data-driven CYCLE control
-        // now - registered in renderTabStandings via ctx.addCycleControl.
-
-        case ClickRegion::FILTER_DNS_TOGGLE:
-            {
-                PluginData& pd = PluginData::getInstance();
-                pd.setFilterDnsRiders(!pd.isFilterDnsRiders());
-                rebuildRenderData();
-            }
-            return true;
-
-        case ClickRegion::HEADERS_TOGGLE:
-            if (standingsHud) {
-                standingsHud->m_bShowHeaders = !standingsHud->m_bShowHeaders;
-                standingsHud->setDataDirty();
-                rebuildRenderData();
-            }
-            return true;
-
-        case ClickRegion::SESSION_INFO_TOGGLE:
-            if (standingsHud) {
-                standingsHud->m_bShowSessionInfo = !standingsHud->m_bShowSessionInfo;
-                standingsHud->setDataDirty();
-                rebuildRenderData();
-            }
-            return true;
-
-        // Colored moves / Rider name / Positions gained-lost are data-driven
-        // CYCLE controls now - registered in renderTabStandings via
-        // ctx.addCycleControl.
-
-        default:
-            return false;
-    }
-}
-
 // Static member function of SettingsHud - inherits friend access to StandingsHud
 BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
     StandingsHud* hud = ctx.parent->getStandingsHud();
@@ -68,7 +26,20 @@ BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
     ctx.addStandardHudControls(hud);
     // === LAYOUT SECTION ===
     ctx.addSectionHeading(TR("Layout"));
-    ctx.beginColumns(2, 7);   // side by side (beginColumns)
+    ctx.beginToggles(2);
+    // Colored moves: a row sliding to a new place (Motion on, Appearance) is
+    // tinted green or red for the place it gained or lost. Live updates moved
+    // to General, as the Position widget, the Dash and the decks follow it too.
+    ctx.addToggleControl(TR("Colored moves"), SettingsHud::CycleControl::boolMember(&hud->m_bColoredMoves, hud),
+        true, "standings.colored_moves");
+
+    // DNS filter toggle (global setting stored in PluginData)
+    PluginData& data = PluginData::getInstance();
+    ctx.addToggleControl(TR("Hide DNS riders"),
+        SettingsHud::CycleControl::onOff(&data, &PluginData::isFilterDnsRiders, &PluginData::setFilterDnsRiders),
+        true, "standings.filter_dns");
+    ctx.endColumns();
+    ctx.beginColumns(2, 5);   // side by side (beginColumns)
 
     // Show mode (Always / At laps / At splits) and its hold, as on the Pitboard tab
     static const char* const kShowModes[] = { N_("Always"), N_("At laps"), N_("At splits") };
@@ -81,13 +52,11 @@ BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
     ctx.addFreezeControl(TR("Freeze"), &hud->m_freezeDurationMs, false, hud,
         hud->m_showMode != StandingsHud::SHOW_ALWAYS, "standings.freeze");
 
-    // Row count: a plain +-2 clamped stepper with no hold acceleration (fixedInt),
-    // the same control the Charts tab builds. postStep keeps the pinned top-N no
-    // larger than the total rows shown. The arrows keep the "standings.rows"
-    // tooltip their old dedicated region type resolved to.
+    // Row count: a slider on a step of 2, the same control the Charts tab
+    // builds. postStep keeps the pinned top-N no larger than the total rows shown.
     char rowCountValue[8];
     snprintf(rowCountValue, sizeof(rowCountValue), "%d", hud->m_displayRowCount);
-    SettingsHud::SteppedControl rowsControl = SettingsHud::SteppedControl::fixedInt(
+    SettingsHud::SteppedControl rowsControl = SettingsHud::SteppedControl::intRange(
         &hud->m_displayRowCount, 2,
         StandingsHud::MIN_ROW_COUNT, StandingsHud::MAX_ROW_COUNT, hud);
     rowsControl.postStep = [hud]() {
@@ -102,9 +71,9 @@ BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
     char topPosValue[8];
     snprintf(topPosValue, sizeof(topPosValue), "%d", hud->m_topPositionsCount);
     ctx.addSteppedControl(TR("Top positions"), topPosValue,
-        SettingsHud::SteppedControl::fixedInt(&hud->m_topPositionsCount, 1, 0,
+        SettingsHud::SteppedControl::intRange(&hud->m_topPositionsCount, 1, 0,
             std::min(StandingsHud::MAX_TOP_POSITIONS, hud->m_displayRowCount), hud),
-        hud, true, false, "standings.top_positions", /*tooltipOnArrows=*/false);
+        hud, true, false, "standings.top_positions");
 
     // Gap reference toggle (Leader/Player/Auto) - muted when gap column is off
     {
@@ -139,59 +108,45 @@ BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
         ctx.addCycleControl(TR("Gap reference"), gapRefValue, gapRefCycle,
             hud, refRelevant, false, "standings.gap_reference");
     }
-
-    // Colored moves: a row sliding to a new place (Motion on, Appearance) is
-    // tinted green or red for the place it gained or lost. Live updates moved
-    // to General, as the Position widget, the Dash and the decks follow it too.
-    {
-        static const char* const kOnOff[] = { N_("Off"), N_("On") };
-        SettingsHud::CycleControl colored;
-        colored.count = 2;
-        colored.get = [hud]() { return hud->m_bColoredMoves ? 1 : 0; };
-        colored.set = [hud](int v) { hud->m_bColoredMoves = v != 0; };
-        colored.nameOf = [](int v) { return std::string(I18n::tr(kOnOff[v])); };
-        colored.dirtyHud = hud;
-        ctx.addCycleControl(TR("Colored moves"), hud->m_bColoredMoves ? TR("On") : TR("Off"), colored,
-            hud, true, !hud->m_bColoredMoves, "standings.colored_moves");
-    }
-
-    // DNS filter toggle (global setting stored in PluginData)
-    // nullptr for boolPtr: FILTER_DNS_TOGGLE click handler manages state directly.
-    ctx.addToggleControl(TR("Hide DNS riders"),
-        PluginData::getInstance().isFilterDnsRiders(),
-        SettingsHud::ClickRegion::FILTER_DNS_TOGGLE, hud,
-        static_cast<bool*>(nullptr), true,
-        "standings.filter_dns", nullptr);
     ctx.endColumns();
     // === CONTENT SECTION ===
     ctx.addSectionHeading(TR("Content"));
-    // Two columns, like Layout: the labels are kept to the cell's 15 characters.
-    ctx.beginColumns(2, 13);
+    // The columns' boxes first, then the columns that are a choice of mode, on
+    // the same two columns.
+    ctx.beginToggles(10);
 
     // Session-info row (live clock / leader laps / overtime label) below the title.
-    // nullptr boolPtr: SESSION_INFO_TOGGLE handler flips hud->m_bShowSessionInfo directly.
     ctx.addToggleControl(TR("Session info"),
-        hud->m_bShowSessionInfo,
-        SettingsHud::ClickRegion::SESSION_INFO_TOGGLE, hud,
-        static_cast<bool*>(nullptr), true,
-        "standings.session_info", nullptr);
+        SettingsHud::CycleControl::boolMember(&hud->m_bShowSessionInfo, hud),
+        true, "standings.session_info");
 
     // Column-header row labeling each enabled column.
-    // nullptr boolPtr: HEADERS_TOGGLE handler flips hud->m_bShowHeaders directly.
     ctx.addToggleControl(TR("Column headers"),
-        hud->m_bShowHeaders,
-        SettingsHud::ClickRegion::HEADERS_TOGGLE, hud,
-        static_cast<bool*>(nullptr), true,
-        "standings.headers", nullptr);
+        SettingsHud::CycleControl::boolMember(&hud->m_bShowHeaders, hud),
+        true, "standings.headers");
 
     // Column toggles - using addToggleControl with tooltips
-    ctx.addToggleControl(TR("Status icon"), (hud->m_enabledColumns & StandingsHud::COL_TRACKED) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, StandingsHud::COL_TRACKED, true,
-        "standings.col_tracked");
-    ctx.addToggleControl(TR("Position"), (hud->m_enabledColumns & StandingsHud::COL_POS) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, StandingsHud::COL_POS, true,
-        "standings.col_pos");
-    // Positions gained/lost mode cycle (Off < > Sector < > Lap < > Race). Labels name the
+    ctx.addToggleControl(TR("Status icon"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, StandingsHud::COL_TRACKED, hud), true, "standings.col_tracked");
+    ctx.addToggleControl(TR("Position"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, StandingsHud::COL_POS, hud), true, "standings.col_pos");
+    ctx.addToggleControl(TR("Race number"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, StandingsHud::COL_RACENUM, hud), true, "standings.col_racenum");
+    ctx.addToggleControl(TR("Class"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, StandingsHud::COL_CATEGORY, hud), true, "standings.col_category");
+    ctx.addToggleControl(TR("Bike model"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, StandingsHud::COL_BIKE, hud), true, "standings.col_bike");
+    ctx.addToggleControl(TR("Best lap time"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, StandingsHud::COL_BEST_LAP, hud), true, "standings.col_bestlap");
+    ctx.addToggleControl(TR("Last lap time"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, StandingsHud::COL_LAST_LAP, hud), true, "standings.col_lastlap");
+
+    ctx.addToggleControl(TR("Penalty"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, StandingsHud::COL_PENALTY, hud), true, "standings.col_penalty");
+    ctx.endColumns();
+
+    ctx.beginColumns(2, 3);
+    // Positions gained/lost mode list (Off / Sector / Lap / Race). Labels name the
     // scope the delta covers: RACE_START = the whole race, LAST_SF = the current lap,
     // LAST_SPLIT = the current sector. Bare nouns keep them parallel.
     {
@@ -222,11 +177,8 @@ BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
         posGainCycle.dirtyHud = hud;
         ctx.addCycleControl(TR("Gained/lost"), posGainValue, posGainCycle,
             hud, true, hud->m_posGainMode == StandingsHud::PosGainMode::OFF,
-            "standings.col_posgain", /*tooltipOnArrows=*/false);
+            "standings.col_posgain");
     }
-    ctx.addToggleControl(TR("Race number"), (hud->m_enabledColumns & StandingsHud::COL_RACENUM) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, StandingsHud::COL_RACENUM, true,
-        "standings.col_racenum");
     // Rider name mode (Off/Short/Long) - uses toggle with display value like gap scope
     {
         static const char* const kNameModes[] = { N_("Off"), N_("Short"), N_("Long") };
@@ -235,20 +187,7 @@ BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
             hud, true, hud->m_nameMode == StandingsHud::NameMode::OFF,
             "standings.col_name");
     }
-    ctx.addToggleControl(TR("Class"), (hud->m_enabledColumns & StandingsHud::COL_CATEGORY) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, StandingsHud::COL_CATEGORY, true,
-        "standings.col_category");
-    ctx.addToggleControl(TR("Bike model"), (hud->m_enabledColumns & StandingsHud::COL_BIKE) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, StandingsHud::COL_BIKE, true,
-        "standings.col_bike");
-    ctx.addToggleControl(TR("Best lap time"), (hud->m_enabledColumns & StandingsHud::COL_BEST_LAP) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, StandingsHud::COL_BEST_LAP, true,
-        "standings.col_bestlap");
-    ctx.addToggleControl(TR("Last lap time"), (hud->m_enabledColumns & StandingsHud::COL_LAST_LAP) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, StandingsHud::COL_LAST_LAP, true,
-        "standings.col_lastlap");
-
-    // Gap mode cycle (Off < > Player < > Adjacent < > All)
+    // Gap mode list (Off / Player / Adjacent / All)
     {
         static const char* const kGapModes[] = { N_("Off"), N_("Player"), N_("Adjacent"), N_("All") };
         // One name per mode, so a new mode trips here instead of drawing blank.
@@ -262,10 +201,6 @@ BaseHud* SettingsHud::renderTabStandings(SettingsLayoutContext& ctx) {
                 static_cast<int>(StandingsHud::GapMode::COUNT), hud, kGapModes),
             hud, true, isOff, "standings.gap_mode");
     }
-
-    ctx.addToggleControl(TR("Penalty"), (hud->m_enabledColumns & StandingsHud::COL_PENALTY) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, StandingsHud::COL_PENALTY, true,
-        "standings.col_penalty");
     ctx.endColumns();
 
     return hud;

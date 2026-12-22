@@ -74,6 +74,7 @@ if(NOT MXBMRP3_TEST_BUILD)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_gl.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_packs.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_settings_columns.cpp)
+    list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_settings_tabs.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_title_art.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_stack.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_clip.cpp)
@@ -97,6 +98,7 @@ if(NOT MXBMRP3_TEST_BUILD)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_scroll.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_toggle_strip.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_perf.cpp)
+    list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_presets.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_gl_render_probe.cpp)
 else()
     # GAME_HAS_DISCORD is 0 under MXBMRP3_TEST_BUILD, so every call compiles out
@@ -365,6 +367,43 @@ function(mxb_add_plugin NAME GAME_DEF API_TU)
             PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
     endif()
 endfunction()
+
+if(EMSCRIPTEN)
+    # The browser build (wasm/README.md): the same sources, MX Bikes only, as a
+    # static library that wasm/CMakeLists.txt links into one WebAssembly module
+    # with the harness that drives it. A TEST build, for the same reason the
+    # mingw one is: PluginHost reaches the plugin through the MXBMRP3_Test_*
+    # hooks (the mouse, presets, the lap timer's clock).
+    #
+    # Windows comes from wasm/shim (calls compile and fail, so each Windows-only
+    # service switches itself off); the MSVC CRT spellings from the forced
+    # wasm/prelude.h. The one file swapped out is the crash handler: SEH and
+    # minidumps end to end; wasm/render.cpp and render_webgl.cpp are added, the
+    # plugin-side half of the page (one frame through WebGL2 or the software
+    # renderer). -fwasm-exceptions because
+    # the plugin catches library throws at every boundary and std::thread throws
+    # when it cannot start one - which is how the background workers stay off.
+    #
+    # No warning bar: the mingw cross-build holds -Werror over the same sources,
+    # and clang's set differs, so a second bar would only report the shims.
+    list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/crash_handler.cpp)
+    add_library(mxbmrp3_wasm STATIC ${MXB_SOURCES} ${MXB_MINIZ}
+                ${MXB_SRC}/vendor/piboso/mxb_api.cpp
+                ${CMAKE_SOURCE_DIR}/wasm/crash_handler.cpp
+                ${CMAKE_SOURCE_DIR}/wasm/render.cpp
+                ${CMAKE_SOURCE_DIR}/wasm/render_webgl.cpp)
+    add_dependencies(mxbmrp3_wasm mxbmrp3_stamp_version)
+    set_target_properties(mxbmrp3_wasm PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    target_include_directories(mxbmrp3_wasm PRIVATE ${MXB_SRC} ${CMAKE_SOURCE_DIR}/wasm/shim)
+    target_compile_definitions(mxbmrp3_wasm PRIVATE
+        GAME_MXBIKES NOMINMAX WIN32_LEAN_AND_MEAN
+        NDEBUG MXBMRP3_TEST_BUILD MXBMRP3_ALLOW_NO_ANALYTICS
+        "MXB_REPO_DATA_DIR=\"/plugins/mxbmrp3_data\"")
+    target_compile_options(mxbmrp3_wasm PRIVATE
+        -O2 -fwasm-exceptions -w
+        $<$<COMPILE_LANGUAGE:CXX>:-include ${CMAKE_SOURCE_DIR}/wasm/prelude.h>)
+    return()
+endif()
 
 if(MXBMRP3_TEST_BUILD)
     # One target per game, built as the harness expects to find it. Analytics

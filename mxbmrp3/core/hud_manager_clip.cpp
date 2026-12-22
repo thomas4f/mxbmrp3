@@ -90,7 +90,7 @@ void HudManager::recordClips(SurfaceLayers& layers, const BaseHud& hud, size_t q
         float dy = 0.0f;
         if (f) {
             if (f->moving()) dy += f->dy;
-            // The settings tab body's own fade moves the lists inside it.
+            // A HUD's marked sub-range moves the lists inside it with its own fade.
             if (f->partMoving() && hud.m_motionPartQuadFirst >= 0 && m.q0 >= hud.m_motionPartQuadFirst &&
                 m.q0 < hud.m_motionPartQuadEnd)
                 dy += f->partDy;

@@ -75,6 +75,28 @@ TEST_CASE("deck formats: a live delta is signed hundredths, INT_MIN included") {
     CHECK(std::string(buf) == "1:02.4");
 }
 
+// A rider's live gap in tenths: the hundredth cut, never rounded, so the figure
+// is the start of the full one the row freezes on, and the one figure left off
+// is reported for the deck to keep its room (the shown figures stay put)
+TEST_CASE("deck formats: a live gap in tenths is the start of the hundredths one") {
+    char buf[32];
+    char full[32];
+    for (int ms : { 1239, -1299, 50, -50, 0, 59999 }) {
+        CHECK(DeckFormat::formatDeltaTenths(buf, sizeof(buf), ms) == 1);
+        DeckFormat::formatDelta(full, sizeof(full), ms);
+        INFO(ms << ": " << buf << " vs " << full);
+        CHECK(std::string(full).rfind(buf, 0) == 0);
+        CHECK(std::string(buf).size() + 1 == std::string(full).size());
+    }
+    DeckFormat::formatDeltaTenths(buf, sizeof(buf), -1299);
+    CHECK(std::string(buf) == "-1.2");   // cut: not "-1.3"
+    // From a minute on the hundredths form is in tenths already: nothing left off
+    CHECK(DeckFormat::formatDeltaTenths(buf, sizeof(buf), 62480) == 0);
+    CHECK(std::string(buf) == "+1:02.4");
+    CHECK(DeckFormat::formatDeltaTenths(buf, sizeof(buf), INT_MIN) == 0);
+    CHECK(std::string(buf) == "-9:59.9");
+}
+
 // The decks' clamp01 is Motion's (one name, one meaning): a NaN reads 0 rather
 // than slipping both compares and reaching a meter.
 TEST_CASE("deck formats: clamp01 is Motion's, NaN reading 0") {
@@ -83,4 +105,21 @@ TEST_CASE("deck formats: clamp01 is Motion's, NaN reading 0") {
     CHECK(DeckFormat::clamp01(-0.5f) == 0.0f);
     CHECK(DeckFormat::clamp01(0.25f) == 0.25f);
     CHECK(DeckFormat::clamp01(std::numeric_limits<float>::infinity()) == 1.0f);
+}
+
+// A gauge's angle and timers are printed rounded ("13" for 12.7, "1.0 s" for
+// 0.97), so its picture key must change where the printed number does: a floored
+// key held "12" on screen up to 13.0, kept "0" lit-less up to 1.0 (deck_hud_test
+// pins the rest edge), and could leave a stopped timer a tenth short.
+TEST_CASE("deck format: roundedKey changes exactly where a rounded number does") {
+    CHECK(DeckFormat::roundedKey(0.4f) == 0);
+    CHECK(DeckFormat::roundedKey(0.6f) == 1);
+    CHECK(DeckFormat::roundedKey(12.4f) == 12);
+    CHECK(DeckFormat::roundedKey(12.7f) == 13);
+    CHECK(DeckFormat::roundedKey(-0.4f) == 0);
+    CHECK(DeckFormat::roundedKey(-0.6f) == -1);
+    CHECK(DeckFormat::roundedKey(std::nanf("")) == 0);
+    CHECK(DeckFormat::roundedKey(INFINITY) == 0);
+    CHECK(DeckFormat::roundedKey(0.97f, 0.1f) == 10);   // "1.0 s", as formatSeconds prints it
+    CHECK(DeckFormat::roundedKey(0.94f, 0.1f) == 9);    // "0.9 s"
 }

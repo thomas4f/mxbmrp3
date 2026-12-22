@@ -1065,7 +1065,7 @@ void SettingsManager::testMaxAllHudSettings(HudManager& hudManager) {
     {   // Standings: all 10 columns, max rows, long names, all gaps + posgain + colored moves, live order.
         // Motion on (players' default; the test build defaults it off) so the rows slide.
         StandingsHud& h = hudManager.getStandingsHud();
-        UiConfig::getInstance().setLiveUpdates(LiveUpdates::BOTH);
+        UiConfig::getInstance().setLiveUpdates(true);
         UiConfig::getInstance().setMotion(Motion::Level::SUBTLE);
         h.m_enabledColumns = 0x3FF;
         h.m_displayRowCount = 50;

@@ -68,7 +68,154 @@ const std::string& StatsManager::getFilePath() const {
     return m_cachedFilePath;
 }
 
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
+namespace {
+
+// The "global" block: counters the prestige trade resets.
+void readGlobalStats(const nlohmann::json& g, GlobalStats& out) {
+    out.raceCount = (std::max)(g.value("raceCount", 0), 0);
+    out.firstPositions = (std::max)(g.value("firstPositions", 0), 0);
+    out.secondPositions = (std::max)(g.value("secondPositions", 0), 0);
+    out.thirdPositions = (std::max)(g.value("thirdPositions", 0), 0);
+    out.fastestLapCount = (std::max)(g.value("fastestLapCount", 0), 0);
+    out.penaltyTimeMs = (std::max)(g.value("penaltyTimeMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
+    out.breakoutHighScore = (std::max)(g.value("breakoutHighScore", 0), 0);
+    out.crashTally = (std::max)(g.value("crashTally", 0), 0);
+    out.cleanRaceCount = (std::max)(g.value("cleanRaceCount", 0), 0);
+    out.pbCount = (std::max)(g.value("pbCount", 0), 0);
+    out.rainRaceCount = (std::max)(g.value("rainRaceCount", 0), 0);
+    out.bigGridRaceCount = (std::max)(g.value("bigGridRaceCount", 0), 0);
+    out.maxSessionDistanceM = (std::max)(finiteOrZero(g.value("maxSessionDistanceM", 0.0)), 0.0);
+    out.penaltyFreeStreak = (std::max)(g.value("penaltyFreeStreak", 0), 0);
+    out.bestPenaltyFreeStreak = (std::max)(g.value("bestPenaltyFreeStreak", 0), out.penaltyFreeStreak);
+    out.pbLeaps = (std::max)(g.value("pbLeaps", 0), 0);
+}
+
+// Lifetime FMX totals (motorbike games; absent on a kart's file).
+void readFmxLifetime(const nlohmann::json& f, FmxLifetimeStats& out) {
+    out.tricksLanded = (std::max)(f.value("tricksLanded", 0), 0);
+    out.totalScore = (std::max)(f.value("totalScore", static_cast<int64_t>(0)), static_cast<int64_t>(0));
+    out.backflips = (std::max)(f.value("backflips", 0), 0);
+    out.frontflips = (std::max)(f.value("frontflips", 0), 0);
+    out.whips = (std::max)(f.value("whips", 0), 0);
+    out.scrubs = (std::max)(f.value("scrubs", 0), 0);
+    out.oppos = (std::max)(f.value("oppos", 0), 0);
+    out.turnDowns = (std::max)(f.value("turnDowns", 0), 0);
+    out.endos = (std::max)(f.value("endos", 0), 0);
+    out.longestWheelieSec = static_cast<float>((std::max)(finiteOrZero(f.value("longestWheelieSec", 0.0)), 0.0));
+    out.longestEndoSec = static_cast<float>((std::max)(finiteOrZero(f.value("longestEndoSec", 0.0)), 0.0));
+    out.wheelieDistanceM = (std::max)(finiteOrZero(f.value("wheelieDistanceM", 0.0)), 0.0);
+    out.bestChainScore = (std::max)(f.value("bestChainScore", 0), 0);
+    if (f.contains("kinds") && f["kinds"].is_array()) {
+        for (const auto& k : f["kinds"]) {
+            if (k.is_string()) out.kinds.insert(k.get<std::string>());
+        }
+    }
+}
+
+TrackBikeStats readTrackBikeStats(const nlohmann::json& tbJson) {
+    TrackBikeStats stats;
+    stats.validLaps = (std::max)(tbJson.value("validLaps", 0), 0);
+    stats.totalLapTimeMs = (std::max)(tbJson.value("totalLapTimeMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
+    // Sentinel -1 = no data; clamp invalid negatives to -1
+    stats.bestLapTimeMs = (std::max)(tbJson.value("bestLapTimeMs", -1), -1);
+    stats.bestSector1Ms = (std::max)(tbJson.value("bestSector1Ms", -1), -1);
+    stats.bestSector2Ms = (std::max)(tbJson.value("bestSector2Ms", -1), -1);
+    stats.bestSector3Ms = (std::max)(tbJson.value("bestSector3Ms", -1), -1);
+    stats.bestSector4Ms = (std::max)(tbJson.value("bestSector4Ms", -1), -1);
+    stats.totalTimeOnTrackMs = (std::max)(tbJson.value("totalTimeOnTrackMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
+    stats.totalDistanceM = (std::max)(finiteOrZero(tbJson.value("totalDistanceM", 0.0)), 0.0);
+    stats.crashCount = (std::max)(tbJson.value("crashCount", 0), 0);
+    stats.races = (std::max)(tbJson.value("races", 0), 0);
+    stats.wins = (std::max)(tbJson.value("wins", 0), 0);
+    stats.podiums = (std::max)(tbJson.value("podiums", 0), 0);
+    stats.gearShiftCount = (std::max)(tbJson.value("gearShiftCount", 0), 0);
+    stats.penaltyCount = (std::max)(tbJson.value("penaltyCount", 0), 0);
+    stats.penaltyTimeMs = (std::max)(tbJson.value("penaltyTimeMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
+    stats.topSpeedMs = static_cast<float>((std::max)(finiteOrZero(tbJson.value("topSpeedMs", 0.0)), 0.0));
+    stats.firstSessionTimestamp = tbJson.value("firstSession", static_cast<std::time_t>(0));
+    stats.lastSessionTimestamp = tbJson.value("lastSession", static_cast<std::time_t>(0));
+    return stats;
+}
+
+StatsPersonalBestData readPersonalBest(const nlohmann::json& pbJson) {
+    StatsPersonalBestData pb;
+    pb.lapTime = (std::max)(pbJson.value("lapTime", -1), -1);
+    pb.sector1 = (std::max)(pbJson.value("sector1", -1), -1);
+    pb.sector2 = (std::max)(pbJson.value("sector2", -1), -1);
+    pb.sector3 = (std::max)(pbJson.value("sector3", -1), -1);
+    pb.sector4 = (std::max)(pbJson.value("sector4", -1), -1);
+    pb.setupName = pbJson.value("setupName", "");
+    pb.conditions = (std::max)(pbJson.value("conditions", -1), -1);
+    pb.timestamp = pbJson.value("timestamp", static_cast<std::time_t>(0));
+    return pb;
+}
+
+void readAchievements(const nlohmann::json& a, AchievementManager& achievements) {
+    if (a.contains("counters") && a["counters"].is_object()) {
+        achievements.setConfigReloads((std::max)(a["counters"].value("configReloads", 0), 0));
+    }
+    if (a.contains("unlocked") && a["unlocked"].is_object()) {
+        for (auto& [id, stateJson] : a["unlocked"].items()) {
+            if (!stateJson.is_object()) continue;
+            achievements.restore(id.c_str(), stateJson.value("tier", 0), stateJson.value("halfway", 0));
+        }
+    }
+}
+
+void readExploration(const nlohmann::json& ex, ExplorationStats& out) {
+    for (const Exploration::SignalInfo& si : Exploration::kSignals) {
+        if (!ex.contains(si.key) || !ex[si.key].is_number()) continue;
+        out.restoreValue(static_cast<int>(si.signal),
+                                   (std::max)(finiteOrZero(ex[si.key].get<double>()), 0.0));
+    }
+    for (int which = 0; which < ExplorationStats::NAME_SET_COUNT; ++which) {
+        const char* key = ExplorationStats::kNameSets[which];
+        if (!ex.contains(key) || !ex[key].is_array()) continue;
+        for (const auto& n : ex[key]) {
+            if (n.is_string()) out.restoreName(which, n.get<std::string>());
+        }
+    }
+    out.restoreScalars(ex.value("firstRunDate", ""), ex.value("lastDay", 0),
+                                 ex.value("crashDumpsSeen", 0), (std::max)(ex.value("dayStreak", 0), 0),
+                                 ex.value("rideDay", 0),
+                                 finiteOrZero(ex.value("todayRideSec", 0.0)),
+                                 finiteOrZero(ex.value("crashFreeSec", 0.0)));
+}
+
+void readCalendar(const nlohmann::json& calendar, ExplorationStats& exploration) {
+    for (auto& [yearKey, cj] : calendar.items()) {
+        int year = 0;
+        try { year = std::stoi(yearKey); } catch (const std::exception&) { continue; }
+        if (year < 1 || !cj.is_object()) continue;
+        RideCalendarYear y;
+        auto readSecs = [&](const char* key, auto& out) {
+            if (!cj.contains(key) || !cj[key].is_array() || cj[key].size() != out.size()) return;
+            for (size_t i = 0; i < out.size(); ++i) {
+                const auto& v = cj[key][i];
+                const double d = v.is_number() ? finiteOrZero(v.get<double>()) : 0.0;
+                out[i] = d <= 0.0 ? 0u : d >= 4294967295.0 ? UINT32_MAX : static_cast<uint32_t>(d);
+            }
+        };
+        readSecs("monthSec", y.monthSec);
+        readSecs("hourSec", y.hourSec);
+        if (cj.contains("days") && cj["days"].is_string()) RideCalendar::daysFromHex(cj["days"].get<std::string>(), y);
+        exploration.restoreCalendarYear(year, y);
+    }
+}
+
+void readYearStarts(const nlohmann::json& yearStart, std::map<int, Brapped::YearStart>& out) {
+    for (auto& [yearKey, copyJson] : yearStart.items()) {
+        int year = 0;
+        try { year = std::stoi(yearKey); } catch (const std::exception&) { continue; }
+        Brapped::YearStart ys;
+        if (year > 1970 && year < 10000 && Brapped::fromJsonText(copyJson.dump(), ys)) {
+            out[year] = ys;
+        }
+    }
+}
+
+}  // namespace
+
 void StatsManager::load(const char* savePath) {
     m_savePath = savePath ? savePath : "";
     m_cachedFilePath.clear();
@@ -110,6 +257,23 @@ void StatsManager::load(const char* savePath) {
         return;
     }
 
+    // A file that does not parse starts the session fresh (keepUnreadableFile).
+    auto startFresh = [&]() {
+        m_loadUnreadable = true;
+        keepUnreadableFile(filePath);
+        m_trackBikeStats.clear();
+        m_personalBests.clear();
+        m_bikeOdometers.clear();
+        m_bikeCategories.clear();
+        m_globalStats = GlobalStats();
+        m_fmx = FmxLifetimeStats();
+        m_exploration.clear();
+        m_yearStarts.clear();
+        m_brappedAnnounced = 0;
+        m_brappedQuizAsked = 0;
+        achievements.clearStates();
+    };
+
     try {
         nlohmann::json j;
         file >> j;
@@ -138,46 +302,12 @@ void StatsManager::load(const char* savePath) {
 
         // Parse global stats
         if (j.contains("global") && j["global"].is_object()) {
-            const auto& g = j["global"];
-            m_globalStats.raceCount = (std::max)(g.value("raceCount", 0), 0);
-            m_globalStats.firstPositions = (std::max)(g.value("firstPositions", 0), 0);
-            m_globalStats.secondPositions = (std::max)(g.value("secondPositions", 0), 0);
-            m_globalStats.thirdPositions = (std::max)(g.value("thirdPositions", 0), 0);
-            m_globalStats.fastestLapCount = (std::max)(g.value("fastestLapCount", 0), 0);
-            m_globalStats.penaltyTimeMs = (std::max)(g.value("penaltyTimeMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
-            m_globalStats.breakoutHighScore = (std::max)(g.value("breakoutHighScore", 0), 0);
-            m_globalStats.crashTally = (std::max)(g.value("crashTally", 0), 0);
-            m_globalStats.cleanRaceCount = (std::max)(g.value("cleanRaceCount", 0), 0);
-            m_globalStats.pbCount = (std::max)(g.value("pbCount", 0), 0);
-            m_globalStats.rainRaceCount = (std::max)(g.value("rainRaceCount", 0), 0);
-            m_globalStats.bigGridRaceCount = (std::max)(g.value("bigGridRaceCount", 0), 0);
-            m_globalStats.maxSessionDistanceM = (std::max)(finiteOrZero(g.value("maxSessionDistanceM", 0.0)), 0.0);
-            m_globalStats.penaltyFreeStreak = (std::max)(g.value("penaltyFreeStreak", 0), 0);
-            m_globalStats.bestPenaltyFreeStreak = (std::max)(g.value("bestPenaltyFreeStreak", 0), m_globalStats.penaltyFreeStreak);
-            m_globalStats.pbLeaps = (std::max)(g.value("pbLeaps", 0), 0);
+            readGlobalStats(j["global"], m_globalStats);
         }
 
         // Lifetime FMX totals (motorbike games; absent on a kart's file).
         if (j.contains("fmx") && j["fmx"].is_object()) {
-            const auto& f = j["fmx"];
-            m_fmx.tricksLanded = (std::max)(f.value("tricksLanded", 0), 0);
-            m_fmx.totalScore = (std::max)(f.value("totalScore", static_cast<int64_t>(0)), static_cast<int64_t>(0));
-            m_fmx.backflips = (std::max)(f.value("backflips", 0), 0);
-            m_fmx.frontflips = (std::max)(f.value("frontflips", 0), 0);
-            m_fmx.whips = (std::max)(f.value("whips", 0), 0);
-            m_fmx.scrubs = (std::max)(f.value("scrubs", 0), 0);
-            m_fmx.oppos = (std::max)(f.value("oppos", 0), 0);
-            m_fmx.turnDowns = (std::max)(f.value("turnDowns", 0), 0);
-            m_fmx.endos = (std::max)(f.value("endos", 0), 0);
-            m_fmx.longestWheelieSec = static_cast<float>((std::max)(finiteOrZero(f.value("longestWheelieSec", 0.0)), 0.0));
-            m_fmx.longestEndoSec = static_cast<float>((std::max)(finiteOrZero(f.value("longestEndoSec", 0.0)), 0.0));
-            m_fmx.wheelieDistanceM = (std::max)(finiteOrZero(f.value("wheelieDistanceM", 0.0)), 0.0);
-            m_fmx.bestChainScore = (std::max)(f.value("bestChainScore", 0), 0);
-            if (f.contains("kinds") && f["kinds"].is_array()) {
-                for (const auto& k : f["kinds"]) {
-                    if (k.is_string()) m_fmx.kinds.insert(k.get<std::string>());
-                }
-            }
+            readFmxLifetime(j["fmx"], m_fmx);
         }
 
         // Parse bike odometers
@@ -192,41 +322,11 @@ void StatsManager::load(const char* savePath) {
         // Parse track+bike stats
         if (j.contains("trackBike") && j["trackBike"].is_object()) {
             for (auto& [key, tbJson] : j["trackBike"].items()) {
-                TrackBikeStats stats;
-                stats.validLaps = (std::max)(tbJson.value("validLaps", 0), 0);
-                stats.totalLapTimeMs = (std::max)(tbJson.value("totalLapTimeMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
-                // Sentinel -1 = no data; clamp invalid negatives to -1
-                stats.bestLapTimeMs = (std::max)(tbJson.value("bestLapTimeMs", -1), -1);
-                stats.bestSector1Ms = (std::max)(tbJson.value("bestSector1Ms", -1), -1);
-                stats.bestSector2Ms = (std::max)(tbJson.value("bestSector2Ms", -1), -1);
-                stats.bestSector3Ms = (std::max)(tbJson.value("bestSector3Ms", -1), -1);
-                stats.bestSector4Ms = (std::max)(tbJson.value("bestSector4Ms", -1), -1);
-                stats.totalTimeOnTrackMs = (std::max)(tbJson.value("totalTimeOnTrackMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
-                stats.totalDistanceM = (std::max)(finiteOrZero(tbJson.value("totalDistanceM", 0.0)), 0.0);
-                stats.crashCount = (std::max)(tbJson.value("crashCount", 0), 0);
-                stats.races = (std::max)(tbJson.value("races", 0), 0);
-                stats.wins = (std::max)(tbJson.value("wins", 0), 0);
-                stats.podiums = (std::max)(tbJson.value("podiums", 0), 0);
-                stats.gearShiftCount = (std::max)(tbJson.value("gearShiftCount", 0), 0);
-                stats.penaltyCount = (std::max)(tbJson.value("penaltyCount", 0), 0);
-                stats.penaltyTimeMs = (std::max)(tbJson.value("penaltyTimeMs", static_cast<int64_t>(0)), static_cast<int64_t>(0));
-                stats.topSpeedMs = static_cast<float>((std::max)(finiteOrZero(tbJson.value("topSpeedMs", 0.0)), 0.0));
-                stats.firstSessionTimestamp = tbJson.value("firstSession", static_cast<std::time_t>(0));
-                stats.lastSessionTimestamp = tbJson.value("lastSession", static_cast<std::time_t>(0));
-                m_trackBikeStats[key] = stats;
+                m_trackBikeStats[key] = readTrackBikeStats(tbJson);
 
                 // Parse nested personal best
                 if (tbJson.contains("personalBest") && tbJson["personalBest"].is_object()) {
-                    const auto& pbJson = tbJson["personalBest"];
-                    StatsPersonalBestData pb;
-                    pb.lapTime = (std::max)(pbJson.value("lapTime", -1), -1);
-                    pb.sector1 = (std::max)(pbJson.value("sector1", -1), -1);
-                    pb.sector2 = (std::max)(pbJson.value("sector2", -1), -1);
-                    pb.sector3 = (std::max)(pbJson.value("sector3", -1), -1);
-                    pb.sector4 = (std::max)(pbJson.value("sector4", -1), -1);
-                    pb.setupName = pbJson.value("setupName", "");
-                    pb.conditions = (std::max)(pbJson.value("conditions", -1), -1);
-                    pb.timestamp = pbJson.value("timestamp", static_cast<std::time_t>(0));
+                    const StatsPersonalBestData pb = readPersonalBest(tbJson["personalBest"]);
                     if (pb.isValid()) {
                         m_personalBests[key] = pb;
                     }
@@ -270,76 +370,26 @@ void StatsManager::load(const char* savePath) {
         // achievements existed simply has no block; onStatsLoaded() below then
         // grants what the numbers already satisfy.
         if (j.contains("achievements") && j["achievements"].is_object()) {
-            const auto& a = j["achievements"];
-            if (a.contains("counters") && a["counters"].is_object()) {
-                achievements.setConfigReloads((std::max)(a["counters"].value("configReloads", 0), 0));
-            }
-            if (a.contains("unlocked") && a["unlocked"].is_object()) {
-                for (auto& [id, stateJson] : a["unlocked"].items()) {
-                    if (!stateJson.is_object()) continue;
-                    achievements.restore(id.c_str(), stateJson.value("tier", 0), stateJson.value("halfway", 0));
-                }
-            }
+            readAchievements(j["achievements"], achievements);
         }
 
         // The exploration signals, by name; unknown names (a removed signal) are
         // left in place unread and dropped by the next save.
         if (j.contains("exploration") && j["exploration"].is_object()) {
-            const auto& ex = j["exploration"];
-            for (const Exploration::SignalInfo& si : Exploration::kSignals) {
-                if (!ex.contains(si.key) || !ex[si.key].is_number()) continue;
-                m_exploration.restoreValue(static_cast<int>(si.signal),
-                                           (std::max)(finiteOrZero(ex[si.key].get<double>()), 0.0));
-            }
-            for (int which = 0; which < ExplorationStats::NAME_SET_COUNT; ++which) {
-                const char* key = ExplorationStats::kNameSets[which];
-                if (!ex.contains(key) || !ex[key].is_array()) continue;
-                for (const auto& n : ex[key]) {
-                    if (n.is_string()) m_exploration.restoreName(which, n.get<std::string>());
-                }
-            }
-            m_exploration.restoreScalars(ex.value("firstRunDate", ""), ex.value("lastDay", 0),
-                                         ex.value("crashDumpsSeen", 0), (std::max)(ex.value("dayStreak", 0), 0),
-                                         ex.value("rideDay", 0),
-                                         finiteOrZero(ex.value("todayRideSec", 0.0)),
-                                         finiteOrZero(ex.value("crashFreeSec", 0.0)));
+            readExploration(j["exploration"], m_exploration);
         }
 
         // The ride calendar (ride_calendar.h), by year. A year that does not
         // read is skipped; a bad entry inside one reads as zero.
         if (j.contains("calendar") && j["calendar"].is_object()) {
-            for (auto& [yearKey, cj] : j["calendar"].items()) {
-                int year = 0;
-                try { year = std::stoi(yearKey); } catch (const std::exception&) { continue; }
-                if (year < 1 || !cj.is_object()) continue;
-                RideCalendarYear y;
-                auto readSecs = [&](const char* key, auto& out) {
-                    if (!cj.contains(key) || !cj[key].is_array() || cj[key].size() != out.size()) return;
-                    for (size_t i = 0; i < out.size(); ++i) {
-                        const auto& v = cj[key][i];
-                        const double d = v.is_number() ? finiteOrZero(v.get<double>()) : 0.0;
-                        out[i] = d <= 0.0 ? 0u : d >= 4294967295.0 ? UINT32_MAX : static_cast<uint32_t>(d);
-                    }
-                };
-                readSecs("monthSec", y.monthSec);
-                readSecs("hourSec", y.hourSec);
-                if (cj.contains("days") && cj["days"].is_string()) RideCalendar::daysFromHex(cj["days"].get<std::string>(), y);
-                m_exploration.restoreCalendarYear(year, y);
-            }
+            readCalendar(j["calendar"], m_exploration);
         }
 
         // Brapped's yearly copies (brapped.h), by year. One that does not read
         // is dropped, and noteYearStart() takes it again at load: partial
         // ("since first run") with no earlier copy, else a whole year from today.
         if (j.contains("yearStart") && j["yearStart"].is_object()) {
-            for (auto& [yearKey, copyJson] : j["yearStart"].items()) {
-                int year = 0;
-                try { year = std::stoi(yearKey); } catch (const std::exception&) { continue; }
-                Brapped::YearStart ys;
-                if (year > 1970 && year < 10000 && Brapped::fromJsonText(copyJson.dump(), ys)) {
-                    m_yearStarts[year] = ys;
-                }
-            }
+            readYearStarts(j["yearStart"], m_yearStarts);
         }
         if (j.contains("brappedAnnounced") && j["brappedAnnounced"].is_number_integer()) {
             m_brappedAnnounced = j["brappedAnnounced"].get<int>();
@@ -353,34 +403,10 @@ void StatsManager::load(const char* savePath) {
 
     } catch (const nlohmann::json::exception& e) {
         DEBUG_INFO_F("[StatsManager] Failed to parse JSON: %s — starting fresh", e.what());
-        m_loadUnreadable = true;
-        keepUnreadableFile(filePath);
-        m_trackBikeStats.clear();
-        m_personalBests.clear();
-        m_bikeOdometers.clear();
-        m_bikeCategories.clear();
-        m_globalStats = GlobalStats();
-        m_fmx = FmxLifetimeStats();
-        m_exploration.clear();
-        m_yearStarts.clear();
-        m_brappedAnnounced = 0;
-        m_brappedQuizAsked = 0;
-        achievements.clearStates();
+        startFresh();
     } catch (const std::exception& e) {
         DEBUG_INFO_F("[StatsManager] Error loading stats: %s — starting fresh", e.what());
-        m_loadUnreadable = true;
-        keepUnreadableFile(filePath);
-        m_trackBikeStats.clear();
-        m_personalBests.clear();
-        m_bikeOdometers.clear();
-        m_bikeCategories.clear();
-        m_globalStats = GlobalStats();
-        m_fmx = FmxLifetimeStats();
-        m_exploration.clear();
-        m_yearStarts.clear();
-        m_brappedAnnounced = 0;
-        m_brappedQuizAsked = 0;
-        achievements.clearStates();
+        startFresh();
     }
     // What this startup itself says (days, versions, packs, the build), then:
     // whatever was loaded (or not), the achievements now reflect it -- silent
@@ -399,21 +425,13 @@ void StatsManager::load(const char* savePath) {
 // even that fails, nothing writes the stats file this session and the original
 // stays as it is. Either way the first Draw says so (HudManager::announceStartupProblems).
 void StatsManager::keepUnreadableFile(const std::string& filePath) {
-    time_t now = time(nullptr);
-    struct tm timeInfo;
-    // cppcheck-suppress uninitvar
-    localtime_s(&timeInfo, &now);
-    char stamp[20];
-    strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &timeInfo);
-    const std::string base = filePath.substr(0, filePath.find_last_of("\\/") + 1);
-    const std::string copy = base + "mxbmrp3_stats_unreadable_" + stamp + ".json";
-    if (CopyFileA(filePath.c_str(), copy.c_str(), TRUE)) {
+    const std::string copy = AtomicFileWriter::keepCopy(filePath, "mxbmrp3_stats_unreadable", ".json");
+    if (!copy.empty()) {
         m_unreadableCopied = true;
         DEBUG_WARN_F("[StatsManager] Unreadable stats file copied to %s", copy.c_str());
     } else {
         m_writesBlocked = true;
-        DEBUG_WARN_F("[StatsManager] Unreadable stats file could not be copied (error %lu): "
-                     "stats are not saved this session", GetLastError());
+        DEBUG_WARN("[StatsManager] Unreadable stats file could not be copied: stats are not saved this session");
     }
 }
 

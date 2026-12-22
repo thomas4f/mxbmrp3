@@ -58,12 +58,9 @@ public:
 
     // Click region types for interactive elements
     enum class ClickRegionType : uint8_t {
-        PROVIDER_LEFT,
-        PROVIDER_RIGHT,
-        CATEGORY_LEFT,
-        CATEGORY_RIGHT,
+        PROVIDER_BOX,       // the provider's dropdown box: opens its list
         CATEGORY_BOX,       // the category's dropdown box: opens its list
-        CATEGORY_OPTION,    // one entry of the open list (entry = category index)
+        LIST_OPTION,        // one entry of the open list (entry = provider or category index)
         FETCH_BUTTON
     };
 
@@ -167,12 +164,10 @@ private:
 
     // Click handling
     void handleClick(float mouseX, float mouseY);
-    void cycleProvider(int direction);
-    void cycleCategory(int direction);
-    void closeCategoryList();
-    // The category dropdown: its list, drawn last over the rows, and the HUD's
-    // palette and face for it (DropdownList).
-    void addCategoryList(float panelWidth, float panelHeight);
+    void closeFilterList();
+    // The filter dropdowns: the open one's list, drawn last over the rows, and
+    // the HUD's palette and face for them (DropdownList).
+    void addFilterList(float panelWidth, float panelHeight);
     DropdownList::Style dropdownStyle() const;
 
     // Personal best integration
@@ -234,7 +229,9 @@ private:
     static constexpr int COL_DATE_WIDTH = 11;     // YYYY-MM-DD = 10 chars + 1 gap
     // Floor: the controls row (provider / category / Compare) is wider than a
     // column set trimmed down to two or three.
-    // The controls row's floor: "< " + 10 + " > " gap "< " + 10 + " >" = 30.
+    // The controls row's floor: two dropdowns (10 + caret each) and their gap
+    // need 24; 30 is the width the row had with its old "< >" steppers, kept so
+    // the HUD's size did not change with them.
     // Was 34 while the Compare chip sat inline; it lives in the plan's footer
     // button row now.
     static constexpr int MIN_WIDTH_CHARS = 30;
@@ -285,9 +282,12 @@ private:
 
     // UI state
     bool m_fetchButtonHovered;
-    bool m_categoryOpen = false;             // the category list is open
-    int m_hoveredCategory = -1;              // the list entry under the cursor
-    DropdownList::Anchor m_categoryAnchor;   // the box, recorded as the filter row draws it
+    // The filter row's two dropdowns: at most one list is open at a time.
+    enum class FilterList : uint8_t { NONE, PROVIDER, CATEGORY };
+    FilterList m_openList = FilterList::NONE; // the open list, if any
+    int m_hoveredEntry = -1;                  // the open list's entry under the cursor
+    DropdownList::Anchor m_providerAnchor;    // the boxes, recorded as the filter row draws them
+    DropdownList::Anchor m_categoryAnchor;
     static constexpr unsigned long FETCH_RESULT_DISPLAY_MS = 3000;  // Show success/error for 3 seconds
     static constexpr unsigned long FETCH_COOLDOWN_MS = 5000;  // Minimum time between fetches (prevent spam)
     // Atomic: written by the fetch worker, read by the game thread (display

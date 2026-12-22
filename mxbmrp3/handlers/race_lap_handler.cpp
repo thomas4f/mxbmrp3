@@ -15,7 +15,297 @@
 #endif
 #include <ctime>
 
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
+namespace {
+
+// Race distance at the line, for a lap-counted session: the finish and white-flag
+// verdicts, their log line, and the Final lap event log rows.
+void logRaceDistanceLap(PluginData& data, const SessionData& sessionData,
+                        const Unified::RaceLapData* psRaceLap) {
+    // lapNum is the lap just COMPLETED (not the lap we're starting)
+    // This is clear from pure lap races: 3 RaceLap events for a 3-lap race
+    int completedLapNum = psRaceLap->lapNum;
+
+    // Determine finish status based on race type
+    // For timed+laps: finishLap set during overtime, finish when completed > finishLap
+    // For pure lap: finish when completedLap >= sessionNumLaps
+    bool isFinished = false;
+    bool isLastLap = false;
+    if (sessionData.sessionLength > 0) {
+        // Timed+laps race: use finishLap (set during overtime)
+        isFinished = sessionData.finishLap > 0 && completedLapNum > sessionData.finishLap;
+        // Not while the armed lap may be one short: with one added lap, the
+        // leader crossing in the gap before the game's time-up completes the
+        // armed lap, a lap the game counts as run before expiry, and the
+        // white flag fired a lap early. The re-derived lap brings it back.
+        isLastLap = sessionData.finishLap > 0 && completedLapNum == sessionData.finishLap &&
+                    !sessionData.finishLapUnconfirmed(data.getSessionTime());
+    } else {
+        // Pure lap race: completedLap = laps finished so far
+        isFinished = completedLapNum >= sessionData.sessionNumLaps;
+        isLastLap = completedLapNum == sessionData.sessionNumLaps - 1;
+    }
+
+    DEBUG_INFO_F("[LAP COMPLETE] raceNum=%d completed lap %d of %d, finishLap=%d, overtimeStarted=%d, isLastLap=%s, isFinished=%s",
+        psRaceLap->raceNum,
+        completedLapNum,
+        sessionData.sessionNumLaps,
+        sessionData.finishLap,
+        sessionData.overtimeStarted ? 1 : 0,
+        isLastLap ? "YES" : "NO",
+        isFinished ? "YES" : "NO");
+
+    // Event log: the white flag, which is TWO moments and not one.
+    //
+    // The LEADER starting the last lap is a fact about the race, and fires
+    // with no raceNum so it reads as session-level ("Final lap").
+    //
+    // YOU starting your last lap is a different moment — a lap or more
+    // later if you are down the order, and the one that actually concerns
+    // you. It fires with your race number, which is what lets the spotter
+    // resolve "you" and reach final_lap_you. Only for the DISPLAY rider:
+    // every other rider's last lap is noise on a full grid, the same
+    // reason finished_other is default-quiet.
+    if (isLastLap) {
+        // YOURS wins when you are also the leader. Tested the other way
+        // round — `position == 1` first, `else if` you — a player leading
+        // the race only ever gets the session-level cue, and a pack that
+        // mutes final_lap leaves the leader silent on their own last lap.
+        // The two facts coincide there; the one about you is the one
+        // worth having, and firing both would just say it twice.
+        //
+        // The two rows say DIFFERENT things, because on this branch a
+        // mid-pack display rider gets both — the leader's when they take
+        // the white flag, and their own a lap or more later. Identical
+        // text there reads as the log repeating itself, and "Final lap"
+        // stops describing the second one.
+        if (psRaceLap->raceNum == data.getDisplayRaceNum()) {
+            data.addEventLogEntry(EventLogType::FinalLap, N_("Your final lap"),
+                                  nullptr, -1, psRaceLap->raceNum);
+        } else if (data.getPositionForRaceNum(psRaceLap->raceNum) == 1) {
+            data.addEventLogEntry(EventLogType::FinalLap, N_("Final lap"));
+        }
+    }
+
+    // Note: "finished P#" event log entry is created in batchUpdateStandings()
+    // where the classification order is freshly rebuilt, ensuring accurate positions.
+}
+
+// The lap's sectors, from the accumulated split times.
+struct LapSectors {
+    int sector1 = 0;
+    int sector2 = 0;
+    int sector3 = 0;
+    int sector4 = -1;  // Only valid for 4-sector games (GP Bikes)
+};
+
+// Each sector is computed independently — a broken sector is zeroed out without
+// affecting other sectors or lap validity. This handles tracks with misplaced split
+// markers (e.g., split1 == lapTime, split2 == 0) gracefully.
+// For 2-split games (MX Bikes): S1, S2, S3 (final sector)
+// For 3-split games (GP Bikes): S1, S2, S3, S4 (final sector)
+LapSectors sectorsFromSplits(int lapTime, int splitCount, int split1, int split2, int split3) {
+    LapSectors s;
+    if (lapTime > 0) {
+        // Sector 1: valid if split1 is a proper sub-interval of the lap
+        if (split1 > 0 && split1 < lapTime) {
+            s.sector1 = split1;
+        }
+
+        if (splitCount >= 3) {
+            // 3-split game (GP Bikes): 4 sectors
+            if (split2 > split1 && split2 < lapTime) {
+                s.sector2 = split2 - split1;
+            }
+            if (split3 > split2 && split3 < lapTime) {
+                s.sector3 = split3 - split2;
+                s.sector4 = lapTime - split3;
+            }
+        } else if (splitCount >= 2) {
+            // 2-split game (MX Bikes): 3 sectors
+            if (split2 > split1 && split2 < lapTime) {
+                s.sector2 = split2 - split1;
+                s.sector3 = lapTime - split2;
+            }
+        }
+    }
+    return s;
+}
+
+// The player's lap into the stats file; another rider's overall fastest lap
+// takes the fastest-lap mark away from the player.
+void recordLapStats(PluginData& data, const Unified::RaceLapData* psRaceLap, int raceNum,
+                    int completedLapNumZeroIndexed, int lapTime, const LapSectors& s,
+                    bool isLapValid) {
+    if (raceNum == data.getPlayerRaceNum()) {
+        bool isFastestLapForStats = (psRaceLap->bestFlag == 2);
+        bool isRace = data.isRaceSession();
+        // Riding, not watching: a replay reports the player's own laps back, and
+        // the race rows must not be fed from one (see the classification
+        // handler's finish gate).
+        if (isRace && data.isPlayerRunning()) {
+            // Where the player sits after this lap: Charger and Wire to Wire.
+            const auto& order = data.getClassificationOrder();
+            for (int i = 0; i < static_cast<int>(order.size()); ++i) {
+                if (order[i] == raceNum) {
+                    StatsManager::getInstance().exploration().onRaceLapPosition(
+                        i + 1, completedLapNumZeroIndexed + 1);
+                    break;
+                }
+            }
+        }
+        StatsManager::getInstance().recordLap(lapTime, s.sector1, s.sector2, s.sector3, s.sector4, isLapValid, isFastestLapForStats, isRace);
+    } else if (psRaceLap->bestFlag == 2 && data.isRaceSession()) {
+        // Another rider set the overall fastest lap — player no longer holds it
+        StatsManager::getInstance().clearPlayerFastestLap();
+    }
+}
+
+// The stats file's verdicts on the lap (player only), handed to the lap timer:
+// they decide which live-gap references the lap becomes.
+struct PbVerdicts {
+    bool isAllTimePB = false;
+    bool bikePbStored = false;
+};
+
+// All-time PB tracking is player-only (we only store the local player's history).
+PbVerdicts updateAllTimePB(PluginData& data, const SessionData& sessionData, int raceNum,
+                           int completedLapNumZeroIndexed, int lapTime, const LapSectors& s) {
+    PbVerdicts v;
+    StatsPersonalBestData pbEntry;
+    pbEntry.lapTime = lapTime;
+    pbEntry.sector1 = s.sector1;
+    pbEntry.sector2 = s.sector2;
+    pbEntry.sector3 = s.sector3;
+    pbEntry.sector4 = s.sector4;
+    pbEntry.setupName = sessionData.setupFileName;
+    pbEntry.conditions = sessionData.conditions;
+    pbEntry.timestamp = std::time(nullptr);
+    // The best this lap is up against, read before the update replaces it.
+    const StatsPersonalBestData* previousPb = StatsManager::getInstance().getPersonalBest(
+        sessionData.trackId, sessionData.bikeName);
+    const int previousPbMs = previousPb ? previousPb->lapTime : -1;
+
+    // The store is always keyed by track+bike, but the notice must reflect what
+    // the player is SHOWN as their all-time reference — under the default
+    // PBScope::CATEGORY that is the fastest lap across every bike in the class.
+    // Use beatsScopedBest, never stored: a first lap on a new bike in a class you
+    // already have a faster time in is stored (that bike had no PB) yet is not an
+    // all-time PB, and firing on it both shows green against a red Alltime row
+    // and suppresses the genuine fastest-lap notice below.
+    const PersonalBestUpdate pbUpdate = StatsManager::getInstance().updatePersonalBest(
+        sessionData.trackId, sessionData.bikeName, pbEntry);
+    v.isAllTimePB = pbUpdate.beatsScopedBest;
+    v.bikePbStored = pbUpdate.stored;
+    // Sandbagger: a PB stored on the last lap of a race. Asked of the
+    // race-finish helper, never of sessionNumLaps: in a time + laps
+    // race that is the BONUS lap count, and lap two of "8:00 + 2L"
+    // earned the row minutes before the clock ran out. The helper
+    // reads the lap the rider was ON, so it gets the count before
+    // this crossing - and it covers a lapped rider's last lap too.
+    const StandingsData* pbStanding = data.getStanding(raceNum);
+    const int lapsAtLeaderFinish = pbStanding ? pbStanding->numLapsAtLeaderFinish : -1;
+    if (pbUpdate.stored && data.isRaceSession() &&
+        sessionData.isRiderOnLastLap(completedLapNumZeroIndexed, lapsAtLeaderFinish)) {
+        StatsManager::getInstance().exploration().onSandbag();
+    }
+    if (v.isAllTimePB) {
+        data.notifyAllTimePB(lapTime, previousPbMs);
+        // The spotter speaks the same edge the notice latches on —
+        // taken here so it never has to read (or worse, clear) the
+        // consumable notice flags NoticesHud owns.
+        SpotterManager::getInstance().onPersonalBest(
+            data.getSessionElapsedTime(), lapTime);
+#if GAME_HAS_RECORDS_PROVIDER
+        // Notify RecordsHud to refresh player's position in the leaderboard
+        HudManager::getInstance().getRecordsHud().setDataDirty();
+#endif
+    }
+    return v;
+}
+
+// A best lap (bestFlag 1 = personal, 2 = overall): the notices, the best-lap
+// entries and the event log rows. Returns the player's stats verdicts.
+PbVerdicts handleBestLap(PluginData& data, const SessionData& sessionData,
+                         const Unified::RaceLapData* psRaceLap, int completedLapNumZeroIndexed,
+                         const LapSectors& s, const LapLogEntry& completedLap, bool isLapValid) {
+    const int raceNum = psRaceLap->raceNum;
+    const int lapTime = psRaceLap->lapTime;
+    // Notify session/overall PB for the displayed rider (player or spectated)
+    // Check BEFORE setBestLapEntry overwrites the previous best - we only want to
+    // notify when the rider improves on an existing best, not on their first clean lap
+    // Determine which PB notices to fire. Higher-tier notices suppress lower-tier
+    // ones since they're redundant (all-time PB implies session PB, fastest lap
+    // implies session PB). Only the most significant notice is shown.
+    int displayRaceNum = data.getDisplayRaceNum();
+    int playerRaceNum = data.getPlayerRaceNum();
+    bool hadPreviousBest = (data.getBestLapEntry(raceNum) != nullptr);
+    bool isDisplayRider = (raceNum == displayRaceNum && isLapValid && hadPreviousBest);
+    bool isFastestLap = (psRaceLap->bestFlag == 2 && sessionData.isOnline());
+
+    // Checked before firing session/fastest notifications so they can be suppressed.
+    PbVerdicts v;
+    if (raceNum == playerRaceNum && isLapValid) {
+        v = updateAllTimePB(data, sessionData, raceNum, completedLapNumZeroIndexed, lapTime, s);
+    }
+    const bool isAllTimePB = v.isAllTimePB;
+
+    // Fire the highest applicable notice for the display rider, suppressing redundant ones:
+    // - All-time PB supersedes fastest lap and session PB
+    // - Fastest lap supersedes session PB
+    if (isDisplayRider) {
+        if (isAllTimePB) {
+            // All-time PB is the highest tier — skip fastest lap and session PB
+        } else if (isFastestLap) {
+            // The fastest lap until now (still the previous one: set below).
+            const LapLogEntry* previousFastest = data.getOverallBestLap();
+            data.notifyFastestLap(lapTime, previousFastest ? previousFastest->lapTime : -1);
+        } else {
+            // hadPreviousBest: the rider's session best until this lap.
+            data.notifySessionPB(lapTime, data.getBestLapEntry(raceNum)->lapTime);
+            // Third tier of the same ladder, and not one to skip: in
+            // practice this is the most common good-news moment there is.
+            SpotterManager::getInstance().onSessionBest(
+                data.getSessionElapsedTime(), lapTime);
+        }
+    }
+
+    data.setBestLapEntry(raceNum, completedLap);
+
+    // If this is the overall best lap (bestFlag == 2), store it with splits
+    // for gap comparison at splits (not just lap completion)
+    if (psRaceLap->bestFlag == 2) {
+        data.setOverallBestLap(completedLap);
+    }
+
+    // Event log: your own personal bests (local player only - other riders'
+    // PBs would flood a full grid). One line per lap, naming the higher of
+    // the two: an all-time PB is also a session PB. Session PB needs a
+    // previous best, like its notice - the first clean lap is not news.
+    // Independent of the fastest-lap line below; each has its own toggle.
+    if (raceNum == playerRaceNum && isLapValid && (isAllTimePB || hadPreviousBest)) {
+        char lapTimeStr[16];
+        PluginUtils::formatLapTime(lapTime, lapTimeStr, sizeof(lapTimeStr));
+        data.addEventLogEntry(isAllTimePB ? EventLogType::AllTimePB : EventLogType::SessionPB,
+                              isAllTimePB ? N_("All-time PB") : N_("Session PB"), lapTimeStr,
+                              -1, raceNum, EventNumbers::lapTime(lapTime));
+    }
+
+    // Event log: overall fastest lap, any rider
+    if (isLapValid && psRaceLap->bestFlag == 2) {
+        const RaceEntryData* entry = data.getRaceEntry(raceNum);
+        const char* riderLabel = entry ? entry->formattedRaceNum : "???";
+        char lapTimeStr[16];
+        PluginUtils::formatLapTime(lapTime, lapTimeStr, sizeof(lapTimeStr));
+        EventText eventMsg;
+        eventMsg.format(N_("%s fastest lap"), riderLabel);
+        data.addEventLogEntry(EventLogType::FastestLap, eventMsg, lapTimeStr, -1, raceNum,
+                              EventNumbers::lapTime(lapTime));
+    }
+    return v;
+}
+
+}  // namespace
+
 void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
     HANDLER_NULL_CHECK(psRaceLap);
 
@@ -68,75 +358,8 @@ void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
         data.setRiderSessionFinished(psRaceLap->raceNum);
     }
 
-    // Log lap completion in context of race finish for lap-based races
     if (sessionData.sessionNumLaps > 0) {
-        // lapNum is the lap just COMPLETED (not the lap we're starting)
-        // This is clear from pure lap races: 3 RaceLap events for a 3-lap race
-        int completedLapNum = psRaceLap->lapNum;
-
-        // Determine finish status based on race type
-        // For timed+laps: finishLap set during overtime, finish when completed > finishLap
-        // For pure lap: finish when completedLap >= sessionNumLaps
-        bool isFinished = false;
-        bool isLastLap = false;
-        if (sessionData.sessionLength > 0) {
-            // Timed+laps race: use finishLap (set during overtime)
-            isFinished = sessionData.finishLap > 0 && completedLapNum > sessionData.finishLap;
-            // Not while the armed lap may be one short: with one added lap, the
-            // leader crossing in the gap before the game's time-up completes the
-            // armed lap, a lap the game counts as run before expiry, and the
-            // white flag fired a lap early. The re-derived lap brings it back.
-            isLastLap = sessionData.finishLap > 0 && completedLapNum == sessionData.finishLap &&
-                        !sessionData.finishLapUnconfirmed(data.getSessionTime());
-        } else {
-            // Pure lap race: completedLap = laps finished so far
-            isFinished = completedLapNum >= sessionData.sessionNumLaps;
-            isLastLap = completedLapNum == sessionData.sessionNumLaps - 1;
-        }
-
-        DEBUG_INFO_F("[LAP COMPLETE] raceNum=%d completed lap %d of %d, finishLap=%d, overtimeStarted=%d, isLastLap=%s, isFinished=%s",
-            psRaceLap->raceNum,
-            completedLapNum,
-            sessionData.sessionNumLaps,
-            sessionData.finishLap,
-            sessionData.overtimeStarted ? 1 : 0,
-            isLastLap ? "YES" : "NO",
-            isFinished ? "YES" : "NO");
-
-        // Event log: the white flag, which is TWO moments and not one.
-        //
-        // The LEADER starting the last lap is a fact about the race, and fires
-        // with no raceNum so it reads as session-level ("Final lap").
-        //
-        // YOU starting your last lap is a different moment — a lap or more
-        // later if you are down the order, and the one that actually concerns
-        // you. It fires with your race number, which is what lets the spotter
-        // resolve "you" and reach final_lap_you. Only for the DISPLAY rider:
-        // every other rider's last lap is noise on a full grid, the same
-        // reason finished_other is default-quiet.
-        if (isLastLap) {
-            // YOURS wins when you are also the leader. Tested the other way
-            // round — `position == 1` first, `else if` you — a player leading
-            // the race only ever gets the session-level cue, and a pack that
-            // mutes final_lap leaves the leader silent on their own last lap.
-            // The two facts coincide there; the one about you is the one
-            // worth having, and firing both would just say it twice.
-            //
-            // The two rows say DIFFERENT things, because on this branch a
-            // mid-pack display rider gets both — the leader's when they take
-            // the white flag, and their own a lap or more later. Identical
-            // text there reads as the log repeating itself, and "Final lap"
-            // stops describing the second one.
-            if (psRaceLap->raceNum == data.getDisplayRaceNum()) {
-                data.addEventLogEntry(EventLogType::FinalLap, N_("Your final lap"),
-                                      nullptr, -1, psRaceLap->raceNum);
-            } else if (data.getPositionForRaceNum(psRaceLap->raceNum) == 1) {
-                data.addEventLogEntry(EventLogType::FinalLap, N_("Final lap"));
-            }
-        }
-
-        // Note: "finished P#" event log entry is created in batchUpdateStandings()
-        // where the classification order is freshly rebuilt, ensuring accurate positions.
+        logRaceDistanceLap(data, sessionData, psRaceLap);
     }
 
     int raceNum = psRaceLap->raceNum;
@@ -161,40 +384,12 @@ void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
     // means something only when the lap did not count (PluginData::markLapViaPits).
     const bool pitLap = data.consumeLapViaPits(raceNum) && !isLapValid;
 
-    // Convert accumulated split times to sector times per-sector.
-    // Each sector is computed independently — a broken sector is zeroed out without
-    // affecting other sectors or lap validity. This handles tracks with misplaced split
-    // markers (e.g., split1 == lapTime, split2 == 0) gracefully.
-    // For 2-split games (MX Bikes): S1, S2, S3 (final sector)
-    // For 3-split games (GP Bikes): S1, S2, S3, S4 (final sector)
-    int sector1 = 0;
-    int sector2 = 0;
-    int sector3 = 0;
-    int sector4 = -1;  // Only valid for 4-sector games (GP Bikes)
-
-    if (lapTime > 0) {
-        // Sector 1: valid if split1 is a proper sub-interval of the lap
-        if (split1 > 0 && split1 < lapTime) {
-            sector1 = split1;
-        }
-
-        if (splitCount >= 3) {
-            // 3-split game (GP Bikes): 4 sectors
-            if (split2 > split1 && split2 < lapTime) {
-                sector2 = split2 - split1;
-            }
-            if (split3 > split2 && split3 < lapTime) {
-                sector3 = split3 - split2;
-                sector4 = lapTime - split3;
-            }
-        } else if (splitCount >= 2) {
-            // 2-split game (MX Bikes): 3 sectors
-            if (split2 > split1 && split2 < lapTime) {
-                sector2 = split2 - split1;
-                sector3 = lapTime - split2;
-            }
-        }
-    }
+    // Convert accumulated split times to sector times per-sector (sectorsFromSplits).
+    const LapSectors sectors = sectorsFromSplits(lapTime, splitCount, split1, split2, split3);
+    const int sector1 = sectors.sector1;
+    const int sector2 = sectors.sector2;
+    const int sector3 = sectors.sector3;
+    const int sector4 = sectors.sector4;
 
     // Convert to 0-indexed for internal storage (see lap numbering convention above)
     int completedLapNumZeroIndexed = psRaceLap->lapNum - 1;
@@ -240,155 +435,14 @@ void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
         raceNum, completedLapNumZeroIndexed + 1, lapTime, isLapValid ? 1 : 0,
         sector1, sector2, sector3, sector4);
 
-    // Record lap in unified stats (player only)
-    if (raceNum == data.getPlayerRaceNum()) {
-        bool isFastestLapForStats = (psRaceLap->bestFlag == 2);
-        bool isRace = data.isRaceSession();
-        // Riding, not watching: a replay reports the player's own laps back, and
-        // the race rows must not be fed from one (see the classification
-        // handler's finish gate).
-        if (isRace && data.isPlayerRunning()) {
-            // Where the player sits after this lap: Charger and Wire to Wire.
-            const auto& order = data.getClassificationOrder();
-            for (int i = 0; i < static_cast<int>(order.size()); ++i) {
-                if (order[i] == raceNum) {
-                    StatsManager::getInstance().exploration().onRaceLapPosition(
-                        i + 1, completedLapNumZeroIndexed + 1);
-                    break;
-                }
-            }
-        }
-        StatsManager::getInstance().recordLap(lapTime, sector1, sector2, sector3, sector4, isLapValid, isFastestLapForStats, isRace);
-    } else if (psRaceLap->bestFlag == 2 && data.isRaceSession()) {
-        // Another rider set the overall fastest lap — player no longer holds it
-        StatsManager::getInstance().clearPlayerFastestLap();
-    }
+    recordLapStats(data, psRaceLap, raceNum, completedLapNumZeroIndexed, lapTime, sectors, isLapValid);
 
-    // If this was a new best lap, also store it separately for easy access
-    // bestFlag: 1 = personal best, 2 = overall best (either way, update our personal best)
     // The stats file's verdicts on the lap (player only), handed to the lap timer
     // below: they decide which live-gap references the lap becomes.
-    bool isAllTimePB = false;
-    bool bikePbStored = false;
+    PbVerdicts pb;
     if (psRaceLap->bestFlag > 0) {
-        // Notify session/overall PB for the displayed rider (player or spectated)
-        // Check BEFORE setBestLapEntry overwrites the previous best - we only want to
-        // notify when the rider improves on an existing best, not on their first clean lap
-        // Determine which PB notices to fire. Higher-tier notices suppress lower-tier
-        // ones since they're redundant (all-time PB implies session PB, fastest lap
-        // implies session PB). Only the most significant notice is shown.
-        int displayRaceNum = data.getDisplayRaceNum();
-        int playerRaceNum = data.getPlayerRaceNum();
-        bool hadPreviousBest = (data.getBestLapEntry(raceNum) != nullptr);
-        bool isDisplayRider = (raceNum == displayRaceNum && isLapValid && hadPreviousBest);
-        bool isFastestLap = (psRaceLap->bestFlag == 2 && sessionData.isOnline());
-
-        // All-time PB tracking is player-only (we only store the local player's history)
-        // Check this before firing session/fastest notifications so we can suppress them
-        if (raceNum == playerRaceNum && isLapValid) {
-            StatsPersonalBestData pbEntry;
-            pbEntry.lapTime = lapTime;
-            pbEntry.sector1 = sector1;
-            pbEntry.sector2 = sector2;
-            pbEntry.sector3 = sector3;
-            pbEntry.sector4 = sector4;
-            pbEntry.setupName = sessionData.setupFileName;
-            pbEntry.conditions = sessionData.conditions;
-            pbEntry.timestamp = std::time(nullptr);
-            // The best this lap is up against, read before the update replaces it.
-            const StatsPersonalBestData* previousPb = StatsManager::getInstance().getPersonalBest(
-                sessionData.trackId, sessionData.bikeName);
-            const int previousPbMs = previousPb ? previousPb->lapTime : -1;
-
-            // The store is always keyed by track+bike, but the notice must reflect what
-            // the player is SHOWN as their all-time reference — under the default
-            // PBScope::CATEGORY that is the fastest lap across every bike in the class.
-            // Use beatsScopedBest, never stored: a first lap on a new bike in a class you
-            // already have a faster time in is stored (that bike had no PB) yet is not an
-            // all-time PB, and firing on it both shows green against a red Alltime row
-            // and suppresses the genuine fastest-lap notice below.
-            const PersonalBestUpdate pbUpdate = StatsManager::getInstance().updatePersonalBest(
-                sessionData.trackId, sessionData.bikeName, pbEntry);
-            isAllTimePB = pbUpdate.beatsScopedBest;
-            bikePbStored = pbUpdate.stored;
-            // Sandbagger: a PB stored on the last lap of a race. Asked of the
-            // race-finish helper, never of sessionNumLaps: in a time + laps
-            // race that is the BONUS lap count, and lap two of "8:00 + 2L"
-            // earned the row minutes before the clock ran out. The helper
-            // reads the lap the rider was ON, so it gets the count before
-            // this crossing - and it covers a lapped rider's last lap too.
-            const StandingsData* pbStanding = data.getStanding(raceNum);
-            const int lapsAtLeaderFinish = pbStanding ? pbStanding->numLapsAtLeaderFinish : -1;
-            if (pbUpdate.stored && data.isRaceSession() &&
-                sessionData.isRiderOnLastLap(completedLapNumZeroIndexed, lapsAtLeaderFinish)) {
-                StatsManager::getInstance().exploration().onSandbag();
-            }
-            if (isAllTimePB) {
-                data.notifyAllTimePB(lapTime, previousPbMs);
-                // The spotter speaks the same edge the notice latches on —
-                // taken here so it never has to read (or worse, clear) the
-                // consumable notice flags NoticesHud owns.
-                SpotterManager::getInstance().onPersonalBest(
-                    data.getSessionElapsedTime(), lapTime);
-#if GAME_HAS_RECORDS_PROVIDER
-                // Notify RecordsHud to refresh player's position in the leaderboard
-                HudManager::getInstance().getRecordsHud().setDataDirty();
-#endif
-            }
-        }
-
-        // Fire the highest applicable notice for the display rider, suppressing redundant ones:
-        // - All-time PB supersedes fastest lap and session PB
-        // - Fastest lap supersedes session PB
-        if (isDisplayRider) {
-            if (isAllTimePB) {
-                // All-time PB is the highest tier — skip fastest lap and session PB
-            } else if (isFastestLap) {
-                // The fastest lap until now (still the previous one: set below).
-                const LapLogEntry* previousFastest = data.getOverallBestLap();
-                data.notifyFastestLap(lapTime, previousFastest ? previousFastest->lapTime : -1);
-            } else {
-                // hadPreviousBest: the rider's session best until this lap.
-                data.notifySessionPB(lapTime, data.getBestLapEntry(raceNum)->lapTime);
-                // Third tier of the same ladder, and not one to skip: in
-                // practice this is the most common good-news moment there is.
-                SpotterManager::getInstance().onSessionBest(
-                    data.getSessionElapsedTime(), lapTime);
-            }
-        }
-
-        data.setBestLapEntry(raceNum, completedLap);
-
-        // If this is the overall best lap (bestFlag == 2), store it with splits
-        // for gap comparison at splits (not just lap completion)
-        if (psRaceLap->bestFlag == 2) {
-            data.setOverallBestLap(completedLap);
-        }
-
-        // Event log: your own personal bests (local player only - other riders'
-        // PBs would flood a full grid). One line per lap, naming the higher of
-        // the two: an all-time PB is also a session PB. Session PB needs a
-        // previous best, like its notice - the first clean lap is not news.
-        // Independent of the fastest-lap line below; each has its own toggle.
-        if (raceNum == playerRaceNum && isLapValid && (isAllTimePB || hadPreviousBest)) {
-            char lapTimeStr[16];
-            PluginUtils::formatLapTime(lapTime, lapTimeStr, sizeof(lapTimeStr));
-            data.addEventLogEntry(isAllTimePB ? EventLogType::AllTimePB : EventLogType::SessionPB,
-                                  isAllTimePB ? N_("All-time PB") : N_("Session PB"), lapTimeStr,
-                                  -1, raceNum, EventNumbers::lapTime(lapTime));
-        }
-
-        // Event log: overall fastest lap, any rider
-        if (isLapValid && psRaceLap->bestFlag == 2) {
-            const RaceEntryData* entry = data.getRaceEntry(raceNum);
-            const char* riderLabel = entry ? entry->formattedRaceNum : "???";
-            char lapTimeStr[16];
-            PluginUtils::formatLapTime(lapTime, lapTimeStr, sizeof(lapTimeStr));
-            EventText eventMsg;
-            eventMsg.format(N_("%s fastest lap"), riderLabel);
-            data.addEventLogEntry(EventLogType::FastestLap, eventMsg, lapTimeStr, -1, raceNum,
-                                  EventNumbers::lapTime(lapTime));
-        }
+        pb = handleBestLap(data, sessionData, psRaceLap, completedLapNumZeroIndexed, sectors,
+                           completedLap, isLapValid);
     }
 
     // Spotter: the lap report (lap_completed — your position, your lap time),
@@ -419,7 +473,7 @@ void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
 
     // Reset centralized lap timer for new lap (start timing from 0)
     // lapNum is the new lap number we're starting
-    data.resetLapTimerForNewLap(raceNum, psRaceLap->lapNum, isLapValid, bikePbStored, isAllTimePB);
+    data.resetLapTimerForNewLap(raceNum, psRaceLap->lapNum, isLapValid, pb.bikePbStored, pb.isAllTimePB);
 
     // The server best reference, AFTER the display rider's own lap was committed:
     // that lap's last-lap gaps read against the server best it was ridden against.

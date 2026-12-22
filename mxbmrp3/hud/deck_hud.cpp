@@ -44,6 +44,7 @@ constexpr int64_t SCORE_ROLL_US = 600000;
 }  // namespace
 
 using DeckFormat::quantize;
+using DeckFormat::roundedKey;
 
 const char* DeckHud::harnessId(int slot) {
     static constexpr const char* kIds[] = {
@@ -172,13 +173,8 @@ void DeckHud::setSharedShape(int choice) {
 // leaning deck must go further in to leave than to enter, so a deck dropped on
 // its edge cannot flip between shapes as their slightly different widths move
 // its centre. A deck being dragged turns as it crosses (handleMouseInput).
-bool DeckHud::themeLeans() const {
-    const ThemeAsset* theme = activeTheme();
-    return theme && theme->hasArt();
-}
-
 DeckLayout::Shape DeckHud::drawnShape() const {
-    if (!themeLeans()) {
+    if (!activeTheme()) {   // no deck layouts at all
         m_autoStand = STAND_NONE;
         return DeckLayout::SHAPE_UPRIGHT;
     }
@@ -361,7 +357,7 @@ void DeckHud::resetToDefaults() {
     case Kind::Timing:    setPosition(cellsX(1.0f), cellsY(1.0f)); break;
     case Kind::Race:      setPosition(cellsX(1.0f), cellsY(11.0f)); break;
     case Kind::Standings: setPosition(cellsX(1.0f), cellsY(22.0f)); break;
-    case Kind::Rival:     setPosition(cellsX(22.0f), cellsY(11.0f)); break;
+    case Kind::Rival:     setPosition(cellsX(32.0f), cellsY(11.0f)); break;   // under Gap, right of the 30-column Race
     case Kind::Gap:       setPosition(cellsX(32.0f), cellsY(1.0f)); break;
     case Kind::Combo:     setPosition(cellsX(1.0f), cellsY(59.0f)); break;
     case Kind::Wheelie:   setPosition(cellsX(1.0f), cellsY(69.0f)); break;
@@ -755,18 +751,18 @@ void DeckHud::computeKey(int (&key)[KEY_SIZE]) const {
         break;
     }
     case Kind::Wheelie:
-        key[0] = quantize(m_gaugeAngle, 1.0f);
-        key[1] = quantize(m_wheelie.hold, 0.1f);
-        key[2] = quantize(m_wheelie.best, 0.1f);
+        key[0] = roundedKey(m_gaugeAngle);   // as the angle is printed
+        key[1] = roundedKey(m_wheelie.hold, 0.1f);
+        key[2] = roundedKey(m_wheelie.best, 0.1f);
         key[3] = quantize(m_wheelie.zoneLo(), 1.0f);
         key[4] = quantize(m_wheelie.zoneHi(), 1.0f);
         key[5] = m_wheelie.active ? 1 : 0;
         key[6] = bike.isValid && raceNum == pd.getPlayerRaceNum() ? 1 : 0;
         break;
     case Kind::Slide:
-        key[0] = quantize(m_gaugeAngle, 1.0f);
-        key[1] = quantize(m_spell.t, 0.1f);
-        key[2] = quantize(m_spell.max, 0.1f);
+        key[0] = roundedKey(m_gaugeAngle);   // as the angle is printed
+        key[1] = roundedKey(m_spell.t, 0.1f);
+        key[2] = roundedKey(m_spell.max, 0.1f);
         key[3] = m_spell.active ? 1 : 0;
         key[4] = bike.isValid && raceNum == pd.getPlayerRaceNum() ? 1 : 0;
         break;
@@ -942,11 +938,13 @@ void DeckHud::clearRows() {
     for (int i = 0; i < DeckLayout::FIELD_COUNT; ++i) {
         m_rows.text[i][0] = '\0';
         m_rows.tone[i] = DeckLayout::TONE_NORMAL;
+        m_rows.ghost[i] = 0;
     }
     m_rows.pillCount = 0;
     for (DeckMeter::Data& m : m_rows.meter) m = DeckMeter::Data{};
     m_rows.rowCount = 0;
     m_rows.rowBreakAt = -1;
+    for (auto& row : m_rows.rowGhost) for (uint8_t& ghost : row) ghost = 0;   // only the Standings deck sets them
     for (float& shift : m_rows.rowShift) shift = 0.0f;
     for (unsigned long& ink : m_rows.ink) ink = 0;
     m_rows.icon = 0;

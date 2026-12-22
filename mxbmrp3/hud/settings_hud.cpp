@@ -64,7 +64,6 @@
 #include "../core/hotkey_manager.h"
 #include "../core/twitch_chat_manager.h"
 #include "../core/youtube_chat_manager.h"
-#include "../core/hold_repeat.h"
 #if GAME_HAS_DISCORD
 #include "../core/discord_manager.h"
 #endif
@@ -97,51 +96,6 @@ void SettingsHud::markSettingsDirty() {
     // the deferred save, so a switched-on HUD counts as it is switched on.
     // One pass over the HUDs per click; never per frame.
     StatsManager::getInstance().exploration().observeSettings(HudManager::getInstance());
-}
-
-// Helper template to cycle enum values forward or backward with wrap-around
-// EnumT must be an enum class with sequential values starting from 0
-template<typename EnumT>
-EnumT cycleEnum(EnumT current, int enumCount, bool forward) {
-    int val = static_cast<int>(current);
-    if (forward) {
-        val = (val + 1) % enumCount;
-    } else {
-        val = (val - 1 + enumCount) % enumCount;
-    }
-    return static_cast<EnumT>(val);
-}
-
-// Hold-to-repeat: which click region types auto-repeat when held. THE PROFILE
-// ARROWS ARE DELIBERATELY ABSENT: every other _UP/_DOWN pair walks a value, but
-// a profile switch captures the live setup, applies another and rebuilds every
-// HUD, and there are only four to walk. Held, it cycled them several times a
-// second (a streamer filmed the strobing) and made Profile Hopper a row you earn
-// by leaning on an arrow. One click, one switch; pinned by exploration_test.
-bool SettingsHud::isRepeatableRegion(const ClickRegion& region) const {
-    if (!isRepeatableRegionType(region.type)) return false;
-    if (region.type != ClickRegion::CYCLE_UP && region.type != ClickRegion::CYCLE_DOWN) return true;
-    const int i = region.cycleIndex;
-    return i < 0 || i >= static_cast<int>(m_cycleControls.size()) || m_cycleControls[static_cast<size_t>(i)].repeat;
-}
-
-bool SettingsHud::isRepeatableRegionType(ClickRegion::Type type) {
-    switch (type) {
-        // Value cycling controls (all _UP/_DOWN pairs)
-        case ClickRegion::STEPPED_UP:
-        case ClickRegion::STEPPED_DOWN:
-        case ClickRegion::CYCLE_UP:
-        case ClickRegion::CYCLE_DOWN:
-        case ClickRegion::EVENT_LOG_ICONS_TOGGLE:
-#if GAME_HAS_HTTP_SERVER
-        case ClickRegion::WEB_SERVER_PORT_DOWN:
-        case ClickRegion::WEB_SERVER_PORT_UP:
-#endif
-        // Director tab steppers + cycle controls (consistent with the other tabs).
-            return true;
-        default:
-            return false;
-    }
 }
 
 SettingsHud::SettingsHud(IdealLapHud* idealLap, LapLogHud* lapLog, FriendsHud* friends, SessionChartsHud* sessionCharts,
@@ -228,10 +182,7 @@ SettingsHud::SettingsHud(IdealLapHud* idealLap, LapLogHud* lapLog, FriendsHud* f
       m_trackedRidersPerRow(0),
       m_wasUpdateCheckerOnCooldown(false),
       m_cachedUpdateCheckerStatus(-1),
-      m_cachedUpdateDownloaderState(-1),
-      m_holdRegionIndex(-1),
-      m_holdRepeatCount(0),
-      m_holdSavePending(false)
+      m_cachedUpdateDownloaderState(-1)
 {
     // No caption on this panel -- see BaseHud::m_titleSupported.
     disableTitle();
@@ -280,6 +231,7 @@ void SettingsHud::show() {
 
     m_bVisible = true;
     ++m_openSerial;
+    m_sidebarRevealedTab = -1;   // the sidebar opens with the open tab's row in view
     m_openingPress = InputManager::getInstance().getLeftButton().isPressed;
 
     // Re-measure on OPEN as well as on layout changes: a tab whose rows follow live
@@ -347,14 +299,11 @@ void SettingsHud::hide() {
     clearStrings();
     m_quads.clear();
     m_clickRegions.clear();
-    m_steppedControls.clear();  // rebuilt in lockstep with the click regions
     m_cycleControls.clear();    // rebuilt in lockstep with the click regions
     endSliderDrag();            // a deferred value (UI scale) is applied, not lost
     for (ScrollView::State& s : m_scrolls) { s.dragging = false; s.arrowDir = 0; }
     m_sliders.clear();
     m_dropdown.open = -1; m_dropdown.firstRegion = -1;
-    m_holdRegionIndex = -1;  // Stop any hold-to-repeat in progress
-    m_holdSavePending = false;
     setBounds(0, 0, 0, 0);  // Clear collision bounds to prevent blocking input
 }
 
@@ -478,22 +427,21 @@ void SettingsHud::update() {
         setDataDirty();
     }
     if (cursor.isValid && m_find.landTooltipId.empty()) {
-        // An open dropdown's entries first (findClickRegionAt), then the panel's.
-        int newHoveredIndex = (m_dropdown.firstRegion >= 0) ? findClickRegionAt(cursor.x, cursor.y) : -1;
-        if (newHoveredIndex < m_dropdown.firstRegion) newHoveredIndex = -1;
-        for (size_t i = 0; newHoveredIndex < 0 && i < m_clickRegions.size(); ++i) {
-            const auto& region = m_clickRegions[i];
-            if (isPointInRect(cursor.x, cursor.y, region.x, region.y, region.width, region.height)) {
-                newHoveredIndex = static_cast<int>(i);
-                break;
-            }
+        const int newHoveredIndex = hoverRegionAt(cursor.x, cursor.y);
+        // Only a change of the control under a row region rebuilds here; the
+        // tooltip stays the row's.
+        const int newControlIndex = controlUnderRow(newHoveredIndex, cursor.x, cursor.y);
+        if (newHoveredIndex == m_hoveredRegionIndex && newControlIndex != m_hoveredControlIndex) {
+            m_hoveredControlIndex = newControlIndex;
+            rebuildAndRecord();
         }
         if (newHoveredIndex != m_hoveredRegionIndex) {
             m_hoveredRegionIndex = newHoveredIndex;
+            m_hoveredControlIndex = newControlIndex;
             // Update tooltip ID for the hovered region
             if (newHoveredIndex >= 0 && newHoveredIndex < static_cast<int>(m_clickRegions.size())) {
                 const ClickRegion& region = m_clickRegions[newHoveredIndex];
-                // Use tooltipId from region if set (Phase 3), otherwise fall back to type-based lookup
+                // A region's own tooltipId; one without shows none.
                 if (!region.tooltipId.empty()) {
                     m_hoveredTooltipId = region.tooltipId;
                     // Hovering a marked row is what dismisses its band: the player
@@ -505,8 +453,7 @@ void SettingsHud::update() {
                     dismissMarkedRow(region.tooltipId.c_str());
                     if (region.type == ClickRegion::TAB) dismissMarkedTab(region.tabIndex);
                 } else {
-                    const char* tooltipId = getTooltipIdForRegion(region.type, m_activeTab);
-                    m_hoveredTooltipId = tooltipId ? tooltipId : "";
+                    m_hoveredTooltipId.clear();
                 }
             } else {
                 m_hoveredTooltipId.clear();
@@ -578,9 +525,9 @@ void SettingsHud::update() {
         }
     }
 
-    // Handle mouse input. Repeatable steppers (+/-) fire on press and then hold-repeat;
-    // every other button/toggle fires on RELEASE, so the user can press and slide off to
-    // abort. (See findClickRegionAt + m_leftPressArmed.)
+    // Handle mouse input. Every button, box and list fires on RELEASE, so the user can
+    // press and slide off to abort (findClickRegionAt + m_leftPressArmed); a slider
+    // or scrollbar grabs the press and drags.
     // owns-click-exempt: held back as a whole by HudManager::standsDown (no update at all), on top of
     // every HUD it could cover (staysOnTop), and an open list must see a press outside the panel
     const auto& leftButton = input.getLeftButton();
@@ -591,55 +538,13 @@ void SettingsHud::update() {
         // A scrollbar or a slider grabs the press; an open list swallows a press outside it.
         if (!pressScrollBar(idx, cursor.y) && !handleControlPress(idx, cursor.x)) {
             if (idx >= 0) {
-                if (isRepeatableRegion(m_clickRegions[idx])) {
-                    // Stepper: fire immediately and start hold-to-repeat tracking.
-                    m_holdRepeatCount = 0;  // handlers see 0 on the initial click
-                    handleClick(cursor.x, cursor.y);
-                    m_holdRegionIndex = idx;
-                    m_holdRepeatCount = 0;
-                    m_holdStartTime = std::chrono::steady_clock::now();
-                    m_holdLastRepeat = m_holdStartTime;
-                } else {
-                    // Button/toggle: arm now, dispatch on release if still over this region.
-                    m_leftPressArmed = true;
-                    m_pressX = cursor.x;
-                    m_pressY = cursor.y;
-                }
+                m_leftPressArmed = true;
+                m_pressX = cursor.x;
+                m_pressY = cursor.y;
             }
         }
     } else if (leftButton.isPressed && m_sliderDrag.index >= 0) {
         if (cursor.isValid) updateSliderDrag(cursor.x, true);
-    } else if (leftButton.isPressed && m_holdRegionIndex >= 0) {
-        // Button still held - check for repeat firing
-        auto now = std::chrono::steady_clock::now();
-        auto holdDurationMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - m_holdStartTime).count();
-
-        // The shared hold curve (core/hold_repeat.h), also used by the text
-        // field's Backspace.
-        if (holdDurationMs >= HoldRepeat::INITIAL_DELAY_MS) {
-            const long long repeatIntervalMs = HoldRepeat::intervalMs(
-                m_holdRepeatCount, UiConfig::getInstance().getHoldRepeatFastMs());
-
-            auto timeSinceLastRepeat = std::chrono::duration_cast<std::chrono::milliseconds>(now - m_holdLastRepeat).count();
-            if (timeSinceLastRepeat >= repeatIntervalMs) {
-                // Verify cursor is still over the same region
-                if (cursor.isValid && m_holdRegionIndex < static_cast<int>(m_clickRegions.size())) {
-                    const auto& region = m_clickRegions[m_holdRegionIndex];
-                    if (isPointInRect(cursor.x, cursor.y, region.x, region.y, region.width, region.height)) {
-                        // Dispatch the held region directly (skip save - deferred until release)
-                        dispatchRegion(region, /*skipSave=*/true);
-                        m_holdSavePending = true;
-                        m_holdLastRepeat = now;
-                        m_holdRepeatCount++;
-                    } else {
-                        // Cursor moved off the region - stop repeating
-                        m_holdRegionIndex = -1;
-                    }
-                } else {
-                    m_holdRegionIndex = -1;
-                }
-            }
-        }
     } else if (leftButton.isReleased()) {
         updateSliderDrag(cursor.x, false);   // ends a drag and saves; no-op otherwise
         // Fire an armed button/toggle only if released over the SAME region it was pressed
@@ -647,34 +552,11 @@ void SettingsHud::update() {
         if (m_leftPressArmed && cursor.isValid) {
             int relIdx = findClickRegionAt(cursor.x, cursor.y);
             if (relIdx >= 0 && relIdx == findClickRegionAt(m_pressX, m_pressY)) {
-                m_holdRepeatCount = 0;
                 handleClick(cursor.x, cursor.y);
             }
         }
         m_leftPressArmed = false;
 
-        // Restart web server after port hold-cycle ends (debounced)
-#if GAME_HAS_HTTP_SERVER
-        if (m_holdRegionIndex >= 0) {
-            auto holdType = m_clickRegions[m_holdRegionIndex].type;
-            if (holdType == ClickRegion::WEB_SERVER_PORT_DOWN ||
-                holdType == ClickRegion::WEB_SERVER_PORT_UP) {
-                auto& server = HttpServer::getInstance();
-                if (server.isEnabled() && !server.isRunning()) {
-                    server.start();
-                    setDataDirty();
-                }
-            }
-        }
-#endif
-        // Button released - stop hold tracking
-        m_holdRegionIndex = -1;
-    }
-
-    // Deferred auto-save: mark dirty once when hold ends (instead of every repeat tick)
-    if (m_holdRegionIndex < 0 && m_holdSavePending) {
-        m_holdSavePending = false;
-        markSettingsDirty();
     }
 
     // Handle right-click: clearing a binding (Hotkeys)
@@ -707,6 +589,9 @@ void SettingsHud::update() {
         std::string committed;
         if (hotkeyMgr.consumeTextCommit(committed) && m_textField != TextField::FIND) {   // Find filters as you type
             if (m_textField == TextField::YOUTUBE_CHANNEL) YouTubeChatManager::getInstance().setChannel(committed);
+#if GAME_HAS_HTTP_SERVER
+            else if (m_textField == TextField::WEB_PORT) commitWebPort(committed);
+#endif
             else TwitchChatManager::getInstance().setChannel(committed);
         }
         m_textField = TextField::NONE;
@@ -801,6 +686,36 @@ void SettingsHud::setActiveTabByName(const char* name) {
     // real id, so a stored "Unknown" also falls through harmlessly.)
 }
 
+// The region hover lands on: an open dropdown's entries first
+// (findClickRegionAt), then the first panel region under the point.
+int SettingsHud::hoverRegionAt(float x, float y) const {
+    int hovered = (m_dropdown.firstRegion >= 0) ? findClickRegionAt(x, y) : -1;
+    if (hovered < m_dropdown.firstRegion) hovered = -1;
+    for (size_t i = 0; hovered < 0 && i < m_clickRegions.size(); ++i) {
+        const auto& region = m_clickRegions[i];
+        if (isPointInRect(x, y, region.x, region.y, region.width, region.height)) return static_cast<int>(i);
+    }
+    return hovered;
+}
+
+// When hover landed on a row's tooltip region, the first control under the
+// point after it (clicks skip TOOLTIP_ROW the same way); otherwise the hovered
+// region itself. -1 when nothing but the row is there.
+int SettingsHud::controlUnderRow(int hovered, float x, float y) const {
+    if (hovered < 0 || hovered >= static_cast<int>(m_clickRegions.size()) ||
+        m_clickRegions[hovered].type != ClickRegion::TOOLTIP_ROW) {
+        return hovered;
+    }
+    for (size_t i = static_cast<size_t>(hovered) + 1; i < m_clickRegions.size(); ++i) {
+        const auto& region = m_clickRegions[i];
+        if (region.type != ClickRegion::TOOLTIP_ROW &&
+            isPointInRect(x, y, region.x, region.y, region.width, region.height)) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 bool SettingsHud::isPointInRect(float x, float y, float rectX, float rectY, float width, float height) const {
     // Apply offset to rectangle position for dragging support
     float offsetRectX = rectX;
@@ -811,111 +726,3 @@ bool SettingsHud::isPointInRect(float x, float y, float rectX, float rectY, floa
            y >= offsetRectY && y <= (offsetRectY + height);
 }
 
-const char* SettingsHud::getTooltipIdForRegion(ClickRegion::Type type, int activeTab) {
-    // Map click region types to tooltip IDs
-    // Common controls (used across all tabs)
-    switch (type) {
-        case ClickRegion::HUD_TOGGLE:
-            return "common.visible";
-        case ClickRegion::TITLE_TOGGLE:
-            return "common.title";
-        default:
-            break;
-    }
-
-    // Tab-specific controls
-    switch (activeTab) {
-        case TAB_STANDINGS:
-            switch (type) {
-                case ClickRegion::FILTER_DNS_TOGGLE:
-                    return "standings.filter_dns";
-                case ClickRegion::HEADERS_TOGGLE:
-                    return "standings.headers";
-                default:
-                    break;
-            }
-            break;
-
-        case TAB_MAP:
-            switch (type) {
-                case ClickRegion::MAP_ROTATION_TOGGLE:
-                    return "map.rotation";
-                case ClickRegion::MAP_DETAIL_ADAPTIVE_TOGGLE:
-                    return "map.detail_adaptive";
-                case ClickRegion::MAP_RANGE_ADAPTIVE_TOGGLE:
-                    return "map.range_adaptive";
-                default:
-                    break;
-            }
-            break;
-
-        case TAB_LAP_LOG:
-            switch (type) {
-                case ClickRegion::LAP_LOG_GAP_ROW_TOGGLE:
-                    return "lap_log.gap_row";
-                default:
-                    break;
-            }
-            break;
-
-        case TAB_FRIENDS:
-            switch (type) {
-                case ClickRegion::FRIENDS_HEADERS_TOGGLE:
-                    return "friends.headers";
-                case ClickRegion::FRIENDS_SELF_TOGGLE:
-                    return "friends.self";
-                default:
-                    break;
-            }
-            break;
-
-        case TAB_TIMING:
-            switch (type) {
-                case ClickRegion::TIMING_TIME_TOGGLE:
-                    return "timing.time";
-                case ClickRegion::TIMING_GAP_PB_TOGGLE:
-                    return "timing.gap_pb";
-                case ClickRegion::TIMING_GAP_IDEAL_TOGGLE:
-                    return "timing.gap_ideal";
-                case ClickRegion::TIMING_GAP_OVERALL_TOGGLE:
-                    return "timing.gap_overall";
-                case ClickRegion::TIMING_GAP_ALLTIME_TOGGLE:
-                    return "timing.gap_alltime";
-                case ClickRegion::TIMING_GAP_RECORD_TOGGLE:
-                    return "timing.gap_record";
-                case ClickRegion::TIMING_GAP_LASTLAP_TOGGLE:
-                    return "timing.gap_lastlap";
-                default:
-                    break;
-            }
-            break;
-
-        case TAB_GAP_BAR:
-            switch (type) {
-                case ClickRegion::GAPBAR_GAP_TEXT_TOGGLE:
-                    return "gap_bar.show_gap";
-                case ClickRegion::GAPBAR_GAP_BAR_TOGGLE:
-                    return "gap_bar.show_gap_bar";
-                default:
-                    break;
-            }
-            break;
-
-        case TAB_RUMBLE:
-            switch (type) {
-                case ClickRegion::RUMBLE_TOGGLE:
-                    return "rumble.enabled";
-                case ClickRegion::RUMBLE_SUSP_SPLIT_TOGGLE:
-                case ClickRegion::RUMBLE_LOCKUP_SPLIT_TOGGLE:
-                    return "rumble.split";
-                default:
-                    break;
-            }
-            break;
-
-        default:
-            break;
-    }
-
-    return "";  // No tooltip for this region
-}

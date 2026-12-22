@@ -14,40 +14,6 @@
 #include <cstdio>
 #include <cmath>
 
-// Static member function of SettingsHud - handles click events for Stats tab
-bool SettingsHud::handleClickTabStats(const ClickRegion& region) {
-    StatsHud* hud = dynamic_cast<StatsHud*>(region.targetHud);
-    if (!hud) hud = m_statsHud;
-    if (!hud) return false;
-
-    switch (region.type) {
-        // Show mode is a data-driven CYCLE control now - registered in
-        // renderTabStats via ctx.addCycleControl (its auto-show latch resets are
-        // the descriptor's postStep).
-
-        case ClickRegion::STATS_SHOW_LAP_TOGGLE: {
-            hud->m_showLap = !hud->m_showLap;
-            hud->setDataDirty();
-            setDataDirty();
-            return true;
-        }
-        case ClickRegion::STATS_SHOW_SESSION_TOGGLE: {
-            hud->m_showSession = !hud->m_showSession;
-            hud->setDataDirty();
-            setDataDirty();
-            return true;
-        }
-        case ClickRegion::STATS_SHOW_ALLTIME_TOGGLE: {
-            hud->m_showAllTime = !hud->m_showAllTime;
-            hud->setDataDirty();
-            setDataDirty();
-            return true;
-        }
-        default:
-            return false;
-    }
-}
-
 
 // Static member function of SettingsHud - inherits friend access to StatsHud
 BaseHud* SettingsHud::renderTabStats(SettingsLayoutContext& ctx) {
@@ -63,37 +29,39 @@ BaseHud* SettingsHud::renderTabStats(SettingsLayoutContext& ctx) {
     ctx.addSectionHeading(TR("Layout"));
 
     // Visibility mode. postStep resets the transient auto-show latches on any
-    // mode change (exactly what the old dedicated handlers did); arrows had no
-    // per-type tooltip fallback, so keep the tooltip on the row region only.
+    // mode change.
     const char* visModeName = StatsHud::getVisibilityModeName(hud->m_visibilityMode);
     {
         SettingsHud::CycleControl visCycle = SettingsHud::CycleControl::enumMember(
             hud, &StatsHud::m_visibilityMode,
             static_cast<int>(StatsHud::VisibilityMode::COUNT), hud);
+        visCycle.nameOf = [](int i) {
+            return std::string(StatsHud::getVisibilityModeName(static_cast<StatsHud::VisibilityMode>(i)));
+        };
         visCycle.postStep = [hud]() {
             hud->m_finishAutoShown = false;
             hud->m_wasInPits = false;
         };
         ctx.addCycleControl(TR("Show mode"), visModeName, visCycle,
-            hud, true, false, "stats.visibility_mode", /*tooltipOnArrows=*/false);
+            hud, true, false, "stats.visibility_mode");
     }
 
     // === CONTENT SECTION ===
     ctx.addSectionHeading(TR("Content"));
-    ctx.beginColumns(2, 3);   // side by side (beginColumns)
+    ctx.beginToggles(3);
 
     // Column toggles
-    ctx.addToggleControl(TR("Last lap"), hud->m_showLap,
-        SettingsHud::ClickRegion::STATS_SHOW_LAP_TOGGLE,
-        hud, nullptr, 0, true, "stats.show_lap");
+    ctx.addToggleControl(TR("Last lap"),
+        SettingsHud::CycleControl::boolMember(&hud->m_showLap, hud),
+        true, "stats.show_lap");
 
-    ctx.addToggleControl(TR("Session"), hud->m_showSession,
-        SettingsHud::ClickRegion::STATS_SHOW_SESSION_TOGGLE,
-        hud, nullptr, 0, true, "stats.show_session");
+    ctx.addToggleControl(TR("Session"),
+        SettingsHud::CycleControl::boolMember(&hud->m_showSession, hud),
+        true, "stats.show_session");
 
-    ctx.addToggleControl(TR("All-time"), hud->m_showAllTime,
-        SettingsHud::ClickRegion::STATS_SHOW_ALLTIME_TOGGLE,
-        hud, nullptr, 0, true, "stats.show_alltime");
+    ctx.addToggleControl(TR("All-time"),
+        SettingsHud::CycleControl::boolMember(&hud->m_showAllTime, hud),
+        true, "stats.show_alltime");
 
     ctx.endColumns();
 

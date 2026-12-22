@@ -29,6 +29,7 @@
 #include "http_server.h"
 #include "data_pack.h"
 #include "http_server_internal.h"
+#include "thread_start.h"
 #include "plugin_data.h"
 #include "plugin_constants.h"
 #include "plugin_names.h"
@@ -113,7 +114,12 @@ void HttpServer::start() {
     // taken, rather than silently sharing it with another process.
     m_server->set_socket_options([](socket_t) {});
 
-    m_serverThread = std::thread(&HttpServer::serverThread, this);
+    if (!ThreadStart::start(m_serverThread, "HttpServer", [this] { serverThread(); })) {
+        // Refused (thread_start.h): not listening, as when the port is taken.
+        // Never wait_until_ready() here: with no thread to bind, it never is.
+        m_server.reset();
+        return;
+    }
 
     // Block until httplib has bound the port (or failed).
     // This avoids a race where isRunning() returns true before listen() succeeds.

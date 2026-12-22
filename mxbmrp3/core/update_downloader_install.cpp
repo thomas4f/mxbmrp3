@@ -182,6 +182,26 @@ static bool deleteDirectoryRecursive(const std::string& dir) {
 }
 
 namespace {
+// Push one freshly extracted file's data to disk. miniz writes through the cache,
+// so without this a power loss seconds after "installed" could leave a .dlo or
+// pack whose name is on disk but whose bytes are not - the game then silently
+// skips the plugin (a player's PC blue-screened exactly then). Best effort: a
+// file that can't be reopened is logged, not a failed install.
+void flushToDisk(const std::string& path) {
+    HANDLE f = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+        DEBUG_WARN_F("UpdateDownloader: cannot reopen to flush (err %lu): %s",
+                     static_cast<unsigned long>(GetLastError()), path.c_str());
+        return;
+    }
+    if (!FlushFileBuffers(f)) {
+        DEBUG_WARN_F("UpdateDownloader: flush failed (err %lu): %s",
+                     static_cast<unsigned long>(GetLastError()), path.c_str());
+    }
+    CloseHandle(f);
+}
+
 // MoveFileA with bounded retry + escalating backoff. A loaded DLL can itself be
 // renamed on Windows, so a move failure here is a TRANSIENT external lock — an
 // AV scanner mid-scan or a second handle — surfacing as ERROR_SHARING_VIOLATION /
@@ -242,29 +262,12 @@ bool UpdateDownloader::backupExistingFiles(const std::string& pluginDir, const s
         DEBUG_INFO("UpdateDownloader: Moved the data pack to backup");
     }
 
-    // Move the loose data directory: what an older version installed there, and
-    // the copies of the player's own files (synced back from Documents at the
-    // next start).
-    std::string dataSrc = pluginDir + MXB_DATA_DIR_NAME;  // No trailing backslash for MoveFile
-    std::string dataDst = backupDir + MXB_DATA_DIR_NAME;
-    attrs = GetFileAttributesA(dataSrc.c_str());
-    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
-        if (!moveFileWithRetry(dataSrc, dataDst)) {
-            DEBUG_WARN_F("UpdateDownloader: Failed to move mxbmrp3_data/ to backup (error %lu)", GetLastError());
-            // Try to restore the pack and the .dlo we already moved
-            if (GetFileAttributesA(packDst.c_str()) != INVALID_FILE_ATTRIBUTES && !moveFileWithRetry(packDst, packSrc)) {
-                DEBUG_WARN_F("UpdateDownloader: Failed to restore the data pack (error %lu) - backup kept", GetLastError());
-            }
-            if (moveFileWithRetry(dloDst, dloSrc)) {
-                DEBUG_INFO_F("UpdateDownloader: Restored %s after failed data backup", GAME_DLO_NAME);
-            } else {
-                DEBUG_WARN_F("UpdateDownloader: CRITICAL - Failed to restore %s (error %lu) - DO NOT delete backup!",
-                    GAME_DLO_NAME, GetLastError());
-            }
-            return false;
-        }
-        DEBUG_INFO("UpdateDownloader: Moved mxbmrp3_data/ to backup");
-    }
+    // The loose data folder (plugins\mxbmrp3_data\) stays where it is. Since the
+    // pack it holds only the player's own files: ones they added or edited there,
+    // and copies synced from Documents (the startup cleanup removes everything we
+    // shipped, data_pack.h). Moving it here took those out of use, and the next
+    // update's createBackupDirectory deleted them. Nothing is unpacked into it
+    // either (releaseInstallName), so neither the install nor a rollback touches it.
 
     return true;
 }
@@ -278,10 +281,6 @@ bool UpdateDownloader::restoreFromBackup(const std::string& pluginDir, const std
         std::string filePath = pluginDir + relativePath;
         DeleteFileA(filePath.c_str());
     }
-
-    // Also remove any new mxbmrp3_data directory that might have been created
-    std::string dataDir = pluginDir + MXB_DATA_DIR_NAME;
-    deleteDirectoryRecursive(dataDir + "\\");
 
     // Move the .dlo file back from backup. This is the critical one — if it
     // fails the install is left without a plugin, so its result drives the return
@@ -311,19 +310,6 @@ bool UpdateDownloader::restoreFromBackup(const std::string& pluginDir, const std
             DEBUG_INFO("UpdateDownloader: Restored the data pack");
         } else {
             DEBUG_WARN_F("UpdateDownloader: Failed to restore the data pack (error %lu)", GetLastError());
-            restoredOk = false;
-        }
-    }
-
-    // Move the data directory back from backup
-    std::string dataSrc = backupDir + MXB_DATA_DIR_NAME;
-    std::string dataDst = pluginDir + MXB_DATA_DIR_NAME;
-    attrs = GetFileAttributesA(dataSrc.c_str());
-    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
-        if (moveFileWithRetry(dataSrc, dataDst)) {
-            DEBUG_INFO("UpdateDownloader: Restored mxbmrp3_data/ directory");
-        } else {
-            DEBUG_WARN_F("UpdateDownloader: Failed to restore mxbmrp3_data/ (error %lu)", GetLastError());
             restoredOk = false;
         }
     }
@@ -379,47 +365,25 @@ bool UpdateDownloader::verifyExtractedFiles(const std::string& pluginDir,
     return true;
 }
 
-// Check if a file should be skipped during extraction
-static bool shouldSkipFile(const std::string& filename) {
-    // Skip the manual-install guide - not needed at runtime - and the two
-    // licence notices at the zip's root: the OFL fonts' and the gamepad art's
-    // licences ask for them to travel with every copy, and they do, INSIDE the
-    // data pack beside the files they cover (tools/datapack/pack.py). The root
-    // copies are for a person reading the zip.
-    if (filename == "README.md" ||
-        filename == "README.txt" ||
-        filename == "LICENSE" ||
-        filename == "THIRD_PARTY_LICENSES.md") {
-        return true;
-    }
-
-    // Skip DLO files that don't match the current game
-    // The ZIP may contain multiple game DLOs (mxbmrp3.dlo, mxbmrp3_gpb.dlo, etc.)
-    // We only extract the one that matches GAME_DLO_NAME
-    if (filename.size() >= 4 &&
-        filename.substr(filename.size() - 4) == ".dlo") {
-        if (filename != GAME_DLO_NAME) {
-            DEBUG_INFO_F("UpdateDownloader: Skipping %s (not for this game)", filename.c_str());
-            return true;
+// Where a release zip entry is installed, relative to the plugin folder, or
+// nullptr to skip it. A release installs exactly two files, side by side: this
+// game's DLO and the data pack. Everything else is skipped: the readme and the
+// licence notices at the zip's root (the OFL fonts' and the gamepad art's
+// licences travel INSIDE the pack, beside the files they cover,
+// tools/datapack/pack.py; the root copies are for a person reading the zip), the
+// other games' DLOs, and anything unknown, so an update never writes into the
+// player's loose data folder (data_pack.h).
+static const char* releaseInstallName(const char* zipEntry) {
+    const char* name = zipEntry;
+    // A zip may wrap everything in one top folder ("mxbmrp3-v1.38.0/").
+    if (const char* slash = std::strchr(name, '/')) {
+        if (std::string(name, slash).find("mxbmrp3") != std::string::npos) {  // name-literal: release zip's top folder
+            name = slash + 1;
         }
     }
-
-    return false;
-}
-
-std::string UpdateDownloader::mapToInstallPath(const std::string& zipFilename) const {
-    // .dlo files and the data pack go directly to the plugin directory.
-    // Everything else goes under mxbmrp3_data/ subdirectory
-    if (zipFilename.size() >= 4 &&
-        zipFilename.substr(zipFilename.size() - 4) == ".dlo") {
-        return zipFilename;
-    }
-    if (zipFilename == MXB_DATA_DIR_NAME ".pkz") {
-        return zipFilename;
-    }
-
-    // All other files go under mxbmrp3_data/
-    return MXB_DATA_DIR_NAME "\\" + zipFilename;
+    if (std::strcmp(name, GAME_DLO_NAME) == 0) return GAME_DLO_NAME;
+    if (std::strcmp(name, MXB_DATA_DIR_NAME ".pkz") == 0) return MXB_DATA_DIR_NAME ".pkz";
+    return nullptr;
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
@@ -465,39 +429,12 @@ bool UpdateDownloader::extractAndInstall(const std::vector<char>& zipData, std::
             continue;
         }
 
-        std::string filename = fileStat.m_filename;
-
-        if (filename.find("..") != std::string::npos ||
-            filename.find(':') != std::string::npos) {
-            // ".." escapes the install dir; ":" would name an NTFS alternate data
-            // stream (or a drive) once the entry is mapped under it. No legitimate
-            // release asset contains either.
+        const char* installName = releaseInstallName(fileStat.m_filename);
+        if (!installName) {
+            DEBUG_INFO_F("UpdateDownloader: Skipping %s", fileStat.m_filename);
             continue;
         }
-
-        // Strip top-level directory if present
-        size_t firstSlash = filename.find('/');
-        if (firstSlash != std::string::npos && firstSlash < filename.size() - 1) {
-            std::string topDir = filename.substr(0, firstSlash);
-            if (topDir.find("mxbmrp3") != std::string::npos) {  // name-literal: release zip's top folder
-                filename = filename.substr(firstSlash + 1);
-            }
-        }
-
-        if (filename.empty()) {
-            continue;
-        }
-
-        // Skip the install guide and other games' .dlo files
-        if (shouldSkipFile(filename)) {
-            continue;
-        }
-
-        // Convert to Windows path separators
-        std::replace(filename.begin(), filename.end(), '/', '\\');
-
-        // Map to actual install path (.dlo to root, others to mxbmrp3_data/)
-        std::string installPath = mapToInstallPath(filename);
+        const std::string installPath = installName;
 
         filesToBackup.push_back(installPath);
         expectedFiles.push_back({installPath, static_cast<size_t>(fileStat.m_uncomp_size)});
@@ -536,14 +473,14 @@ bool UpdateDownloader::extractAndInstall(const std::vector<char>& zipData, std::
         setStepStatus(Step::BACKUP, StepStatus::IN_PROGRESS);
 
         // Create backup directory
-        backupDir = pluginDir + "mxbmrp3_update_backup\\";
+        backupDir = pluginDir + MXB_UPDATE_BACKUP_DIR_NAME "\\";
         if (!createBackupDirectory(backupDir)) {
             mz_zip_reader_end(&zip);
             outError = "Failed to create backup directory";
             return false;
         }
 
-        // Backup existing files (moves the game's .dlo and mxbmrp3_data/ to backup)
+        // Backup existing files (moves the game's .dlo and the data pack to backup)
         if (!backupExistingFiles(pluginDir, backupDir)) {
             mz_zip_reader_end(&zip);
             // DO NOT cleanupBackup here - the DLO might still be in backup if restore failed!
@@ -585,46 +522,10 @@ bool UpdateDownloader::extractAndInstall(const std::vector<char>& zipData, std::
             continue;
         }
 
-        std::string filename = fileStat.m_filename;
-
-        if (filename.find("..") != std::string::npos ||
-            filename.find(':') != std::string::npos) {
-            // ".." escapes the install dir; ":" would name an NTFS alternate data
-            // stream (or a drive) once the entry is mapped under it. No legitimate
-            // release asset contains either.
-            continue;
-        }
-
-        size_t firstSlash = filename.find('/');
-        if (firstSlash != std::string::npos && firstSlash < filename.size() - 1) {
-            std::string topDir = filename.substr(0, firstSlash);
-            if (topDir.find("mxbmrp3") != std::string::npos) {  // name-literal: release zip's top folder
-                filename = filename.substr(firstSlash + 1);
-            }
-        }
-
-        if (filename.empty()) {
-            continue;
-        }
-
-        // Skip the install guide and other games' .dlo files
-        if (shouldSkipFile(filename)) {
-            continue;
-        }
-
-        // Convert to Windows path separators
-        std::replace(filename.begin(), filename.end(), '/', '\\');
-
-        // Map to actual install path (.dlo to root, others to mxbmrp3_data/)
-        std::string installPath = mapToInstallPath(filename);
+        const char* installName = releaseInstallName(fileStat.m_filename);
+        if (!installName) continue;   // logged by the first pass
+        const std::string installPath = installName;
         std::string outputPath = pluginDir + installPath;
-
-        // Create subdirectories if needed (recursive)
-        size_t lastSlash = outputPath.find_last_of('\\');
-        if (lastSlash != std::string::npos) {
-            std::string dir = outputPath.substr(0, lastSlash);
-            createDirectoriesRecursive(dir);
-        }
 
         // Extract file (existing files have been moved to backup, so path should be clear)
         if (!mz_zip_reader_extract_to_file(&zip, i, outputPath.c_str(), 0)) {
@@ -632,6 +533,7 @@ bool UpdateDownloader::extractAndInstall(const std::vector<char>& zipData, std::
             extractError = "Failed to extract: " + installPath;
             break;
         }
+        flushToDisk(outputPath);
 
         extractedFiles.push_back(installPath);
         DEBUG_INFO_F("UpdateDownloader: Extracted %s", installPath.c_str());

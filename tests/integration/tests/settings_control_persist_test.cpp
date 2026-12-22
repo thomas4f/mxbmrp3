@@ -55,9 +55,11 @@ bool notASetting(const std::string& id) {
     // Which profile "Copy to" targets: picked in the menu, used once by the Copy
     // button (which the sweep never presses - it writes another profile).
     if (id.rfind("general.copy_profile|", 0) == 0) return true;
-    // The channel fields: a click starts typing; the channel is saved on commit.
+    // The typed fields: a click starts typing; the value is saved on commit
+    // (hotkey_capture_test types the web port; html_ui_test sets fields from the outside page).
     if (id.find("|twitch.channel") != std::string::npos ||
-        id.find("|youtube.channel") != std::string::npos) return true;
+        id.find("|youtube.channel") != std::string::npos ||
+        id.find("|general.web_port") != std::string::npos) return true;
     return false;
 }
 

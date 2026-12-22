@@ -131,8 +131,6 @@ TEST_CASE("HTML-UI pages describe the menu and apply changes through it") {
             CAPTURE(it.dump());
             CHECK_FALSE(id.empty());
             CHECK(ids.insert(id).second);
-            // A More tab's [Back] is the menu's navigation, not a setting.
-            CHECK(id.find("more.back") == std::string::npos);
         }
         // Every row of a long tab, not only those its list scrolls into view.
         if (pid == "Widgets") {
@@ -195,37 +193,37 @@ TEST_CASE("HTML-UI pages describe the menu and apply changes through it") {
         CHECK_MESSAGE(done, "no page offered an enabled choice");
     }
 
-    SUBCASE("a step from the page moves that stepper its way, and back") {
-        // Up, back down, then down once more: on a stepper away from both ends
-        // the last lands on a third value, so a step that ignored its direction
-        // (or a two-value stepper that only wraps) cannot pass.
-        bool done = false;
+    SUBCASE("no row is a stepper the page can change: the menu has no arrows") {
+        // A "stepper" is a row the page shows but cannot change (a status, a
+        // slider wider than the page's 1000 positions). Every setting is a
+        // toggle, a choice, a number, a colour, text or a key.
         for (const std::string& pid : pageIds) {
             const json page = send({ { "type", "page" }, { "page", pid } });
             for (const json& it : page["items"]) {
-                if (it.value("type", std::string()) != "stepper" || !it.value("enabled", true)) continue;
-                const std::string id = it["id"];
-                const std::string was = it.value("text", std::string());
-                const auto stepTo = [&](int dir) {
-                    const json moved = send({ { "type", "step" }, { "id", id }, { "dir", dir } });
-                    REQUIRE(findItem(moved, id));
-                    return findItem(moved, id)->value("text", std::string());
-                };
-                const std::string up = stepTo(1);
-                if (up == was) continue;            // at its top end
-                const std::string back = stepTo(-1);
+                if (it.value("type", std::string()) != "stepper") continue;
                 CAPTURE(pid);
-                CAPTURE(id);
-                CHECK(back == was);
-                const std::string down = stepTo(-1);
-                if (down == was || down == up) continue;   // at its bottom end, or two values that wrap
-                CHECK(stepTo(1) == was);
-                done = true;
-                break;
+                CAPTURE(it.dump());
+                CHECK_FALSE(it.value("enabled", true));
             }
-            if (done) break;
         }
-        CHECK_MESSAGE(done, "no stepper moved both ways on any page");
+    }
+
+    SUBCASE("the web server port is typed: a port in range takes, anything else is refused") {
+        const std::string id = "General/general.web_port";
+        const json page = send({ { "type", "page" }, { "page", "General" } });
+        const json* field = findItem(page, id);
+        REQUIRE(field);
+        CHECK(field->value("type", std::string()) == "text");
+        const std::string was = field->value("value", std::string());
+        const json set = send({ { "type", "set" }, { "id", id }, { "value", "9001" } });
+        REQUIRE(findItem(set, id));
+        CHECK(findItem(set, id)->value("value", std::string()) == "9001");
+        for (const char* bad : { "80", "abc", "70000", "" }) {
+            CAPTURE(bad);
+            const json refused = send({ { "type", "set" }, { "id", id }, { "value", bad } });
+            CHECK(findItem(refused, id)->value("value", std::string()) == "9001");
+        }
+        send({ { "type", "set" }, { "id", id }, { "value", was } });
     }
 
     SUBCASE("unknown ids and malformed events change nothing") {
@@ -247,7 +245,7 @@ TEST_CASE("HTML-UI pages describe the menu and apply changes through it") {
             CHECK(g_publishCount == published + 1);   // ignored, not thrown: the page still gets an answer
             REQUIRE(findItem(typed, id));
             CHECK(findItem(typed, id)->value("value", false) == it.value("value", false));
-            send({ { "type", "step" }, { "id", id }, { "dir", "up" } });
+            send({ { "type", "step" }, { "id", id }, { "dir", 1 } });   // a type the page no longer sends
             send({ { "type", "set" }, { "id", id }, { "value", it.value("value", false) } });
             break;
         }

@@ -5,43 +5,9 @@
 #include "settings_layout.h"
 #include "../settings_hud.h"
 #include "../records_hud.h"
-
-// Static member function of SettingsHud - handles click events for Records tab
-bool SettingsHud::handleClickTabRecords(const ClickRegion& region) {
-    switch (region.type) {
-        // Records to show is a data-driven STEPPED control - registered in
-        // renderTabRecords via ctx.addSteppedControl and handled by the shared
-        // SettingsHud::applySteppedControl.
-
-        // Provider is a data-driven CYCLE control now - registered in
-        // renderTabRecords via ctx.addCycleControl. (Cycling only selects the
-        // provider; a fetch happens via Compare / auto-fetch, not here.)
-
-        case ClickRegion::RECORDS_AUTO_FETCH_TOGGLE:
-            if (m_records) {
-                m_records->m_bAutoFetch = !m_records->m_bAutoFetch;
-                // If enabling and we're already in an event, fetch immediately
-                if (m_records->m_bAutoFetch &&
-                    m_records->m_lastSessionTrackName[0] != '\0' &&
-                    m_records->m_fetchState != RecordsHud::FetchState::FETCHING) {
-                    m_records->startFetch();
-                }
-                setDataDirty();
-            }
-            return true;
-
-        case ClickRegion::RECORDS_HEADERS_TOGGLE:
-            if (m_records) {
-                m_records->m_bShowHeaders = !m_records->m_bShowHeaders;
-                m_records->setDataDirty();
-                setDataDirty();
-            }
-            return true;
-
-        default:
-            return false;
-    }
-}
+#include "../../core/color_config.h"
+#include "../../core/platform_caps.h"
+#include "../../core/plugin_constants.h"
 
 // Static member function of SettingsHud - inherits friend access to RecordsHud
 BaseHud* SettingsHud::renderTabRecords(SettingsLayoutContext& ctx) {
@@ -56,6 +22,24 @@ BaseHud* SettingsHud::renderTabRecords(SettingsLayoutContext& ctx) {
     // === LAYOUT SECTION ===
     ctx.addSectionHeading(TR("Layout"));
 
+    // Records come off the internet: with nothing to fetch with (no WinHTTP;
+    // the browser build) the two fetch rows grey, like Steam without Steam
+    // (core/platform_caps.h). The HUD's look stays editable.
+    const bool online = PlatformCaps::has(PlatformCaps::Cap::Internet);
+
+    // Auto-fetch toggle
+    ctx.addToggleControl(TR("Auto-fetch"),
+        SettingsHud::CycleControl::onOff([hud]() { return hud->m_bAutoFetch; }, [hud](bool on) {
+            hud->m_bAutoFetch = on;
+            // Switched on inside an event: fetch at once.
+            if (on && hud->m_lastSessionTrackName[0] != '\0' &&
+                hud->m_fetchState != RecordsHud::FetchState::FETCHING) {
+                hud->startFetch();
+            }
+        }),
+        online, "records.autofetch", online ? nullptr : PluginConstants::Placeholders::NOT_AVAILABLE,
+        ColorConfig::getInstance().getMuted());
+
     // Provider control
     const char* providerName = TR("Unknown");
     switch (hud->m_provider) {
@@ -63,41 +47,38 @@ BaseHud* SettingsHud::renderTabRecords(SettingsLayoutContext& ctx) {
         case RecordsHud::DataProvider::MXB_RANKED: providerName = TR("MXB Ranked"); break;
         default: break;
     }
+    static const char* const kProviderNames[] = { N_("CBR"), N_("MXB Ranked") };   // DataProvider order
+    static_assert(sizeof(kProviderNames) / sizeof(kProviderNames[0]) ==
+                  static_cast<size_t>(RecordsHud::DataProvider::COUNT), "one name per provider");
     ctx.addCycleControl(TR("Provider"), providerName,
         SettingsHud::CycleControl::enumMember(hud, &RecordsHud::m_provider,
-            static_cast<int>(RecordsHud::DataProvider::COUNT), hud),
-        hud, true, false, "records.provider", /*tooltipOnArrows=*/false);
+            static_cast<int>(RecordsHud::DataProvider::COUNT), hud, kProviderNames),
+        hud, online, false, "records.provider");
 
-    // Rows count control: plain ±1 clamped stepper over [3, 30] with deliberately
-    // NO hold acceleration (verbatim from the old RECORDS_COUNT handlers).
+    // Rows count control: whole steps over [3, 30].
     char recordsValue[8];
     snprintf(recordsValue, sizeof(recordsValue), "%d", hud->m_recordsToShow);
     ctx.addSteppedControl(TR("Records to show"), recordsValue,
-        SettingsHud::SteppedControl::fixedInt(&hud->m_recordsToShow, 1, 3, 30, hud),
+        SettingsHud::SteppedControl::intRange(&hud->m_recordsToShow, 1, 3, 30, hud),
         hud, true, false, "records.count");
 
-    // Auto-fetch toggle
-    ctx.addToggleControl(TR("Auto-fetch"), hud->m_bAutoFetch,
-        SettingsHud::ClickRegion::RECORDS_AUTO_FETCH_TOGGLE, hud, nullptr, 0, true,
-        "records.autofetch");
     // === CONTENT SECTION ===
     // Core columns (Position, Rider, Bike, Lap time) are always shown
     ctx.addSectionHeading(TR("Content"));
 
     // Column-header row
-    ctx.addToggleControl(TR("Column headers"), hud->m_bShowHeaders,
-        SettingsHud::ClickRegion::RECORDS_HEADERS_TOGGLE, hud, nullptr, 0, true,
-        "records.headers");
+    ctx.beginToggles(3);
+    ctx.addToggleControl(TR("Column headers"),
+        SettingsHud::CycleControl::boolMember(&hud->m_bShowHeaders, hud),
+        true, "records.headers");
 
     // Sector columns (toggles all 3 sectors together)
-    bool sectorsEnabled = (hud->m_enabledColumns & RecordsHud::COL_SECTORS) == RecordsHud::COL_SECTORS;
-    ctx.addToggleControl(TR("Sector times"), sectorsEnabled,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, RecordsHud::COL_SECTORS,
-        true, "records.col_sectors");
+    ctx.addToggleControl(TR("Sector times"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, RecordsHud::COL_SECTORS, hud), true, "records.col_sectors");
 
-    ctx.addToggleControl(TR("Date recorded"), (hud->m_enabledColumns & RecordsHud::COL_DATE) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledColumns, RecordsHud::COL_DATE, true,
-        "records.col_date");
+    ctx.addToggleControl(TR("Date recorded"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledColumns, RecordsHud::COL_DATE, hud), true, "records.col_date");
+    ctx.endColumns();
 
     return hud;
 }

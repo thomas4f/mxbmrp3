@@ -9,6 +9,9 @@
 #include "../benchmark_widget.h"
 #include "../../core/settings_manager.h"
 #include "../../core/hud_manager.h"
+#include "../../core/color_config.h"
+#include "../../core/platform_caps.h"
+#include "../../core/plugin_constants.h"
 
 // Static member function of SettingsHud - inherits friend access to PerformanceHud
 BaseHud* SettingsHud::renderTabPerformance(SettingsLayoutContext& ctx) {
@@ -37,22 +40,26 @@ BaseHud* SettingsHud::renderTabPerformance(SettingsLayoutContext& ctx) {
         char rowsBuf[8];
         snprintf(rowsBuf, sizeof(rowsBuf), "%d", hud->m_graphRows);
         ctx.addSteppedControl(TR("Graph height"), rowsBuf,
-            SettingsHud::SteppedControl::clampInt(&hud->m_graphRows, 1,
+            SettingsHud::SteppedControl::intRange(&hud->m_graphRows, 1,
                 PerformanceHud::MIN_GRAPH_ROWS, PerformanceHud::MAX_GRAPH_ROWS, hud),
             hud, true, false, "performance.graph_rows");
     }
     // === CONTENT SECTION ===
     ctx.addSectionHeading(TR("Content"));
 
-    ctx.addToggleControl(TR("Frames per second"), (hud->m_enabledElements & PerformanceHud::ELEM_FPS) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, PerformanceHud::ELEM_FPS, true,
-        "performance.fps");
-    ctx.addToggleControl(TR("Plugin time"), (hud->m_enabledElements & PerformanceHud::ELEM_CPU) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, PerformanceHud::ELEM_CPU, true,
-        "performance.cpu");
-    ctx.addToggleControl(TR("Memory"), (hud->m_enabledElements & PerformanceHud::ELEM_MEMORY) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledElements, PerformanceHud::ELEM_MEMORY, true,
-        "performance.memory");
+    ctx.beginToggles(3);
+    ctx.addToggleControl(TR("Frames per second"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, PerformanceHud::ELEM_FPS, hud), true, "performance.fps");
+    ctx.addToggleControl(TR("Plugin time"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, PerformanceHud::ELEM_CPU, hud), true, "performance.cpu");
+    // No memory figures to read (the browser build has none): N/A, greyed, and
+    // the HUD leaves the section out (PerformanceHud::showsMemory).
+    const bool memoryAvailable = PlatformCaps::has(PlatformCaps::Cap::ProcessMemory);
+    ctx.addToggleControl(TR("Memory"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledElements, PerformanceHud::ELEM_MEMORY, hud),
+        memoryAvailable, "performance.memory",
+        memoryAvailable ? nullptr : PluginConstants::Placeholders::NOT_AVAILABLE, ColorConfig::getInstance().getMuted());
+    ctx.endColumns();
 
     // === DIAGNOSTICS SECTION ===
     // The profiler is for everyone: it is what a player runs to send a stutter
@@ -61,10 +68,7 @@ BaseHud* SettingsHud::renderTabPerformance(SettingsLayoutContext& ctx) {
     BenchmarkWidget* benchmark = HudManager::getInstance().getBenchmarkWidget();
     if (benchmark) {
         ctx.addSectionHeading(TR("Diagnostics"));
-        // Active surface: the row emits HUD_TOGGLE, which edits the focused
-        // surface, so the state shown must come from the same one.
-        ctx.addToggleControl(TR("Benchmark profiler"), benchmark->isVisibleOnActiveSurface(),
-            SettingsHud::ClickRegion::HUD_TOGGLE, benchmark, nullptr, 0, true,
+        ctx.addToggleControl(TR("Benchmark profiler"), ctx.parent->hudVisibleToggle(benchmark), true,
             "performance.benchmark");
     }
 

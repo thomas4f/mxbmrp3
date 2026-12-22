@@ -7,6 +7,7 @@
 #include "plugin_names.h"
 #include "settings_manager_internal.h"
 #include "settings_keys.h"
+#include "settings_ini_lines.h"
 #include "settings_serde.h"
 #include "settings_hud_registry.h"
 #include "exploration_stats.h"
@@ -201,6 +202,13 @@ void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* saveP
         // There but not openable is not "no settings": keep the player's file
         // safe from the defaults this session would otherwise save over it.
         if (GetFileAttributesA(filePath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            // A probe for the reason, which the stream does not give.
+            HANDLE h = CreateFileA(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            const DWORD openErr = (h == INVALID_HANDLE_VALUE) ? GetLastError() : ERROR_SUCCESS;
+            if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+            DEBUG_WARN_F("Settings file could not be opened (error %lu): %s (using defaults)",
+                         static_cast<unsigned long>(openErr), filePath.c_str());
             m_loadUnreadable = true;
             keepUnreadableFile(filePath);
         } else {
@@ -248,7 +256,6 @@ void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* saveP
         FontConfig::getInstance().clearOverride(static_cast<FontCategory>(i));
     }
 
-    std::string line;
     std::string currentSection;
     std::string currentHudName;
     int currentProfileIndex = -1;
@@ -261,93 +268,77 @@ void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* saveP
     // it. Entries are "<hud>|<key>".
     std::set<std::string> baseAnchorKeysInFile;
 
-    while (std::getline(file, line)) {
-        // Trim whitespace
-        size_t start = line.find_first_not_of(" \t\r\n");
-        size_t end = line.find_last_not_of(" \t\r\n");
-        if (start == std::string::npos) continue;
-        if (end == std::string::npos) continue;
-        line = line.substr(start, end - start + 1);
+    // Whether the file held a single section header. Every file the plugin writes
+    // opens with [Settings], so one without any is not a settings file at all: the
+    // shape a power loss right after a save leaves (empty or zero-filled), which
+    // the loader below would quietly read as defaults and the next save replace.
+    bool sawSection = false;
 
-        // Skip comments
-        if (line[0] == '#') continue;
-
-        // Check for section header
-        if (line.length() >= 3 && line.front() == '[' && line.back() == ']') {
-            currentSection = line.substr(1, line.length() - 2);
+    Settings::forEachIniLine(file,
+        [&](const std::string& section) {
+            sawSection = true;
+            currentSection = section;
             parseSectionName(currentSection, currentHudName, currentProfileIndex);
-            continue;
-        }
-
-        // Parse key=value
-        size_t equals = line.find('=');
-        if (equals == std::string::npos) continue;
-
-        std::string key = line.substr(0, equals);
-        std::string value = line.substr(equals + 1);
-
-        // Strip inline comments (everything after ';') -- except where the value
-        // IS a folder name the user chose, in which case a `;` is data. See
-        // Settings::isFolderNameValue for the bug that costs (a permanently
-        // destroyed theme/pack choice) and why the test is on the KEY.
-        size_t commentPos = Settings::isFolderNameValue(key)
-                          ? std::string::npos : value.find(';');
-        if (commentPos != std::string::npos) {
-            value.resize(commentPos);
-            // Trim trailing whitespace from value
-            size_t valueEnd = value.find_last_not_of(" \t");
-            if (valueEnd != std::string::npos) {
-                value.resize(valueEnd + 1);
-            } else {
-                value.clear();  // Value was only whitespace before comment
-            }
-        }
-
-        // Handle Settings section (format versioning)
-        if (currentHudName == "Settings") {
-            try {
-                if (key == "version") {
-                    loadedVersion = std::stoi(value);
-                    DEBUG_INFO_F("Settings file version: %d (current: %d)", loadedVersion, SETTINGS_VERSION);
-                }
-            } catch (const std::exception& e) {
-                DEBUG_WARN_F("Settings: Failed to parse version: %s", e.what());
-            }
-            continue;
-        }
-
-        // Handle Profiles section
-        if (currentHudName == "Profiles") {
-            try {
-                if (key == "activeProfile") {
-                    int profileIdx = std::stoi(value);
-                    if (profileIdx >= 0 && profileIdx < static_cast<int>(ProfileType::COUNT)) {
-                        ProfileManager::getInstance().setActiveProfile(static_cast<ProfileType>(profileIdx));
+        },
+        [&](const std::string& key, const std::string& value) {
+            // Handle Settings section (format versioning)
+            if (currentHudName == "Settings") {
+                try {
+                    if (key == "version") {
+                        loadedVersion = std::stoi(value);
+                        DEBUG_INFO_F("Settings file version: %d (current: %d)", loadedVersion, SETTINGS_VERSION);
                     }
-                } else if (key == "autoSwitch") {
-                    ProfileManager::getInstance().setAutoSwitchEnabled(std::stoi(value) != 0);
-                } else if (key == "activeTab") {
-                    // Restore the last-focused settings tab (by name; ignored if the tab
-                    // doesn't exist on this build). Never throws, so it's fine in the try.
-                    hudManager.getSettingsHud().setActiveTabByName(value.c_str());
+                } catch (const std::exception& e) {
+                    DEBUG_WARN_F("Settings: Failed to parse version: %s", e.what());
                 }
-            } catch (const std::exception& e) {
-                DEBUG_WARN_F("Profiles: Failed to parse settings: %s", e.what());
+                return;
             }
-            continue;
-        }
 
-        // Global (non-per-profile) sections share one applier so loadSettings() and
-        // resetGlobalsToFactoryDefaults() cannot drift as new globals are added.
-        if (applyGlobalLine(currentHudName, key, value, hudManager)) {
-            continue;
-        }
+            // Handle Profiles section
+            if (currentHudName == "Profiles") {
+                try {
+                    if (key == "activeProfile") {
+                        int profileIdx = std::stoi(value);
+                        if (profileIdx >= 0 && profileIdx < static_cast<int>(ProfileType::COUNT)) {
+                            ProfileManager::getInstance().setActiveProfile(static_cast<ProfileType>(profileIdx));
+                        }
+                    } else if (key == "autoSwitch") {
+                        ProfileManager::getInstance().setAutoSwitchEnabled(std::stoi(value) != 0);
+                    } else if (key == "activeTab") {
+                        // Restore the last-focused settings tab (by name; ignored if the tab
+                        // doesn't exist on this build). Never throws, so it's fine in the try.
+                        hudManager.getSettingsHud().setActiveTabByName(value.c_str());
+                    }
+                } catch (const std::exception& e) {
+                    DEBUG_WARN_F("Profiles: Failed to parse settings: %s", e.what());
+                }
+                return;
+            }
 
-        foldHudKey(loadedVersion, currentHudName, currentProfileIndex, key, value,
-                   baseAnchorKeysInFile);
-    }
+            // Global (non-per-profile) sections share one applier so loadSettings() and
+            // resetGlobalsToFactoryDefaults() cannot drift as new globals are added.
+            if (applyGlobalLine(currentHudName, key, value, hudManager)) {
+                return;
+            }
+
+            foldHudKey(loadedVersion, currentHudName, currentProfileIndex, key, value,
+                       baseAnchorKeysInFile);
+        });
 
     file.close();
+
+    // Not a settings file (see sawSection): treat it as the unopenable file above,
+    // copied aside before any save can replace it, and start on defaults.
+    if (!sawSection) {
+        DEBUG_WARN_F("Settings file has no sections (empty or damaged): %s (using defaults)",
+                     filePath.c_str());
+        m_loadUnreadable = true;
+        keepUnreadableFile(filePath);
+        for (int i = 0; i < static_cast<int>(ProfileType::COUNT); ++i) {
+            captureToProfile(hudManager, static_cast<ProfileType>(i));
+        }
+        return;
+    }
 
     // Format migrations, each a no-op unless the file predates its version;
     // the comment on each function says what changed and why.

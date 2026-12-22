@@ -1,11 +1,9 @@
 {
-  "_comment": "SOURCE OF TRUTH for GAME crashes -- faults in mxbikes.exe (or a module it calls, such as the VC++ runtime) that the plugin's crash handler captured. These are NOT mxbmrp3 plugin bugs: the plugin installs a process-global SEH filter that catches ANY unhandled fault in the game process and writes the dump, which is the only reason this game-crash catalogue lives in the plugin's repo. (Filename is historical; the generated, player-facing view is KNOWN_GAME_CRASHES.md.) KNOWN_GAME_CRASHES.md is GENERATED from this file by tools/gen_known_crashes.py -- edit here, then regenerate. mdmp_analyze.py matches a dump's faulting instruction bytes (build-independent) + AV kind against 'match'. In 'match.bytes', '?' is a wildcard nibble -- use it to skip call/jump rel32 displacement bytes that change between game builds. Optional 'match.module' constrains the match to a faulting module (e.g. msvcr90.dll). 'builds' maps host-exe PE TimeDateStamp -> per-build fault offset (for a module-stable crash like the CRT, the key is the module name). Per-crash fields: id, first_seen, last_seen, name, match{bytes,av,module?}, observed, when (plain player-facing situation), trigger? (reproduction), summary (mechanism), workaround, builds, samples? (provenance of the source dumps behind this crash). Add a new crash as a new entry; record the same crash on a new build by adding a 'builds' key. 'samples' is an OPTIONAL list of {source (dump filename -- its <date>_<pid> suffix also names the paired .log), sha256, captured, build, fault, note} so you know which .dmp/.log files to keep for a given bug; it is internal provenance and is NOT emitted into the player-facing KNOWN_GAME_CRASHES.md. Maintain it with 'tools/mdmp_analyze.py --record <file.dmp>', which appends the dump to the matching crash's samples (idempotent by sha256) and records ONLY dumps that match a catalogued crash -- an unmatched dump is reported, not added, so the catalogue stays limited to understood crashes. 'note' is free-text and never auto-filled (e.g. a video link or session context); attach/update it with '--record --note \"<text>\" <file.dmp>' (a --note on a dump already on file updates that sample's note).",
-  "_build_versions_note": "OPTIONAL human-filled map of exe TimeDateStamp -> MX Bikes version (e.g. 'beta21e'). The compile DATE is derived automatically from the TimeDateStamp; only the marketing version needs filling, and only if known/confirmed (read the PE TimeDateStamp of a known install). One version name can map to MULTIPLE TimeDateStamps (PiBoSo sometimes silently re-releases a beta), so version:build is 1-to-many; the TimeDateStamp stays the precise key.",
+  "_comment": "SOURCE OF TRUTH for GAME crashes -- faults in mxbikes.exe (or a module it calls, such as the VC++ runtime) that the plugin's crash handler captured. These are NOT mxbmrp3 plugin bugs: the plugin installs a process-global SEH filter that catches ANY unhandled fault in the game process and writes the dump, which is the only reason this game-crash catalogue lives in the plugin's repo. (Filename is historical; the generated, player-facing view is KNOWN_GAME_CRASHES.md.) KNOWN_GAME_CRASHES.md is GENERATED from this file by tools/gen_known_crashes.py -- edit here, then regenerate. mdmp_analyze.py matches a dump's faulting instruction bytes (build-independent) + AV kind against 'match'. In 'match.bytes', '?' is a wildcard nibble -- use it to skip call/jump rel32 displacement bytes that change between game builds. Optional 'match.module' constrains the match to a faulting module (e.g. msvcr90.dll). Two optional keys are read by the usage report only (tools/analytics_report.py match_known), where a crash arrives as module+offset frames rather than bytes: 'match.callers' is a list of module lists, one per frame BELOW the fault, and the report's stack must start with one module from each in order; 'match.stack_has' is a list of modules that must appear anywhere on the stack. A report without a recorded stack never matches an entry that carries either key. 'builds' maps host-exe PE TimeDateStamp -> per-build fault offset (for a module-stable crash like the CRT, the key is the module name). Per-crash fields: id, first_seen, last_seen, name, match{bytes,av,module?}, observed, when (plain player-facing situation), trigger? (reproduction), summary (mechanism), workaround, builds, samples? (provenance of the source dumps behind this crash). Add a new crash as a new entry; record the same crash on a new build by adding a 'builds' key. 'samples' is an OPTIONAL list of {source (dump filename -- its <date>_<pid> suffix also names the paired .log), sha256, captured, build, fault, note} so you know which .dmp/.log files to keep for a given bug; it is internal provenance and is NOT emitted into the player-facing KNOWN_GAME_CRASHES.md. Maintain it with 'tools/mdmp_analyze.py --record <file.dmp>', which appends the dump to the matching crash's samples (idempotent by sha256) and records ONLY dumps that match a catalogued crash -- an unmatched dump is reported, not added, so the catalogue stays limited to understood crashes. 'note' is free-text and never auto-filled (e.g. a video link or session context); attach/update it with '--record --note \"<text>\" <file.dmp>' (a --note on a dump already on file updates that sample's note).",
+  "_build_versions_note": "PUBLIC BUILDS ONLY. Human-filled map of exe TimeDateStamp -> MX Bikes version (e.g. 'beta21e'). A stamp listed here is PUBLISHED: gen_known_crashes.py prints it on the crash page and the usage report marks it on its crash trend, and the generator refuses any 'builds' stamp that is not listed here. So list a build only once PiBoSo has released it to everyone -- never a tester or pre-release exe, however it reached you. The compile DATE is derived automatically from the TimeDateStamp. One version name can map to MULTIPLE TimeDateStamps (PiBoSo sometimes silently re-releases a beta), so version:build is 1-to-many; the TimeDateStamp stays the precise key.",
   "module": "mxbikes.exe",
   "build_versions": {
     "0x6A21833D": "beta21e",
-    "0x6ADE6D44": "beta21f",
-    "0x6AF5803B": "beta21f",
     "0x6B032CE7": "beta21f",
     "0x6B09C7BA": "beta21g"
   },
@@ -26,8 +24,6 @@
       "workaround": "",
       "builds": {
         "0x6A21833D": "+0x1f1923",
-        "0x6ADE6D44": "+0x1f2f83",
-        "0x6AF5803B": "+0x1f2553",
         "0x6B032CE7": "+0x1f1b63",
         "0x6B09C7BA": "+0x1f1ba3"
       },
@@ -226,8 +222,6 @@
       "workaround": "",
       "builds": {
         "0x6A21833D": "+0x11d753",
-        "0x6ADE6D44": "+0x11d7c3",
-        "0x6AF5803B": "+0x11d733",
         "0x6B032CE7": "+0x11d6d3",
         "0x6B09C7BA": "+0x11d6d3"
       },
@@ -285,21 +279,19 @@
     {
       "id": "render-vertexbuffer-write-av",
       "first_seen": "2026-06-10",
-      "last_seen": "2026-06-29",
-      "name": "OpenGL render buffer write (vertex-fill overrun)",
+      "last_seen": "2026-12-16",
+      "name": "OpenGL render buffer write (bad buffer pointer)",
       "match": {
         "bytes": "418942d0418b41084883c210418942d4",
         "av": "WRITE"
       },
-      "observed": "Write AV at mxbikes.exe+0x24085c on 'mov dword ptr [r10 - 0x30], eax', where r10 is a running write cursor into a buffer. The faulting address varies wildly across the three samples (0x30dd0010, 0xe6ff1750, 0x233913d0) -- a runaway/garbage cursor, not a fixed null -- while R12 = 0xfa1 (4001) is IDENTICAL in all three, i.e. a deterministic code path filling ~4001 elements (so this is repeatable game logic, not random memory corruption). The nearest-RSP frames are all mxbikes.exe in one render/vertex-fill cluster (+0x2409a9, +0x240b23, +0x24b620, +0x240e15, +0x24e597 ... +0x266781), calling down through msvcr90 (memcpy), opengl32.dll and into nvoglv64.dll (NVIDIA's OpenGL driver). RESHADE: all three samples are from one machine (XXFWilson23) running ReShade as an OpenGL injector -- a proxy opengl32.dll in the MX Bikes folder plus a reshade-shaders tree; TWO opengl32.dll modules are loaded (ReShade's proxy + the real System32 one) and BOTH appear on the crash stack. The plugin's HUD Draw callback is also live on this stack (it renders every frame on the game thread), unlike the +0x1f1923/+0x11d753 crashes where plugin frames are stale residue -- but the fault instruction is in mxbikes.exe. All three NVIDIA / Win11 26200, plugin v1.23.10 -> v1.26.0.",
+      "observed": "Write AV at mxbikes.exe+0x24085c (21e) on 'mov dword ptr [r10 - 0x30], eax', the first write of a quad. WHAT THE CODE DOES (read in the unencrypted 21g demo exe, same bytes): a draw routine asks OpenGL for a write pointer (glBufferData(GL_ARRAY_BUFFER, size, NULL, GL_STREAM_DRAW) then glMapBuffer(GL_ARRAY_BUFFER, GL_WRITE_ONLY)), stores pointer + four attribute offsets in the batch object, then walks an octree (8 children per node, a linked list of items per leaf) and copies four vertices per item (positions, texture coordinates, colours, normals) through those pointers. Neither the returned pointer nor the buffer's size is ever checked. The game also keeps its own record of which array buffer is bound and SKIPS glBindBuffer when the record says the right one already is, so if other code drawing in the game's GL context leaves a different buffer bound, the game sizes and maps the wrong buffer. The fault is on the FIRST write of a quad and the faulting addresses are not at page starts (three dumps: 0x30dd0010, 0xe6ff1750, 0x233913d0), which is a pointer that was bad from the start, not a cursor running off the end of a good buffer. R12 = 0xfa1 in all three dumps is a parameter of the caller, not a count of elements written. HOW COMMON (the plugin's crash reports): 4,399 reports from 1,107 installs on 21e between 2026-10-06 and 2026-11-05 (14% of that build's reports), and 18% of 21g reports to 2026-12-16. Reports per 1,000 launches on 21e, all installs: 12.3; installs that also reported a crash inside NVIDIA's OpenGL driver: 31.5; AMD's: 5.0; Intel's: 3.6; installs known to run ReShade (they reported its network-hook crash): 16.7. The graphics brand is known only for installs that also had a driver crash, so those figures are a direction, not a measurement. The three dumps on file are from one machine that ran ReShade (NVIDIA, Windows 11); the early suspicion of ReShade came from that one machine and the numbers above do not bear it out.",
       "when": "While the game is rendering during a session (warmup or race). Not tied to an impact, a particular track, or the menus.",
-      "trigger": "Not pinned to a single deterministic input; all three captures are online, mid-session, while rendering. KEY CORRELATION: every sample is from the one player who runs ReShade, whose opengl32 injector sits directly in this render path -- and there is NO render-crash sample from a non-ReShade machine. So ReShade is the leading suspect (a GL-hook incompatibility on the game's ~4001-element vertex path), though causation is unproven and the fault still lands in the game's own code. Single machine so far (XXFWilson23 / Windows user 'konno'), so an NVIDIA-driver- or ReShade-specific factor is plausible and not yet corroborated by a second player. (Provenance: dumps 11180/11664 were misfiled into another player's folder in the source archive; the in-log username 'konno' confirms they are XXFWilson23's.)",
-      "summary": "The game's OpenGL render code (a +0x240xxx vertex/command-buffer fill loop handling ~4001 elements, run under opengl32/nvoglv64) writes through a cursor r10 that has run off its buffer, faulting at a wildly varying address. LEADING SUSPECT: ReShade. Every captured instance is from a single machine running ReShade as an opengl32 injector (proxy + real opengl32 both loaded, both on the crash stack), and no non-ReShade machine has produced this crash -- so removing/disabling ReShade is the prime workaround to test. Causation is unproven: the fault instruction is in mxbikes.exe's own code and the plugin's HUD Draw is also on the stack (it renders every frame), so neither ReShade nor the plugin is definitively the cause from the dump alone. ReShade is NOT implicated in the other catalogued crashes: the physics crash (+0x1f1923) reproduced ReShade-free and is a physics (not render) fault, and the teardown crash (+0x11d753) was hit on a machine with no ReShade at all -- those players simply happen to run ReShade too. To confirm: re-test with ReShade removed (and, separately, with mxbmrp3 not loaded). All samples NVIDIA, one machine.",
-      "workaround": "Suspected ReShade-related: every captured instance is on a machine running ReShade as an OpenGL injector (a proxy opengl32.dll in the MX Bikes folder), which sits directly in this render path. Remove or disable ReShade (delete/rename that opengl32.dll) and re-test -- unconfirmed, but the strongest lead. Also worth trying: a clean GPU-driver reinstall (DDU + a different NVIDIA driver version) and disabling overlays (Steam / Discord / GeForce Experience).",
+      "trigger": "Not reproduced. OpenGL hands the game a write pointer that is not usable and the game writes through it unchecked. Far more common with NVIDIA graphics than AMD or Intel. Software that draws inside the game's OpenGL frame (overlays, capture hooks, injectors) is a candidate, because the game trusts its own record of the bound buffer; no single program has been shown to cause it.",
+      "summary": "While drawing, the game asks the graphics driver for a block of memory to write vertices into and writes without checking what it was given. When that memory is not valid the game crashes on the first write. It is in the game's own code, happens on about a fifth of the installs that report any crash, and is several times more common on NVIDIA graphics. The cause of the bad pointer is not established.",
+      "workaround": "No confirmed fix. It is much more common with NVIDIA graphics, so a clean graphics-driver reinstall or a different driver version is worth trying, as is switching off overlays that draw inside the game (Steam, Discord, NVIDIA, capture tools, injectors such as ReShade) one at a time to see whether one of them is involved.",
       "builds": {
         "0x6A21833D": "+0x24085c",
-        "0x6ADE6D44": "+0x241ebc",
-        "0x6AF5803B": "+0x24148c",
         "0x6B032CE7": "+0x240a9c",
         "0x6B09C7BA": "+0x240adc"
       },
@@ -346,8 +338,6 @@
       "workaround": "",
       "builds": {
         "0x6A21833D": "+0x1fed9e",
-        "0x6ADE6D44": "+0x2003fe",
-        "0x6AF5803B": "+0x1ff9ce",
         "0x6B032CE7": "+0x1fefde",
         "0x6B09C7BA": "+0x1ff01e"
       },
@@ -378,8 +368,6 @@
       "workaround": "",
       "builds": {
         "0x6A21833D": "+0x3b940",
-        "0x6ADE6D44": "+0x3b8a0",
-        "0x6AF5803B": "+0x3b8a0",
         "0x6B032CE7": "+0x3b830",
         "0x6B09C7BA": "+0x3b830"
       },
@@ -447,8 +435,6 @@
       "workaround": "Force the game's stack to load below 4 GB via Windows Exploit Protection: Windows Security -> App & browser control -> Exploit protection settings -> Program settings -> add mxbikes.exe -> set 'High-entropy ASLR' to Override + Off. That keeps the truncated pointer valid so it stops faulting. Only PiBoSo can fix the underlying truncation.",
       "builds": {
         "0x6A21833D": "+0x2a42f0",
-        "0x6ADE6D44": "+0x2a5950",
-        "0x6AF5803B": "+0x2a4f40",
         "0x6B032CE7": "+0x2a4530",
         "0x6B09C7BA": "+0x2a4570"
       },
@@ -487,8 +473,6 @@
       "workaround": "",
       "builds": {
         "0x6A21833D": "+0x45b0",
-        "0x6ADE6D44": "+0x45b0",
-        "0x6AF5803B": "+0x45b0",
         "0x6B032CE7": "+0x45b0",
         "0x6B09C7BA": "+0x45b0"
       },
@@ -504,6 +488,131 @@
       ]
     },
     {
+      "id": "texture-mipmap-null-write",
+      "first_seen": "2026-07-13",
+      "last_seen": "2026-12-16",
+      "name": "Texture load crash (writing a smaller copy to a missing buffer)",
+      "match": {
+        "bytes": "8846ff75cc4c03d74983eb0175b54c03",
+        "av": "WRITE"
+      },
+      "observed": "Catalogued from crash reports, not a dump: the game build, fault offset, AV kind and a 16-frame stack come from the plugin's crash reports (Aptabase, 2026-11-27..12-16), and the instructions from the game exe itself (SteamStub .text decrypted statically). Write AV at mxbikes.exe+0x25619f (21g) on 'mov byte ptr [rsi - 1], al', almost always at address 0 ('accessed null+0x0'). The function (21g +0x256120) is a 2x2 box filter: it averages four source bytes and writes one byte of the next, half-size texture level (a mipmap). Here the destination level's buffer is null. The level buffers come from a small allocation wrapper (21g +0x15ae80, int size, forwards to malloc) whose result the caller (21g +0x230580) never checks, so a failed allocation - out of memory, or a size that does not fit - hands this code a null pointer. The callers are the game's texture loader (DXT format constants 0x83f0/0x83f1 nearby). Same function as texture-mipmap-null-read, other pointer. 21g: 278 reports from 96 installs (2.6% of 21g crash reports); 21e: 1,519 reports from 406 installs since 2026-07-13, the start of the crash data, so it is older than that.",
+      "when": "While the game loads textures: at track load, or when a bike, rider or other model is loaded during a session.",
+      "trigger": "Not reproduced. Most likely the game running out of memory while building a texture's smaller copies (large modded tracks or bikes would make that more likely), but without a dump this is an inference from the code.",
+      "summary": "While loading a texture the game builds its smaller copies (mipmaps). It allocates each copy without checking that the allocation worked, so when it fails the game writes to a missing buffer and crashes.",
+      "workaround": "",
+      "builds": {
+        "0x6A21833D": "+0x255f1f",
+        "0x6B032CE7": "+0x25615f",
+        "0x6B09C7BA": "+0x25619f"
+      },
+      "samples": []
+    },
+    {
+      "id": "texture-mipmap-null-read",
+      "first_seen": "2026-07-13",
+      "last_seen": "2026-12-16",
+      "name": "Texture load crash (reading a missing image to shrink it)",
+      "match": {
+        "bytes": "410fb60c2a410fb6042848ffc603c141",
+        "av": "READ"
+      },
+      "observed": "Catalogued from crash reports, not a dump: the game build, fault offset, AV kind and a 16-frame stack come from the plugin's crash reports (Aptabase, 2026-11-27..12-16), and the instructions from the game exe itself (SteamStub .text decrypted statically). Read AV at mxbikes.exe+0x256170 (21g) on 'movzx ecx, byte ptr [r10 + rbp]', at small addresses such as null+0x4000 or null+0x8000 (one row into a null image). Same 2x2 box filter as texture-mipmap-null-write (21g +0x256120), but here the SOURCE level is null: the previous level's allocation failed, or the image arrived without pixels. The level buffers come from a small allocation wrapper (21g +0x15ae80, int size, forwards to malloc) whose result the caller (21g +0x230580) never checks, so a failed allocation - out of memory, or a size that does not fit - hands this code a null pointer. The callers are the game's texture loader (DXT format constants 0x83f0/0x83f1 nearby). 21g: 177 reports from 83 installs (1.7%); 21e: 1,087 reports from 360 installs since 2026-07-13.",
+      "when": "While the game loads textures: at track load, or when a bike, rider or other model is loaded during a session.",
+      "trigger": "Not reproduced. Same likely cause as the write crash at the same place: an allocation that failed and was not checked.",
+      "summary": "While loading a texture the game shrinks an image that is not there (its memory was never allocated), and crashes reading it.",
+      "workaround": "",
+      "builds": {
+        "0x6A21833D": "+0x255ef0",
+        "0x6B032CE7": "+0x256130",
+        "0x6B09C7BA": "+0x256170"
+      },
+      "samples": []
+    },
+    {
+      "id": "texture-compress-null-read",
+      "first_seen": "2026-07-15",
+      "last_seen": "2026-12-16",
+      "name": "Texture load crash (compressing a missing image)",
+      "match": {
+        "bytes": "428b0429418d0c12418940fcb8010000",
+        "av": "READ"
+      },
+      "observed": "Catalogued from crash reports, not a dump: the game build, fault offset, AV kind and a 16-frame stack come from the plugin's crash reports (Aptabase, 2026-11-27..12-16), and the instructions from the game exe itself (SteamStub .text decrypted statically). Read AV at mxbikes.exe+0x142750 (21g) on 'mov eax, dword ptr [rcx + r13]', at null+0x0. The loop gathers a 4x4 block of 32-bit pixels with a coverage mask, as a block (DXT-style) compressor does, and the source image pointer (r13) is null. It is reached from the same texture-loading code as the mipmap crashes (21g +0x2304d1 -> +0x2306b8 -> +0x231cea -> +0x258326), or from +0x257c89. 21g: 71 reports from 41 installs (0.7%); 21e: 242 reports from 119 installs since 2026-07-15.",
+      "when": "While the game loads textures: at track load, or when a model is loaded during a session.",
+      "trigger": "Not reproduced. Likely the same unchecked allocation as the two mipmap crashes, met one step later.",
+      "summary": "While loading a texture the game compresses an image that is not there, and crashes reading it.",
+      "workaround": "",
+      "builds": {
+        "0x6A21833D": "+0x142780",
+        "0x6B032CE7": "+0x142750",
+        "0x6B09C7BA": "+0x142750"
+      },
+      "samples": []
+    },
+    {
+      "id": "physics-curve-lookup-nan",
+      "first_seen": "2026-11-23",
+      "last_seen": "2026-12-16",
+      "name": "Bike physics crash (invalid number in a lookup curve)",
+      "match": {
+        "bytes": "f30f1084c1??560000498bc14803c0f3",
+        "av": "READ"
+      },
+      "observed": "Catalogued from crash reports, not a dump: the game build, fault offset, AV kind and a 16-frame stack come from the plugin's crash reports (Aptabase, 2026-11-27..12-16), and the instructions from the game exe itself (SteamStub .text decrypted statically). Read AV at mxbikes.exe+0x1e5ccc (21g) on 'movss xmm0, dword ptr [rcx + rax*8 + 0x566c]', at addresses like 0xfffffff9xxxxxxxx. The function (21g +0x1e5c20) looks a value up in a 100-point curve: it clamps x <= 0 and x >= 1, then converts x*99 to an index with cvttss2si. A NaN fails both clamp tests, the conversion returns 0x80000000 (the 'integer indefinite' value), and the index points ~32 GB below the table. Caller 21g +0x1a2f38 is bike physics; the input is 1 - a/b from bike state, so a 0/0 or a NaN from earlier in the step would reach it. The function is NEW in Beta 21f: its bytes are not in 21e. 0x6B032CE7: 105 reports from 81 installs; 21g: 307 reports from 201 installs (2.9%, the most widespread uncatalogued 21g crash). A few stacks also show frostmod.dlo.",
+      "when": "While riding.",
+      "trigger": "Not reproduced. An invalid number (NaN) reaches a physics lookup that only guards against too-small and too-large values.",
+      "summary": "New in Beta 21f. While riding, bike physics looks up a curve with an invalid number (NaN). The range check lets NaN through, the index becomes huge and the game reads far outside the table.",
+      "workaround": "",
+      "builds": {
+        "0x6B032CE7": "+0x1e5c8c",
+        "0x6B09C7BA": "+0x1e5ccc"
+      },
+      "samples": []
+    },
+    {
+      "id": "replay-data-read-overrun",
+      "first_seen": "2026-07-16",
+      "last_seen": "2026-12-16",
+      "name": "Replay data read past its end (likely when seeking a replay)",
+      "match": {
+        "bytes": "420fb7040003c14883ea0141898424a8",
+        "av": "READ"
+      },
+      "observed": "Catalogued from crash reports, not a dump: the game build, fault offset, AV kind and a 16-frame stack come from the plugin's crash reports (Aptabase, 2026-11-27..12-16), and the instructions from the game exe itself (SteamStub .text decrypted statically). Read AV at mxbikes.exe+0x12cd79 (21g) on 'movzx eax, word ptr [rax + r8]', at mapped-looking but wrong addresses. The loop walks a list of length-prefixed records in a buffer ([r12+0x18]) with a read cursor ([r12+0x1b77a8]): it reads a count, then for each record skips 4 bytes and adds a 16-bit length, never checking the cursor against the buffer's end, so a bad length or count walks off the data. The stack goes +0x12d466 -> +0x127cc0 -> +0xc50b4, and +0xc50b4 returns from a call made right after the code reads the 'ID_REPLAY_SLIDER' control (replay camera strings nearby), hence 'replay seek'. The same code exists twice (second copy at 21g +0x12d049, never seen crashing), so these bytes also match that copy. 21g: 46 reports from 44 installs (0.4%); 21e: 175 reports from 158 installs since 2026-07-16.",
+      "when": "Likely while watching a replay, when moving its time slider.",
+      "trigger": "Not reproduced. Seeking reads the replay's recorded records without a bounds check; a damaged or unexpected record would send it past the end.",
+      "summary": "While seeking in a replay the game reads its recorded data without checking where the data ends, and crashes reading past it.",
+      "workaround": "",
+      "builds": {
+        "0x6A21833D": "+0x12cdc9",
+        "0x6B032CE7": "+0x12cd79",
+        "0x6B09C7BA": "+0x12cd79"
+      },
+      "samples": []
+    },
+    {
+      "id": "early-launch-list-head-garbage",
+      "first_seen": "2026-07-16",
+      "last_seen": "2026-12-20",
+      "name": "Crash soon after launch (bad pointer at the head of a list)",
+      "match": {
+        "bytes": "837e0400754e48837e08007420410f2f",
+        "av": "READ"
+      },
+      "observed": "Catalogued from crash reports, not a dump: the game build, fault offset, AV kind and a 16-frame stack come from the plugin's crash reports (Aptabase, 2026-11-27..12-20), and the instructions from the game exe itself (SteamStub .text decrypted statically). Read AV at mxbikes.exe+0x288c40 (21g) on 'cmp dword ptr [rsi + 4], 0', where rsi was just loaded from a global list head (mov r11, [global]; mov rsi, [r11]). In 269 of the 335 full-stack 21g reports (Errors API, a different count from the event export below) the address is 0xffffffffffffffff, i.e. the head pointer holds garbage (non-canonical), not null. The function (21g +0x288b90) looks up an id in two handle tables, gets a float from +0x287e00, compares it with 0.001, then walks the list comparing that float with each entry's (r11+8) - the shape of a fixed pool that gives a slot to the highest-priority request. Its helper +0x2880a0 calls two function pointers resolved at run time, and the game loads OpenAL that way, so it is possibly the sound-source pool; not confirmed. Stack: +0x288c40 <- +0x1f8ec8 <- +0x1f90de <- +0x1fab23 <- +0x1fe1d8 <- +0x1ffb63 <- +0x2002d4 <- +0x135d71. Timing: median 17 s after the plugin loaded, 90% within 73 s, so it strikes early in a launch. 21g (event export): 312 reports from 52 installs (2.4% of 21g crash reports), spreading in December; 21e: 1,115 reports from 174 installs since 2026-07-16.",
+      "when": "Early in a launch: usually within the first minute after the game starts, during startup or the first load.",
+      "trigger": "Not reproduced. A list the game keeps in a global has a garbage pointer at its head by the time this code first walks it.",
+      "summary": "Shortly after the game starts, it walks a list whose first pointer is garbage and crashes reading it.",
+      "workaround": "",
+      "builds": {
+        "0x6A21833D": "+0x2889e0",
+        "0x6B032CE7": "+0x288c00",
+        "0x6B09C7BA": "+0x288c40"
+      },
+      "samples": []
+    },
+    {
       "id": "obs-capture-hook-crash",
       "first_seen": "2026-06-23",
       "last_seen": "2026-06-23",
@@ -513,7 +622,10 @@
       "match": {
         "bytes": "ff40244c8b7f184c8d67104c897de749",
         "av": "WRITE",
-        "module": "ntdll.dll"
+        "module": "ntdll.dll",
+        "stack_has": [
+          "graphics-hook64.dll"
+        ]
       },
       "observed": "Write AV at ntdll.dll+0xb9d3 on 'inc dword ptr [rax + 0x24]' with rax=0 -> a near-null write. NOT MX Bikes' code: the analyzer's nearest non-system caller is graphics-hook64.dll (OBS's game-capture hook), and the live stack runs dxgi.dll + d3d11.dll -> graphics-hook64.dll -> ntdll. MX Bikes is OpenGL, so the DXGI/D3D11 frames are OBS capturing the GL SwapBuffers via DXGI. Three byte-identical dumps within ~2 min, one machine (user 'tyler', NVIDIA/Win11 26200), online. The ntdll offset +0xb9d3 is Windows-version-specific and is NOT a stable match key -- IDENTIFY THIS CRASH BY graphics-hook64.dll being on the crash stack (the analyzer surfaces it), not by the offset. Web-corroborated OBS bug: obsproject/obs-studio #9168 (graphics-hook crashes OpenGL apps whose SwapBuffers goes through DXGI; near-null ntdll write), #11403 (VSync), #11003 (scene switch).",
       "when": "Only when recording/streaming with OBS 'Game Capture'. Fires during a session; unrelated to riding. If you don't run OBS game capture you will not see this one.",
@@ -549,6 +661,36 @@
           "note": "OBS game-capture hook crash (graphics-hook64 -> dxgi/d3d11 -> ntdll null write). User tyler, NVIDIA/Win11 26200, plugin v1.25.0.0, online (MikeClayt's Dedi). One of 3 byte-identical within ~2 min. Web-confirmed OBS bug (obs-studio #9168). Identify by graphics-hook64.dll on the stack, not the ntdll offset."
         }
       ]
+    },
+    {
+      "id": "reshade-network-hook-null-call",
+      "first_seen": "2026-07-12",
+      "last_seen": "2026-12-16",
+      "name": "ReShade network hook calls a missing function",
+      "third_party": "ReShade",
+      "identify_by": "Event Viewer shows faulting module `unknown` at offset `0x0000000000000000`; the plugin's crash report then shows an `OPENGL32.dll` frame right below it, on a Windows web-request thread (`webio.dll` / `WINHTTP.dll`)",
+      "match": {
+        "bytes": "",
+        "av": "EXECUTE",
+        "callers": [
+          [
+            "opengl32.dll"
+          ],
+          [
+            "webio.dll",
+            "winhttp.dll"
+          ]
+        ]
+      },
+      "observed": "Catalogued from crash reports, not a dump. Execute AV at address 0 (reported as unknown+0x0): a call through a null function pointer, with OPENGL32.dll as the caller and Windows' web-request worker (webio.dll / WINHTTP.dll) below it. IT IS RESHADE, installed as opengl32.dll in the game folder: each OPENGL32.dll return offset in the reports is the instruction after 'call <saved original>' inside ReShade64.dll's exported WSASend hook in one release -- +0x1b1384 in 6.3.2 and 6.3.3, +0x1d6964 in 6.5.1, +0x1e6713 in 6.6.2, +0x1d1673 in 6.7.3 (checked against the ReShade64.dll inside each official installer, 5.9.2 to 6.9.0; no other release has a call ending at those offsets). THE BUG: the hook keeps the original function in a function-local static guarded by a plain 'initialised' bit (built without thread-safe static initialisation), so a second thread that enters between the bit being set and the pointer being stored calls null. ReShade's author confirmed it for 5.3.0 to 6.7.3 (https://reshade.me/forum/troubleshooting/10284-frequent-crash-in-ws2-32-hooks-thread-safety-issue, fix commit 697b00d8 in crosire/reshade); 6.8.0 and 6.9.0 use a thread-safe initialisation at the same place. It needs two threads making their first network send at the same moment, which is why it shows on a web-request thread: any software in the game process that starts two web requests together can set it off, the plugin included. 21e, 2026-10-06..11-05: 542 reports from 233 installs, every stack shape seen on 10+ installs is this one. 21g to 2026-12-16: 125 of 129 null calls with a full stack. TIMING (crash events 2026-11-27..12-16, session length = crash time minus plugin load, whole seconds): 160 reports, median 1 s, 156 within 2 s, 2 later than 5 s; all other crashes in the same window have a median of 582 s and 4% under 10 s. Same on every plugin version 1.27.7 to 1.37.0. So it happens while the plugin's own first web requests are in flight. The few null calls with another caller (soft_oal.dll, nvoglv64.dll, Wine's own opengl32 on Steam Deck) are NOT this crash and do not match this entry; nor does a report that carries no stack.",
+      "when": "Right at game start, on a background web-request thread: 156 of 160 reports (27 Nov to 16 Dec 2026) came within 2 seconds of the plugin loading. Not tied to riding or to any one screen.",
+      "trigger": "Two threads making their first network send at the same moment while ReShade 5.3.0 to 6.7.3 is loaded as opengl32.dll.",
+      "summary": "THIRD-PARTY / RESHADE. ReShade 5.3.0 to 6.7.3 has a thread-safety bug in the hooks it places on Windows' network functions: when two threads send for the first time at the same moment, one of them calls a function pointer that has not been set yet and the game crashes. ReShade's author confirmed the bug and fixed it; the fix ships in ReShade 6.8.0. Not MX Bikes code and not a plugin bug.",
+      "workaround": "Update ReShade to 6.8.0 or newer (run its installer on MX Bikes again), or remove it (delete or rename the `opengl32.dll` it placed in the MX Bikes folder). ReShade's author confirmed the bug and fixed it; the fix ships in ReShade 6.8.0: [ReShade forum thread](https://reshade.me/forum/troubleshooting/10284-frequent-crash-in-ws2-32-hooks-thread-safety-issue).",
+      "builds": {
+        "unknown": "+0x0"
+      },
+      "samples": []
     }
   ]
 }

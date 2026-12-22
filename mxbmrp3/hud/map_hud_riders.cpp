@@ -25,23 +25,334 @@ using namespace PluginConstants::Math;
 
 using namespace map_hud_detail;
 
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
+// The marker's colour before any flag icon: a tracked rider's own (lightened
+// when a lap up on the display rider, darkened when a lap down), else by the
+// colour mode, with accent reserved for the local player.
+unsigned long MapHud::riderMarkerColor(const Unified::TrackPositionData& pos, const RaceEntryData& entry,
+                                       const TrackedRiderConfig* trackedConfig, bool isLocalPlayer,
+                                       const RiderPass& pass) const {
+    const PluginData& pluginData = PluginData::getInstance();
+    const int displayRaceNum = pass.displayRaceNum;
+    const RunningOrder& running = *pass.running;
+    unsigned long riderColor;
+    if (trackedConfig) {
+        // Tracked rider - use their configured color with position-based modulation
+        unsigned long baseColor = trackedConfig->color;
+
+        // Apply position-based color modulation (lighten if ahead by laps, darken if behind by laps)
+        // Only in race sessions where lap position matters
+        if (pluginData.isRaceSession()) {
+            const StandingsData* playerStanding = pluginData.getStanding(displayRaceNum);
+            const StandingsData* riderStanding = pluginData.getStanding(pos.raceNum);
+            int playerLaps = playerStanding ? playerStanding->numLaps : 0;
+            int riderLaps = riderStanding ? riderStanding->numLaps : 0;
+            int lapDiff = riderLaps - playerLaps;
+
+            if (lapDiff >= 1) {
+                // Rider is ahead by laps - lighten color
+                riderColor = PluginUtils::lightenColor(baseColor, 0.4f);
+            } else if (lapDiff <= -1) {
+                // Rider is behind by laps - darken color
+                riderColor = PluginUtils::darkenColor(baseColor, 0.6f);
+            } else {
+                // Same lap - use base color
+                riderColor = baseColor;
+            }
+        } else {
+            // Non-race session - use base color without modulation
+            riderColor = baseColor;
+        }
+    } else if (isLocalPlayer) {
+        // Accent is reserved for the player in every mode except Brand, where all
+        // riders (player included) show their bike brand color.
+        if (m_riderColorMode == RiderColorMode::BRAND) {
+            riderColor = entry.bikeBrandColor;
+        } else {
+            riderColor = this->getColor(ColorSlot::ACCENT);
+        }
+    } else if (m_riderColorMode == RiderColorMode::RELATIVE_POS) {
+        // Relative position coloring - only meaningful in race sessions
+        if (pluginData.isRaceSession()) {
+            const StandingsData* playerStanding = pluginData.getStanding(displayRaceNum);
+            const StandingsData* riderStanding = pluginData.getStanding(pos.raceNum);
+            int playerPosition = running.placeOf(displayRaceNum);
+            int riderPosition = running.placeOf(pos.raceNum);
+            int playerLaps = playerStanding ? playerStanding->numLaps : 0;
+            int riderLaps = riderStanding ? riderStanding->numLaps : 0;
+
+            riderColor = PluginUtils::getRelativePositionColor(
+                playerPosition, riderPosition, playerLaps, riderLaps,
+                this->getColor(ColorSlot::NEUTRAL),
+                this->getColor(ColorSlot::WARNING),
+                this->getColor(ColorSlot::TERTIARY));
+        } else {
+            // Non-race: positions are meaningless, use uniform color
+            riderColor = this->getColor(ColorSlot::NEUTRAL);
+        }
+    } else if (m_riderColorMode == RiderColorMode::BRAND) {
+        // Brand colors at full opacity
+        riderColor = entry.bikeBrandColor;
+    } else {
+        // Uniform: other riders use the primary color (matching their name color in
+        // the standings); accent is reserved for the player.
+        riderColor = this->getColor(ColorSlot::PRIMARY);
+    }
+    return riderColor;
+}
+
+// Hazard/flag icon overrides for another rider (never the local player, so
+// their own icon and colour stay consistent on the map).
+void MapHud::applyRiderFlagIcon(const Unified::TrackPositionData& pos, int leaderRaceNum,
+                                int& spriteIndex, int& shapeIndex, unsigned long& riderColor) {
+    const PluginData& pluginData = PluginData::getInstance();
+    // Priority: hazard, then blue flag, then finished, then the race
+    // leader's crown. Markers and their fixed colours: rider_flag_icons.h
+    RiderFlagIcons::Kind flagKind = RiderFlagIcons::Kind::None;
+    HazardType hazardType = pluginData.getRiderHazardType(pos.raceNum);
+    if (hazardType != HazardType::None) {
+        flagKind = RiderFlagIcons::forHazard(hazardType);
+    } else if (pluginData.isRiderBlueFlagged(pos.raceNum)) {
+        flagKind = RiderFlagIcons::Kind::Blue;
+    } else {
+        const StandingsData* standing = pluginData.getStanding(pos.raceNum);
+        if (standing && pluginData.getSessionData().isRiderFinished(standing->numLaps, standing->numLapsAtLeaderFinish)) {
+            flagKind = RiderFlagIcons::Kind::Finished;
+        } else if (pos.raceNum == leaderRaceNum) {
+            flagKind = RiderFlagIcons::Kind::Leader;
+        }
+    }
+    if (flagKind != RiderFlagIcons::Kind::None) {
+        const RiderFlagIcons::Icon icon = m_flagIcons.get(flagKind, this->getColor(ColorSlot::NEGATIVE));
+        if (icon.sprite > 0) {
+            spriteIndex = icon.sprite;
+            shapeIndex = AssetManager::getInstance().shapeIndexForSprite(spriteIndex);
+            riderColor = icon.color;
+        }
+    }
+}
+
+// Click region for this rider (for spectator switching): a rectangle centered on
+// the sprite, with offset applied.
+void MapHud::addRiderClickRegion(float screenX, float screenY, float spriteHalfSize, int raceNum) {
+    RiderClickRegion clickRegion;
+    float clickWidth = spriteHalfSize * 2.0f / UI_ASPECT_RATIO;  // Account for aspect ratio
+    float clickHeight = spriteHalfSize * 2.0f;
+    clickRegion.x = screenX - spriteHalfSize / UI_ASPECT_RATIO + m_fOffsetX;
+    clickRegion.y = screenY - spriteHalfSize + m_fOffsetY;
+    clickRegion.width = clickWidth;
+    clickRegion.height = clickHeight;
+    clickRegion.raceNum = raceNum;
+    m_riderClickRegions.push_back(clickRegion);
+}
+
+// The rider's label, placed on the icon by the label mode and anchor.
+void MapHud::addRiderLabel(int raceNum, float screenX, float screenY, float spriteHalfSize,
+                           float playerBoost, float edgeAlpha, const RiderPass& pass) {
+    // Scale font size by marker scale (and the local-player boost, so the player's
+    // label grows in step with their enlarged marker).
+    const float labelFontSize = pass.dim->fontSizeSmall * m_fMarkerScale * playerBoost;
+
+    // Where the label sits relative to the icon: shared with RadarHud and
+    // GapBarHud (marker_label.h), which is where the anchor arithmetic, the
+    // gap ratio and the side-anchor centring all live now.
+    const MarkerLabel::Placement lp = MarkerLabel::place(
+        m_labelAnchor, screenX, screenY, spriteHalfSize, labelFontSize);
+    const float labelX = lp.x;
+    const float labelY = lp.y;
+    const int labelJustify = lp.justify;
+
+    char labelStr[20];  // Sized for "P100" (5) + "#999" (5) = "P100#999" (9 + null)
+    int position = pass.running->placeOf(raceNum);
+
+    if (MarkerLabel::format(m_labelMode, position, raceNum,
+                            labelStr, sizeof(labelStr))) {
+        // Podium colors for position labels (P1/P2/P3)
+        unsigned long labelColor = fadeAlpha(
+            MarkerLabel::color(m_labelMode, position, this->getColor(ColorSlot::PRIMARY)), edgeAlpha);
+
+        // Render the label with the standard drop shadow (single bottom-right
+        // offset from [Display] dropShadowOffsetX/Y, honoring the global
+        // toggle) — same convention as every other HUD text, applied by
+        // HudManager::collectRenderData for non-skipped strings. (Map rider
+        // ICONS stay separate sprite quads with their own baked outlines and
+        // never take the drop shadow — this is only the text label.)
+        addString(labelStr, labelX, labelY, labelJustify,
+                 this->getFont(FontCategory::SMALL), labelColor, labelFontSize, false);
+    }
+}
+
+// One rider's marker: icon, click region and label. Off the map, other riders are
+// dropped and the local player is clamped to the edge.
+void MapHud::renderRider(const Unified::TrackPositionData& pos, bool isLocalPlayer, const RiderPass& pass) {
+    const PluginData& pluginData = PluginData::getInstance();
+    // Get rider entry data
+    const RaceEntryData* entry = pluginData.getRaceEntry(pos.raceNum);
+    if (!entry) {
+        return;  // Skip if we don't have race entry data
+    }
+
+    // For the active player with rotation mode enabled, use cached position if crashed
+    // to keep screen position stable. But use actual yaw so arrow can spin in place.
+    float renderX = pos.posX;
+    float renderZ = pos.posZ;
+    if (isLocalPlayer && pos.crashed && m_bRotateToPlayer) {
+        renderX = m_fLastPlayerX;
+        renderZ = m_fLastPlayerZ;
+    }
+
+    float renderYaw = pos.yaw;  // Always use current yaw for arrow direction
+
+    // Convert world coordinates to screen coordinates
+    // Use X and Z for ground plane (Y is altitude, not used for top-down map)
+    float screenX, screenY;
+    worldToScreen(renderX, renderZ, screenX, screenY, *pass.rotation);
+    screenX += m_fContentDX;
+    screenY += m_fContentDY;
+
+    // Check if rider is tracked - tracked riders use their configured color with position modulation
+    const TrackedRidersManager& trackedMgr = TrackedRidersManager::getInstance();
+    const TrackedRiderConfig* trackedConfig = trackedMgr.getTrackedRider(entry->name);
+
+    // Tracked riders use their own icon index, non-tracked use global shape
+    // trackedSpriteIndex: -1 = use global shape, otherwise direct sprite index
+    int trackedSpriteIndex = -1;
+    if (trackedConfig) {
+        // Convert shapeIndex to sprite index (dynamically assigned)
+        trackedSpriteIndex = AssetManager::getInstance().iconSpriteForShape(trackedConfig->shapeIndex);
+    }
+
+    unsigned long riderColor = riderMarkerColor(pos, *entry, trackedConfig, isLocalPlayer, pass);
+
+    // The local player's own marker (and its label below) render a touch larger than
+    // the pack so it's easy to pick out at a glance — the accent colour alone can be
+    // hard to spot on a busy map.
+    const float playerBoost = MarkerLabel::boost(isLocalPlayer);
+
+    // Render sprite quad centered on rider position, rotated to match heading
+    float spriteHalfSize = pass.scaledConeSize * playerBoost;
+
+    // All icons use uniform baseline scale
+
+    // OFF THE MAP. Everyone else is dropped; the local player is CLAMPED to the
+    // edge instead (below, once the icon's rotation is known).
+    //
+    // The player rides off the map when they crash off-track or get lost, which is
+    // exactly when the map is worth looking at -- and dropping the icon then leaves
+    // the one panel that could point them back showing nothing at all. Clamped, the
+    // icon says which side of the map they are on and, because it keeps its
+    // heading, which way they are currently facing. Between the two they can turn
+    // themselves around.
+    //
+    // Not a setting: it only ever fires in a state that is already abnormal, and
+    // the alternative it replaces shows strictly less. Zoom mode never reaches it
+    // (the view follows the player, so the player is always inside it).
+    float centerXClip = screenX, centerYClip = screenY;
+    applyOffset(centerXClip, centerYClip);
+    const bool offMap = !(centerXClip >= pass.clipLeft && centerXClip <= pass.clipRight &&
+                          centerYClip >= pass.clipTop && centerYClip <= pass.clipBottom);
+    if (offMap && !isLocalPlayer) {
+        return;
+    }
+    // Zoomed, other riders fade out at the map's edge with the track under
+    // them (MapHud::edgeFade; 1 when not zoomed). The player is the zoom's
+    // centre, so they never reach the edge.
+    const float edgeAlpha = isLocalPlayer ? 1.0f : edgeFade(centerXClip, centerYClip);
+    if (edgeAlpha <= 0.0f) {
+        return;
+    }
+
+    // Determine sprite index and shape index for rotation check
+    int spriteIndex;
+    int shapeIndex;
+    if (trackedSpriteIndex >= 0) {
+        // Tracked rider - use their assigned icon
+        spriteIndex = trackedSpriteIndex;
+        shapeIndex = AssetManager::getInstance().shapeIndexForSprite(spriteIndex);
+    } else {
+        // Non-tracked rider - use global shape (0=OFF defaults to circle for local player)
+        shapeIndex = (m_riderShapeIndex > 0) ? m_riderShapeIndex : defaultRiderShapeIndex();
+        spriteIndex = AssetManager::getInstance().iconSpriteForShape(shapeIndex);
+    }
+
+    // Hazard/flag icon overrides — skip for the local player so their
+    // own icon and color always stay consistent on the map.
+    if (!isLocalPlayer) {
+        applyRiderFlagIcon(pos, pass.leaderRaceNum, spriteIndex, shapeIndex, riderColor);
+    }
+
+    // Calculate rotation only for directional icons
+    float cosYaw = 1.0f;
+    float sinYaw = 0.0f;
+    if (TrackedRidersManager::shouldRotate(shapeIndex)) {
+        float adjustedYaw = renderYaw - pass.rotation->angle;
+        float yawRad = adjustedYaw * DEG_TO_RAD;
+        cosYaw = std::cos(yawRad);
+        sinYaw = std::sin(yawRad);
+        if (m_tiltMode != 0) {
+            float flatX, flatY;
+            worldToScreenFlat(renderX, renderZ, flatX, flatY, *pass.rotation);
+            tiltHeading(flatX, flatY, cosYaw, sinYaw);
+        }
+    }
+
+    // THE CLAMP, here rather than at the clip test above because the inset owed is
+    // the ROTATED icon's half-extent, and cosYaw/sinYaw only exist by now. A square
+    // of half-side h turned by yaw reaches h * (|cos| + |sin|) on each axis -- up
+    // to 1.41h at 45 degrees -- so insetting by h alone would let a diagonal icon
+    // hang out over the panel's frame.
+    //
+    // PER-AXIS clamping is what produces the sliding the icon needs to be useful:
+    // off the left of the map, x pins to the left edge while y still tracks the
+    // player up and down it, so the icon sits beside where they actually are rather
+    // than collapsing into a corner. Both axes pin only when they are genuinely
+    // past both.
+    //
+    // screenX/screenY are what everything downstream reads -- the sprite, the click
+    // region, the name label -- so the write-back is through them, via the offset
+    // delta measured at the clip test rather than a second applyOffset (which is
+    // not guaranteed to be its own inverse).
+    if (offMap) {
+        // The offset delta measured at the clip test above, so the clamp can be
+        // done in clip space (where the bounds live) and written back to the draw
+        // coordinates -- rather than a second applyOffset, which is not guaranteed
+        // to be its own inverse.
+        const float offsetDX = centerXClip - screenX;
+        const float offsetDY = centerYClip - screenY;
+        clampMarkerToClip(centerXClip, centerYClip, spriteHalfSize, cosYaw, sinYaw,
+                          pass.clipLeft, pass.clipTop, pass.clipRight, pass.clipBottom);
+        screenX = centerXClip - offsetDX;
+        screenY = centerYClip - offsetDY;
+    }
+
+    // Render rider sprite (outline baked into sprite asset)
+    addRotatedSpriteQuad(screenX, screenY, spriteHalfSize, cosYaw, sinYaw,
+                         spriteIndex, fadeAlpha(riderColor, edgeAlpha));
+
+    // Add click region for this rider (for spectator switching). Gated like every other
+    // surface: the map draws a marker for anyone with a track position, which includes
+    // riders who have retired or pulled into the garage but are still on the last
+    // reported spot — clicking those did nothing at all. The marker still renders; only
+    // the click target is withheld.
+    if (pluginData.isRiderSpectatable(pos.raceNum)) {
+        addRiderClickRegion(screenX, screenY, spriteHalfSize, pos.raceNum);
+    }
+
+    // Render label centered on arrow based on label mode
+    if (m_labelMode != LabelMode::NONE) {
+        addRiderLabel(pos.raceNum, screenX, screenY, spriteHalfSize, playerBoost, edgeAlpha, pass);
+    }
+}
+
 void MapHud::renderRiders(const RotationCache& rotation,
                           float clipLeft, float clipTop, float clipRight, float clipBottom) {
     if (m_riderPositions.empty() || !m_bHasTrackData) {
         return;
     }
 
-    // Helper to check if a point is inside the clip region
-    auto isPointInClip = [&](float x, float y) -> bool {
-        return x >= clipLeft && x <= clipRight && y >= clipTop && y <= clipBottom;
-    };
-
     auto dim = getScaledDimensions();
 
     // Scale cone size by HUD scale factor
     constexpr float baseConeSize = 0.006f;
-    float scaledConeSize = baseConeSize * m_fScale * m_fMarkerScale;
 
     // Get plugin data to access rider names/numbers
     const PluginData& pluginData = PluginData::getInstance();
@@ -51,292 +362,19 @@ void MapHud::renderRiders(const RotationCache& rotation,
     // riders below read placeOf, so the whole pass reads one order.
     RunningOrder& running = PluginData::getInstance().getRunningOrder();
     const int runningLeader = running.leader();
+
+    RiderPass pass;
+    pass.rotation = &rotation;
+    pass.dim = &dim;
+    pass.running = &running;
+    pass.clipLeft = clipLeft;
+    pass.clipTop = clipTop;
+    pass.clipRight = clipRight;
+    pass.clipBottom = clipBottom;
+    pass.scaledConeSize = baseConeSize * m_fScale * m_fMarkerScale;
+    pass.displayRaceNum = displayRaceNum;
     // In a race, the leader wears the crown (looked up once, not per rider)
-    const int leaderRaceNum = pluginData.isRaceSession() ? runningLeader : -1;
-
-    // Helper lambda to render a single rider (used for both passes)
-    auto renderRider = [&](const Unified::TrackPositionData& pos, bool isLocalPlayer) {
-        // Get rider entry data
-        const RaceEntryData* entry = pluginData.getRaceEntry(pos.raceNum);
-        if (!entry) {
-            return;  // Skip if we don't have race entry data
-        }
-
-        // For the active player with rotation mode enabled, use cached position if crashed
-        // to keep screen position stable. But use actual yaw so arrow can spin in place.
-        float renderX = pos.posX;
-        float renderZ = pos.posZ;
-        if (isLocalPlayer && pos.crashed && m_bRotateToPlayer) {
-            renderX = m_fLastPlayerX;
-            renderZ = m_fLastPlayerZ;
-        }
-
-        float renderYaw = pos.yaw;  // Always use current yaw for arrow direction
-
-        // Convert world coordinates to screen coordinates
-        // Use X and Z for ground plane (Y is altitude, not used for top-down map)
-        float screenX, screenY;
-        worldToScreen(renderX, renderZ, screenX, screenY, rotation);
-        screenX += m_fContentDX;
-        screenY += m_fContentDY;
-
-        unsigned long riderColor;
-
-        // Check if rider is tracked - tracked riders use their configured color with position modulation
-        const TrackedRidersManager& trackedMgr = TrackedRidersManager::getInstance();
-        const TrackedRiderConfig* trackedConfig = trackedMgr.getTrackedRider(entry->name);
-
-        // Tracked riders use their own icon index, non-tracked use global shape
-        // trackedSpriteIndex: -1 = use global shape, otherwise direct sprite index
-        int trackedSpriteIndex = -1;
-        if (trackedConfig) {
-            // Convert shapeIndex to sprite index (dynamically assigned)
-            trackedSpriteIndex = AssetManager::getInstance().iconSpriteForShape(trackedConfig->shapeIndex);
-        }
-
-        if (trackedConfig) {
-            // Tracked rider - use their configured color with position-based modulation
-            unsigned long baseColor = trackedConfig->color;
-
-            // Apply position-based color modulation (lighten if ahead by laps, darken if behind by laps)
-            // Only in race sessions where lap position matters
-            if (pluginData.isRaceSession()) {
-                const StandingsData* playerStanding = pluginData.getStanding(displayRaceNum);
-                const StandingsData* riderStanding = pluginData.getStanding(pos.raceNum);
-                int playerLaps = playerStanding ? playerStanding->numLaps : 0;
-                int riderLaps = riderStanding ? riderStanding->numLaps : 0;
-                int lapDiff = riderLaps - playerLaps;
-
-                if (lapDiff >= 1) {
-                    // Rider is ahead by laps - lighten color
-                    riderColor = PluginUtils::lightenColor(baseColor, 0.4f);
-                } else if (lapDiff <= -1) {
-                    // Rider is behind by laps - darken color
-                    riderColor = PluginUtils::darkenColor(baseColor, 0.6f);
-                } else {
-                    // Same lap - use base color
-                    riderColor = baseColor;
-                }
-            } else {
-                // Non-race session - use base color without modulation
-                riderColor = baseColor;
-            }
-        } else if (isLocalPlayer) {
-            // Accent is reserved for the player in every mode except Brand, where all
-            // riders (player included) show their bike brand color.
-            if (m_riderColorMode == RiderColorMode::BRAND) {
-                riderColor = entry->bikeBrandColor;
-            } else {
-                riderColor = this->getColor(ColorSlot::ACCENT);
-            }
-        } else if (m_riderColorMode == RiderColorMode::RELATIVE_POS) {
-            // Relative position coloring - only meaningful in race sessions
-            if (pluginData.isRaceSession()) {
-                const StandingsData* playerStanding = pluginData.getStanding(displayRaceNum);
-                const StandingsData* riderStanding = pluginData.getStanding(pos.raceNum);
-                int playerPosition = running.placeOf(displayRaceNum);
-                int riderPosition = running.placeOf(pos.raceNum);
-                int playerLaps = playerStanding ? playerStanding->numLaps : 0;
-                int riderLaps = riderStanding ? riderStanding->numLaps : 0;
-
-                riderColor = PluginUtils::getRelativePositionColor(
-                    playerPosition, riderPosition, playerLaps, riderLaps,
-                    this->getColor(ColorSlot::NEUTRAL),
-                    this->getColor(ColorSlot::WARNING),
-                    this->getColor(ColorSlot::TERTIARY));
-            } else {
-                // Non-race: positions are meaningless, use uniform color
-                riderColor = this->getColor(ColorSlot::NEUTRAL);
-            }
-        } else if (m_riderColorMode == RiderColorMode::BRAND) {
-            // Brand colors at full opacity
-            riderColor = entry->bikeBrandColor;
-        } else {
-            // Uniform: other riders use the primary color (matching their name color in
-            // the standings); accent is reserved for the player.
-            riderColor = this->getColor(ColorSlot::PRIMARY);
-        }
-
-        // The local player's own marker (and its label below) render a touch larger than
-        // the pack so it's easy to pick out at a glance — the accent colour alone can be
-        // hard to spot on a busy map.
-        const float playerBoost = MarkerLabel::boost(isLocalPlayer);
-
-        // Render sprite quad centered on rider position, rotated to match heading
-        float spriteHalfSize = scaledConeSize * playerBoost;
-
-        // All icons use uniform baseline scale
-
-        // OFF THE MAP. Everyone else is dropped; the local player is CLAMPED to the
-        // edge instead (below, once the icon's rotation is known).
-        //
-        // The player rides off the map when they crash off-track or get lost, which is
-        // exactly when the map is worth looking at -- and dropping the icon then leaves
-        // the one panel that could point them back showing nothing at all. Clamped, the
-        // icon says which side of the map they are on and, because it keeps its
-        // heading, which way they are currently facing. Between the two they can turn
-        // themselves around.
-        //
-        // Not a setting: it only ever fires in a state that is already abnormal, and
-        // the alternative it replaces shows strictly less. Zoom mode never reaches it
-        // (the view follows the player, so the player is always inside it).
-        float centerXClip = screenX, centerYClip = screenY;
-        applyOffset(centerXClip, centerYClip);
-        const bool offMap = !isPointInClip(centerXClip, centerYClip);
-        if (offMap && !isLocalPlayer) {
-            return;
-        }
-        // Zoomed, other riders fade out at the map's edge with the track under
-        // them (MapHud::edgeFade; 1 when not zoomed). The player is the zoom's
-        // centre, so they never reach the edge.
-        const float edgeAlpha = isLocalPlayer ? 1.0f : edgeFade(centerXClip, centerYClip);
-        if (edgeAlpha <= 0.0f) {
-            return;
-        }
-
-        // Determine sprite index and shape index for rotation check
-        int spriteIndex;
-        int shapeIndex;
-        if (trackedSpriteIndex >= 0) {
-            // Tracked rider - use their assigned icon
-            spriteIndex = trackedSpriteIndex;
-            shapeIndex = AssetManager::getInstance().shapeIndexForSprite(spriteIndex);
-        } else {
-            // Non-tracked rider - use global shape (0=OFF defaults to circle for local player)
-            shapeIndex = (m_riderShapeIndex > 0) ? m_riderShapeIndex : defaultRiderShapeIndex();
-            spriteIndex = AssetManager::getInstance().iconSpriteForShape(shapeIndex);
-        }
-
-        // Hazard/flag icon overrides — skip for the local player so their
-        // own icon and color always stay consistent on the map.
-        if (!isLocalPlayer) {
-            // Priority: hazard, then blue flag, then finished, then the race
-            // leader's crown. Markers and their fixed colours: rider_flag_icons.h
-            RiderFlagIcons::Kind flagKind = RiderFlagIcons::Kind::None;
-            HazardType hazardType = pluginData.getRiderHazardType(pos.raceNum);
-            if (hazardType != HazardType::None) {
-                flagKind = RiderFlagIcons::forHazard(hazardType);
-            } else if (pluginData.isRiderBlueFlagged(pos.raceNum)) {
-                flagKind = RiderFlagIcons::Kind::Blue;
-            } else {
-                const StandingsData* standing = pluginData.getStanding(pos.raceNum);
-                if (standing && pluginData.getSessionData().isRiderFinished(standing->numLaps, standing->numLapsAtLeaderFinish)) {
-                    flagKind = RiderFlagIcons::Kind::Finished;
-                } else if (pos.raceNum == leaderRaceNum) {
-                    flagKind = RiderFlagIcons::Kind::Leader;
-                }
-            }
-            if (flagKind != RiderFlagIcons::Kind::None) {
-                const RiderFlagIcons::Icon icon = m_flagIcons.get(flagKind, this->getColor(ColorSlot::NEGATIVE));
-                if (icon.sprite > 0) {
-                    spriteIndex = icon.sprite;
-                    shapeIndex = AssetManager::getInstance().shapeIndexForSprite(spriteIndex);
-                    riderColor = icon.color;
-                }
-            }
-        }
-
-        // Calculate rotation only for directional icons
-        float cosYaw = 1.0f;
-        float sinYaw = 0.0f;
-        if (TrackedRidersManager::shouldRotate(shapeIndex)) {
-            float adjustedYaw = renderYaw - rotation.angle;
-            float yawRad = adjustedYaw * DEG_TO_RAD;
-            cosYaw = std::cos(yawRad);
-            sinYaw = std::sin(yawRad);
-            if (m_tiltMode != 0) {
-                float flatX, flatY;
-                worldToScreenFlat(renderX, renderZ, flatX, flatY, rotation);
-                tiltHeading(flatX, flatY, cosYaw, sinYaw);
-            }
-        }
-
-        // THE CLAMP, here rather than at the clip test above because the inset owed is
-        // the ROTATED icon's half-extent, and cosYaw/sinYaw only exist by now. A square
-        // of half-side h turned by yaw reaches h * (|cos| + |sin|) on each axis -- up
-        // to 1.41h at 45 degrees -- so insetting by h alone would let a diagonal icon
-        // hang out over the panel's frame.
-        //
-        // PER-AXIS clamping is what produces the sliding the icon needs to be useful:
-        // off the left of the map, x pins to the left edge while y still tracks the
-        // player up and down it, so the icon sits beside where they actually are rather
-        // than collapsing into a corner. Both axes pin only when they are genuinely
-        // past both.
-        //
-        // screenX/screenY are what everything downstream reads -- the sprite, the click
-        // region, the name label -- so the write-back is through them, via the offset
-        // delta measured at the clip test rather than a second applyOffset (which is
-        // not guaranteed to be its own inverse).
-        if (offMap) {
-            // The offset delta measured at the clip test above, so the clamp can be
-            // done in clip space (where the bounds live) and written back to the draw
-            // coordinates -- rather than a second applyOffset, which is not guaranteed
-            // to be its own inverse.
-            const float offsetDX = centerXClip - screenX;
-            const float offsetDY = centerYClip - screenY;
-            clampMarkerToClip(centerXClip, centerYClip, spriteHalfSize, cosYaw, sinYaw,
-                              clipLeft, clipTop, clipRight, clipBottom);
-            screenX = centerXClip - offsetDX;
-            screenY = centerYClip - offsetDY;
-        }
-
-        // Render rider sprite (outline baked into sprite asset)
-        addRotatedSpriteQuad(screenX, screenY, spriteHalfSize, cosYaw, sinYaw,
-                             spriteIndex, fadeAlpha(riderColor, edgeAlpha));
-
-        // Add click region for this rider (for spectator switching). Gated like every other
-        // surface: the map draws a marker for anyone with a track position, which includes
-        // riders who have retired or pulled into the garage but are still on the last
-        // reported spot — clicking those did nothing at all. The marker still renders; only
-        // the click target is withheld.
-        if (pluginData.isRiderSpectatable(pos.raceNum)) {
-            // Click region is a rectangle centered on the sprite, with offset applied
-            RiderClickRegion clickRegion;
-            float clickWidth = spriteHalfSize * 2.0f / UI_ASPECT_RATIO;  // Account for aspect ratio
-            float clickHeight = spriteHalfSize * 2.0f;
-            clickRegion.x = screenX - spriteHalfSize / UI_ASPECT_RATIO + m_fOffsetX;
-            clickRegion.y = screenY - spriteHalfSize + m_fOffsetY;
-            clickRegion.width = clickWidth;
-            clickRegion.height = clickHeight;
-            clickRegion.raceNum = pos.raceNum;
-            m_riderClickRegions.push_back(clickRegion);
-        }
-
-        // Render label centered on arrow based on label mode
-        if (m_labelMode != LabelMode::NONE) {
-            // Scale font size by marker scale (and the local-player boost, so the player's
-            // label grows in step with their enlarged marker).
-            const float labelFontSize = dim.fontSizeSmall * m_fMarkerScale * playerBoost;
-
-            // Where the label sits relative to the icon: shared with RadarHud and
-            // GapBarHud (marker_label.h), which is where the anchor arithmetic, the
-            // gap ratio and the side-anchor centring all live now.
-            const MarkerLabel::Placement lp = MarkerLabel::place(
-                m_labelAnchor, screenX, screenY, spriteHalfSize, labelFontSize);
-            const float labelX = lp.x;
-            const float labelY = lp.y;
-            const int labelJustify = lp.justify;
-
-            char labelStr[20];  // Sized for "P100" (5) + "#999" (5) = "P100#999" (9 + null)
-            int position = running.placeOf(pos.raceNum);
-
-            if (MarkerLabel::format(m_labelMode, position, pos.raceNum,
-                                    labelStr, sizeof(labelStr))) {
-                // Podium colors for position labels (P1/P2/P3)
-                unsigned long labelColor = fadeAlpha(
-                    MarkerLabel::color(m_labelMode, position, this->getColor(ColorSlot::PRIMARY)), edgeAlpha);
-
-                // Render the label with the standard drop shadow (single bottom-right
-                // offset from [Display] dropShadowOffsetX/Y, honoring the global
-                // toggle) — same convention as every other HUD text, applied by
-                // HudManager::collectRenderData for non-skipped strings. (Map rider
-                // ICONS stay separate sprite quads with their own baked outlines and
-                // never take the drop shadow — this is only the text label.)
-                addString(labelStr, labelX, labelY, labelJustify,
-                         this->getFont(FontCategory::SMALL), labelColor, labelFontSize, false);
-            }
-        }
-    };
+    pass.leaderRaceNum = pluginData.isRaceSession() ? runningLeader : -1;
 
     // First pass: render all other riders (not local player)
     for (const auto& pos : m_riderPositions) {
@@ -351,13 +389,13 @@ void MapHud::renderRiders(const RotationCache& rotation,
             }
         }
 
-        renderRider(pos, false);
+        renderRider(pos, false, pass);
     }
 
     // Second pass: render local player LAST (always on top)
     for (const auto& pos : m_riderPositions) {
         if (pos.raceNum == displayRaceNum) {
-            renderRider(pos, true);
+            renderRider(pos, true, pass);
             break;  // Found and rendered player, done
         }
     }

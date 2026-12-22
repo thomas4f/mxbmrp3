@@ -585,10 +585,6 @@ msgstr "Tillbaka"
 msgid "Back Marker"
 msgstr "Bakmarkör"
 
-msgctxt "tooltip"
-msgid "Back to the More page."
-msgstr "Tillbaka till sidan Mer."
-
 msgid "Backflips"
 msgstr "Backflips"
 
@@ -668,10 +664,6 @@ msgstr "Bästa varv"
 #. max 15 characters
 msgid "Best lap time"
 msgstr "Bästa varvtid"
-
-#. max 42 characters
-msgid "Best sectors combined"
-msgstr "Bästa sektorer sammanlagt"
 
 #. max 4 characters
 msgid "Beta"
@@ -904,12 +896,11 @@ msgstr "Rensa den misslyckade nedladdningen så att du kan försöka igen."
 msgid "Click Compare to load records"
 msgstr "Klicka Jämför för att ladda rekord"
 
-#, c-format
-msgid "Click here to get %s"
-msgstr "Klicka här för att få %s"
-
 msgid "Click here to see what's new"
 msgstr "Klicka här för att se vad som är nytt"
+
+msgid "Click here to update the plugin"
+msgstr "Klicka här: uppdatera pluginet"
 
 msgid "Click the menu button to open settings"
 msgstr "Klicka på menyknappen för att öppna inställningar"
@@ -1739,10 +1730,6 @@ msgstr "Favoritplats"
 msgid "Fbr"
 msgstr "Fbr"
 
-#. max 42 characters
-msgid "Feed of race events"
-msgstr "Flöde av lopphändelser"
-
 #. max 15 characters
 msgid "Fender"
 msgstr "Stänkskärm"
@@ -1922,10 +1909,6 @@ msgstr "Bildperfekt"
 msgid "Frame Rate"
 msgstr "Bildfrekvens"
 
-#. max 42 characters
-msgid "Frame rate and plugin time"
-msgstr "Bildfrekvens och plugintid"
-
 #. max 23 characters
 msgid "Frames per second"
 msgstr "Bilder per sekund"
@@ -2034,10 +2017,6 @@ msgstr "Gapdiagram"
 msgid "Gap Jumper"
 msgstr "Gaphoppare"
 
-#. max 42 characters
-msgid "Gap across the whole lap"
-msgstr "Gap över hela varvet"
-
 msgctxt "tooltip"
 msgid "Gap chart: seconds behind the leader (best lap in practice/qual)."
 msgstr "Gapdiagram: sekunder efter ledaren (bästa varv i träning/kval)."
@@ -2071,12 +2050,6 @@ msgstr "Gap till bästa varv"
 
 msgid "Gap to Leader"
 msgstr "Gap till ledaren"
-
-msgid "Gaps"
-msgstr "Gap"
-
-msgid "Gaps+order"
-msgstr "Gap+ordning"
 
 msgid "Gea"
 msgstr "Väx"
@@ -2408,8 +2381,8 @@ msgid "In Progress"
 msgstr "Pågår"
 
 msgctxt "tooltip"
-msgid "In races. Off: at the splits; Gaps: live gaps; Gaps+order: a live order too."
-msgstr "I lopp. Av: vid mellantider; Gap: live-gap; Gap+ordning: även live-ordning."
+msgid "In races: live gaps and a live order, between the splits."
+msgstr "I lopp: live-gap och live-ordning, mellan mellantiderna."
 
 msgid "In someone's roost is time spent racing close behind another rider."
 msgstr "I någons roost är tid du körde tätt bakom en annan förare."
@@ -2696,10 +2669,6 @@ msgstr "Varv bränsle kvar, bränslet och snittet per varv."
 #. max 23 characters
 msgid "Laps to show"
 msgstr "Varv att visa"
-
-#. max 42 characters
-msgid "Laps, crashes, top speed"
-msgstr "Varv, krascher, toppfart"
 
 msgid "Last"
 msgstr "Senaste"
@@ -3150,10 +3119,6 @@ msgstr "Min bild"
 msgid "Mode"
 msgstr "Läge"
 
-#. max 9 characters
-msgid "More"
-msgstr "Mer"
-
 #. max 13 characters
 msgid "Motion"
 msgstr "Rörelse"
@@ -3590,9 +3555,6 @@ msgstr "Perfekt lopp"
 msgid "Performance"
 msgstr "Prestanda"
 
-msgid "Performance (threaded)"
-msgstr "Prestanda (trådad)"
-
 msgid "Personal Best"
 msgstr "Personbästa"
 
@@ -3692,6 +3654,9 @@ msgctxt "tooltip"
 msgid "Popup cards when a hotkey hides a HUD, a profile switches, a report is saved, or a file or the web overlay fails."
 msgstr "Kort som dyker upp när en genväg döljer en HUD, en profil byts, en rapport sparas eller något fallerar."
 
+msgid "Port"
+msgstr "Port"
+
 msgctxt "tooltip"
 msgid "Port for the web server. Change if the default is in use by another application."
 msgstr "Port för webbservern. Ändra om standardporten används av ett annat program."
@@ -3699,10 +3664,6 @@ msgstr "Port för webbservern. Ändra om standardporten används av ett annat pr
 #. max 11 characters
 msgid "Position"
 msgstr "Position"
-
-#. max 42 characters
-msgid "Position and gap charts"
-msgstr "Positions- och gapdiagram"
 
 #. max 11 characters
 msgid "Positive"
@@ -3799,8 +3760,8 @@ msgid "Profiler report saved"
 msgstr "Profilerarrapport sparad"
 
 #. max 60 characters
-msgid "Profiles"
-msgstr "Profiler"
+msgid "Session profiles"
+msgstr "Sessionsprofiler"
 
 #. max 60 characters
 msgid "Progress"
@@ -4188,10 +4149,6 @@ msgstr "Förarnamn. Av döljer kolumnen, Kort visar förkortning på 3 bokstäve
 #. max 12 characters
 msgid "Riders"
 msgstr "Förare"
-
-#. max 42 characters
-msgid "Riders around you"
-msgstr "Förare runt dig"
 
 msgctxt "tooltip"
 msgid "Riders around you right now: behind, alongside, boxed in, backmarkers."
@@ -4701,10 +4658,6 @@ msgstr "Visa ikoner"
 msgctxt "tooltip"
 msgid "Show icons next to each row. Off displays text only."
 msgstr "Visa ikoner bredvid varje rad. Av visar bara text."
-
-msgctxt "tooltip"
-msgid "Show icons on HUD titles, settings tabs and controls, and the Toggles strip. Off uses text like [x]."
-msgstr "Visa ikoner på HUD-rubriker, inställningsflikar och kontroller och Toggles-remsan. Av använder text som [x]."
 
 msgctxt "tooltip"
 msgid "Show lap number row."
@@ -5443,10 +5396,6 @@ msgid "The leader, then the riders around you: gaps to you."
 msgstr "Ledaren, sedan förarna runt dig: avstånd till dig."
 
 msgctxt "tooltip"
-msgid "The less-used HUDs and tools. Click a name to open its settings."
-msgstr "Mindre använda HUD:ar och verktyg. Klicka på ett namn för att öppna dess inställningar."
-
-msgctxt "tooltip"
 msgid "The rider's color on standings, map, and radar."
 msgstr "Förarens färg i ställning, karta och radar."
 
@@ -5493,10 +5442,6 @@ msgid "Theme"
 msgstr "Tema"
 
 msgctxt "tooltip"
-msgid "Theme None draws every deck upright. Pick a theme to lean them."
-msgstr "Med tema Ingen står varje deck upprätt. Välj ett tema för att luta dem."
-
-msgctxt "tooltip"
 msgid "Thickness of the track outline line."
 msgstr "Tjocklek på banans konturlinje."
 
@@ -5507,6 +5452,9 @@ msgstr "Detta är en demonstration, inte en färdig spotter."
 msgid "Thr"
 msgstr "Gas"
 
+msgid "Threaded"
+msgstr "Trådad"
+
 #. max 23 characters
 msgid "Throttle"
 msgstr "Gas"
@@ -5514,10 +5462,6 @@ msgstr "Gas"
 msgctxt "tooltip"
 msgid "Throttle and front brake: the last 2 s and now."
 msgstr "Gas och frambroms: de senaste 2 s och nu."
-
-#. max 42 characters
-msgid "Throttle, brake, suspension"
-msgstr "Gas, broms, fjädring"
 
 msgctxt "tooltip"
 msgid "Ticks at the bar's edges where the track's splits are."
@@ -5787,10 +5731,6 @@ msgstr "Följ utvalda förare med egna färger och ikoner. Markeras i ställning
 msgid "Track width"
 msgstr "Banbredd"
 
-#. max 42 characters
-msgid "Track, server and players"
-msgstr "Bana, server och spelare"
-
 #. max 60 characters
 msgid "Tracked Riders"
 msgstr "Följda förare"
@@ -5813,10 +5753,6 @@ msgstr "Trickstapel"
 
 msgid "Trick mix"
 msgstr "Trickmix"
-
-#. max 42 characters
-msgid "Trick scoring and combos"
-msgstr "Trickpoäng och kombos"
 
 #. max 23 characters
 msgid "Trick stack"
@@ -5893,15 +5829,8 @@ msgid "Tyre Temp"
 msgstr "Däcktemp"
 
 #. max 13 characters
-msgid "UI icons"
-msgstr "UI-ikoner"
-
-#. max 13 characters
 msgid "UI scale"
 msgstr "UI-skala"
-
-msgid "UPDATE AVAILABLE"
-msgstr "UPPDATERING FINNS"
 
 #, c-format
 msgid "UPDATED TO %s"
@@ -5952,7 +5881,7 @@ msgid "Up"
 msgstr "Upp"
 
 msgid "Update"
-msgstr "Uppdatera"
+msgstr "Ny"
 
 #. max 23 characters
 msgid "Update channel"
@@ -6165,9 +6094,6 @@ msgid "Web server"
 msgstr "Webbserver"
 
 #. max 23 characters
-msgid "Web server port"
-msgstr "Webbserverns port"
-
 msgid "Well Travelled"
 msgstr "Berest"
 
@@ -6928,3 +6854,17 @@ msgstr "Brytare förblir på"
 
 msgid "Bind a settings key to switch it off"
 msgstr "Ge inställningar en tangent för att stänga av dem"
+
+msgid "Layouts"
+msgstr "Layouter"
+
+msgid "My layout"
+msgstr "Min layout"
+
+#, c-format
+msgid "%s (custom)"
+msgstr "%s (anpassad)"
+
+msgctxt "tooltip"
+msgid "A whole layout in one pick: HUDs, places and look. Your own layout is kept as My layout."
+msgstr "En hel layout med ett val: HUD:ar, placering och utseende. Din egen layout sparas som Min layout."

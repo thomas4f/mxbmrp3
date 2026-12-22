@@ -23,8 +23,10 @@
 #include "doctest.h"
 #include "integration_main.h"
 #include "plugin_host.h"
+#include "ini.h"   // writeFile
 
 #include <algorithm>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -32,6 +34,12 @@ TEST_CASE("what's-new markers show, dismiss per rule, and persist") {
     const char* saveWin = "Z:\\tmp\\mxbmrp3-tests\\whats_new\\";
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
+    // 1.38's Layouts row is CONDITIONAL too: the Appearance tab draws it only
+    // with a layout installed besides Default. Layouts are packs read from the
+    // CWD-relative discovery tree (wiped per run), so one staged file is enough.
+    std::filesystem::create_directories("plugins/mxbmrp3_data/presets/whatsnew");
+    REQUIRE(ini::writeFile("plugins\\mxbmrp3_data\\presets\\whatsnew\\preset.ini",
+                           "[Settings]\nversion=13\n\n[pack]\nname=Whats New\n"));
     host.startup(saveWin);
     REQUIRE_MESSAGE(host.hasWhatsNew(), "MXBMRP3_Test_WhatsNew* not exported (test build?)");
 
@@ -84,10 +92,6 @@ TEST_CASE("what's-new markers show, dismiss per rule, and persist") {
             // and banding them spanned the whole row, over the neighbouring
             // cell of a two-column grid (Appearance > Messages, 1.32).
             CHECK(host.whatsNewBandsMatch(i));
-            // A section's More header shows its on-count, never "New": a marked
-            // tab inside a closed More would draw its news nowhere. Move the tab
-            // above its section's More in s_tabRegistry while it carries news.
-            CHECK(host.whatsNewMarkerInGroup(i) == 0);
         }
         // Opening the tabs above dismissed their tags; put the set back for the
         // cases that follow (doctest re-runs the body per subcase, but the DLL's
@@ -96,12 +100,12 @@ TEST_CASE("what's-new markers show, dismiss per rule, and persist") {
     }
 
     SUBCASE("opening a tagged tab clears its tag and no row") {
-        // The General tab has room for the tag (unlike Achievements and Stream
-        // Chat and Delta Trace, whose names fill the sidebar: WhatsNew::tabCanTag).
-        REQUIRE(host.whatsNewTabTagged("General"));
+        // The Appearance tab has room for the tag (unlike Achievements and Stream
+        // Chat and Delta Trace, whose names fill their rows: WhatsNew::tabCanTag).
+        REQUIRE(host.whatsNewTabTagged("Appearance"));
 
-        REQUIRE(host.openSettingsTab("General"));
-        CHECK_FALSE(host.whatsNewTabTagged("General"));
+        REQUIRE(host.openSettingsTab("Appearance"));
+        CHECK_FALSE(host.whatsNewTabTagged("Appearance"));
         // The rows on it are untouched: opening the tab says you know something
         // is here, not that you found it.
         CHECK(host.whatsNewLiveCount() == total);
@@ -330,4 +334,55 @@ TEST_CASE("what's-new markers show, dismiss per rule, and persist") {
     }
 
     host.shutdown();
+}
+
+// Every status tag is MEASURED against the tab's name as translated, so a pack
+// whose name or tag runs long bands the row (news) or drops the tag (a caveat)
+// instead of drawing the two as one word. A Session row has one cell fewer
+// than a Global row: the scrollbar's (buildSessionList).
+TEST_CASE("what's-new: a sidebar tag only where the translated name leaves room") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\whats_new_fit\\";
+    const std::string dir = save + "mxbmrp3\\languages\\xx\\";
+    CreateDirectoryA(save.c_str(), nullptr);
+    CreateDirectoryA((save + "mxbmrp3").c_str(), nullptr);
+    CreateDirectoryA((save + "mxbmrp3\\languages").c_str(), nullptr);
+    CreateDirectoryA(dir.c_str(), nullptr);
+    // A pack at the edges of the sum: 12 letters + "New" fit a Global row's 16
+    // cells and a Session row's 15; 13 + "New" do not on a Session row, nor
+    // "Updates" with a 13-letter "Update" tag.
+    ini::writeFile(dir + "language.ini", "[pack]\nname = Long (test)\n");
+    ini::writeFile(dir + "strings.po",
+              "msgid \"Appearance\"\nmsgstr \"Appearance12\"\n\n"
+              "msgid \"Telemetry\"\nmsgstr \"Telemetry2345\"\n\n"
+              "msgid \"Map\"\nmsgstr \"Mapmapmapmap\"\n\n"
+              "msgid \"Update\"\nmsgstr \"Updatepending\"\n");
+    struct SyncedLanguage {   // Startup syncs the pack into the data folder
+        ~SyncedLanguage() {
+            std::error_code ec;
+            std::filesystem::remove_all("plugins/mxbmrp3_data/languages/xx", ec);
+        }
+    } synced;
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup(save.c_str());
+    REQUIRE_MESSAGE(host.sidebarTagFits("General", "New") >= 0, "MXBMRP3_Test_SidebarTagFits not exported");
+
+    // English: every name takes its tag -- the sidebar's width is sized for it
+    // (settingsSidebarWidth), so no shipped row falls back.
+    for (const char* tab : { "Appearance", "Achievements", "Stream Chat", "Performance",
+                             "Delta Trace", "Telemetry", "Charts" }) {
+        CHECK_MESSAGE(host.sidebarTagFits(tab, "New") == 1, tab);
+    }
+    CHECK(host.sidebarTagFits("Updates", "Update") == 1);
+    CHECK(host.sidebarTagFits("Spotter", "Beta") == 1);
+
+    REQUIRE(host.setLanguage("xx"));
+    REQUIRE(host.translate("", "Telemetry") == "Telemetry2345");   // the pack really loaded
+    CHECK(host.sidebarTagFits("Appearance", "New") == 1);   // 12 on a Global row
+    CHECK(host.sidebarTagFits("Map", "New") == 1);          // 12 on a Session row
+    CHECK(host.sidebarTagFits("Telemetry", "New") == 0);    // 13 on a Session row
+    CHECK(host.sidebarTagFits("Updates", "Update") == 0);   // a long tag counts too
+    CHECK_FALSE(host.whatsNewTabTagged("Telemetry"));        // its news bands the row instead
+    REQUIRE(host.setLanguage(""));
+    CHECK(host.sidebarTagFits("Telemetry", "New") == 1);
 }

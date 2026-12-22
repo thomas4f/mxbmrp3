@@ -64,6 +64,17 @@
         "lhs": "${hostSystemName}",
         "rhs": "Windows"
       }
+    },
+    {
+      "name": "wasm",
+      "displayName": "Browser build - the plugin in WebAssembly (Emscripten)",
+      "description": "wasm/README.md. Needs emsdk activated (EMSDK set). Output: build/wasm/site/, a page that replays the demo race. NOT shippable: a test configuration, like cross.",
+      "binaryDir": "${sourceDir}/build/wasm",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "MXBMRP3_TEST_BUILD": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -121,6 +132,11 @@
       "targets": [
         "mxbmrp3_test"
       ]
+    },
+    {
+      "name": "wasm",
+      "displayName": "The browser build's page",
+      "configurePreset": "wasm"
     }
   ]
 }

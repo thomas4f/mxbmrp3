@@ -73,6 +73,12 @@ std::vector<Entry> list(const std::string& dir, const char* pattern = "*");
 size_t packedFileCount();
 
 // Startup housekeeping, game thread, before discovery:
+//  0. Updaters from 1.37.1 to 1.38 moved the loose data folder into
+//     plugins\mxbmrp3_update_backup\ (the next update deleted it), though since
+//     the pack it holds only the player's files. Move its files back where the
+//     loose folder has none by that name (the live copy wins; links are never
+//     followed, a linked folder moved whole goes back whole). A misplaced pack
+//     in it stays there. Nothing is deleted; step 2 then removes what was ours.
 //  1. An updater from before the pack (1.37 and older) maps every non-.dlo file
 //     of a release under mxbmrp3_data\, so it puts the pack at
 //     plugins\mxbmrp3_data\mxbmrp3_data.pkz, where the game never looks. Move it

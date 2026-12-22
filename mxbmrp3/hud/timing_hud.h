@@ -424,8 +424,7 @@ private:
     // gap after a crossing is the official split gap either way.
     bool m_fullLapTarget = false;
     // uint32_t, not the narrower type the flags would fit: the settings tab's
-    // generic CHECKBOX region toggles a bitfield through a uint32_t*, which is
-    // what lets these rows exist without a ClickRegion enum value each.
+    // rows switch it through CycleControl::bits, which takes a uint32_t*.
     // Set by rebuildRenderData from the drawn row; read by readoutTextBudget().
     mutable int m_lastReadoutBudget = 0;
     uint32_t m_enabledReadouts = READOUT_DEFAULT_ENABLED;  // ...and of readout rows (ReadoutFlags)

@@ -20,7 +20,7 @@ extern "C" {
 
 // Open marker `index`'s tab and compare the row bands it drew with the live
 // markers on it: 1 when there is one band per live marked row. A band on
-// anything else (a cycler's arrows carry the row's id) covered the next cell.
+// anything else (a row's field carries the row's id) covered the next cell.
 __declspec(dllexport) int MXBMRP3_Test_WhatsNewBandsMatch(int index) {
     if (index < 0 || index >= WhatsNew::MARKER_COUNT) return -1;
     const int tab = WhatsNew::MARKERS[index].tabId;

@@ -62,6 +62,7 @@ constexpr const char* kPitboard = "pitboard";
 constexpr const char* kSpotter  = "spotter";
 constexpr const char* kGauges   = "gauge";
 constexpr const char* kLanguage = "language";
+constexpr const char* kPreset   = "preset";
 
 // The section EVERY pack type opens with -- `[pack]`, carrying `name` and `base`.
 //

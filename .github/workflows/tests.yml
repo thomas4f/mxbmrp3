@@ -378,6 +378,43 @@ jobs:
       - name: Run overlay tests
         run: npm test
 
+  wasm:
+    name: Browser build (Emscripten)
+    # Shared gate: auto in the free public mirror; manual/release-gate only in private.
+    # What it guards: a plugin change can break the browser build (a Win32 call
+    # wasm/shim lacks) without touching wasm/. The built page is uploaded, so a
+    # run doubles as a preview: download it and serve it (wasm/README.md).
+    if: >-
+      github.event.repository.private == false ||
+      github.event_name == 'workflow_dispatch' ||
+      inputs.full
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      EMSDK: ${{ github.workspace }}/../emsdk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # ~1 GB, keyed on the pin in install_deps.sh, so a bump refetches.
+      - name: Cache Emscripten
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../emsdk
+          key: emsdk-${{ runner.os }}-${{ hashFiles('tools/install_deps.sh') }}
+
+      - name: Install Emscripten
+        run: ./tools/install_deps.sh emsdk
+
+      - name: Build and smoke-test (wasm/smoke.sh)
+        run: ./wasm/smoke.sh
+
+      - name: Upload the page
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: browser-build
+          path: build/wasm/site/
+          retention-days: 14
+
   cross-build-smoke:
     name: Cross-compile (mingw) + run under Wine
     # The heavy job (~4-8 min). Shared gate: it runs automatically (free) in the

@@ -124,6 +124,8 @@ public:
         m_hkCapturing    = sym<int(*)()>("MXBMRP3_Test_HotkeyCapturing");
         m_hkHasKeyboard  = sym<int(*)(int)>("MXBMRP3_Test_HotkeyHasKeyboard");
         m_spotParked = sym<int(*)()>("MXBMRP3_Test_SpotterWorkerParked");
+        m_spotDrive  = sym<void(*)()>("MXBMRP3_Test_SpotterDriveWorker");
+        m_spotPump   = sym<int(*)()>("MXBMRP3_Test_SpotterPumpWorker");
         m_stTheme   = sym<void(*)(char*,int)>("MXBMRP3_Test_StandingsTheme");
         m_mapZoom   = sym<int(*)()>("MXBMRP3_Test_MapZoomEnabled");
         m_rdTheme   = sym<void(*)(char*,int)>("MXBMRP3_Test_RadarTheme");
@@ -201,11 +203,20 @@ public:
         m_isDirty = sym<int(*)()>("MXBMRP3_Test_IsDirty");
         m_setAutoSave = sym<void(*)(int)>("MXBMRP3_Test_SetAutoSave");
         m_loadSettings = sym<void(*)(const char*)>("MXBMRP3_Test_LoadSettings");
+        m_presetApply  = sym<int(*)(const char*)>("MXBMRP3_Test_PresetApply");
+        m_presetState  = sym<int(*)(char*,int)>("MXBMRP3_Test_PresetState");
+        m_presetList   = sym<int(*)(char*,int)>("MXBMRP3_Test_PresetList");
+        m_presetBuild  = sym<int(*)(const char*,char*,int)>("MXBMRP3_Test_PresetBuild");
+        m_presetHasMine = sym<int(*)()>("MXBMRP3_Test_PresetHasMySetup");
         m_setActiveTab = sym<void(*)(const char*)>("MXBMRP3_Test_SetActiveTab");
+        m_setPlatformCap = sym<void(*)(int,int)>("MXBMRP3_Test_SetPlatformCap");
+        m_refuseCtlThread = sym<int(*)(int)>("MXBMRP3_Test_RefuseControllerThread");
+        m_refuseThreads = sym<void(*)(const char*)>("MXBMRP3_Test_RefuseThreads");
         m_wnReset      = sym<void(*)()>("MXBMRP3_Test_WhatsNewReset");
         m_wnLiveCount  = sym<int(*)()>("MXBMRP3_Test_WhatsNewLiveCount");
         m_wnTabTagged  = sym<int(*)(const char*)>("MXBMRP3_Test_WhatsNewTabTagged");
         m_wnTabHighlit = sym<int(*)(const char*)>("MXBMRP3_Test_WhatsNewTabHighlighted");
+        m_sidebarTagFits = sym<int(*)(const char*,const char*)>("MXBMRP3_Test_SidebarTagFits");
         m_wnHoverRow   = sym<void(*)(const char*)>("MXBMRP3_Test_WhatsNewHoverRow");
         m_wnHoverTab   = sym<int(*)(const char*)>("MXBMRP3_Test_WhatsNewHoverTab");
         m_wnClickTab   = sym<int(*)(const char*)>("MXBMRP3_Test_WhatsNewClickTab");
@@ -214,7 +225,6 @@ public:
         m_wnBandsMatch = sym<int(*)(int)>("MXBMRP3_Test_WhatsNewBandsMatch");
         m_htmlUiAttach = sym<void(*)(const void*)>("MXBMRP3_Test_HtmlUiAttach");
         m_wnMarkerName     = sym<void(*)(int, char*, int)>("MXBMRP3_Test_WhatsNewMarkerName");
-        m_wnMarkerInGroup  = sym<int(*)(int)>("MXBMRP3_Test_WhatsNewMarkerInGroup");
         m_wnSerialize      = sym<void(*)(char*, int)>("MXBMRP3_Test_WhatsNewSerialize");
         m_wnDeserialize    = sym<void(*)(const char*)>("MXBMRP3_Test_WhatsNewDeserialize");
         m_clickAbout       = sym<void(*)()>("MXBMRP3_Test_ClickAbout");
@@ -223,18 +233,19 @@ public:
         m_aboutRect        = sym<int(*)(int*,int*,int*,int*)>("MXBMRP3_Test_AboutButtonRect");
         m_settingsTabName = sym<int(*)(int,char*,int)>("MXBMRP3_Test_SettingsTabName");
         m_settingsAnyTabName = sym<int(*)(int,char*,int)>("MXBMRP3_Test_SettingsAnyTabName");
+        m_settingsTabIndex = sym<int(*)(const char*)>("MXBMRP3_Test_SettingsTabIndex");
         m_settingsOverflow = sym<int(*)()>("MXBMRP3_Test_SettingsOverflowRows");
         m_settingsColumnMiscounts = sym<int(*)()>("MXBMRP3_Test_SettingsColumnMiscounts");
         m_standingsRowBand = sym<int(*)(int*,int*)>("MXBMRP3_Test_StandingsRowBand");
         m_showSettings = sym<void(*)(int)>("MXBMRP3_Test_ShowSettings");
         m_settingsVisible = sym<int(*)()>("MXBMRP3_Test_SettingsVisible");
-        m_stepCount    = sym<int(*)(int)>("MXBMRP3_Test_SettingsSteppedCount");
-        m_stepClick    = sym<int(*)(int,int,int)>("MXBMRP3_Test_SettingsClickStepped");
-        m_profileArrowRepeats = sym<int(*)()>("MXBMRP3_Test_SettingsProfileArrowRepeats");
-        m_cycleCount   = sym<int(*)(int)>("MXBMRP3_Test_SettingsCycleCount");
+        m_sliderCount  = sym<int(*)()>("MXBMRP3_Test_SettingsSliderCount");
+        m_stepSlider   = sym<int(*)(int,int)>("MXBMRP3_Test_SettingsStepSlider");
+        m_dropdownCount = sym<int(*)()>("MXBMRP3_Test_SettingsDropdownCount");
         m_unnamedLists = sym<int(*)()>("MXBMRP3_Test_SettingsUnnamedLists");
         m_regionSig    = sym<void(*)(char*,int)>("MXBMRP3_Test_SettingsRegionSignature");
-        m_cycleClick   = sym<int(*)(int,int)>("MXBMRP3_Test_SettingsClickCycle");
+        m_pickDropdown = sym<int(*)(int,int)>("MXBMRP3_Test_SettingsPickDropdown");
+        m_dropdownEntries = sym<int(*)(int)>("MXBMRP3_Test_SettingsDropdownEntries");
         m_perturbTab   = sym<int(*)()>("MXBMRP3_Test_SettingsPerturbActiveTab");
         m_perturbControl = sym<int(*)(int,int,char*,int)>("MXBMRP3_Test_SettingsPerturbControl");
         m_clickResetTab = sym<int(*)()>("MXBMRP3_Test_SettingsClickResetTab");
@@ -303,6 +314,7 @@ public:
         m_extractInstall = sym<int(*)(const char*, const char*, int, char*, int)>("MXBMRP3_Test_ExtractAndInstall");
         m_updaterStepTrace = sym<int(*)(const char*, const char*, int, int, int*, int, int*, int)>("MXBMRP3_Test_UpdaterStepTrace");
         m_updaterChecksum = sym<int(*)(const char*, int, const char*, char*, int)>("MXBMRP3_Test_UpdaterChecksum");
+        m_dataPackHousekeeping = sym<int(*)(const char*, const char*, const char*)>("MXBMRP3_Test_DataPackHousekeeping");
         m_stSetVisible      = sym<void(*)(int)>("MXBMRP3_Test_StandingsSetVisible");
         m_installTheme      = sym<void(*)(const char*,float,float,int,int,int,int)>("MXBMRP3_Test_InstallTheme");
         m_setThemeTitleBorder  = sym<int(*)(float)>("MXBMRP3_Test_SetThemeTitleBorder");
@@ -347,6 +359,7 @@ public:
         m_quadColor         = sym<unsigned long(*)(const char*,int)>("MXBMRP3_Test_HudQuadColor");
         m_stringFont        = sym<int(*)(const char*,int)>("MXBMRP3_Test_HudStringFont");
         m_stringSize        = sym<int(*)(const char*,int)>("MXBMRP3_Test_HudStringSize");
+        m_stringWidth       = sym<int(*)(const char*,int)>("MXBMRP3_Test_HudStringWidth");
         m_minLumaGap        = sym<int(*)()>("MXBMRP3_Test_MinGlyphLumaGap");
         m_luma601           = sym<int(*)(unsigned long)>("MXBMRP3_Test_Luma601");
         m_stringRows        = sym<int(*)(const char*,int,int*,int*,char*,int)>("MXBMRP3_Test_HudStringRows");
@@ -358,7 +371,7 @@ public:
         m_setThemeGap       = sym<int(*)(float)>("MXBMRP3_Test_SetThemeGap");
         m_settingsGutter    = sym<void(*)(int*,int*,int*)>("MXBMRP3_Test_SettingsGutter");
         m_settingsContentX  = sym<void(*)(int*,int*,int*)>("MXBMRP3_Test_SettingsContentX");
-        m_settingsClosingArrows = sym<int(*)(int*,int*)>("MXBMRP3_Test_SettingsClosingArrowRightX");
+        m_settingsFieldRight = sym<int(*)(int*,int*)>("MXBMRP3_Test_SettingsFieldRightX");
         m_setHudTitle       = sym<int(*)(const char*,int)>("MXBMRP3_Test_SetHudTitle");
         m_updateSetAvailable = sym<void(*)(const char*)>("MXBMRP3_Test_UpdateSetAvailable");
         m_updateStatus = sym<int(*)()>("MXBMRP3_Test_UpdateStatus");
@@ -491,6 +504,8 @@ public:
         m_setHudsEnabled    = sym<void(*)(int)>("MXBMRP3_Test_SetHudsEnabled");
         m_setEveryHudVisible = sym<void(*)(int)>("MXBMRP3_Test_SetEveryHudVisible");
         m_setHudVisible = sym<int(*)(const char*,int)>("MXBMRP3_Test_SetHudVisible");
+        m_hudIds = sym<int(*)(char*,int)>("MXBMRP3_Test_HudIds");
+        m_hudPlace = sym<int(*)(const char*,int,float*,float*,float*)>("MXBMRP3_Test_HudPlace");
         m_setMotion      = sym<void(*)(int)>("MXBMRP3_Test_SetMotion");
         m_setMotionNowUs = sym<void(*)(long long)>("MXBMRP3_Test_SetMotionNowUs");
         m_gameFrameHash  = sym<unsigned long long(*)()>("MXBMRP3_Test_GameFrameHash");
@@ -1129,6 +1144,10 @@ public:
     }
 
     // --- replay a recorded callback tape ------------------------------------
+    // One recorded tape event into its export, for a caller that owns the clock:
+    // wasm/host.cpp plays a tape in step with the browser's frames.
+    bool applyTapeEvent(tape::EventType t, std::vector<uint8_t>& buf) { return dispatch(t, buf); }
+
     // Read a MXBHREC tape (the recorder format) and dispatch each recorded
     // callback into the plugin's real exports — the same events the game sent,
     // headless. Handles the snapshot-affecting inputs (event/session/entries/
@@ -1349,6 +1368,11 @@ public:
     }
     // The settings menu's voice preview; see MXBMRP3_Test_SpotterPreview.
     void spotterPreview(bool ttsOnly = false) { if (m_spotPrev) m_spotPrev(ttsOnly ? 1 : 0); }
+    // No threads (the browser build): this caller runs the spotter's worker
+    // loop. Drive before the first cue; each pump plays at most one due cue
+    // on this thread and returns whether it did.
+    bool spotterDriveWorker() { if (!m_spotDrive) return false; m_spotDrive(); return true; }
+    bool spotterPumpWorker() { return m_spotPump && m_spotPump() != 0; }
     // The Spotter Cue hotkey. See MXBMRP3_Test_SpotterHotkey.
     void spotterHotkey() { if (m_spotHotkey) m_spotHotkey(); }
 
@@ -1650,6 +1674,19 @@ public:
     void setAutoSave(bool on) { if (m_setAutoSave) m_setAutoSave(on ? 1 : 0); }
     // Active settings tab (by display name) — for the persisted-tab restore test.
     void setActiveTab(const char* name) { if (m_setActiveTab) m_setActiveTab(name); }
+    // What the machine can do (core/platform_caps.h): PlatformCap below; 0/1
+    // forces the answer, -1 asks Windows again.
+    enum class PlatformCap : int { Internet = 0, LocalServer, Windows, OpenGl, Sound, ProcessMemory, Controllers };
+    // Restart the controller reader with its thread given (0) or refused (1);
+    // returns whether controllers run afterwards, -1 without the hook.
+    int refuseControllerThread(int refuse) { return m_refuseCtlThread ? m_refuseCtlThread(refuse) : -1; }
+    // Refuse every thread started from now on whose ThreadStart name is `who`
+    // ("*" = all, nullptr = none again); false without the hook.
+    bool refuseThreads(const char* who) { if (!m_refuseThreads) return false; m_refuseThreads(who); return true; }
+    bool hasPlatformCapHook() const { return m_setPlatformCap != nullptr; }
+    void setPlatformCap(PlatformCap cap, int state) {
+        if (m_setPlatformCap) m_setPlatformCap(static_cast<int>(cap), state);
+    }
 
     // --- What's-new markers (hud/settings/whats_new.h) -----------------------
     // The "New" tags on settings tabs and the bands on their rows: how many are
@@ -1665,6 +1702,12 @@ public:
     // The row-band stand-in for the tag, on tabs whose names fill the sidebar.
     bool whatsNewTabHighlighted(const char* tab) {
         return m_wnTabHighlit && m_wnTabHighlit(tab) != 0;
+    }
+    // Room for a status tag (English "New"/"Update"/"Beta") beside the tab's
+    // name, both as translated now: 1 yes, 0 no (news bands the row instead),
+    // -1 no such tab or no hook.
+    int sidebarTagFits(const char* tab, const char* tag) {
+        return m_sidebarTagFits ? m_sidebarTagFits(tab, tag) : -1;
     }
     // Opening a tab goes through handleTabClick, the path the sidebar click takes
     // and the one that dismisses the tag. Deliberately NOT setActiveTabByName: that
@@ -1719,10 +1762,6 @@ public:
     bool aboutButtonRect(int& l, int& t, int& r, int& b) {
         return m_aboutRect && m_aboutRect(&l, &t, &r, &b) != 0;
     }
-    // Does marker `i`'s tab sit inside a More group (-1 when the hook is missing)?
-    int whatsNewMarkerInGroup(int index) {
-        return m_wnMarkerInGroup ? m_wnMarkerInGroup(index) : -1;
-    }
     std::string whatsNewMarkerName(int index) {
         char buf[128] = {0};
         if (m_wnMarkerName) m_wnMarkerName(index, buf, static_cast<int>(sizeof(buf)));
@@ -1767,6 +1806,8 @@ public:
     // this when the question is "which tabs can set the panel's height"; use
     // settingsTabNames() when it is "what does the sidebar show". They differ, and
     // a height sweep run against the list silently stops finding the tallest tab.
+    // A tab's id (SettingsHud::TAB_*) by its English name; -1 none or no hook.
+    int tabIndexForName(const char* name) { return m_settingsTabIndex ? m_settingsTabIndex(name) : -1; }
     std::vector<std::string> settingsAllTabNames() {
         std::vector<std::string> out;
         if (!m_settingsAnyTabName) return out;
@@ -1857,21 +1898,15 @@ public:
     }
     void showSettings(bool v = true) { if (m_showSettings) m_showSettings(v ? 1 : 0); }
     bool settingsVisible() { return m_settingsVisible && m_settingsVisible() == 1; }
-    // Stepped-control click seam: count/click STEPPED_UP (up=true) / STEPPED_DOWN
-    // regions on the active tab, in layout order. holdRepeats drives the accel tier.
-    int steppedCount(bool up) { return m_stepCount ? m_stepCount(up ? 1 : 0) : -1; }
-    bool clickStepped(int index, bool up, int holdRepeats = 0) {
-        return m_stepClick && m_stepClick(index, up ? 1 : 0, holdRepeats) != 0;
-    }
-    // Whether holding a profile arrow auto-repeats. It must not: one click, one
-    // switch (see isRepeatableRegionType).
-    bool hasProfileArrowRepeats() const { return m_profileArrowRepeats != nullptr; }
-    bool profileArrowRepeats() { return m_profileArrowRepeats && m_profileArrowRepeats() != 0; }
-    // Cycle-control click seam: count/click CYCLE_UP (up=true) / CYCLE_DOWN
-    // regions on the active tab, in layout order (no hold tier - cycles never
-    // accelerate).
-    int cycleCount(bool up) { return m_cycleCount ? m_cycleCount(up ? 1 : 0) : -1; }
-    // Lists of 3+ states on the active tab drawn without names (so not as a dropdown).
+    // Settings control seams, on the active tab in layout order: move the
+    // index-th slider one step (press and release where the next value sits),
+    // or pick the next / previous entry of the index-th dropdown (open, click).
+    int sliderCount() { return m_sliderCount ? m_sliderCount() : -1; }
+    bool stepSlider(int index, bool up) { return m_stepSlider && m_stepSlider(index, up ? 1 : 0) != 0; }
+    int dropdownCount() { return m_dropdownCount ? m_dropdownCount() : -1; }
+    int dropdownEntries(int index) { return m_dropdownEntries ? m_dropdownEntries(index) : -1; }
+    bool pickDropdown(int index, bool up) { return m_pickDropdown && m_pickDropdown(index, up ? 1 : 0) != 0; }
+    // Choices of 3+ states on the active tab without names (so no list to open).
     int unnamedLists() { return m_unnamedLists ? m_unnamedLists() : -1; }
     // Signature of the active settings tab's emitted click regions (see the hook).
     std::string regionSignature() {
@@ -1894,9 +1929,6 @@ public:
     }
     // Press the active tab's "Reset <tab>" footer button.
     bool clickResetTab() { return m_clickResetTab && m_clickResetTab() != 0; }
-    bool clickCycle(int index, bool up) {
-        return m_cycleClick && m_cycleClick(index, up ? 1 : 0) != 0;
-    }
     void companionWindow(bool v = true) { if (m_companion) m_companion(v ? 1 : 0); }
     // Bind a VBO and a VAO and LEAVE THEM BOUND, the way a real game engine
     // does across the Draw callback. This is not a synthetic worry: with a VBO
@@ -2152,7 +2184,8 @@ public:
         return m_settingsRegionCenter && m_settingsRegionCenter(tooltipId, x, y) == 1;
     }
     // A settings list (ScrollView::Id: 0 server players, 1 tracked riders,
-    // 2 achievements, 3 Find results, 4 widgets) as the last real build left it.
+    // 2 achievements, 3 Find results, 4 widgets, 5 release notes, 6 decks,
+    // 7 the sidebar's Session tabs) as the last real build left it.
     struct ScrollView {
         bool laidOut = false;
         float shown = 0, target = 0, maxRest = 0, contentLines = 0, viewLines = 0;
@@ -2212,6 +2245,12 @@ public:
     }
     bool settingsDropdownSpan(const char* tooltipId, float* x0, float* y, float* w) {
         return m_settingsControlSpan && m_settingsControlSpan(tooltipId, 1, x0, y, w) == 1;
+    }
+    bool settingsTabSpan(const char* tabTooltipId, float* x0, float* y, float* w) {   // a sidebar tab's name
+        return m_settingsControlSpan && m_settingsControlSpan(tabTooltipId, 3, x0, y, w) == 1;
+    }
+    bool settingsWebPortSpan(float* x0, float* y, float* w) {   // the General tab's typed port
+        return m_settingsControlSpan && m_settingsControlSpan("general.web_port", 2, x0, y, w) == 1;
     }
     void leftDragAt(float x0, float y0, float x1, float y1) {
         injectMouse(true, x0, y0, 0); draw();
@@ -2748,6 +2787,29 @@ public:
     // Every HUD's visibility at once (see MXBMRP3_Test_SetEveryHudVisible).
     void setEveryHudVisible(bool on) { if (m_setEveryHudVisible) m_setEveryHudVisible(on ? 1 : 0); }
     // One HUD's game-surface visibility by harness id (MXBMRP3_Test_SetHudVisible).
+    // A HUD's offset and own scale by harness id; setHudPlace moves it first.
+    struct HudPlace { float x = 0, y = 0, scale = 0; };
+    HudPlace hudPlace(const char* name) {
+        HudPlace p;
+        if (m_hudPlace) m_hudPlace(name, 0, &p.x, &p.y, &p.scale);
+        return p;
+    }
+    HudPlace setHudPlace(const char* name, float x, float y, float scale) {
+        HudPlace p{x, y, scale};
+        if (m_hudPlace) m_hudPlace(name, 1, &p.x, &p.y, &p.scale);
+        return p;
+    }
+    // Every registered HUD's harness id, in registration order.
+    std::vector<std::string> hudIds() {
+        std::vector<std::string> out;
+        if (!m_hudIds) return out;
+        std::string buf(static_cast<size_t>(m_hudIds(nullptr, 0)) + 1, '\0');
+        m_hudIds(&buf[0], static_cast<int>(buf.size()));
+        size_t start = 0;
+        for (size_t nl; (nl = buf.find('\n', start)) != std::string::npos; start = nl + 1)
+            out.push_back(buf.substr(start, nl - start));
+        return out;
+    }
     bool setHudVisible(const char* name, bool on) { return m_setHudVisible && m_setHudVisible(name, on ? 1 : 0) == 1; }
     // Motion (core/motion.h): the level (0 Off, 1 Subtle, 2 Normal), its clock in
     // microseconds (-1 = real), and a byte fingerprint of the last game frame.
@@ -3332,6 +3394,9 @@ public:
     // The size a drawn string is set at, x 1e6 (0 = unknown panel/index or no hook).
     bool hasStringSize() const { return m_stringSize != nullptr; }
     int stringSize(const char* name, int i) { return m_stringSize ? m_stringSize(name, i) : 0; }
+    bool hasStringWidth() const { return m_stringWidth != nullptr; }
+    // The string's drawn width (its face's advances at its size), x 1e6.
+    int stringWidth(const char* name, int i) { return m_stringWidth ? m_stringWidth(name, i) : 0; }
     // The plugin's own threshold and its own luma formula, read live rather than
     // re-spelled here -- a second copy of either is a test that can agree with itself
     // while disagreeing with the code.
@@ -3421,12 +3486,12 @@ public:
         if (m_settingsContentX) m_settingsContentX(&c.labelX, &c.controlX, &c.rowRight);
         return c;
     }
-    // The active tab's generic closing arrows (CYCLE_UP / STEPPED_UP): their
+    // The active tab's row fields (a dropdown's box, a slider's track): their
     // min/max right edge, 1e6 fixed point. count < 0 when the hook is absent.
-    struct ClosingArrows { int count = -1, minRight = 0, maxRight = 0; };
-    ClosingArrows settingsClosingArrows() {
-        ClosingArrows a;
-        if (m_settingsClosingArrows) a.count = m_settingsClosingArrows(&a.minRight, &a.maxRight);
+    struct FieldEdges { int count = -1, minRight = 0, maxRight = 0; };
+    FieldEdges settingsFieldEdges() {
+        FieldEdges a;
+        if (m_settingsFieldRight) a.count = m_settingsFieldRight(&a.minRight, &a.maxRight);
         return a;
     }
 
@@ -3653,6 +3718,12 @@ public:
         err = buf;
         return r;
     }
+    // The data pack's startup cleanup over a staged pack + loose folder: files
+    // removed, -1 = hook not exported. dataPackRestore() puts the shipped paths back.
+    int dataPackHousekeeping(const std::string& pack, const std::string& loose, const std::string& user) {
+        return m_dataPackHousekeeping ? m_dataPackHousekeeping(pack.c_str(), loose.c_str(), user.c_str()) : -1;
+    }
+    void dataPackRestore() { if (m_dataPackHousekeeping) m_dataPackHousekeeping(nullptr, nullptr, nullptr); }
     std::vector<int> updaterStepTrace(const char* destDir, const std::string& zip,
                                       int step, int& ok, bool debugMode = false) {
         ok = -1;
@@ -3666,6 +3737,34 @@ public:
     }
     // (Re)load settings from savePath into live state (reads <savePath>mxbmrp3\...ini).
     void loadSettings(const char* savePath) { if (m_loadSettings) m_loadSettings(savePath); }
+
+    // --- layout presets (core/settings_presets.cpp) ---------------------------
+    // Pick one as the Appearance dropdown does: "" = Default, "*my-setup" = the
+    // kept own layout, else a shipped preset's id.
+    bool presetApply(const char* id) { return m_presetApply && m_presetApply(id) != 0; }
+    // 0 Default, 1 My layout, 2 a preset, 3 a changed preset; the active id to *id.
+    int presetState(std::string* id = nullptr) {
+        char buf[128] = {};
+        const int st = m_presetState ? m_presetState(buf, (int)sizeof(buf)) : -1;
+        if (id) *id = buf;
+        return st;
+    }
+    // The shipped presets, "id=name" per line.
+    std::string presetList() {
+        char buf[2048] = {};
+        if (m_presetList) m_presetList(buf, (int)sizeof(buf));
+        return buf;
+    }
+    // The live layout as preset text.
+    std::string presetBuild(const char* name) {
+        if (!m_presetBuild) return {};
+        const int n = m_presetBuild(name, nullptr, 0);
+        std::string out(static_cast<size_t>(n) + 1, '\0');
+        m_presetBuild(name, &out[0], n + 1);
+        out.resize(static_cast<size_t>(n));
+        return out;
+    }
+    bool presetHasMySetup() { return m_presetHasMine && m_presetHasMine() != 0; }
 
     // Write a settings INI by hand under `savePath`, creating the mxbmrp3\ subfolder.
     //
@@ -3909,14 +4008,18 @@ private:
                 m_trackPos(pre->numVehicles, positions, (int)sizeof(SPluginsRaceTrackPosition_t));
                 return true;
             }
-            // Recorder format (event_recorder.cpp): [int numSegments][SPluginsTrackSegment_t...];
-            // raceData is intentionally not recorded, so replay passes null. Feeds MapHud
-            // the track geometry — without it a replayed tape's map is empty even with positions.
+            // [int numSegments][SPluginsTrackSegment_t...] and, from tapegen only, the
+            // raceData marker floats after them (tape.h). A recorded tape has none, so
+            // it replays with null raceData. Feeds MapHud the track geometry — without
+            // it a replayed tape's map is empty even with positions.
             case ET::TrackCenterline: {
                 if (!m_trackCenter || buf.size() < sizeof(int)) break;
                 int numSegments = *reinterpret_cast<int*>(p);
                 void* segs = (buf.size() > sizeof(int)) ? (buf.data() + sizeof(int)) : nullptr;
-                m_trackCenter(numSegments, segs, nullptr);
+                const size_t segBytes = sizeof(int) + (numSegments > 0 ? (size_t)numSegments * sizeof(TrackSegmentRow) : 0);
+                void* raceData = (buf.size() >= segBytes + tape::RACE_DATA_FLOATS * sizeof(float))
+                    ? (buf.data() + segBytes) : nullptr;
+                m_trackCenter(numSegments, segs, raceData);
                 return true;
             }
             // Recorder format: [game telemetry bytes][float time][float pos] (see
@@ -3994,6 +4097,8 @@ private:
     PFN_Shutdown m_runDeinit = nullptr;
     PFN_Shutdown m_runStart = nullptr, m_runStop = nullptr;
     PFN_Telemetry m_telemetry = nullptr;
+    int         (*m_hudIds)(char*,int) = nullptr;
+    int         (*m_hudPlace)(const char*,int,float*,float*,float*) = nullptr;
     int         (*m_getRTG)(int) = nullptr;
     int         (*m_hasATP)(int) = nullptr;
     int         (*m_liveBetween)(int,int,int*) = nullptr;
@@ -4048,6 +4153,8 @@ private:
     int         (*m_hkCapturing)() = nullptr;
     int         (*m_hkHasKeyboard)(int) = nullptr;
     int         (*m_spotParked)() = nullptr;
+    void        (*m_spotDrive)() = nullptr;
+    int         (*m_spotPump)() = nullptr;
     void        (*m_stTheme)(char*, int) = nullptr;
     int         (*m_mapZoom)() = nullptr;
     void        (*m_rdTheme)(char*, int) = nullptr;
@@ -4127,11 +4234,20 @@ private:
     int         (*m_isDirty)() = nullptr;
     void        (*m_setAutoSave)(int) = nullptr;
     void        (*m_loadSettings)(const char*) = nullptr;
+    int         (*m_presetApply)(const char*) = nullptr;
+    int         (*m_presetState)(char*,int) = nullptr;
+    int         (*m_presetList)(char*,int) = nullptr;
+    int         (*m_presetBuild)(const char*,char*,int) = nullptr;
+    int         (*m_presetHasMine)() = nullptr;
     void        (*m_setActiveTab)(const char*) = nullptr;
+    void        (*m_setPlatformCap)(int,int) = nullptr;
+    int         (*m_refuseCtlThread)(int) = nullptr;
+    void        (*m_refuseThreads)(const char*) = nullptr;
     void        (*m_wnReset)() = nullptr;
     int         (*m_wnLiveCount)() = nullptr;
     int         (*m_wnTabTagged)(const char*) = nullptr;
     int         (*m_wnTabHighlit)(const char*) = nullptr;
+    int         (*m_sidebarTagFits)(const char*,const char*) = nullptr;
     void        (*m_wnHoverRow)(const char*) = nullptr;
     int         (*m_wnHoverTab)(const char*) = nullptr;
     int         (*m_wnClickTab)(const char*) = nullptr;
@@ -4140,7 +4256,6 @@ private:
     int  (*m_wnBandsMatch)(int) = nullptr;
     void (*m_htmlUiAttach)(const void*) = nullptr;
     void (*m_wnMarkerName)(int, char*, int) = nullptr;
-    int  (*m_wnMarkerInGroup)(int) = nullptr;
     void (*m_wnSerialize)(char*, int) = nullptr;
     void (*m_wnDeserialize)(const char*) = nullptr;
     void (*m_clickAbout)() = nullptr;
@@ -4148,21 +4263,22 @@ private:
     void (*m_updateTagReset)() = nullptr;
     int  (*m_aboutRect)(int*,int*,int*,int*) = nullptr;
     int         (*m_settingsTabName)(int,char*,int) = nullptr;
+    int         (*m_settingsTabIndex)(const char*) = nullptr;
     int         (*m_settingsTextRoom)(char*,int) = nullptr;
     int         (*m_settingsAnyTabName)(int,char*,int) = nullptr;
     int         (*m_settingsOverflow)() = nullptr;
     int         (*m_settingsColumnMiscounts)() = nullptr;
     int         (*m_standingsRowBand)(int*,int*) = nullptr;
-    int         (*m_stepCount)(int) = nullptr;
-    int         (*m_stepClick)(int,int,int) = nullptr;
-    int         (*m_profileArrowRepeats)() = nullptr;
+    int         (*m_sliderCount)() = nullptr;
+    int         (*m_stepSlider)(int,int) = nullptr;
+    int         (*m_dropdownCount)() = nullptr;
     bool        m_shutdownDone = false;
     bool        m_started = false;   // startup() was called at least once
     bool        m_skipShutdownOnDestroy = false;
-    int         (*m_cycleCount)(int) = nullptr;
     int         (*m_unnamedLists)() = nullptr;
     void        (*m_regionSig)(char*,int) = nullptr;
-    int         (*m_cycleClick)(int,int) = nullptr;
+    int         (*m_pickDropdown)(int,int) = nullptr;
+    int         (*m_dropdownEntries)(int) = nullptr;
     int         (*m_perturbTab)() = nullptr;
     int         (*m_perturbControl)(int,int,char*,int) = nullptr;
     int         (*m_clickResetTab)() = nullptr;
@@ -4260,6 +4376,7 @@ private:
     unsigned long (*m_quadColor)(const char*,int) = nullptr;
     int         (*m_stringFont)(const char*,int) = nullptr;
     int         (*m_stringSize)(const char*,int) = nullptr;
+    int         (*m_stringWidth)(const char*,int) = nullptr;
     int         (*m_minLumaGap)() = nullptr;
     int         (*m_luma601)(unsigned long) = nullptr;
     int         (*m_stringRows)(const char*,int,int*,int*,char*,int) = nullptr;
@@ -4269,7 +4386,7 @@ private:
     void        (*m_setScreenClamping)(int) = nullptr;
     void        (*m_settingsMarginsX)(int*,int*,int*,int*) = nullptr;
     void        (*m_settingsContentX)(int*,int*,int*) = nullptr;
-    int         (*m_settingsClosingArrows)(int*,int*) = nullptr;
+    int         (*m_settingsFieldRight)(int*,int*) = nullptr;
     int         (*m_setHudTitle)(const char*,int) = nullptr;
     int         (*m_setThemeContentBorder)(float,float,float,float) = nullptr;
     int         (*m_setThemeContentMargin)(float,float,float,float) = nullptr;
@@ -4481,4 +4598,5 @@ private:
     int         (*m_extractInstall)(const char*, const char*, int, char*, int) = nullptr;
     int         (*m_updaterStepTrace)(const char*, const char*, int, int, int*, int, int*, int) = nullptr;
     int         (*m_updaterChecksum)(const char*, int, const char*, char*, int) = nullptr;
+    int         (*m_dataPackHousekeeping)(const char*, const char*, const char*) = nullptr;
 };

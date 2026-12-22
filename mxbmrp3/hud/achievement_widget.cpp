@@ -13,7 +13,6 @@
 #include "../core/color_config.h"
 #include "../core/hud_manager.h"
 #include "../core/input_manager.h"
-#include "../core/ui_config.h"
 #include "../core/plugin_constants.h"
 #include "../core/plugin_utils.h"
 #include "../diagnostics/logger.h"
@@ -136,10 +135,10 @@ void AchievementWidget::rebuildRenderData() {
                                                      : getColor(ColorSlot::ACCENT))
                                            : titleColor;
 
-    // The marker sprite, if the icon set has it and UI icons are on (as on the
-    // Achievements tab); otherwise the icon column is dropped rather than drawing
-    // a coloured square in its place.
-    const int sprite = (icon[0] && UiConfig::getInstance().getTitleIcons())
+    // The marker sprite, if the icon set has it (as on the Achievements tab);
+    // otherwise the icon column is dropped rather than drawing a coloured square
+    // in its place.
+    const int sprite = icon[0]
         ? AssetManager::getInstance().getIconSpriteIndex(icon) : 0;
     const float rowH = dim.lineHeightNormal;
     const float iconSize = sprite > 0 ? rowH * 1.6f : 0.0f;

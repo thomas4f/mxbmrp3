@@ -24,6 +24,7 @@
 #include "../game/game_config.h"
 #include "../diagnostics/logger.h"
 #include "../vendor/nlohmann/json.hpp"
+#include "winhttp_send.h"
 
 #if GAME_HAS_DISCORD
     #include "discord_manager.h"
@@ -131,10 +132,9 @@ void AnalyticsManager::postAptabase(const std::wstring& host, const std::string&
 
         logOutgoing(host, "/api/v0/events", body);
 
-        BOOL ok = WinHttpSendRequest(hRequest, headers.c_str(), (DWORD)-1L,
+        const bool ok = winHttpSendAndReceive(hRequest, headers.c_str(), (DWORD)-1L,
                                      (LPVOID)body.data(), (DWORD)body.size(),
-                                     (DWORD)body.size(), 0);
-        if (ok) ok = WinHttpReceiveResponse(hRequest, NULL);
+                                     (DWORD)body.size()) == WinHttpSend::Ok;
 
         DWORD status = 0;
         if (ok) {
@@ -223,10 +223,9 @@ void AnalyticsManager::sendGoatCounterHit() {
     }
     std::wstring headers = L"Content-Type: application/json\r\nAuthorization: Bearer " + tokenW;
 
-    BOOL ok = WinHttpSendRequest(hRequest, headers.c_str(), (DWORD)-1L,
+    const bool ok = winHttpSendAndReceive(hRequest, headers.c_str(), (DWORD)-1L,
                                  (LPVOID)m_gcBody.data(), (DWORD)m_gcBody.size(),
-                                 (DWORD)m_gcBody.size(), 0);
-    if (ok) ok = WinHttpReceiveResponse(hRequest, NULL);
+                                 (DWORD)m_gcBody.size()) == WinHttpSend::Ok;
 
     DWORD status = 0;
     if (ok) {
@@ -304,9 +303,8 @@ bool AnalyticsManager::fetchRemoteConfig(std::string& out) {
     }
     if (m_shutdownRequested) { closeHandles(); return false; }
 
-    BOOL ok = WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                                 WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-    if (ok) ok = WinHttpReceiveResponse(hRequest, NULL);
+    const bool ok = winHttpSendAndReceive(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                                 WINHTTP_NO_REQUEST_DATA, 0, 0) == WinHttpSend::Ok;
 
     DWORD status = 0;
     if (ok) {
@@ -355,10 +353,9 @@ void AnalyticsManager::postSync(const std::wstring& host, const wchar_t* path, c
     if (!hRequest) { WinHttpCloseHandle(hConnect); WinHttpCloseHandle(hSession); return; }
 
     std::wstring headers = L"Content-Type: application/json\r\nApp-Key: " + m_wAppKey;
-    BOOL ok = WinHttpSendRequest(hRequest, headers.c_str(), (DWORD)-1L,
+    const bool ok = winHttpSendAndReceive(hRequest, headers.c_str(), (DWORD)-1L,
                                  (LPVOID)body.data(), (DWORD)body.size(),
-                                 (DWORD)body.size(), 0);
-    if (ok) ok = WinHttpReceiveResponse(hRequest, NULL);
+                                 (DWORD)body.size()) == WinHttpSend::Ok;
 
     DWORD status = 0;
     if (ok) {

@@ -8,37 +8,6 @@
 #include "../../core/asset_manager.h"
 #include <cmath>
 
-// Static member function of SettingsHud - handles click events for GapBar tab
-bool SettingsHud::handleClickTabGapBar(const ClickRegion& region) {
-    switch (region.type) {
-        // Width, Range, Freeze duration and Marker scale are data-driven STEPPED
-        // controls; the Mode / Marker colors / Marker labels mod-N cycles are
-        // data-driven CYCLE controls - registered in renderTabGapBar via
-        // ctx.addSteppedControl / ctx.addCycleControl and handled by the shared
-        // SettingsHud::applySteppedControl / applyCycleControl. Marker icon is a
-        // shared iconCycle whose 0 is the default circle-chevron-up.
-
-        case ClickRegion::GAPBAR_GAP_TEXT_TOGGLE:
-            if (m_gapBar) {
-                m_gapBar->m_showGapText = !m_gapBar->m_showGapText;
-                m_gapBar->setDataDirty();
-                setDataDirty();
-            }
-            return true;
-
-        case ClickRegion::GAPBAR_GAP_BAR_TOGGLE:
-            if (m_gapBar) {
-                m_gapBar->m_showGapBar = !m_gapBar->m_showGapBar;
-                m_gapBar->setDataDirty();
-                setDataDirty();
-            }
-            return true;
-
-        default:
-            return false;
-    }
-}
-
 // Static member function of SettingsHud - inherits friend access to GapBarHud
 BaseHud* SettingsHud::renderTabGapBar(SettingsLayoutContext& ctx) {
     GapBarHud* hud = ctx.parent->getGapBarHud();
@@ -54,18 +23,18 @@ BaseHud* SettingsHud::renderTabGapBar(SettingsLayoutContext& ctx) {
     // === LAYOUT SECTION ===
     ctx.addSectionHeading(TR("Layout"));
 
-    // Width control (bar width percentage): accelerated 1% clamp over [50, 400]
+    // Width control (bar width percentage): 1% steps over [50, 400]
     // (setBarWidth was just clamp + dedup + setDataDirty - same behavior).
     char widthValue[16];
     snprintf(widthValue, sizeof(widthValue), "%d%%", hud->m_barWidthPercent);
     ctx.addSteppedControl(TR("Width"), widthValue,
-        SettingsHud::SteppedControl::clampInt(&hud->m_barWidthPercent,
+        SettingsHud::SteppedControl::intRange(&hud->m_barWidthPercent,
             GapBarHud::WIDTH_STEP_PERCENT,
             GapBarHud::MIN_WIDTH_PERCENT, GapBarHud::MAX_WIDTH_PERCENT, hud),
         hud, true, false, "gap_bar.width");
 
-    // Range control (how much time fits from center to edge): accelerated 250ms
-    // clamp over [Auto, 5s], Auto being the step below 1s. Values are multiples
+    // Range control (how much time fits from center to edge): 250ms steps
+    // over [Auto, 5s], Auto being the step below 1s. Values are multiples
     // of 250ms, so show whole seconds plainly and trim trailing zeros on the
     // fractional steps ("1.25s", "2.5s").
     char rangeValue[16];
@@ -79,7 +48,7 @@ BaseHud* SettingsHud::renderTabGapBar(SettingsLayoutContext& ctx) {
         snprintf(rangeValue, sizeof(rangeValue), "%.2fs", hud->m_gapRangeMs / 1000.0f);
     }
     ctx.addSteppedControl(TR("Range"), rangeValue,
-        SettingsHud::SteppedControl::clampInt(&hud->m_gapRangeMs,
+        SettingsHud::SteppedControl::intRange(&hud->m_gapRangeMs,
             GapBarHud::RANGE_STEP_MS,
             GapBarHud::RANGE_AUTO, GapBarHud::MAX_RANGE_MS, hud),
         hud, true, false, "gap_bar.range");
@@ -90,31 +59,28 @@ BaseHud* SettingsHud::renderTabGapBar(SettingsLayoutContext& ctx) {
     // === CONTENT SECTION ===
     ctx.addSectionHeading(TR("Content"));
 
+    ctx.beginToggles(3);
     // Show Gap Text toggle
-    ctx.addToggleControl(TR("Show gap"), hud->m_showGapText,
-        SettingsHud::ClickRegion::GAPBAR_GAP_TEXT_TOGGLE, hud, nullptr, 0, true, "gap_bar.show_gap");
+    ctx.addToggleControl(TR("Show gap"),
+        SettingsHud::CycleControl::boolMember(&hud->m_showGapText, hud),
+        true, "gap_bar.show_gap");
 
     // Show Gap Bar toggle (green/red visualization)
-    ctx.addToggleControl(TR("Show gap bar"), hud->m_showGapBar,
-        SettingsHud::ClickRegion::GAPBAR_GAP_BAR_TOGGLE, hud, nullptr, 0, true, "gap_bar.show_gap_bar");
+    ctx.addToggleControl(TR("Show gap bar"),
+        SettingsHud::CycleControl::boolMember(&hud->m_showGapBar, hud),
+        true, "gap_bar.show_gap_bar");
 
-    // Which lap the gap (and the ghost) is measured against: after the two rows
-    // it qualifies, as on the Lap Log tab. All four are laps the tracker holds;
+    // Split ticks
+    ctx.addToggleControl(TR("Splits"), SettingsHud::CycleControl::boolMember(&hud->m_showSplits, hud), true,
+        "gap_bar.splits");
+    ctx.endColumns();
+
+    // Which lap the gap (and the ghost) is measured against: under the boxes it
+    // qualifies, as on the Lap Log tab. All four are laps the tracker holds;
     // only the all-time one is on disk, so it is the one that is there before the
     // session's first PB.
     ctx.addReferenceControl(TR("Gap reference"), &hud->m_referenceDefault, &hud->m_reference, hud,
         "gap_bar.reference");
-
-    // Split ticks (On / Off)
-    {
-        SettingsHud::CycleControl splits;
-        splits.get = [hud]() { return hud->m_showSplits ? 1 : 0; };
-        splits.set = [hud](int v) { hud->m_showSplits = (v != 0); };
-        splits.count = 2;
-        splits.dirtyHud = hud;
-        ctx.addCycleControl(TR("Splits"), hud->m_showSplits ? TR("On") : TR("Off"), splits,
-            hud, true, !hud->m_showSplits, "gap_bar.splits");
-    }
 
     // === RIDER MARKERS SECTION ===
     ctx.addSectionHeading(TR("Rider Markers"));
@@ -129,11 +95,9 @@ BaseHud* SettingsHud::renderTabGapBar(SettingsLayoutContext& ctx) {
     // Color mode control (Uniform/Brand/Position)
     static const char* const kColorModes[] = { N_("Uniform"), N_("Brand"), N_("Position") };
     const char* colorModeStr = cycleName(kColorModes, static_cast<int>(hud->m_riderColorMode));
-    // tooltipOnArrows=false: these arrows historically had no per-type tooltip
-    // fallback, so keep the tooltip on the row region only.
     ctx.addCycleControl(TR("Marker colors"), colorModeStr,
         SettingsHud::CycleControl::enumMember(hud, &GapBarHud::m_riderColorMode, 3, hud, kColorModes),
-        hud, true, false, "gap_bar.marker_colors", /*tooltipOnArrows=*/false);
+        hud, true, false, "gap_bar.marker_colors");
 
     // Icon cycle control (0=default icon, 1-N=other icons)
     // When index is 0, show the default icon's name (circle-chevron-up)
@@ -159,7 +123,7 @@ BaseHud* SettingsHud::renderTabGapBar(SettingsLayoutContext& ctx) {
     char markerScaleValue[16];
     snprintf(markerScaleValue, sizeof(markerScaleValue), "%.0f%%", hud->m_fMarkerScale * 100.0f);
     ctx.addSteppedControl(TR("Marker scale"), markerScaleValue,
-        SettingsHud::SteppedControl::stepFloat(&hud->m_fMarkerScale, 0.01f,
+        SettingsHud::SteppedControl::floatRange(&hud->m_fMarkerScale, 0.01f,
             GapBarHud::MIN_MARKER_SCALE, GapBarHud::MAX_MARKER_SCALE, hud),
         hud, true, false, "gap_bar.marker_scale");
 

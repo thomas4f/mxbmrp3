@@ -2,18 +2,11 @@
 // tests/integration/tests/settings_heavy_steps_test.cpp
 // HEAVY WORK IN THE SETTINGS MENU HAPPENS ONCE, NOT PER REPEAT OR PER REBUILD.
 //
-// 1. Holding an arrow repeats only where a step is cheap. A press on a settings arrow that repeats fires at once and again while held;
-// every other press fires on release (and can slide off to abort). 1.32 moved
-// controls that used to be release-fired buttons onto the shared cycle
-// control, whose arrows all repeated: holding "HUD display" opened and closed
-// the companion window (a thread start and join on the game thread) every
-// repeat, and holding Voice pack or TTS voice played a preview every repeat
-// (1.32 review). Those steps carry CycleControl::repeat = false.
-//
-//    Pinned: the heavy rows the test install draws (HUD display, Voice pack,
-//    Update channel) fire once; an ordinary tab's cycles still repeat.
-//    Update channel is drawn WITHOUT developer mode: any player can opt into
+// 1. Update channel is drawn WITHOUT developer mode: any player can opt into
 //    pre-releases, while Debug mode (test) stays a developer row (1.34.1).
+//    (A held settings arrow used to repeat its step, and the heavy steps -
+//    HUD display, Voice pack, Update channel - were pinned here to fire once.
+//    The arrows are gone: a choice is a dropdown, one pick one step.)
 // 2. The Spotter tab reads its pack folders and SAPI voices (a directory scan
 //    and a COM enumeration) once per menu opening. 1.32 moved both from its
 //    click handlers into the tab's render, which runs twice per rebuild, and
@@ -49,27 +42,13 @@
 
 #include <cstdio>
 
-TEST_CASE("settings: heavy cycle steps fire once; ordinary cycles still repeat") {
+TEST_CASE("settings: Update channel is every player's row; Debug mode a developer's") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_heavy_steps\\");
-    auto Once = host.sym<int (*)()>("MXBMRP3_Test_SettingsOnceCycleCount");
-    REQUIRE_MESSAGE(Once, "MXBMRP3_Test_SettingsOnceCycleCount not exported (test build?)");
-
     host.showSettings(true);
-    auto onceOn = [&](const char* tab) {
-        host.setActiveTab(tab);
-        host.draw();
-        const int n = Once();
-        std::printf("%s: %d once, %d cycles\n", tab, n, host.cycleCount(true));
-        return n;
-    };
-    // The test install has no themes, packs or SAPI voices, so the rows with
-    // nothing to pick are greyed and draw no arrows: what is left here is HUD
-    // display on Appearance and Voice pack on Spotter (the shipped default).
-    CHECK(onceOn("Appearance") >= 1);
-    CHECK(onceOn("Spotter") >= 1);
-    CHECK(onceOn("Updates") >= 1);   // each step starts an update check
+    host.setActiveTab("Updates");
+    host.draw();
     float x = 0.0f, y = 0.0f;
     CHECK(host.settingsRegionCenter("updates.channel", &x, &y));
     CHECK_FALSE(host.settingsRegionCenter("updates.debug_mode", &x, &y));
@@ -77,10 +56,6 @@ TEST_CASE("settings: heavy cycle steps fire once; ordinary cycles still repeat")
     host.draw();
     CHECK(host.settingsRegionCenter("updates.debug_mode", &x, &y));
     host.setDeveloperMode(false);
-    host.setActiveTab("Standings");
-    host.draw();
-    REQUIRE(host.cycleCount(true) > 0);
-    CHECK(Once() == 0);
     host.showSettings(false);
     host.shutdown();
 }

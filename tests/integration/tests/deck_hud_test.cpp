@@ -201,7 +201,7 @@ void writeLayout(const std::string& dir, std::string ini) {
 
 // The settings that draw the decks in a layout: "cabinet" and "slant" are
 // Cabinet Dark's Upright (under Theme None) and Lean (in its own theme:
-// Theme None leans nothing, DeckHud::themeLeans), "lean" leans in the theme
+// Theme None leans plain, without the art), "lean" leans in the theme
 // the case names, "carbon", "modern" and
 // "retro" their dark theme's Upright, a test layout its own theme's; anything
 // else is written as the Slanted value, as a hand-edited file would hold it.
@@ -1174,6 +1174,58 @@ TEST_CASE("decks: every fixed-length text fits its tier whole, in every theme an
     CHECK_MESSAGE(over.empty(), over);
 }
 
+// The Race deck's clock line says what broadcasts say: FINAL LAP and
+// CHECKERED, whole. It is cut to its room, so on the 20-column deck those
+// lost their last letter in nearly every face a player can pick for Normal
+// (a monospaced one fits 8 letters: "CHECKERE", "FINAL LA"), the themes' own
+// included. On 30 columns the line has Timing's right column, and every
+// shipped face fits them, upright and leaning. English: the words this line
+// was laid out for (the case above holds the fixed texts in every language).
+TEST_CASE("decks: the Race deck's clock words fit whole in every shipped font") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_clock_words\\";
+    stageStyles(save);
+    CreateDirectoryA((save + "mxbmrp3\\fonts").c_str(), nullptr);
+    std::vector<std::string> fonts;
+    for (const auto& entry : std::filesystem::directory_iterator(MXB_REPO_DATA_DIR "/fonts")) {
+        if (entry.path().extension() != ".fnt") continue;
+        fonts.push_back(entry.path().stem().string());
+        REQUIRE(CopyFileA(entry.path().string().c_str(), (save + "mxbmrp3\\fonts\\" + entry.path().filename().string()).c_str(), FALSE) != 0);
+    }
+    struct SyncedFonts {
+        const std::vector<std::string>& names;
+        ~SyncedFonts() {
+            std::error_code ec;
+            for (const std::string& n : names) std::filesystem::remove(std::filesystem::path("plugins/mxbmrp3_data/fonts") / (n + ".fnt"), ec);
+        }
+    } synced{ fonts };
+    REQUIRE(fonts.size() > 30);
+    const char* const words[] = { "12 TO GO", "FINAL LAP", "CHECKERED", "20:00 + 2L" };
+    constexpr int kNormal = 1;   // FontCategory::NORMAL: the clock line's
+    std::string over;
+    int measured = 0;
+    for (const char* style : { "cabinet", "slant" }) {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        host.writeSettingsFile(save.c_str(), std::string("[Settings]\nversion=11\n" UPRIGHT_DECKS "[RaceDeck]\nvisible=1\n") + deckIni(style));
+        startDecks(host, save.c_str());
+        openRace(host);
+        for (const std::string& font : fonts) {
+            host.setFont(kNormal, font.c_str());
+            host.draw();
+            for (const char* w : words) {
+                const int share = host.deckTextFit(RACE_K, "line1", w);
+                REQUIRE(share > 0);
+                ++measured;
+                if (share > 1000)
+                    over += std::string(style) + " " + font + ": \"" + w + "\" takes " + std::to_string(share / 10.0) + "% of its room\n";
+            }
+        }
+        host.shutdown();
+    }
+    CHECK(measured == static_cast<int>(fonts.size()) * 2 * 4);
+    CHECK_MESSAGE(over.empty(), over);
+}
+
 TEST_CASE("decks: a pack's before key ends a text just short of a later field") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_before\\";
     stageCabinet(save);
@@ -1364,6 +1416,45 @@ TEST_CASE("decks: the Slide needle and angle rest dim at 0 degrees and light in 
     CHECK(readoutAtRest != 0);
     CHECK(host.luma601(readoutAtRest & 0xFFFFFFu) < host.luma601(readoutInGrip & 0xFFFFFFu));   // the 0 greys with it
     CHECK(readout() == readoutAtRest);
+    host.shutdown();
+}
+
+// The rest is the ROUNDED reading, not the raw angle: the case above samples
+// only 0 and 3 degrees, so "rest through 1 degree" or "rest only at exactly
+// 0.0" passed it too (#883/#885 review). 0.4 reads 0 and rests; 0.6 reads 1
+// and lights, needle and number together.
+TEST_CASE("decks: the Slide gauge rests exactly while it reads 0 degrees") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_slide_edge\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasMotion());
+    REQUIRE(host.hasInkHooks());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SlideDeck]\nvisible=1\n");
+    startDecks(host, save.c_str());
+    host.eventInit("SlideTrack", "Player");
+    host.addEntry(PLAYER, "Player");
+    host.setMotion(0);
+    SlideRide sample{ host };
+    const auto needle = [&]() {
+        const int last = static_cast<int>(host.hudQuadRects("slide_deck").size()) - 1;
+        REQUIRE(last > 0);
+        return host.quadColor("slide_deck", last);
+    };
+    for (int i = 0; i < 10; ++i) sample(0.0f);
+    REQUIRE(has(host.hudStringRows("slide_deck"), "0\xB0"));
+    const unsigned long rest = needle();
+    const unsigned long readoutAtRest = colourOf(host, "slide_deck", "0\xB0");
+    for (int i = 0; i < 30; ++i) sample(0.4f);
+    CHECK_MESSAGE(has(host.hudStringRows("slide_deck"), "0\xB0"), joined(host.hudStringRows("slide_deck")));
+    CHECK(needle() == rest);
+    CHECK(colourOf(host, "slide_deck", "0\xB0") == readoutAtRest);
+    for (int i = 0; i < 30; ++i) sample(0.6f);
+    CHECK_MESSAGE(has(host.hudStringRows("slide_deck"), "1\xB0"), joined(host.hudStringRows("slide_deck")));
+    CHECK(needle() != rest);
+    const unsigned long readoutAtOne = colourOf(host, "slide_deck", "1\xB0");
+    CHECK(readoutAtOne != 0);
+    CHECK(host.luma601(readoutAtRest & 0xFFFFFFu) < host.luma601(readoutAtOne & 0xFFFFFFu));
     host.shutdown();
 }
 
@@ -2234,9 +2325,10 @@ TEST_CASE("decks: the Standings deck shows each row's best lap outside a race") 
     shortForm.shutdown();
 }
 
-TEST_CASE("decks: the Standings deck shows live gaps only with Live updates on") {
+TEST_CASE("decks: the Standings deck shows live gaps only with Live updates on, figures in place") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_standings_live\\";
     stageCabinet(save);
+    double gapX[2] = { 0.0, 0.0 };
     for (const int live : { 0, 1 }) {
         INFO("liveUpdates " << live);
         PluginHost host(dllPath());
@@ -2262,10 +2354,17 @@ TEST_CASE("decks: the Standings deck shows live gaps only with Live updates on")
         host.draw();
         host.draw();
         const auto rows = host.hudStringRows("standings_deck");
-        CHECK_MESSAGE(has(rows, live ? "+1.00" : "+0.50"), joined(rows));
+        // Live in tenths (a live gap never sits still in hundredths)
+        CHECK_MESSAGE(has(rows, live ? "+1.0" : "+0.50"), joined(rows));
         CHECK_MESSAGE(!has(rows, live ? "+0.50" : "+1.00"), joined(rows));
+        // The figure cut off the end keeps its room, so "+1.0" starts where
+        // "+0.50" did and the figures don't move as the gap goes live
+        for (const auto& r : rows)
+            if (r.text == (live ? "+1.0" : "+0.50")) gapX[live] = r.x;
         host.shutdown();
     }
+    REQUIRE(gapX[0] > 0.0);
+    CHECK(gapX[1] == doctest::Approx(gapX[0]).epsilon(0.0001));
 }
 
 // With Motion on, a place change slides the deck's rows to their new place
@@ -2909,6 +3008,50 @@ TEST_CASE("decks: the Spin gauge reads the rear wheel's slip and times it") {
     host.shutdown();
 }
 
+// The same edge on Spin: the rest follows the printed percent, so 0.4% reads
+// 0% and rests, 1.2% reads 1% and lights (#885 review: the case above samples
+// only 0% and 10%).
+TEST_CASE("decks: the Spin gauge rests exactly while it reads 0%") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_spin_edge\\";
+    stageCabinet(save);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[SpinDeck]\nvisible=1\n");
+    startDecks(host, save.c_str());
+    host.eventInit("TestTrack", "Alice");
+    host.raceEvent("TestTrack");
+    host.session(RACE, /*numLaps=*/5, /*lengthMs=*/0);
+    host.addEntry(PLAYER, "Alice");
+    host.runInit(RACE);
+    host.runStart();
+    host.drawWithState(0);
+    const auto sample = [&](int ms, float rear) {
+        host.setMotionNowUs(static_cast<int64_t>(ms) * 1000);
+        TelemetryRow r;
+        r.time = static_cast<float>(ms) / 1000.0f;
+        r.gear = 1;
+        r.speed = 5.0f;
+        r.wheelSpeedRear = rear;
+        r.rearMaterial = 1;
+        r.roll = static_cast<float>(ms) / 1000.0f;   // a FRESH sample
+        host.telemetryFrame(r);
+        host.drawWithState(0);
+    };
+    for (int ms = 600; ms <= 1500; ms += 100) sample(ms, 5.5f);   // 10%: lit
+    const unsigned long lit = colourOf(host, "spin_deck", "10%");
+    REQUIRE(lit != 0);
+    for (int ms = 1600; ms <= 2500; ms += 100) sample(ms, 5.02f);   // 0.4%
+    auto spin = host.hudStringRows("spin_deck");
+    REQUIRE_MESSAGE(has(spin, "0%"), joined(spin));
+    const unsigned long rest = colourOf(host, "spin_deck", "0%");
+    CHECK(host.luma601(rest & 0xFFFFFFu) < host.luma601(lit & 0xFFFFFFu));
+    for (int ms = 2600; ms <= 3500; ms += 100) sample(ms, 5.06f);   // 1.2%
+    spin = host.hudStringRows("spin_deck");
+    REQUIRE_MESSAGE(has(spin, "1%"), joined(spin));
+    CHECK(colourOf(host, "spin_deck", "1%") == lit);
+    host.shutdown();
+}
+
 TEST_CASE("decks: the Decks master switch off stops the Inputs deck's history") {
     // The deck hidden by its master switch draws nothing, so it must not keep
     // PluginData filling the history for it (isTelemetryHistoryNeeded)
@@ -3406,19 +3549,14 @@ TEST_CASE("decks: Bars switched on the Decks tab redraws every deck at once") {
     host.showSettings(true);
     REQUIRE(host.openSettingsTab("Decks"));
     host.draw();
-    // Style leads the tab, so its switches are the first arrow pairs:
-    // Title, Bars, Stamps
-    const std::string sig = host.regionSignature();
-    const size_t titleAt = sig.find(":decks.title;"), barsAt = sig.find(":decks.bars;");
-    REQUIRE(titleAt != std::string::npos);
-    REQUIRE(barsAt > titleAt);
-    REQUIRE(sig.rfind(":common.", titleAt) == std::string::npos);
-    const int bars = 1;
+    // Bars is a tick box: a click on its row flips it, a second flips it back.
+    float bx = 0.0f, by = 0.0f;
+    REQUIRE(host.settingsRegionCenter("decks.bars", &bx, &by));
     const size_t on = host.hudQuadRects("race_deck").size();
-    REQUIRE(host.clickCycle(bars, /*up=*/true));
+    host.clickAt(bx, by);
     host.draw();
     CHECK_MESSAGE(host.hudQuadRects("race_deck").size() < on, "the bar gone at once: " << on);
-    REQUIRE(host.clickCycle(bars, /*up=*/true));
+    host.clickAt(bx, by);
     host.draw();
     CHECK(host.hudQuadRects("race_deck").size() == on);
     host.shutdown();
@@ -4576,17 +4714,17 @@ TEST_CASE("decks: every Slant skew carries the one lean") {
     CHECK(checked >= 10);
 }
 
-// Live updates on Both moves the places with the live order, and the decks
+// Live updates on moves the places with the live order, and the decks
 // follow it as the Position widget and the Dash do (livegaps_test): the
 // running order PluginData keeps (core/running_order.h), the Standings HUD hidden.
 // They read the official classification, so with Both on the Race deck said
 // P1 while the Position widget beside it said P2. Fails as it did: still P1 of 3.
-TEST_CASE("decks: Live updates on Both moves the decks' places with the live order") {
+TEST_CASE("decks: Live updates on moves the decks' places with the live order") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_live_order\\";
     stageCabinet(save);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[General]\nliveUpdates=2\n"
+    host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[General]\nliveUpdates=1\n"
                                          "[StandingsHud]\nvisible=0\n[RaceDeck]\nvisible=1\n"
                                          "[StandingsDeck]\nvisible=1\n");
     startDecks(host, save.c_str());

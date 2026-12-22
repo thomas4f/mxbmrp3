@@ -238,8 +238,17 @@ public:
     // only posts target motor values / reads a published input snapshot. Started in
     // PluginManager::initialize (after settings load), stopped in shutdown AFTER the
     // plugin worker is joined. Idempotent. See core/plugin_thread.h for the sibling.
+    // A thread that cannot be created (the browser build, where none can; on
+    // Windows only when the OS refuses one) leaves controllers off and is
+    // logged: it does NOT throw, because PluginManager::initialize treats a
+    // throw as a failed Startup and rolls the whole plugin back.
     void startIoThread();
     void stopIoThread();
+    // Whether controllers can work in this process at all: the I/O thread is
+    // running. False only where it could not start (above) or after stop -
+    // never because no pad is plugged in. The settings rows that only a
+    // controller can use grey on it (PlatformCaps::Cap::Controllers).
+    bool ioRunning() const { return m_ioRun.load(std::memory_order_acquire); }
 
     // Update controller state (call once per frame). Cheap: copies the latest
     // snapshot the I/O thread published — issues no XInput call itself.

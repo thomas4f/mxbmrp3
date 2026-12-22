@@ -45,21 +45,21 @@
 
 namespace SettingsOutline {
 
-enum class Kind { Heading, Note, Toggle, Choice, Stepper, Number, Color, Text, Key, Button, Link };
+enum class Kind { Heading, Note, Toggle, Choice, Value, Number, Color, Text, Key, Button, Link };
 
 struct Item {
     Kind kind = Kind::Note;
     std::string label;        // font code page, as drawn
-    std::string text;         // a stepper's shown value, a note's text, a link's address
+    std::string text;         // a value's shown text, a note's text, a link's address
     std::string tooltipId;    // the row's own id (TooltipManager); also the stable id's base
     std::string idBase;       // English label, for a row without a tooltip id
     bool enabled = true;      // false: drawn greyed, no regions
     bool on = false;          // Toggle
     int value = 0;            // Choice: the current entry
     std::vector<std::string> options;   // Choice: every entry's name
-    int down = -1, up = -1;   // the click regions (indices into the tab's build); a button's is `up`
+    int up = -1;              // the click region (an index into the tab's build): a toggle's, a button's
     int cycle = -1;           // Choice, Color: its CycleControl (indices into the same build)
-    // Number: a stepper that draws a slider (SettingsLayoutContext::addSliderTrack):
+    // Number: a value row that draws a slider (SettingsLayoutContext::addSliderTrack):
     // its slider (index into the build's sliders), bounds, step and value.
     int slider = -1;
     double number = 0.0, lo = 0.0, hi = 0.0, step = 0.0;
@@ -102,7 +102,7 @@ inline const char* kindName(Kind k) {
         case Kind::Note:    return "note";
         case Kind::Toggle:  return "toggle";
         case Kind::Choice:  return "choice";
-        case Kind::Stepper: return "stepper";
+        case Kind::Value:   return "stepper";   // the page's name for a row it shows but does not change
         case Kind::Number:  return "number";
         case Kind::Color:   return "color";
         case Kind::Text:    return "text";
@@ -177,23 +177,28 @@ struct State {
         Item it; it.kind = Kind::Note; it.text = text; it.idBase = "note";
         items.push_back(std::move(it));
     }
-    // A "< value >" row (or a table cell): a stepper until the caller says more.
+    // A row (or a table cell) and its shown value: a plain value until the caller
+    // says what changes it -- a toggle (its click region), a choice, a number.
+    // One that stays a plain value is shown and not changed from outside.
     // Returns its index, or -1 when not recording.
-    int row(const char* label, const char* value, const char* tooltipId, bool enabled, int down, int up) {
+    int row(const char* label, const char* value, const char* tooltipId, bool enabled, int region = -1) {
         if (!recording) return -1;
-        Item it; it.kind = Kind::Stepper;
+        Item it; it.kind = Kind::Value;
         labelOf(it, label);
         it.text = value ? value : "";
         it.tooltipId = tooltipId ? tooltipId : "";
-        it.enabled = enabled && down >= 0 && up >= 0;
-        it.down = down; it.up = up;
+        it.enabled = enabled;
+        it.up = region;
         items.push_back(std::move(it));
         return static_cast<int>(items.size()) - 1;
     }
+    // An on/off: changed by a click on its region, so without one it is greyed.
     void toggle(int index, bool isOn) {
         if (index < 0 || index >= static_cast<int>(items.size())) return;
-        items[static_cast<size_t>(index)].kind = Kind::Toggle;
-        items[static_cast<size_t>(index)].on = isOn;
+        Item& it = items[static_cast<size_t>(index)];
+        it.kind = Kind::Toggle;
+        it.on = isOn;
+        if (it.up < 0) it.enabled = false;
     }
     // A row whose descriptor names every entry: the list a dropdown would open.
     void choice(int index, int cycle, int value, std::vector<std::string> options) {
@@ -212,13 +217,13 @@ struct State {
         Item& it = items[static_cast<size_t>(index)];
         if (it.kind == Kind::Choice) it.kind = Kind::Color;
     }
-    // A stepper that draws a slider: its value is set directly, as a drag would.
-    // Past 1000 positions (the page's limit) it stays a stepper.
+    // A value row that draws a slider: its value is set directly, as a drag
+    // would. Past 1000 positions (the page's limit) it stays a plain value.
     void number(int index, int sliderIndex, double value, double lowest, double highest, double stepSize) {
         if (index < 0 || index >= static_cast<int>(items.size())) return;
         if (!(highest > lowest) || !(stepSize > 0.0) || (highest - lowest) / stepSize > 1000.0 + 1e-6) return;
         Item& it = items[static_cast<size_t>(index)];
-        if (it.kind != Kind::Stepper) return;
+        if (it.kind != Kind::Value) return;
         it.kind = Kind::Number;
         it.slider = sliderIndex;
         it.number = value; it.lo = lowest; it.hi = highest; it.step = stepSize;
@@ -305,7 +310,7 @@ inline nlohmann::json itemJson(const Item& it, const std::string& tooltip) {
             j["options"] = std::move(opts);
             break;
         }
-        case Kind::Stepper: j["label"] = utf8(it.label); j["text"] = utf8(it.text); break;
+        case Kind::Value:   j["label"] = utf8(it.label); j["text"] = utf8(it.text); break;
         case Kind::Number:
             j["label"] = utf8(it.label);
             j["value"] = it.number;
@@ -333,7 +338,9 @@ inline nlohmann::json itemJson(const Item& it, const std::string& tooltip) {
         case Kind::Link:    j["label"] = utf8(it.label); j["text"] = utf8(it.text); break;
     }
     if (!tooltip.empty()) j["tooltip"] = utf8(tooltip);
-    if (!it.enabled && it.kind != Kind::Heading && it.kind != Kind::Note) j["enabled"] = false;
+    // A plain value has nothing to change it with, whatever its row looks like.
+    if ((!it.enabled || it.kind == Kind::Value) && it.kind != Kind::Heading && it.kind != Kind::Note)
+        j["enabled"] = false;
     return j;
 }
 

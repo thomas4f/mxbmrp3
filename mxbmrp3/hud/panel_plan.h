@@ -159,6 +159,16 @@ struct PanelPlan {
     // pulls right-aligned values a whole left border inward, into the labels
     // beside them.
     float contentRight() const { return contentX() + contentW(); }
+    // The RIGHTMOST column's row box right edge: where the caption row's note
+    // ends (addPlanTitleNote). The same number as contentRight() for a one-column
+    // body; beside a split (the Dash's side strip) it is the panel's last column,
+    // not the first -- which is what the caption's ask paid for, so the caption
+    // and its note share the whole row instead of the first column's.
+    float lastColumnRight() const {
+        if (g.bands.empty() || g.bands.front().columns.empty()) return contentRight();
+        const PanelBox::ColumnGeom& c = g.bands.front().columns.back();
+        return X(c.rowsLeft + c.rowsW);
+    }
     // A section's DRAWN BOX -- the card as the player sees it, border included,
     // which is NOT the content band above when [content] border is asymmetric:
     // the band is inset by border.t at the top and border.b at the bottom, so the

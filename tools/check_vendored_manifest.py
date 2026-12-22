@@ -141,7 +141,8 @@ def _pkg(name: str) -> str:
 
 
 def _pins(path: Path) -> tuple:
-    """(name -> version for `name==version` lines, bare names, -c files)."""
+    """(name -> version for `name==version` lines, bare names, -c files), with
+    every file a `-r` line includes folded in: uv compiles those into this lock."""
     pins, bare, cons = {}, [], []
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0].strip()
@@ -149,6 +150,11 @@ def _pins(path: Path) -> tuple:
             continue
         if line.startswith("-c "):
             cons.append(path.parent / line[3:].strip())
+        elif line.startswith("-r "):
+            sub_pins, sub_bare, sub_cons = _pins(path.parent / line[3:].strip())
+            pins.update(sub_pins)
+            bare.extend(sub_bare)
+            cons.extend(sub_cons)
         elif "==" in line:
             name, ver = line.split("==", 1)
             pins[_pkg(name)] = ver.strip()
@@ -193,6 +199,13 @@ def check_pip_locks() -> bool:
             print(f"FAIL  {rel}: no hash for {', '.join(unhashed)}")
             bad = True
         pins, bare, cons = _pins(src)
+        # Renovate's pip-compile manager regenerates the locks that -r include a
+        # bumped file and ignores -c, so a -c lock is left behind on every bump
+        # (requirements-survey.txt on markdown-it-py 4.4.0, #1059).
+        for c in cons:
+            print(f"FAIL  {src.name}: `-c {c.name}` - Renovate would not regenerate this lock "
+                  f"when {c.name} is bumped; keep the pins in one .in and `-r` it instead")
+            bad = True
         for c in cons:
             pins.update({n: v for n, v in _pins(c)[0].items() if n in bare})
         for name in bare:

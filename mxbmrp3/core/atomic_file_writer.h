@@ -51,6 +51,13 @@ public:
     // straight away (launch-time migrations) and for the worker itself.
     static bool writeNow(const std::string& path, const std::string& bytes);
 
+    // Copy `path` aside, beside it, as "<stem>_<YYYYmmdd_HHMMSS><ext>", never over an
+    // earlier copy (a second copy in the same second gets "_2" and so on). For a file that
+    // would not load, kept before the next save replaces it (settings and stats). Returns
+    // the copy's path, or an empty string when none could be made; then the caller writes
+    // nothing this session, so the player's file stays as it is.
+    static std::string keepCopy(const std::string& path, const char* stem, const char* ext);
+
     // Block until every write submitted so far is on disk. Cheap when the queue is empty.
     static void flush();
 

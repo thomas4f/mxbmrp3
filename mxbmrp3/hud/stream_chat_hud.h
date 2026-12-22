@@ -151,6 +151,30 @@ private:
     int getBadgeForRole(Chat::Platform platform, uint16_t role, unsigned long* color) const;
     int getPlatformIcon(Chat::Platform platform, unsigned long* color) const;
 
+    // rebuildRenderData's parts; stream_chat_hud.cpp.
+    struct StatusLine { char text[96]; unsigned long color; };
+    // One rendered row of one message.
+    struct ChatRow {
+        const StreamChatEntry* entry;
+        bool first;          // carries icons, time and name
+        std::string text;    // this row's slice of the message
+    };
+    // Where a row's columns start, and what draws them.
+    struct ChatColumns {
+        float platformX = 0.0f, iconX = 0.0f, timeX = 0.0f, nameX = 0.0f;
+        float iconColWidth = 0.0f, iconHalfSize = 0.0f, iconHalfWidth = 0.0f;
+        int textCols = 0;
+        bool showPlatforms = false, showIcons = false;
+        int textFont = 0;
+        unsigned long primary = 0, timeColor = 0;
+    };
+    static int nameCharsFor(const StreamChatEntry& e, int textCols);
+    int collectStatusLines(StatusLine (&statusLines)[Chat::PLATFORM_COUNT], int platformsOn) const;
+    void drawBlockingNotice(const PanelPlan& plan, const ScaledDimensions& dim, int platformsOn);
+    void addRowIcon(const ChatColumns& c, float colX, float rowY, int sprite, unsigned long color,
+                    const ScaledDimensions& dim);
+    void drawChatRow(const ChatRow& row, const ChatColumns& c, float y, const ScaledDimensions& dim);
+
     static constexpr float START_X = 0.0f;
     static constexpr float START_Y = 0.0f;
     static constexpr int ICON_COL_WIDTH = 3;
@@ -166,7 +190,7 @@ private:
     bool m_showTimestamps = true;
     bool m_nameColors = true;         // off: names in the palette's primary colour
     bool m_textColors = false;        // on: message text in the sender's colour too
-    uint32_t m_roleMask = ROLES_ALL;  // which role badges are drawn (Chat::Role bits; uint32_t for the CHECKBOX handler)
+    uint32_t m_roleMask = ROLES_ALL;  // which role badges are drawn (Chat::Role bits)
     PlatformIcons m_platformIcons = PlatformIcons::AUTO;
     bool m_showEmotes = false;        // keep emote words ("Kappa") instead of dropping them
     bool m_hideCommands = true;       // "!command" lines

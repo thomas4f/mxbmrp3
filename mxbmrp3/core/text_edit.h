@@ -59,6 +59,17 @@ struct Buffer {
     void end() { cursor = text.size(); }
 };
 
+// What a digits-only field (the web port) keeps of a paste: the digits, up to
+// the field's length, as typing would have let through.
+inline std::string digitsOnly(const std::string& s, size_t max) {
+    std::string out;
+    for (char c : s) {
+        if (out.size() >= max) break;
+        if (c >= '0' && c <= '9') out += c;
+    }
+    return out;
+}
+
 // First character shown in a field `width` columns wide. The cursor needs a
 // column of its own at the end, so the text fits when length + 1 <= width;
 // otherwise the tail is shown (what is being typed stays in view), scrolled

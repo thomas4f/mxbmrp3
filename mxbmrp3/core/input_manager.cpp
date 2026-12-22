@@ -109,6 +109,12 @@ void InputManager::updateFrame() {
         // settings menu back to the game surface (companion_demo's "hover").
         if (m_testForceSurface >= 0)
             m_activeSurface = m_testForceSurface ? Surface::Companion : Surface::Game;
+        // The keyboard still reads beside it, under a forced focus only (the
+        // browser build types this way); without one it stays shut, as before.
+        if (m_testFocus >= 0) {
+            m_bKeyboardFocus = m_testFocus == 1;
+            updateKeyboardKeys();
+        }
         return;
     }
 #endif

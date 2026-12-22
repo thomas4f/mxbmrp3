@@ -21,28 +21,35 @@
 #include <cmath>
 #include <cstring>
 
-// The always-available half of the variable set. Read from live state at cue
-// time — that is the whole contract (spotter_vars.h): a template may name any
-// of these in any cue, and one that does not apply right now resolves to
-// nothing rather than to a literal "{gap_to_ahead}".
-//
-// COST: a handful of standings lookups per CUE, which is a few per lap, not
-// per frame. Nothing here belongs on the Draw path.
-//
-// The gaps here and the gap_* CUES are one ruler: the STOPWATCH value from a
-// shared timing point (spotter_pace.h). A cue reports the one just measured;
-// {gap_to_ahead} is the last such measurement, served only while it still
-// names the same neighbour. The trend pair comes from the pace tracker, so it moves at crossings.
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
-void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
-    // NEVER overwrite a value the emitter already set. Where both have an
-    // answer the EVENT's is the better one: the gap cues carry the stopwatch
-    // gap just measured at this timing point, and clobbering that with the
-    // cached one served below would quietly replace it with an older
-    // measurement. Assign through this rather than to the field directly.
-    auto fill = [](std::string& field, std::string value) {
-        if (field.empty()) field = std::move(value);
-    };
+namespace {
+
+// NEVER overwrite a value the emitter already set. Where both have an
+// answer the EVENT's is the better one: the gap cues carry the stopwatch
+// gap just measured at this timing point, and clobbering that with the
+// cached one served below would quietly replace it with an older
+// measurement. Assign through this rather than to the field directly.
+void fill(std::string& field, std::string value) {
+    if (field.empty()) field = std::move(value);
+}
+
+// A gap is in SECONDS while you are on the same lap and in LAPS once you
+// are not — which is what a spotter says, and the only reading of the
+// number that is true.
+std::string gapWords(int laps, int ms) {
+    return laps > 0 ? SpotterPhrase::lapsWords(laps)
+                    : SpotterPhrase::gapWordsMs(ms);
+}
+
+// Nothing is REMAINING until the session is running (see fillSessionVars).
+bool sessionRunning(const SessionData& sd) {
+    return (sd.sessionState & PluginConstants::SessionState::IN_PROGRESS) != 0;
+}
+
+}  // namespace
+
+// Track, session name and state, and the session's length and what is left
+// of it.
+void SpotterManager::fillSessionVars(SpotterVars::Vars& v) const {
     const PluginData& pd = PluginData::getInstance();
     const SessionData& sd = pd.getSessionData();
 
@@ -73,13 +80,6 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
         if (minutes <= 0) return SpotterPhrase::durationWords(ms);
         return SpotterPhrase::minutesWords(minutes);
     };
-    // A gap is in SECONDS while you are on the same lap and in LAPS once you
-    // are not — which is what a spotter says, and the only reading of the
-    // number that is true.
-    auto gapWords = [](int laps, int ms) {
-        return laps > 0 ? SpotterPhrase::lapsWords(laps)
-                        : SpotterPhrase::gapWordsMs(ms);
-    };
     // THREE session shapes, not two, and the third is the common one in MX
     // Bikes: a race is usually "10 minutes + 2 laps" — a clock, then that many
     // bonus laps once it expires. Reporting only the clock drops half the
@@ -100,8 +100,7 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
     // said "Race 2 starting, four laps". {session_length} is the variable for
     // that sentence; the remaining trio answers only once there is a difference
     // between the two.
-    const bool running =
-        (sd.sessionState & PluginConstants::SessionState::IN_PROGRESS) != 0;
+    const bool running = sessionRunning(sd);
     auto withBonusLaps = [&](const std::string& timePart) {
         if (!lapped) return timePart;
         // Bonus laps are a SUFFIX on a clock, never a figure of their own. With
@@ -122,10 +121,10 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
     } else if (lapped) {
         fill(v.sessionLength, SpotterPhrase::lapsWords(sd.sessionNumLaps));
     }
+}
 
-    const int me = pd.getDisplayRaceNum();
-    if (me <= 0) return;
-
+void SpotterManager::fillRiderNameVar(SpotterVars::Vars& v, int me) {
+    const PluginData& pd = PluginData::getInstance();
     // Your name as the game has it. UTF-8, so a name with accents reads
     // correctly through text-to-speech but garbles in the SUBTITLE — the
     // in-game font is a byte-indexed CP1252 table (see AGENTS.md), which is a
@@ -155,18 +154,16 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
             fill(v.riderName, name);
         }
     }
+}
 
-    const int pos = pd.getPositionForRaceNum(me);
-    // {position} withheld from the session wrap-up when the finish cue has
-    // already read it out this session -- "Checkered flag, P two, ..." then
-    // "That's Race 1 done, P two" was the same number twice in two breaths.
-    // The optional group drops and the wrap-up closes the session, not the
-    // scoreboard.
-    if (pos > 0 && !m_sessionEndHidePosition) {
-        fill(v.position, SpotterPhrase::numberWords(pos));
-    }
+// Your lap, best lap, penalties, gap to the leader, laps remaining and setup.
+void SpotterManager::fillStandingVars(SpotterVars::Vars& v, int pos, const StandingsData* mine) {
+    const PluginData& pd = PluginData::getInstance();
+    const SessionData& sd = pd.getSessionData();
+    const bool timed = sd.sessionLength > 0;
+    const bool lapped = sd.sessionNumLaps > 0;
+    const bool running = sessionRunning(sd);
 
-    const StandingsData* mine = pd.getStanding(me);
     if (mine) {
         fill(v.lapNumber, SpotterPhrase::numberWords(mine->numLaps + 1));
         fill(v.bestLapTime, SpotterPhrase::lapTimeWordsMs(mine->bestLap));
@@ -236,31 +233,13 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
     // than left blank, otherwise the one case worth warning about is the one
     // that says nothing.
     fill(v.setupName, "Default");
+}
 
-    // Your total race time, present only once you have actually finished:
-    // it is what the classification carries at the flag, not a running clock.
-    if (mine && mine->finishTime > 0) {
-        fill(v.finishTime, SpotterPhrase::durationWords(mine->finishTime));
-    }
-
-    const IdealLapData* ideal = pd.getIdealLapData();
-    if (ideal && !m_lapReportHideTime) {
-        fill(v.lastLapTime, SpotterPhrase::lapTimeWordsMs(ideal->lastLapTime));
-    }
-
-    // Laps left in the tank, from the same history the Fuel widget shows —
-    // documented as an ambient variable ("read from the live race at the
-    // moment a cue fires") but only ever set by the fuel warnings, so
-    // `hotkey_triggered = ...[, {fuel_laps} in the tank]` always dropped its
-    // group. One source, one wording (lapsWords carries the noun).
-    {
-        const float fuelLaps = PluginData::getInstance().getFuelLapsRemaining();
-        if (fuelLaps >= 0.0f) {
-            fill(v.fuelLaps,
-                 SpotterPhrase::lapsWords(static_cast<int>(fuelLaps)));
-        }
-    }
-
+// The five reference laps TimingHud compares against, and your last lap's gap
+// to each, plus the gap to the lap before the last one.
+void SpotterManager::fillReferenceLapVars(SpotterVars::Vars& v, const StandingsData* mine,
+                                          const IdealLapData* ideal) const {
+    const PluginData& pd = PluginData::getInstance();
     // The five reference laps TimingHud compares against, as times and as
     // your last lap's gap to each. Resolved from the same sources it uses so
     // the spotter cannot disagree with what is on screen; any of them being
@@ -290,9 +269,11 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
     // your latest against. Walked back through the log rather than kept as a
     // member: invalid laps are skipped, the same way TimingHud's Last Lap row
     // skips them, so the comparison is always against a lap that counted.
+    // The log runs NEWEST first (PluginData::updateLapLog pushes to the
+    // front), so walking back is front to back.
     if (const std::deque<LapLogEntry>* log = pd.getLapLog()) {
         int seen = 0;
-        for (auto it = log->rbegin(); it != log->rend(); ++it) {
+        for (auto it = log->begin(); it != log->end(); ++it) {
             // Both halves of "a lap that counted": a time exists AND the lap
             // was valid. Race-session cut laps arrive with the time preserved
             // and isValid=false, and skipping only the timeless ones made a
@@ -325,7 +306,13 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
     reference(pd.getOverallBestLapTime(), v.overallBestTime, v.gapToOverall);
     reference(allTimeBestLapTime(), v.alltimeBestTime, v.gapToAlltime);
     reference(trackRecordLapTime(), v.recordTime, v.gapToRecord);
+}
 
+// The riders either side and the leader: who, their place, their last lap,
+// and the gap and trend to each.
+void SpotterManager::fillNeighbourVars(SpotterVars::Vars& v, int me, int pos,
+                                       const StandingsData* mine) const {
+    const PluginData& pd = PluginData::getInstance();
     // The riders either side, by classification order.
     //
     // ONE RULER for a gap in seconds: the stopwatch — their crossing of a
@@ -427,6 +414,68 @@ void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
     }
 
     if (!order.empty()) fill(v.leaderName, SpotterPhrase::riderRef(order[0], me));
+}
+
+// The always-available half of the variable set. Read from live state at cue
+// time — that is the whole contract (spotter_vars.h): a template may name any
+// of these in any cue, and one that does not apply right now resolves to
+// nothing rather than to a literal "{gap_to_ahead}".
+//
+// COST: a handful of standings lookups per CUE, which is a few per lap, not
+// per frame. Nothing here belongs on the Draw path.
+//
+// The gaps here and the gap_* CUES are one ruler: the STOPWATCH value from a
+// shared timing point (spotter_pace.h). A cue reports the one just measured;
+// {gap_to_ahead} is the last such measurement, served only while it still
+// names the same neighbour. The trend pair comes from the pace tracker, so it moves at crossings.
+void SpotterManager::fillAmbientVars(SpotterVars::Vars& v) const {
+    fillSessionVars(v);
+
+    const PluginData& pd = PluginData::getInstance();
+    const int me = pd.getDisplayRaceNum();
+    if (me <= 0) return;
+
+    fillRiderNameVar(v, me);
+
+    const int pos = pd.getPositionForRaceNum(me);
+    // {position} withheld from the session wrap-up when the finish cue has
+    // already read it out this session -- "Checkered flag, P two, ..." then
+    // "That's Race 1 done, P two" was the same number twice in two breaths.
+    // The optional group drops and the wrap-up closes the session, not the
+    // scoreboard.
+    if (pos > 0 && !m_sessionEndHidePosition) {
+        fill(v.position, SpotterPhrase::numberWords(pos));
+    }
+
+    const StandingsData* mine = pd.getStanding(me);
+    fillStandingVars(v, pos, mine);
+
+    // Your total race time, present only once you have actually finished:
+    // it is what the classification carries at the flag, not a running clock.
+    if (mine && mine->finishTime > 0) {
+        fill(v.finishTime, SpotterPhrase::durationWords(mine->finishTime));
+    }
+
+    const IdealLapData* ideal = pd.getIdealLapData();
+    if (ideal && !m_lapReportHideTime) {
+        fill(v.lastLapTime, SpotterPhrase::lapTimeWordsMs(ideal->lastLapTime));
+    }
+
+    // Laps left in the tank, from the same history the Fuel widget shows —
+    // documented as an ambient variable ("read from the live race at the
+    // moment a cue fires") but only ever set by the fuel warnings, so
+    // `hotkey_triggered = ...[, {fuel_laps} in the tank]` always dropped its
+    // group. One source, one wording (lapsWords carries the noun).
+    {
+        const float fuelLaps = PluginData::getInstance().getFuelLapsRemaining();
+        if (fuelLaps >= 0.0f) {
+            fill(v.fuelLaps,
+                 SpotterPhrase::lapsWords(static_cast<int>(fuelLaps)));
+        }
+    }
+
+    fillReferenceLapVars(v, mine, ideal);
+    fillNeighbourVars(v, me, pos, mine);
 
     // Places against each of StandingsHud's three PosGain references, so a
     // template names the one it means. Each is -1 where it does not apply —

@@ -31,6 +31,9 @@
 //   - under PLAYER reference, not live, the gap is the one HELD at the pair's
 //     last timing point (Row::heldGap), not the difference of two official
 //     gaps to the leader, which are taken at two different moments
+//   - a row whose exact gap has just come in is FROZEN (Row::frozen, for
+//     General's Freeze): it shows that gap, not the live one, so the column
+//     reads the real figure at each timing point and ticks in between
 //   - under PLAYER reference a live gap is data enough: the rows are live from
 //     the gate, before the player's first split gives them an official gap
 //   - the official leader's zero official gap is a real value, whichever row
@@ -143,6 +146,10 @@ struct Table {
     // who the rows' live gaps are measured from, and the official leader
     int referenceRaceNum = -1;
     int officialLeaderRaceNum = -1;
+    // How long a row holds an exact gap that has just come in (General's
+    // Freeze; 0: never), and the live gaps' clock now (PluginData::liveGapNow)
+    int freezeMs = 0;
+    int now = 0;
 };
 
 // Per-row inputs.
@@ -169,6 +176,12 @@ struct Row {
     // (PluginData::holdSplitGaps), and whether there is one
     int heldGap = 0;
     bool heldValid = false;
+    // The row's exact gap came in less than Table::freezeMs ago (a new
+    // official gap under LEADER, a new held one under PLAYER): it shows that
+    // one instead of the live gap until the freeze runs out, at thawAt (the
+    // live gaps' clock), when the caller rebuilds
+    bool frozen = false;
+    int thawAt = 0;
 };
 
 inline Plan planGap(const Table& t, const Row& r) {
@@ -245,7 +258,7 @@ inline Plan planGap(const Table& t, const Row& r) {
     // while both riders' samples are fresh: the caller's liveValid says so. The
     // lap and finish tests stay here too, as the rule's own.
     const bool isLapped = (r.gapLaps > 0);
-    const bool canUseLive = t.liveGapsEnabled && r.liveValid && !isLapped && !r.isFinished;
+    const bool canUseLive = t.liveGapsEnabled && r.liveValid && !isLapped && !r.isFinished && !r.frozen;
 
     if (t.reference == Reference::PLAYER) {
         if (canUseLive) {

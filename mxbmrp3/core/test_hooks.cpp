@@ -166,6 +166,17 @@ __declspec(dllexport) void MXBMRP3_Test_SpotterCategoryMask(unsigned mask) {
     SpotterManager::getInstance().setCategoryMask(mask);
 }
 
+// A host with no threads (the browser build) runs the spotter's worker loop
+// itself: drive once before the first cue, then pump once a frame. The pump
+// returns 1 when it played a cue (or delivered the voice list).
+__declspec(dllexport) void MXBMRP3_Test_SpotterDriveWorker() {
+    SpotterManager::getInstance().testDriveWorker();
+}
+
+__declspec(dllexport) int MXBMRP3_Test_SpotterPumpWorker() {
+    return SpotterManager::getInstance().testPumpWorker() ? 1 : 0;
+}
+
 // Inject cue-pack CONTENT directly (the harness stages no asset tree — the
 // installSyntheticTheme rationale). Empty text clears back to built-ins.
 __declspec(dllexport) void MXBMRP3_Test_SpotterInstallPack(const char* iniText) {
@@ -439,10 +450,9 @@ __declspec(dllexport) void MXBMRP3_Test_InstallTheme(const char* name, float fra
 }
 
 // --- Appearance palette / font precedence (theme_palette_test) ---------------
-// The three-step precedence is built-in default -> THEME -> user override. The
-// Appearance rows build their click regions by hand, so MXBMRP3_Test_SettingsClickCycle
-// cannot reach them, and ColorConfig does not link into the unit suite, so these read
-// the precedence directly. The failure they pin: a cycleColor() that writes the slot
+// The three-step precedence is built-in default -> THEME -> user override.
+// ColorConfig does not link into the unit suite, so these read the precedence
+// directly. The failure they pin: a colour pick that writes the slot
 // array directly, bypassing the override flag, lets the theme's value keep winning so
 // cycling appears to do nothing.
 
@@ -502,9 +512,10 @@ __declspec(dllexport) void MXBMRP3_Test_GaugesInfo(const char* name, char* out, 
              g->baseName.c_str(), g->geometry.tacho.max, g->geometry.speedo.max);
 }
 
+// One step of the slot's Appearance list, the one a player picks from (its
+// postStep marks every HUD dirty, as a pick does).
 __declspec(dllexport) void MXBMRP3_Test_CycleColor(int slot, int forward) {
-    ColorConfig::getInstance().cycleColor(static_cast<ColorSlot>(slot), forward != 0);
-    HudManager::getInstance().markAllHudsDirty();   // as the Appearance tab's step does
+    SettingsHud::stepCycle(SettingsHud::colorCycle(static_cast<ColorSlot>(slot)), forward != 0);
 }
 __declspec(dllexport) void MXBMRP3_Test_ClearColorOverride(int slot) {
     ColorConfig::getInstance().clearOverride(static_cast<ColorSlot>(slot));
@@ -529,13 +540,12 @@ __declspec(dllexport) int MXBMRP3_Test_FontOverridden(int cat) {
     return FontConfig::getInstance().isOverridden(static_cast<FontCategory>(cat)) ? 1 : 0;
 }
 __declspec(dllexport) void MXBMRP3_Test_CycleFont(int cat, int forward) {
-    FontConfig::getInstance().cycleFont(static_cast<FontCategory>(cat), forward != 0);
-    HudManager::getInstance().markAllHudsDirty();
+    SettingsHud::stepCycle(SettingsHud::fontCycle(static_cast<FontCategory>(cat)), forward != 0);
 }
-// Set a font by name, bypassing the asset list. cycleFont() cannot be exercised
-// headlessly -- it early-returns when AssetManager has discovered no fonts, and
-// only deck_hud_test stages .fnt files -- but the PRECEDENCE machinery it drives
-// is what these hooks pin, and setFont() reaches it without any assets.
+// Set a font by name, bypassing the asset list. The font list holds only Default
+// headlessly -- AssetManager discovers no fonts, and only deck_hud_test stages
+// .fnt files -- but the PRECEDENCE machinery it drives is what these hooks pin,
+// and setFont() reaches it without any assets.
 __declspec(dllexport) void MXBMRP3_Test_SetFont(int cat, const char* name) {
     FontConfig::getInstance().setFont(static_cast<FontCategory>(cat), name ? name : "");
     HudManager::getInstance().markAllHudsDirty();
@@ -861,6 +871,20 @@ __declspec(dllexport) int MXBMRP3_Test_HudStringSize(const char* name, int index
     return static_cast<int>(std::lround(strings[static_cast<size_t>(index)].m_fSize * 1.0e6f));
 }
 
+// THE DRAWN WIDTH OF ONE STRING, x 1e6, same addressing: its own face's advances
+// at its own size (AssetManager::textWidth, the monospace cell where the face is
+// not measured). With the x hook it says where a left-justified string's text
+// ENDS, which is what "the caption runs into the note beside it" turns on.
+__declspec(dllexport) int MXBMRP3_Test_HudStringWidth(const char* name, int index) {
+    const BaseHud* hud = testHudByName(name);
+    if (!hud) return 0;
+    const auto& strings = hud->getStrings();
+    if (index < 0 || index >= static_cast<int>(strings.size())) return 0;
+    const auto& s = strings[static_cast<size_t>(index)];
+    return static_cast<int>(std::lround(
+        AssetManager::getInstance().textWidth(s.m_iFont, s.m_szString, s.m_fSize) * 1.0e6f));
+}
+
 __declspec(dllexport) unsigned long MXBMRP3_Test_HudQuadColor(const char* name, int index) {
     const BaseHud* hud = testHudByName(name);
     if (!hud) return 0;
@@ -1053,11 +1077,11 @@ __declspec(dllexport) void MXBMRP3_Test_SettingsContentX(int* labelX, int* contr
     if (rowRight)   *rowRight   = q(r);
 }
 
-// The active tab's generic closing arrows (CYCLE_UP / STEPPED_UP): min and max
+// The active tab's row fields (a dropdown's box, a slider's track): min and max
 // right edge in fixed point, returning the count. Compared against
-// SettingsContentX's rowRight: every row's ">" ends on the row's right edge.
-__declspec(dllexport) int MXBMRP3_Test_SettingsClosingArrowRightX(int* minRight, int* maxRight) {
-    return HudManager::getInstance().getSettingsHud().testClosingArrowRightX(minRight, maxRight);
+// SettingsContentX's rowRight: every row's field ends on the row's right edge.
+__declspec(dllexport) int MXBMRP3_Test_SettingsFieldRightX(int* minRight, int* maxRight) {
+    return HudManager::getInstance().getSettingsHud().testFieldRightX(minRight, maxRight);
 }
 
 // `[panel] gap` on the synthetic theme — theme_geometry_test turns it to prove
@@ -1214,25 +1238,6 @@ __declspec(dllexport) void MXBMRP3_Test_LoadSettings(const char* savePath) {
     SettingsManager::getInstance().loadSettings(HudManager::getInstance(), savePath);
 }
 
-// Active settings tab (by display name) - drives the persisted-tab restore test. Set
-// selects a tab (no-op if the name is unknown / unavailable on this build); Get copies the
-// current tab's name out. Read/written through the same accessors save/load use.
-__declspec(dllexport) void MXBMRP3_Test_SetActiveTab(const char* name) {
-    HudManager::getInstance().getSettingsHud().setActiveTabByName(name ? name : "");
-}
-
-// How far the LAST-BUILT settings tab overran the space reserved for it, in
-// thousandths of a row; negative is slack. Drive a Draw first.
-//
-// The panel measures its TALLEST tab and draws every tab at that height, so this
-// should never be positive. A gate reads it anyway (settings_fit_test): the one way
-// a measured height can be wrong is a renderer that lays out differently between the
-// measure pass and the real one, and nothing else would notice.
-__declspec(dllexport) int MXBMRP3_Test_SettingsOverflowRows() {
-    const float rows = HudManager::getInstance().getSettingsHud().testOverflowRows();
-    return static_cast<int>(rows * 1000.0f + (rows < 0.0f ? -0.5f : 0.5f));
-}
-
 // StandingsHud's player-row highlight band, as a span (x, width) in fixed point
 // (x * 1e6). Returns 0 when the HUD emitted no band this rebuild.
 //
@@ -1248,53 +1253,16 @@ __declspec(dllexport) int MXBMRP3_Test_StandingsRowBand(int* x, int* w) {
     return (bw > 0.0f) ? 1 : 0;
 }
 
-// The i-th SELECTABLE tab's display name, in tab-list order. Returns 0 past the end,
-// which is how a caller enumerates. The panel's height is the tab's own, so
-// "does the settings menu fit the screen" has to be asked of every tab, and a list
-// of names in the test would be a list a new tab is not added to.
-// Every selectable tab INCLUDING the ones hidden from the sidebar list. See
-// SettingsHud::testAnyTabNameAt for why this is not the same enumeration.
-__declspec(dllexport) int MXBMRP3_Test_SettingsAnyTabName(int i, char* out, int cap) {
-    if (!out || cap <= 0) return 0;
-    out[0] = '\0';
-    const char* name = HudManager::getInstance().getSettingsHud().testAnyTabNameAt(i);
-    if (!name) return 0;
-    strncpy_s(out, static_cast<size_t>(cap), name, _TRUNCATE);
-    return 1;
+// Count / move the sliders on the ACTIVE settings tab one step, through the real
+// press-and-release path (SettingsHud::testStepSlider). The settings-click
+// surface is otherwise reachable only via real OS mouse input.
+__declspec(dllexport) int MXBMRP3_Test_SettingsSliderCount() {
+    return HudManager::getInstance().getSettingsHud().testSliderCount();
+}
+__declspec(dllexport) int MXBMRP3_Test_SettingsStepSlider(int index, int up) {
+    return HudManager::getInstance().getSettingsHud().testStepSlider(index, up != 0) ? 1 : 0;
 }
 
-__declspec(dllexport) int MXBMRP3_Test_SettingsTabName(int i, char* out, int cap) {
-    if (!out || cap <= 0) return 0;
-    out[0] = '\0';
-    const char* name = HudManager::getInstance().getSettingsHud().testTabNameAt(i);
-    if (!name) return 0;
-    strncpy_s(out, static_cast<size_t>(cap), name, _TRUNCATE);
-    return 1;
-}
-
-// Count / click the shared stepped-control regions on the ACTIVE settings tab,
-// through the real click path (hit-test -> dispatchRegion -> applySteppedControl).
-// The settings-click surface is otherwise reachable only via real OS mouse input;
-// this seam makes the converted steppers' step/clamp/wrap/acceleration behavior
-// assertable headless. holdRepeats forces the hold-repeat counter (accel tiers:
-// <6 -> x1, <16 -> x5, else x10) for the duration of the one click.
-__declspec(dllexport) int MXBMRP3_Test_SettingsSteppedCount(int up) {
-    return HudManager::getInstance().getSettingsHud().testSteppedRegionCount(up != 0);
-}
-__declspec(dllexport) int MXBMRP3_Test_SettingsClickStepped(int index, int up, int holdRepeats) {
-    return HudManager::getInstance().getSettingsHud().testClickStepped(index, up != 0, holdRepeats) ? 1 : 0;
-}
-
-// Whether holding a profile arrow auto-repeats. It must not - see
-// isRepeatableRegionType in settings_hud.cpp.
-__declspec(dllexport) int MXBMRP3_Test_SettingsProfileArrowRepeats() {
-    return HudManager::getInstance().getSettingsHud().testProfileArrowRepeats() ? 1 : 0;
-}
-
-// Cycle-control twin of the stepped seam: count / click the shared
-// CYCLE_UP/CYCLE_DOWN regions on the ACTIVE settings tab through the real click
-// path (hit-test -> dispatchRegion -> applyCycleControl). No hold tier - cycles
-// never accelerate.
 // Perturb / reset the ACTIVE settings tab through the real click path. The pair
 // reset_tab_test drives: click everything the tab offers, press its Reset, and require
 // the saved file to come back. See SettingsHud::testPerturbActiveTab.
@@ -1310,17 +1278,21 @@ __declspec(dllexport) int MXBMRP3_Test_SettingsClickResetTab() {
     return HudManager::getInstance().getSettingsHud().testClickResetTab() ? 1 : 0;
 }
 
-__declspec(dllexport) int MXBMRP3_Test_SettingsCycleCount(int up) {
-    return HudManager::getInstance().getSettingsHud().testCycleRegionCount(up != 0);
+// Count / pick the next or previous entry of the dropdowns on the ACTIVE settings
+// tab, opening the list and clicking the entry (SettingsHud::testPickDropdown).
+__declspec(dllexport) int MXBMRP3_Test_SettingsDropdownCount() {
+    return HudManager::getInstance().getSettingsHud().testDropdownCount();
 }
-// Lists of 3+ states on the active tab that have no names and so draw as arrows
-// rather than a dropdown. A list without names is one wired around the shared
-// descriptor's naming, so settings_layout_test asks every tab for zero.
+__declspec(dllexport) int MXBMRP3_Test_SettingsDropdownEntries(int index) {
+    return HudManager::getInstance().getSettingsHud().testDropdownEntries(index);
+}
+__declspec(dllexport) int MXBMRP3_Test_SettingsPickDropdown(int index, int up) {
+    return HudManager::getInstance().getSettingsHud().testPickDropdown(index, up != 0) ? 1 : 0;
+}
+// Choices of 3+ states on the active tab that have no names, so no list to open.
+// settings_layout_test asks every tab for zero.
 __declspec(dllexport) int MXBMRP3_Test_SettingsUnnamedLists() {
     return HudManager::getInstance().getSettingsHud().testUnnamedListCount();
-}
-__declspec(dllexport) int MXBMRP3_Test_SettingsClickCycle(int index, int up) {
-    return HudManager::getInstance().getSettingsHud().testClickCycle(index, up != 0) ? 1 : 0;
 }
 
 // Text signature of the ACTIVE settings tab's emitted click regions (type +
@@ -1353,13 +1325,19 @@ __declspec(dllexport) int MXBMRP3_Test_SettingsRegionCenter(const char* tooltipI
     return HudManager::getInstance().getSettingsHud().testRegionCenter(tooltipId, x, y) ? 1 : 0;
 }
 
-// A settings slider's track (dropdown 0) or dropdown's box (1), by its row's
-// tooltip id: left edge, centre line and width, so a test can press, drag or click.
-__declspec(dllexport) int MXBMRP3_Test_SettingsControlSpan(const char* tooltipId, int dropdown,
+// A settings slider's track (kind 0), dropdown's box (1), the typed web port (2)
+// or a sidebar tab's name (3, by the tab's tooltip id), by its row's tooltip id:
+// left edge, centre line and width, so a test can press, drag or click.
+__declspec(dllexport) int MXBMRP3_Test_SettingsControlSpan(const char* tooltipId, int kind,
                                                            float* x0, float* y, float* w) {
+    using R = SettingsHud::ClickRegion;
     float cx = 0.0f;
-    if (!x0 || !w || !HudManager::getInstance().getSettingsHud().testRegionCenter(tooltipId, &cx, y,
-            dropdown ? SettingsHud::ClickRegion::DROPDOWN : SettingsHud::ClickRegion::SLIDER, w)) return 0;
+#if GAME_HAS_HTTP_SERVER
+    const R::Type type = kind == 3 ? R::TAB : kind == 2 ? R::WEB_SERVER_PORT_EDIT : kind == 1 ? R::DROPDOWN : R::SLIDER;
+#else
+    const R::Type type = kind == 3 ? R::TAB : kind == 1 ? R::DROPDOWN : R::SLIDER;
+#endif
+    if (!x0 || !w || !HudManager::getInstance().getSettingsHud().testRegionCenter(tooltipId, &cx, y, type, w)) return 0;
     *x0 = cx - *w * 0.5f;
     return 1;
 }
@@ -1700,6 +1678,15 @@ __declspec(dllexport) int MXBMRP3_Test_WhatsNewTabHighlighted(const char* tabNam
     return (t >= 0 && WhatsNew::tabHighlightsRow(t)) ? 1 : 0;
 }
 
+// Whether a status tag (`tag`, English: "New", "Update", "Beta") fits beside
+// the tab's name on its sidebar row, both in the current language
+// (SettingsHud::sidebarRowFitsTag). -1: no such tab.
+__declspec(dllexport) int MXBMRP3_Test_SidebarTagFits(const char* tabName, const char* tag) {
+    if (!tabName || !tag) return -1;
+    const int t = HudManager::getInstance().getSettingsHud().testTabIndexForName(tabName);
+    return t < 0 ? -1 : (SettingsHud::sidebarRowFitsTag(t, I18n::tr(tag)) ? 1 : 0);
+}
+
 // DOES MARKER `i` POINT AT A ROW THAT ACTUALLY EXISTS? Opens the marker's tab,
 // renders it, and looks for a click region carrying the marker's tooltip id.
 //
@@ -1719,14 +1706,6 @@ __declspec(dllexport) int MXBMRP3_Test_WhatsNewMarkerResolves(int index) {
     sh.testClickTab(m.tabId);
     sh.update();
     return sh.testHasRegionWithTooltip(m.rowTooltipId) ? 1 : 0;
-}
-
-// Does marker `i`'s tab sit inside a section's More group? The More header has no
-// "New" tag, so news there draws nowhere while the group is closed.
-__declspec(dllexport) int MXBMRP3_Test_WhatsNewMarkerInGroup(int index) {
-    if (index < 0 || index >= WhatsNew::MARKER_COUNT) return -1;
-    const SettingsHud& sh = HudManager::getInstance().getSettingsHud();
-    return sh.testTabInGroup(WhatsNew::MARKERS[index].tabId) ? 1 : 0;
 }
 
 // The marker's tab, by name, so a failure names the tab rather than an index.
@@ -2353,9 +2332,10 @@ __declspec(dllexport) void MXBMRP3_Test_InstallPitboard(const char* name, float 
 // state that no control reaches is invisible to any test that only calls the
 // widget's own setters.
 __declspec(dllexport) void MXBMRP3_Test_CyclePack(int pitboard, int forward) {
-    SettingsHud& settings = HudManager::getInstance().getSettingsHud();
-    if (pitboard) settings.cyclePitboardPack(forward != 0);
-    else          settings.cycleGamepadPack(forward != 0);
+    HudManager& hm = HudManager::getInstance();
+    BaseHud* hud = pitboard ? static_cast<BaseHud*>(&hm.getPitboardHud())
+                            : static_cast<BaseHud*>(&hm.getGamepadWidget());
+    SettingsHud::stepCycle(SettingsHud::packCycle(hud), forward != 0);
 }
 
 // showBackgroundTexture for either pack-driven HUD: the flag whose only control is

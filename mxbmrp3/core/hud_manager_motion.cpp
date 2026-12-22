@@ -211,7 +211,7 @@ void HudManager::motionFinishHud(MotionSlot& slot, const BaseHud& hud,
             moveRange(outQuads, u0, u1, outStrings, 0, 0, f.alpha * f.alpha, 0.0f);
     }
 
-    // The HUD's marked sub-range (the settings tab body) on its own fade. Strings
+    // The HUD's marked sub-range (the Toggles strip's switches) on its own fade. Strings
     // also map through the shadow string before each shadowed string.
     if (f.partMoving() && hud.m_motionPartQuadFirst >= 0) {
         const int qEnd = std::min(hud.m_motionPartQuadEnd, static_cast<int>(hud.getQuads().size()));

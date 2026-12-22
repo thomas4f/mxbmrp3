@@ -78,7 +78,13 @@ TEST_CASE("clip: a settings list mid-glide is cut on the companion, faded in gam
     // the same line, so a row and its card leave together. In a carded list
     // it is the view and the cards' pads around it, the bare section's box.
     // A card (its nine slices, no strings) is drawn whole and cut there.
-    const auto cuts = host.frameClips(true);
+    // The list's own cuts: the sidebar's Session list is a scrolled list too,
+    // cut at its own frame (which starts lower, under the profile picker), so
+    // keep only the frames that hold this list's whole view.
+    std::vector<PluginHost::FrameClip> cuts;
+    for (const PluginHost::FrameClip& k : host.frameClips(true)) {
+        if (k.t <= v.y + 1e-4f && k.b >= v.y + v.h - 1e-4f) cuts.push_back(k);
+    }
     const auto quadYs = host.frameQuadYs(true);
     REQUIRE(cuts.size() >= 1);
     int cardCuts = 0, cardsPastFrame = 0, rowCuts = 0;
@@ -172,9 +178,14 @@ TEST_CASE("clip: a list without cards is cut at the view itself, never past it")
     const PluginHost::ScrollView v = host.settingsScroll(ACHIEVEMENTS);
     REQUIRE(v.shown > 0.0f);
     REQUIRE(v.shown < v.target);
-    const auto cuts = host.frameClips(true);
-    REQUIRE(cuts.size() >= 1);
-    for (const auto& k : cuts) CHECK(k.b - k.t == doctest::Approx(v.h).epsilon(0.001));
+    // This list's cuts, not the sidebar Session list's (its own frame, lower).
+    int listCuts = 0;
+    for (const auto& k : host.frameClips(true)) {
+        if (k.t > v.y + 1e-4f || k.b < v.y + v.h - 1e-4f) continue;
+        ++listCuts;
+        CHECK(k.b - k.t == doctest::Approx(v.h).epsilon(0.001));
+    }
+    CHECK(listCuts >= 1);
     host.setMotion(0);
     host.setMotionNowUs(-1);
 }

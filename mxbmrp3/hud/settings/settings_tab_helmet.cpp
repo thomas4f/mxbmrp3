@@ -21,32 +21,6 @@
 using namespace PluginConstants;
 
 // ----------------------------------------------------------------------------
-// Click handler
-// ----------------------------------------------------------------------------
-bool SettingsHud::handleClickTabHelmet(const ClickRegion& region) {
-    HelmetOverlayHud* hud = m_helmetOverlay;
-    if (!hud) return false;
-
-    bool dirty = false;
-
-    switch (region.type) {
-        case ClickRegion::HELMET_HELMET_TOGGLE:
-            hud->m_helmetEnabled = !hud->m_helmetEnabled;
-            if (hud->m_helmetEnabled && !hud->isVisible()) hud->setVisible(true);
-            dirty = true;
-            break;
-        default:
-            return false;
-    }
-
-    if (dirty) {
-        hud->setDataDirty();
-        setDataDirty();
-    }
-    return true;
-}
-
-// ----------------------------------------------------------------------------
 // Tab renderer
 // ----------------------------------------------------------------------------
 BaseHud* SettingsHud::renderTabHelmet(SettingsLayoutContext& ctx) {
@@ -87,9 +61,12 @@ BaseHud* SettingsHud::renderTabHelmet(SettingsLayoutContext& ctx) {
     // ========================================================================
     ctx.addSectionHeading(TR("Helmet"));
 
-    ctx.addToggleControl(TR("Visible"), hud->m_helmetEnabled,
-        SettingsHud::ClickRegion::HELMET_HELMET_TOGGLE, hud,
-        nullptr, 0, true, "helmet.helmet_enabled");
+    ctx.addToggleControl(TR("Visible"),
+        SettingsHud::CycleControl::onOff([hud]() { return hud->m_helmetEnabled; }, [hud](bool on) {
+            hud->m_helmetEnabled = on;
+            if (on && !hud->isVisible()) hud->setVisible(true);
+        }, hud),
+        true, "helmet.helmet_enabled");
 
     // Textures: Off, then each variant found -- a dropdown, as every list is.
     ctx.addCycleControl(TR("Upper texture"), fmtVariant(hud->m_helmetUpperVariant).c_str(),
@@ -103,21 +80,21 @@ BaseHud* SettingsHud::renderTabHelmet(SettingsLayoutContext& ctx) {
             [hud](int v) { hud->setHelmetLowerVariant(v); }, hud),
         hud, true, hud->m_helmetLowerVariant == 0, "helmet.lower_tex");
 
-    // The numbers: sliders, 1% a step (accelerated while held), as before.
+    // The numbers: sliders, 1% a step.
     {
         char buf[16];
         snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(std::round(100.0f * (1.0f + hud->m_helmetZoom))));
         ctx.addSteppedControl(TR("Zoom"), buf,
-            SettingsHud::SteppedControl::stepFloat(&hud->m_helmetZoom, 0.01f,
+            SettingsHud::SteppedControl::floatRange(&hud->m_helmetZoom, 0.01f,
                 -HelmetOverlayHud::MAX_OVERLAY_ZOOM, HelmetOverlayHud::MAX_OVERLAY_ZOOM, hud),
             hud, true, false, "helmet.zoom");
     }
     ctx.addSteppedControl(TR("Upper offset"), fmtOffset(hud->m_helmetUpperOffsetY).c_str(),
-        SettingsHud::SteppedControl::stepFloat(&hud->m_helmetUpperOffsetY, 0.01f,
+        SettingsHud::SteppedControl::floatRange(&hud->m_helmetUpperOffsetY, 0.01f,
             -HelmetOverlayHud::MAX_HELMET_OFFSET_Y, HelmetOverlayHud::MAX_HELMET_OFFSET_Y, hud),
         hud, true, false, "helmet.upper_offset");
     ctx.addSteppedControl(TR("Lower offset"), fmtOffset(hud->m_helmetLowerOffsetY).c_str(),
-        SettingsHud::SteppedControl::stepFloat(&hud->m_helmetLowerOffsetY, 0.01f,
+        SettingsHud::SteppedControl::floatRange(&hud->m_helmetLowerOffsetY, 0.01f,
             -HelmetOverlayHud::MAX_HELMET_OFFSET_Y, HelmetOverlayHud::MAX_HELMET_OFFSET_Y, hud),
         hud, true, false, "helmet.lower_offset");
 
@@ -140,13 +117,13 @@ BaseHud* SettingsHud::renderTabHelmet(SettingsLayoutContext& ctx) {
         return std::string(buf);
     };
     ctx.addSteppedControl(TR("Tilt strength"), fmtSigned(hud->m_helmetTiltStrength).c_str(),
-        SettingsHud::SteppedControl::stepFloat(&hud->m_helmetTiltStrength, 0.01f, -1.0f, 1.0f, hud),
+        SettingsHud::SteppedControl::floatRange(&hud->m_helmetTiltStrength, 0.01f, -1.0f, 1.0f, hud),
         hud, helmetOn, std::round(hud->m_helmetTiltStrength * 100.0f) == 0.0f, "helmet.tilt");
     ctx.addSteppedControl(TR("Vibration strength"), fmtSigned(hud->m_helmetVibrationStrength).c_str(),
-        SettingsHud::SteppedControl::stepFloat(&hud->m_helmetVibrationStrength, 0.01f, -1.0f, 1.0f, hud),
+        SettingsHud::SteppedControl::floatRange(&hud->m_helmetVibrationStrength, 0.01f, -1.0f, 1.0f, hud),
         hud, helmetOn, std::round(hud->m_helmetVibrationStrength * 100.0f) == 0.0f, "helmet.vibration");
     ctx.addSteppedControl(TR("Vibration sensitivity"), fmtPct(hud->m_helmetVibrationSensitivity).c_str(),
-        SettingsHud::SteppedControl::stepFloat(&hud->m_helmetVibrationSensitivity, 0.01f, 0.0f, 1.0f, hud),
+        SettingsHud::SteppedControl::floatRange(&hud->m_helmetVibrationSensitivity, 0.01f, 0.0f, 1.0f, hud),
         hud, helmetOn, hud->m_helmetVibrationSensitivity <= 0.0f, "helmet.vib_sensitivity");
 
     // ========================================================================
@@ -204,7 +181,7 @@ BaseHud* SettingsHud::renderTabHelmet(SettingsLayoutContext& ctx) {
     // is moot, not drawn as an "Off" value.
     const bool visorOff = (hud->m_visorMode == HelmetOverlayHud::VISOR_OFF);
     ctx.addSteppedControl(TR("Tint opacity"), fmtPct(hud->m_visorTintOpacity).c_str(),
-        SettingsHud::SteppedControl::stepFloat(&hud->m_visorTintOpacity, 0.01f, 0.0f, 1.0f, hud),
+        SettingsHud::SteppedControl::floatRange(&hud->m_visorTintOpacity, 0.01f, 0.0f, 1.0f, hud),
         hud, !visorOff, false, "helmet.visor_tint_opacity");
     ctx.addCycleControl(TR("Tint color"), I18n::tr(ColorPalette::getColorName(hud->m_visorTintColor)),
         paletteCycle([hud]() { return hud->m_visorTintColor; },

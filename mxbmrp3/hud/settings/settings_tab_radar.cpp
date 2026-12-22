@@ -33,12 +33,11 @@ BaseHud* SettingsHud::renderTabRadar(SettingsLayoutContext& ctx) {
         SettingsHud::CycleControl::enumMember(hud, &RadarHud::m_radarMode, 3, hud, kShowModes),
         hud, true, radarModeIsOff, "radar.mode");
 
-    // Range control: accelerated 10m step (matches the map's zoom range),
-    // clamped to [10m, 200m]
+    // Range control: 10m steps (matches the map's zoom range) over [10m, 200m]
     char rangeValue[16];
     snprintf(rangeValue, sizeof(rangeValue), "%.0fm", hud->getRadarRange());
     ctx.addSteppedControl(TR("Radar range"), rangeValue,
-        SettingsHud::SteppedControl::stepFloat(&hud->m_fRadarRangeMeters,
+        SettingsHud::SteppedControl::floatRange(&hud->m_fRadarRangeMeters,
             RadarHud::RADAR_RANGE_STEP,
             RadarHud::MIN_RADAR_RANGE, RadarHud::MAX_RADAR_RANGE, hud),
         hud, true, false, "radar.range");
@@ -60,12 +59,12 @@ BaseHud* SettingsHud::renderTabRadar(SettingsLayoutContext& ctx) {
                   hud, /*allowOff=*/false),
         hud, true, false, "radar.rider_shape");
 
-    // Marker scale control (independent scale for icons/labels): accelerated
-    // 1% step, clamped to [50%, 300%]
+    // Marker scale control (independent scale for icons/labels): 1% steps over
+    // [50%, 300%]
     char radarMarkerScaleValue[16];
     snprintf(radarMarkerScaleValue, sizeof(radarMarkerScaleValue), "%.0f%%", hud->getMarkerScale() * 100.0f);
     ctx.addSteppedControl(TR("Marker scale"), radarMarkerScaleValue,
-        SettingsHud::SteppedControl::stepFloat(&hud->m_fMarkerScale, 0.01f,
+        SettingsHud::SteppedControl::floatRange(&hud->m_fMarkerScale, 0.01f,
             RadarHud::MIN_MARKER_SCALE, RadarHud::MAX_MARKER_SCALE, hud),
         hud, true, false, "radar.marker_scale");
 
@@ -83,18 +82,16 @@ BaseHud* SettingsHud::renderTabRadar(SettingsLayoutContext& ctx) {
     static const char* const kArrowModes[] = { N_("Off"), N_("Edge"), N_("Circle") };
     bool proxArrowIsOff = (hud->getProximityArrowMode() == RadarHud::ProximityArrowMode::OFF);
     const char* proxArrowModeStr = cycleName(kArrowModes, static_cast<int>(hud->getProximityArrowMode()));
-    // tooltipOnArrows=false: the proximity-arrow cycles historically had no
-    // per-type tooltip fallback, so keep the tooltip on the row region only.
     ctx.addCycleControl(TR("Arrow mode"), proxArrowModeStr,
         SettingsHud::CycleControl::enumMember(hud, &RadarHud::m_proximityArrowMode, 3, hud, kArrowModes),
-        hud, true, proxArrowIsOff, "radar.proximity_arrows", /*tooltipOnArrows=*/false);
+        hud, true, proxArrowIsOff, "radar.proximity_arrows");
 
-    // Alert distance control (when triangles/arrows activate): accelerated 10m
-    // step, clamped to [10m, 100m]
+    // Alert distance control (when triangles/arrows activate): 10m steps over
+    // [10m, 100m]
     char alertValue[16];
     snprintf(alertValue, sizeof(alertValue), "%.0fm", hud->getAlertDistance());
     ctx.addSteppedControl(TR("Alert distance"), alertValue,
-        SettingsHud::SteppedControl::stepFloat(&hud->m_fAlertDistance,
+        SettingsHud::SteppedControl::floatRange(&hud->m_fAlertDistance,
             RadarHud::ALERT_DISTANCE_STEP,
             RadarHud::MIN_ALERT_DISTANCE, RadarHud::MAX_ALERT_DISTANCE, hud),
         hud, !proxArrowIsOff, false, "radar.alert_distance");
@@ -105,9 +102,10 @@ BaseHud* SettingsHud::renderTabRadar(SettingsLayoutContext& ctx) {
         case RadarHud::ProximityArrowColorMode::DISTANCE: proxColorModeStr = TR("Distance"); break;
         case RadarHud::ProximityArrowColorMode::POSITION: proxColorModeStr = TR("Position"); break;
     }
+    static const char* const kArrowColorNames[] = { N_("Distance"), N_("Position") };   // enum order
     ctx.addCycleControl(TR("Arrow colors"), proxColorModeStr,
-        SettingsHud::CycleControl::enumMember(hud, &RadarHud::m_proximityArrowColorMode, 2, hud),
-        hud, !proxArrowIsOff, false, "radar.proximity_color", /*tooltipOnArrows=*/false);
+        SettingsHud::CycleControl::enumMember(hud, &RadarHud::m_proximityArrowColorMode, 2, hud, kArrowColorNames),
+        hud, !proxArrowIsOff, false, "radar.proximity_color");
 
     // Proximity arrow shape control
     std::string proxShapeStr = getShapeDisplayName(hud->getProximityArrowShape());
@@ -116,14 +114,13 @@ BaseHud* SettingsHud::renderTabRadar(SettingsLayoutContext& ctx) {
                   [hud](int v) { hud->setProximityArrowShape(v); }, hud, /*allowOff=*/false),
         hud, !proxArrowIsOff, false, "radar.proximity_shape");
 
-    // Proximity arrow scale control: accelerated 1% step, clamped to [50%, 300%].
-    // Arrows never had a per-type tooltip.
+    // Proximity arrow scale control: 1% steps over [50%, 300%].
     char proxScaleValue[16];
     snprintf(proxScaleValue, sizeof(proxScaleValue), "%.0f%%", hud->getProximityArrowScale() * 100.0f);
     ctx.addSteppedControl(TR("Arrow scale"), proxScaleValue,
-        SettingsHud::SteppedControl::stepFloat(&hud->m_fProximityArrowScale, 0.01f,
+        SettingsHud::SteppedControl::floatRange(&hud->m_fProximityArrowScale, 0.01f,
             RadarHud::MIN_PROXIMITY_ARROW_SCALE, RadarHud::MAX_PROXIMITY_ARROW_SCALE, hud),
-        hud, !proxArrowIsOff, false, "radar.proximity_scale", /*tooltipOnArrows=*/false);
+        hud, !proxArrowIsOff, false, "radar.proximity_scale");
 
     return hud;
 }

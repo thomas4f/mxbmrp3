@@ -47,27 +47,22 @@ BaseHud* SettingsHud::renderTabPitboard(SettingsLayoutContext& ctx) {
     // === CONTENT SECTION ===
     ctx.addSectionHeading(TR("Content"));
 
-    ctx.addToggleControl(TR("Rider name"), (hud->m_enabledRows & PitboardHud::ROW_RIDER_ID) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledRows, PitboardHud::ROW_RIDER_ID, true,
-        "pitboard.rider");
-    ctx.addToggleControl(TR("Session info"), (hud->m_enabledRows & PitboardHud::ROW_SESSION) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledRows, PitboardHud::ROW_SESSION, true,
-        "pitboard.session");
-    ctx.addToggleControl(TR("Position"), (hud->m_enabledRows & PitboardHud::ROW_POSITION) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledRows, PitboardHud::ROW_POSITION, true,
-        "pitboard.position");
-    ctx.addToggleControl(TR("Time elapsed"), (hud->m_enabledRows & PitboardHud::ROW_TIME) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledRows, PitboardHud::ROW_TIME, true,
-        "pitboard.time");
-    ctx.addToggleControl(TR("Lap number"), (hud->m_enabledRows & PitboardHud::ROW_LAP) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledRows, PitboardHud::ROW_LAP, true,
-        "pitboard.lap");
-    ctx.addToggleControl(TR("Last lap time"), (hud->m_enabledRows & PitboardHud::ROW_LAST_LAP) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledRows, PitboardHud::ROW_LAST_LAP, true,
-        "pitboard.last_lap");
-    ctx.addToggleControl(TR("Gap row"), (hud->m_enabledRows & PitboardHud::ROW_GAP) != 0,
-        SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledRows, PitboardHud::ROW_GAP, true,
-        "pitboard.gap");
+    ctx.beginToggles(7);
+    ctx.addToggleControl(TR("Rider name"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, PitboardHud::ROW_RIDER_ID, hud), true, "pitboard.rider");
+    ctx.addToggleControl(TR("Session info"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, PitboardHud::ROW_SESSION, hud), true, "pitboard.session");
+    ctx.addToggleControl(TR("Position"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, PitboardHud::ROW_POSITION, hud), true, "pitboard.position");
+    ctx.addToggleControl(TR("Time elapsed"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, PitboardHud::ROW_TIME, hud), true, "pitboard.time");
+    ctx.addToggleControl(TR("Lap number"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, PitboardHud::ROW_LAP, hud), true, "pitboard.lap");
+    ctx.addToggleControl(TR("Last lap time"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, PitboardHud::ROW_LAST_LAP, hud), true, "pitboard.last_lap");
+    ctx.addToggleControl(TR("Gap row"),
+        SettingsHud::CycleControl::bits(&hud->m_enabledRows, PitboardHud::ROW_GAP, hud), true, "pitboard.gap");
+    ctx.endColumns();
 
     // Gap compare mode (Auto/Leader/Session PB/Ideal/All-time PB/Server best/Record)
     static const char* const kGapModes[] = {

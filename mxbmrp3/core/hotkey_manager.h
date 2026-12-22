@@ -27,7 +27,8 @@ enum class CaptureType {
 enum class TextKeys : uint8_t {
     NAME,     // nothing more (a Twitch channel)
     HANDLE,   // a bare '-' and '.' (a YouTube handle)
-    SEARCH    // those and a space (the settings Find box)
+    SEARCH,   // those and a space (the settings Find box)
+    DIGITS    // digits only (the web server port)
 };
 
 // Callback type for when a hotkey action is triggered

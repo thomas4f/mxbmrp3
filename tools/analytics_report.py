@@ -41,7 +41,7 @@ import os
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from html import unescape as html_unescape
 
 try:
@@ -395,6 +395,16 @@ FLAG_APPLIES_WHEN = {
     "feat_hwaccel": "feat_companion",
 }
 
+# The same rule for a whole FAMILY of flags: a master switch hides every member
+# whatever its own flag says (analytics_manager.cpp sends each deck's and
+# widget's own setting either way), so a member counts only over the installs
+# with its master on. Decks ship off: over all installs, the starter set's own
+# flags read 98% while one install in ten had decks showing at all.
+FLAG_PREFIX_APPLIES_WHEN = {
+    "widget_": "feat_widgets",
+    "deck_": "feat_decks",
+}
+
 # Choices the plugin reports as ONE label each: "none" when off, else a shipped
 # pack's name, "custom" for a user's own (core/analytics_theme.h and
 # core/analytics_spotter.h say why nothing else is sent). Each counts as a
@@ -426,13 +436,14 @@ def flag_adoption(snap, prefix):
     """For every '<prefix>*' numeric flag, return
     [(key, enabled_installs, reporting_installs)], sorted by adoption %.
     Denominator is installs that actually SENT the flag (coverage-aware), and for
-    a FLAG_APPLIES_WHEN setting only those running the feature it applies to."""
+    a FLAG_APPLIES_WHEN setting (or a FLAG_PREFIX_APPLIES_WHEN family) only those
+    running the feature it applies to."""
     enabled = Counter()
     reporting = Counter()
     for n in snap["_n"]:
         for k, v in n.items():
             if k.startswith(prefix) and k not in _NOT_FLAGS:
-                cond = FLAG_APPLIES_WHEN.get(k)
+                cond = FLAG_APPLIES_WHEN.get(k) or FLAG_PREFIX_APPLIES_WHEN.get(prefix)
                 if cond and not n.get(cond):
                     continue   # the setting has no effect on this install
                 reporting[k] += 1
@@ -510,27 +521,52 @@ def is_game_module(m):
     reported crashes) and an exact-name list files those under third-party and
     never joins them to the catalogue, although the build hash still identifies
     the binary."""
+    # Spaces dropped first: a "mx bikes.exe" has reported crashes too.
+    m = m.replace(" ", "")
     return m.endswith(".exe") and m.startswith(GAME_STEMS)
 
+
+def is_plugin_module(m):
+    return m.startswith(("mxbmrp3", "wrsmrp3"))
+
+
+CAT_PLUGIN = "Plugin (MXBMRP3)"
+CAT_SYSTEM = "System / runtime"
+CAT_UNKNOWN = "Unknown"
+
+# Windows' own components and the C/C++ runtimes. A fault INSIDE one of these is
+# almost never its bug: somebody handed it a bad pointer, freed twice, or threw.
+# So these are also the frames crash_category() looks past to find the caller.
+# The Direct3D/DXGI and networking DLLs are here for that reason, not because the
+# game uses them (it is OpenGL): they show up under capture hooks and injectors.
+_SYSTEM_PREFIXES = (
+    "msvcr", "ucrtbase", "vcruntime", "msvcp", "ntdll", "kernel", "combase", "ole32",
+    "oleaut32", "user32", "gdi32", "win32u", "rpcrt4", "sechost", "advapi32",
+    "d3d9", "d3d10", "d3d11", "d3d12", "dxgi", "dinput8", "xinput",
+    "webio", "winhttp", "wininet", "mswsock", "ws2_32", "shell32", "shcore",
+    "imm32", "msctf", "uxtheme", "dwmapi",
+)
 
 MODULE_CATEGORY = [
     # (predicate on lowercased module, category)
     (is_game_module, "Game"),
-    (lambda m: m.startswith("mxbmrp3") or m.startswith("wrsmrp3"), "Plugin (MXBMRP3)"),
+    (is_plugin_module, CAT_PLUGIN),
     (lambda m: "gameoverlay" in m or "discordhook" in m or m.startswith("obs")
-     or "rtsshooks" in m or "overlay" in m or "gamebar" in m, "Overlay / capture"),
-    (lambda m: m.startswith(("nvogl", "nvd3d", "nvcuda", "ig", "atio", "amdvlk",
-                             "vulkan", "opengl32")), "Graphics driver"),
-    (lambda m: m.startswith(("msvcr", "ucrtbase", "vcruntime", "msvcp", "ntdll",
-                             "kernel", "combase", "ole32", "user32", "gdi32",
-                             "win32u")), "System / runtime"),
+     or "rtsshooks" in m or "overlay" in m or "gamebar" in m
+     or m.startswith("graphics-hook"), "Overlay / capture"),
+    # Intel's drivers are ig<digit>..., igx..., igc..., igd...: matched as that,
+    # since a bare "ig" prefix also took any other module that starts with it.
+    (lambda m: m.startswith(("nvogl", "nvd3d", "nvcuda", "nvwgf", "nvapi", "atio", "atig",
+                             "amdvlk", "amdxx", "amdxc", "vulkan", "opengl32"))
+     or re.match(r"ig(\d|x|c|d)", m) is not None, "Graphics driver"),
+    (lambda m: m.startswith(_SYSTEM_PREFIXES), CAT_SYSTEM),
 ]
 
 
 def categorize_module(module):
     m = (module or "").lower()
     if not m or m == "unknown":
-        return "Unknown"
+        return CAT_UNKNOWN
     for pred, cat in MODULE_CATEGORY:
         if pred(m):
             return cat
@@ -545,6 +581,47 @@ def known_category(crash):
     `third_party` names who it belongs to instead."""
     tp = crash.get("third_party")
     return "Third-party ({})".format(tp) if tp else "Game"
+
+
+def stack_frames(stack):
+    """A report's backtrace as [(module, "+0x.."), ...], the fault first. The
+    plugin sends it as space-separated module+0xoffset frames (crash_stack_format.h);
+    a frame in no module is a bare address, read here as module "unknown"."""
+    out = []
+    for tok in str(stack or "").split():
+        mod, plus, off = tok.partition("+")
+        out.append((mod.lower(), "+" + off.lower()) if plus else ("unknown", "+" + tok.lower()))
+    return out
+
+
+def plugin_frame(stack):
+    """The first frame of the plugin's own code BELOW the fault, as "module+0x..",
+    or None. A plugin frame there means the plugin had called whatever faulted."""
+    for mod, off in stack_frames(stack)[1:]:
+        if is_plugin_module(mod):
+            return mod + off
+    return None
+
+
+def crash_category(known, fault, stack):
+    """Which bar a crash report belongs to.
+
+    A catalogued crash goes by the cause the catalogue records. Anything else
+    goes by the module the fault landed in - EXCEPT when that module is Windows
+    itself (or nothing at all, a jump to a bad address): then it goes by the
+    first caller that is not Windows, when the report carries a stack. Filed by
+    the faulting module alone, another plugin's uncaught C++ exception read as a
+    "System / runtime" crash (it ends in KERNELBASE's RaiseException), and so
+    would one of ours. A report with no stack keeps the faulting module."""
+    if known:
+        return known_category(known)
+    cat = categorize_module((fault or "").split("+")[0])
+    if cat in (CAT_SYSTEM, CAT_UNKNOWN):
+        for mod, _off in stack_frames(stack)[1:]:
+            caller = categorize_module(mod)
+            if caller not in (CAT_SYSTEM, CAT_UNKNOWN):
+                return caller
+    return cat
 
 
 def load_known_crashes():
@@ -564,15 +641,47 @@ def load_known_crashes():
     return reg.get("build_versions", {}), lookup
 
 
-def match_known(fault, game_build, lookup):
+def match_known(fault, game_build, lookup, stack=None):
     if not fault or "+" not in fault:
         return None
     module, off = fault.split("+", 1)
     off = ("+" + off).lower()
     m = module.lower()
     if is_game_module(m):
-        return lookup.get(((game_build or "").lower(), off))
-    return lookup.get((m, off))
+        c = lookup.get(((game_build or "").lower(), off))
+    else:
+        c = lookup.get((m, off))
+    return c if c and stack_matches(c, stack) else None
+
+
+def stack_matches(crash, stack):
+    """True when a report's stack satisfies a catalogue entry's stack conditions.
+
+    Most entries have none: a fault at a known offset in the game's code IS that
+    crash. Two kinds of entry need more than the fault address, because the
+    address alone says nothing about who is responsible:
+      match.callers    the frames below the fault must start with these modules,
+                       in order (each a list of alternatives). A call to address
+                       0 is "unknown+0x0" whoever made it; only the caller tells
+                       ReShade's null call from the game's or a plugin's.
+      match.stack_has  these modules must appear somewhere on the stack. An
+                       offset inside ntdll moves with every Windows build, so the
+                       culprit's own module is the identity.
+    A report with no stack never satisfies either, so it stays uncatalogued
+    rather than being credited to a cause nobody checked."""
+    cond = crash.get("match") or {}
+    callers, has = cond.get("callers"), cond.get("stack_has")
+    if not callers and not has:
+        return True
+    mods = [mod for mod, _off in stack_frames(stack)]
+    below = mods[1:]
+    if callers:
+        if len(below) < len(callers):
+            return False
+        for got, want in zip(below, callers):
+            if got not in [w.lower() for w in want]:
+                return False
+    return all(h.lower() in mods for h in (has or []))
 
 
 # ----------------------------------------------------------------------------
@@ -976,24 +1085,34 @@ def build(df, out_dir, snap_hist=None):
     # it the top of the report has no figure for the plugin's current size.
     r.installs = installs
     downloads = load_downloads(out_dir)
+    # ORDER: reach (Downloads, Unique installs, Countries), then activity
+    # (Monthly active, Avg active/day, Launches), then Releases, so each figure
+    # sits beside the ones it compares with and the reach rows read as a funnel.
     # "UNIQUE installs", and defined right under the tiles: beside Downloads, a
-    # bare "Installs" reads as how often the installer was run.
-    tiles = [
+    # bare "Installs" reads as how often the installer was run. Downloads counts
+    # every download from GitHub (the in-plugin updater included) against every
+    # install that ever reported.
+    tiles = []
+    if downloads:
+        tiles.append(("Downloads", "{:,}".format(downloads["total"])))
+    tiles += [
         ("Unique installs", "{:,}".format(installs)),
+        ("Countries", str(snap["country_name"].replace("", pd.NA).nunique())),
     ]
-    # Monthly active players beside the lifetime total: the industry's headline
-    # "how many players" figure (MAU), from the last full 30-day window on the
-    # axis. Absent rather than wrong when no window is complete yet.
+    # Monthly active players: the industry's headline "how many players" figure
+    # (MAU), from the last full 30-day window on the axis. Absent rather than
+    # wrong when no window is complete yet.
     axis["active"] = active_players(started, axis)
     mau_now = next((v for v in reversed(axis["active"][30]) if v is not None), None)
     if mau_now is not None:
         tiles.append(("Monthly active players", "{:,}".format(mau_now)))
-    # Downloads beside Installs, as the two measures of reach: every download of
-    # the plugin from GitHub (the in-plugin updater included) against every
-    # install that ever reported. Releases says how long the project has been
-    # shipping, the one thing the survey window (1.26 on) cannot show.
+    tiles += [
+        ("Avg active/day (last 30 days)", "{:,.0f}".format(avg_active_per_day(started, axis, last=30))),
+        ("Launches", "{:,}".format(len(started))),
+    ]
+    # Releases says how long the project has been shipping, the one thing the
+    # survey window (1.26 on) cannot show.
     if downloads:
-        tiles.append(("Downloads", "{:,}".format(downloads["total"])))
         since = ""
         if downloads["since"]:
             y, m = downloads["since"][:7].split("-")
@@ -1001,11 +1120,6 @@ def build(df, out_dir, snap_hist=None):
                 ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
                  "Nov", "Dec")[int(m) - 1], y)
         tiles.append(("Releases" + since, "{}".format(downloads["releases"])))
-    tiles += [
-        ("Avg active/day", "{:,.0f}".format(avg_active_per_day(started, axis))),
-        ("Launches", "{:,}".format(len(started))),
-        ("Countries", str(snap["country_name"].replace("", pd.NA).nunique())),
-    ]
     # ONE ROW PER FIGURE: six side by side outgrew a phone's width.
     r.w("| At a glance | |")
     r.w("|---|--:|")
@@ -1046,7 +1160,7 @@ def build(df, out_dir, snap_hist=None):
     _features(r, snap, started)
     _os(r, snap)
     _versions(r, snap, started, axis, downloads)
-    _crashes(r, started, sessions, crashes)
+    _crashes(r, started, sessions, crashes, axis)
     _coverage(r, started, snap, dev_installs, dev_events,
               phantom_installs, phantom_events, phantom_machines)
 
@@ -1118,18 +1232,18 @@ def _retention(r, started, axis, snap=None):
 def _share_words(pct):
     """A share as the word a reader would use for it, for a headline that leads
     with the fact rather than the figure; the figure follows in the same line."""
+    # "Nearly" below a fraction and "over" above it: a bare "Half" over 46% read
+    # as a rounding slip beside the figure that follows it.
     if pct >= 85:
         return "Most"
-    if pct >= 70:
-        return "Three quarters"
-    if pct >= 62:
-        return "Two thirds"
-    if pct >= 45:
-        return "Half"
-    if pct >= 30:
-        return "A third"
-    if pct >= 20:
-        return "A quarter"
+    for at, word in ((75, "three quarters"), (2 / 3 * 100, "two thirds"), (50, "half"),
+                     (100 / 3, "a third"), (25, "a quarter")):
+        if pct >= at + 5:
+            return "Over " + word
+        if pct >= at - 1:
+            return word[0].upper() + word[1:]
+        if pct >= at - 5:
+            return "Nearly " + word
     return "{:.0f}%".format(pct)
 
 
@@ -1278,7 +1392,7 @@ def day_axis(df):
         ds = sorted(d for d in dark if d in idx
                     and a.date() <= d <= (b - pd.Timedelta(seconds=1)).date())
         if ds:
-            bands.append((idx[ds[0]], idx[ds[-1]], "no data"))
+            bands.append((idx[ds[0]], idx[ds[-1]], "not recorded"))
     edges = [str(d) for d, drop in ((observed_days[0], drop_first),
                                     (observed_days[-1], drop_last)) if drop]
     return {"days": days, "labels": [d.strftime("%m-%d") for d in days], "dark": dark,
@@ -1286,7 +1400,7 @@ def day_axis(df):
             "gaps": gaps, "edges": edges}
 
 
-def avg_active_per_day(started, axis):
+def avg_active_per_day(started, axis, last=None):
     """Distinct installs launching on an average day -- the report's size figure.
 
     ONE definition because three places print it (the header tile, the Reach
@@ -1295,8 +1409,12 @@ def avg_active_per_day(started, axis):
     so the partial export day the axis trims is out of both halves. Computed
     twice, that trimming is exactly what drifts -- the avg-launches bullet
     carries the same warning for the same reason.
+
+    The tile passes last=30, the window every other average on the page uses:
+    over the whole window it carried the first weeks' ramp and read below the
+    30-day figure beside the Active players chart.
     """
-    plotted = axis["observed"]
+    plotted = axis["observed"][-last:] if last else axis["observed"]
     if not len(started) or not plotted:
         return 0.0
     by_day = started.groupby("date")["install_id"].nunique()
@@ -1379,9 +1497,10 @@ def _activity(r, df, started, sessions, axis):
     if axis["edges"]:
         # Short on purpose: the reader needs to know the axis is trimmed, not the
         # reasoning. Why it is trimmed lives at partial_edge_days().
-        r.w("> Daily charts omit partial export days ({}); totals include them."
+        r.w("> Daily charts omit partial export days ({}); totals include them, so a "
+            "running-total chart ends a little below its total."
             .format(", ".join(axis["edges"])), "")
-    # NO NOTE ABOUT THE GAPS. The chart shades them and labels them "no data", which
+    # NO NOTE ABOUT THE GAPS. The chart shades them and labels them "not recorded", which
     # is where a reader meets a hole in the first place, and the header already states
     # the coverage the averages divide by ("68 days, 51 observed"). A paragraph
     # restating both in prose was three sentences nobody needed; how a gap is detected
@@ -1481,13 +1600,14 @@ def _activity(r, df, started, sessions, axis):
     # Weekly falls first and hardest in a dip, monthly barely moves: that gap is
     # what tells regulars taking a break from players leaving. Same-unit series,
     # so one linear axis; the figure line gives the latest full window and the
-    # stickiness ratio (average day over the month, DAU/MAU).
+    # stickiness ratio (average day over the month, DAU/MAU). Peaks are marked like
+    # the other daily charts', so the high-water mark is read, not guessed.
     act = axis.get("active") or active_players(started, axis)
     mau, wau = act[30], act[7]
     last = next((i for i in range(len(days) - 1, -1, -1) if mau[i] is not None), None)
     if last is not None:
-        month = days[last - 29:last + 1]
-        avg_day = sum(int(dau_all.get(d, 0)) for d in month) / len(month)
+        # The tile's figure, from the tile's helper: two sums of one number drift.
+        avg_day = avg_active_per_day(started, axis, last=30)
         r.figures(("- **active players, last 30 days (to {}):** {:,} monthly" + FIG_SEP +
                    "{:,} weekly (last 7 days)" + FIG_SEP + "{:,.0f} on an average day" +
                    FIG_SEP + "DAU/MAU {:.2f}")
@@ -1501,7 +1621,7 @@ def _activity(r, df, started, sessions, axis):
                            ("Daily", daily, svg.PALETTE[2])],
                           subtitle="distinct installs launching in the 30 days, the 7 days and the "
                                    "day up to each date",
-                          gaps=gap_bands, annotate="ends", end_room=ACTIVITY_END_ROOM),
+                          gaps=gap_bands, end_room=ACTIVITY_END_ROOM),
                 "Active players: monthly, weekly and daily")
 
     # DOWNLOADS, the second measure of reach, in the same two shapes as installs
@@ -1531,7 +1651,10 @@ def _activity(r, df, started, sessions, axis):
         dl_cum = [totals[d + timedelta(days=1)]
                   if d >= first_day and d + timedelta(days=1) in totals else None
                   for d in days]
-        window = history[-31:]
+        # By calendar days, not samples: 31 samples spanned 39 days once the
+        # Actions outage dropped eight, and every other average here is 30 days.
+        cutoff = history[-1][0] - timedelta(days=30)
+        window = [h for h in history if h[0] >= cutoff]
         span = (window[-1][0] - window[0][0]).days
         r.figures(("- **downloads:** {:,}" + FIG_SEP +
                    "**avg downloads/day:** {:,.0f} (over the last {} days)")
@@ -1621,8 +1744,8 @@ def _activity(r, df, started, sessions, axis):
             by_hour = [[v for v, _w, hh in cells if hh == h] for h in range(24)]
             hour_avg = [(sum(v) / len(v), h) for h, v in enumerate(by_hour) if v]
             quiet = min(hour_avg)
-            r.figures(("- **Busiest hour:** {} {:02d}:00 UTC, {:,.0f} launches" + FIG_SEP +
-                       "**quietest hour of the day:** {:02d}:00 UTC, {:,.0f} launches").format(
+            r.figures(("- **Busiest hour:** {} {:02d}:00 UTC, {:,.0f} launches on average" + FIG_SEP +
+                       "**quietest hour of the day:** {:02d}:00 UTC, {:,.0f} on average").format(
                           names[peak[1]], peak[2], peak[0], quiet[1], quiet[0]))
         r.chart("activity_heatmap.svg",
                 svg.heatmap("When people ride", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
@@ -1657,6 +1780,8 @@ def _activity(r, df, started, sessions, axis):
         r.figures(
             ("- **Median session:** {:.0f} min" + FIG_SEP + "**mean:** {:.0f} min" + FIG_SEP +
              "**{:,} sessions**").format(dur.median(), dur.mean(), len(dur)),
+            "- Fewer sessions than launches: 1.26 builds send no session end, and a "
+            "launch that crashes cannot.",
             "- **About {:,.0f} hours** in total; sessions left open pull the mean above the "
             "median.".format(round(dur.sum() / 60.0, -3)))
         r.chart("session_length.svg",
@@ -2105,9 +2230,14 @@ def _features(r, snap, started=None):
 
         bars = [(labeler(k), pct(en, rep) if rep else 0, None, adoption_annot(en, rep))
                 for k, en, rep in rows]
+        master = FLAG_PREFIX_APPLIES_WHEN.get(prefix)
+        subtitle = "% of {} installs reporting each flag".format(primary)
+        if master:
+            subtitle = "% of {} installs with {} on, reporting each flag".format(
+                primary, FEATURE_LABELS.get(master, _pretty_key(master)).replace(" (master)", ""))
         r.chart(name,
                 svg.hbar(title, bars,
-                         subtitle="% of {} installs reporting each flag".format(primary),
+                         subtitle=subtitle,
                          value_fmt=lambda v: "{:.0f}%".format(v)),
                 title)
         if thin:
@@ -2138,11 +2268,12 @@ def crash_population(started, crashes):
     launch frame, and meta carries the excluded counts."""
     c = crashes.copy()
     c["host"] = c["_s"].map(lambda s: (s.get("host") or ""))
-    c["fault"] = c["_s"].map(lambda s: s.get("fault") or "unknown+0x0")
+    c["fault"] = c["_s"].map(lambda s: s.get("fault") or "unknown")
     c["code"] = c["_s"].map(lambda s: s.get("code"))
     c["av"] = c["_s"].map(lambda s: s.get("av_type"))
     c["game_build"] = c["_s"].map(lambda s: s.get("game_build"))
     c["cpv"] = c["_s"].map(lambda s: s.get("crash_plugin_version"))
+    c["stack"] = c["_s"].map(lambda s: s.get("stack") or "")
     # (1) drop dev/replay tooling hosts; (2) keep only crashes from plugin 1.27.5+,
     # where crash telemetry became fully instrumented (backtrace + av_type on top of
     # the version/build pinning). Rate is per launch, not per sampled session_end.
@@ -2154,9 +2285,9 @@ def crash_population(started, crashes):
     return cr, stmin, meta
 
 
-def _crashes(r, started, sessions, crashes):
+def _crashes(r, started, sessions, crashes, axis):
     r.w("## Crashes (upstream / stability)", "")
-    _, lookup = load_known_crashes()
+    versions, lookup = load_known_crashes()
     KGC = "../crash_analysis/KNOWN_GAME_CRASHES.md"
 
     cr, stmin, meta = crash_population(started, crashes)
@@ -2171,9 +2302,12 @@ def _crashes(r, started, sessions, crashes):
     r.figures(
         "- **Affected installs:** {:,} of {:,} running {}+ ({}) sent at least one crash "
         "report".format(affected, base_installs, CRASH_MIN_STR, pctstr(affected, base_installs)))
-    r.w("> Recorded faults landed **outside the plugin** (in the game or another module), "
-        "not necessarily the root cause. [Known crashes]({}) are grouped by cause, the rest "
-        "by module.".format(KGC), "")
+    r.w("> The plugin's crash handler catches every crash in the game process, so nearly "
+        "all of these are the game's or another program's. [Known crashes]({}) are grouped "
+        "by their recorded cause; the rest by the module the crash happened in, or by the "
+        "first non-Windows caller when it happened inside Windows. That is where a crash "
+        "happened, which is not always whose fault it is: a mod, an overlay or low memory "
+        "can make sound code crash.".format(KGC), "")
 
     # by game (1.27.5+)
     r.w("### Crash rate by game", "")
@@ -2215,23 +2349,21 @@ def _crashes(r, started, sessions, crashes):
     # apply() over an EMPTY frame hands back a frame, not a Series, and the
     # assignment then fails -- an export with no crash events (a fresh app, a
     # synthetic one) must still produce a report.
-    cr["known"] = (cr.apply(lambda row: match_known(row["fault"], row["game_build"], lookup), axis=1)
+    cr["known"] = (cr.apply(lambda row: match_known(row["fault"], row["game_build"], lookup,
+                                                    row["stack"]), axis=1)
                    if len(cr) else pd.Series(dtype=object))
     cr["module"] = cr["fault"].map(lambda f: f.split("+")[0] if f else "unknown")
-    cr["category"] = [known_category(k) if k else categorize_module(m)
-                      for k, m in zip(cr["known"], cr["module"])]
+    cr["category"] = [crash_category(k, f, st)
+                      for k, f, st in zip(cr["known"], cr["fault"], cr["stack"])]
     catc = ranked(cr["category"])
     r.chart("crash_categories.svg",
             svg.hbar("Crashes by cause",
                      [(k, int(v), None, pc(v, len(cr))) for k, v in catc.items()],
-                     subtitle="catalogued crashes by recorded cause, the rest by faulting module",
+                     subtitle="known crashes by recorded cause, the rest by where the crash happened",
                      label_w=170),
             "Crashes by category")
-    plug_n = int(catc.get("Plugin (MXBMRP3)", 0))
-    if plug_n:
-        r.w("*The Plugin (MXBMRP3) slice ({} crash{}) is where the fault landed, not proof "
-            "the plugin caused it.*".format(
-                plug_n, "" if plug_n == 1 else "es"), "")
+    _plugin_on_stack(r, cr)
+    warn_unproven_builds(cr, versions)
 
     # The fault's own shape. Prose here and a bullet for every other rate in the
     # section was the same statement in two containers; both are breakdowns.
@@ -2251,20 +2383,216 @@ def _crashes(r, started, sessions, crashes):
     # No exception-code table: one code (access violation) is over 99% of it,
     # and the access-violation split above is the informative half.
 
-    # ONE ranked table per unit: named crashes by name (with workaround), and the
-    # uncatalogued tail by fault signature - so no crash is listed twice.
-    matched = int(cr["known"].notna().sum())
+    # THE NEWEST GAME BUILD ONLY. A catalogued crash is keyed by the build's own
+    # offsets and every exe patch moves them, so lists pooled over every build
+    # since June ranked the old builds' crashes first and filled the uncatalogued
+    # table with addresses the current build never produces. Older builds are
+    # left out rather than folded (the author's call): their history is not
+    # needed, and a build only testers run must never be published by name.
+    # The TREND below carries the over-time view instead.
+    title, sub = newest_build(cr, versions)
+    if title:
+        r.w("### Most common crashes on {}".format(title), "")
+        r.w("{:,} reports from the newest game build, since {}. **{}** match the "
+            "[known-crash list]({}).".format(
+                len(sub), min(sub["date"]).strftime("%Y-%m-%d"),
+                pc(int(sub["known"].notna().sum()), len(sub)), KGC), "")
+        _crash_tables(r, sub, KGC)
+        if sub["known"].notna().any():
+            r.w("*✔ = a documented workaround.*", "")
+    _crash_trend(r, cr, stmin, axis, versions)
 
+
+def _plugin_on_stack(r, cr):
+    """Every report the plugin's own code is part of, said out loud.
+
+    The category chart files a report under one module. That hides the case that
+    matters most for the plugin's author: the plugin calls into Windows or the
+    C runtime and the fault lands THERE. So this counts the plugin anywhere on
+    the stack, and lists the biggest signatures with the plugin frame that made
+    the call - the list to work through when asking "is any of this ours?".
+    Written only when there is something to list."""
+    leaf = cr["module"].map(lambda m: is_plugin_module(str(m).lower()))
+    below = cr["stack"].map(plugin_frame)
+    called = below.notna() & ~leaf
+    n_leaf, n_called = int(leaf.sum()), int(called.sum())
+    if not (n_leaf or n_called):
+        return
+    with_stack = int(cr["stack"].astype(bool).sum())
+    if with_stack:
+        more = ("Among the {:,} reports that carry a stack, **{:,}** more have the plugin below "
+                "the fault: it had called into Windows or another module when that faulted."
+                .format(with_stack, n_called))
+    else:
+        more = ("No report in this window carries a stack, so crashes inside something the "
+                "plugin called cannot be counted here.")
+    r.w("*The plugin's own code: **{:,}** report{} faulted inside the plugin. {} Being on the "
+        "stack is where a crash happened, not proof the plugin caused it; these are the ones "
+        "read by hand.*".format(n_leaf, "" if n_leaf == 1 else "s", more), "")
+    sub = cr[leaf | called].copy()
+    sub["pf"] = [f if lf else pf for f, lf, pf in zip(sub["fault"], leaf[sub.index], below[sub.index])]
+    sub["pv"] = sub["cpv"].map(lambda v: ".".join(str(v or "?").split(".")[:3]))
+    top = (sub.groupby(["fault", "pf", "pv"])
+              .agg(n=("fault", "size"), installs=("install_id", "nunique"))
+              .reset_index().sort_values(["n", "fault"], ascending=[False, True]).head(5))
+    r.w("| Fault | Plugin frame | Plugin | Reports | Installs |")
+    r.w("|---|---|---|--:|--:|")
+    for row in top.itertuples():
+        r.w("| `{}` | `{}` | {} | {:,} | {:,} |".format(row.fault, row.pf, row.pv, row.n, row.installs))
+    r.w("")
+
+
+# A named build with fewer crash reports than this, over the whole window, is
+# probably not a public one (a public MX Bikes build passes it within hours).
+UNPROVEN_BUILD_CRASHES = 50
+
+
+def unproven_builds(cr, versions):
+    """[(stamp, name, reports)] for build_versions entries that hardly anyone runs.
+
+    build_versions is the list of PUBLIC builds, and naming a stamp there puts it
+    on the public crash page. Nothing in the catalogue can tell a public build
+    from a tester's, but the crash reports can: two tester builds sat in that
+    list with 0 and 6 reports against thousands for the real release."""
+    if not len(cr):
+        return []
+    counts = Counter(str(b).lower() for b in cr["game_build"])
+    return sorted((k, v, counts.get(k.lower(), 0)) for k, v in (versions or {}).items()
+                  if counts.get(k.lower(), 0) < UNPROVEN_BUILD_CRASHES)
+
+
+def warn_unproven_builds(cr, versions):
+    # Only with a real window behind it: a fixture or a first export of a few
+    # days has few reports for EVERY build, and a warning that always fires is noise.
+    if len(cr) < 100 * UNPROVEN_BUILD_CRASHES:
+        return
+    for stamp, name, n in unproven_builds(cr, versions):
+        print("warning: known_game_crashes.json build_versions names {} ({}) but only {:,} crash "
+              "report{} carry it. List a build there only once it is public.".format(
+                  stamp, name, n, "" if n == 1 else "s"), file=sys.stderr)
+
+
+# The newest build is the newest stamp of the primary game with at least this
+# many crash reports. It keeps a build only testers run (a handful of machines)
+# off the page, and one install on a stray newer exe from taking the table; a
+# fresh public build takes over within a day or two of release.
+MIN_BUILD_CRASHES = 500
+
+
+def newest_build(cr, versions):
+    """(title, crash frame) for the primary game's newest build that clears
+    MIN_BUILD_CRASHES, or (None, None). A named version (known_game_crashes.json
+    build_versions, e.g. beta21f) is ONE build across its stamps, since PiBoSo
+    re-releases a beta under a new stamp; an unnamed build reads by compile date,
+    which the stamp is."""
+    if not len(cr):
+        return None, None
+    names = {k.lower(): v for k, v in (versions or {}).items()}
+
+    def stamp(b):
+        try:
+            return int(str(b), 16)
+        except (TypeError, ValueError):
+            return -1
+
+    game = ranked(cr["game"]).index[0]
+    mine = cr[cr["game"] == game]
+    label = [names.get(str(b).lower()) or str(b) for b in mine["game_build"]]
+    mine = mine.assign(_label=label, _stamp=[stamp(b) for b in mine["game_build"]])
+    sizes = mine.groupby("_label").size()
+    newest = mine.groupby("_label")["_stamp"].max()
+    ok = [k for k in sizes.index if sizes[k] >= MIN_BUILD_CRASHES and newest[k] >= 0]
+    if not ok:
+        return None, None
+    best = max(ok, key=lambda k: newest[k])
+    if best.lower().startswith("0x"):
+        title = "{}, build of {}".format(
+            game, datetime.fromtimestamp(stamp(best), tz=timezone.utc).strftime("%Y-%m-%d"))
+    else:
+        # "beta21g" as players write it: "Beta 21g".
+        title = "{} {}".format(game, re.sub(r"^([A-Za-z]+)(?=\d)",
+                                            lambda m: m.group(1).title() + " ", best))
+    return title, mine[mine["_label"] == best].drop(columns=["_label", "_stamp"])
+
+
+# How many of the newest build's catalogued crashes get their own trend line.
+TREND_CRASHES = 4
+
+
+def _crash_trend(r, cr, stmin, axis, versions):
+    """Crash reports per 100 launches, per day, for the primary game: all crashes,
+    and the newest build's biggest catalogued ones followed back across builds by
+    their catalogue id (a game patch moves the address, not the id). Per 100
+    launches rather than a count, so the MTG/GTA-style dips in players do not read
+    as fewer crashes. A report is stamped on the launch that SENDS it (the next
+    one), which shifts a day's crashes by at most a day."""
+    days, dark = axis["days"], axis["dark"]
+    if not len(cr) or not days:
+        return
+    game = ranked(cr["game"]).index[0]
+    g = cr[cr["game"] == game]
+    launches = stmin[stmin["game"] == game].groupby("date").size()
+    _t, newest = newest_build(cr, versions)
+    pool = newest if newest is not None else g
+    top = [k for k, _n in Counter(k["id"] for k in pool["known"].dropna()).most_common(TREND_CRASHES)]
+    names = {k["id"]: k["name"] for k in g["known"].dropna()}
+    ids = g["known"].map(lambda k: k["id"] if k else None)
+
+    def per100(frame):
+        n = frame.groupby("date").size()
+        return [None if d in dark or not launches.get(d) else
+                round(100.0 * int(n.get(d, 0)) / int(launches[d]), 2) for d in days]
+
+    series = [("All crashes", per100(g), svg.PALETTE[0])]
+    for i, cid in enumerate(top):
+        series.append((short_crash_name(names[cid]), per100(g[ids == cid]),
+                       svg.PALETTE[(i + 1) % len(svg.PALETTE)]))
+    r.chart("crash_trend.svg",
+            svg.lines("Crashes over time", axis["labels"], series,
+                      subtitle="{} crash reports per 100 launches ({}+), per day".format(
+                          game, CRASH_MIN_STR),
+                      gaps=axis["bands"], end_room=ACTIVITY_END_ROOM,
+                      value_fmt=lambda v: "{:.1f}".format(v),
+                      marks=game_build_marks(g, days, versions)),
+            "Crashes over time")
+
+
+def short_crash_name(name):
+    """A catalogue name without its parenthesised detail, for a chart legend."""
+    return re.sub(r"\s*\(.*\)\s*$", "", name) or name
+
+
+def game_build_marks(g, days, versions):
+    """The named game builds on the day axis, as svg.lines() marks: the first day
+    each named version (build_versions) sent 20 or more crash reports, so a
+    tester's early copy does not mark the day before the public release. A
+    build busy from the first week of crash data was out before it, so gets none."""
+    names = {k.lower(): v for k, v in (versions or {}).items()}
+    if not len(g):
+        return []
+    label = g["game_build"].map(lambda b: names.get(str(b).lower()))
+    per = g.assign(_v=label).dropna(subset=["_v"]).groupby(["_v", "date"]).size()
+    idx = {d: i for i, d in enumerate(days)}
+    # A build already out when crash reporting began has no release day on the
+    # axis: its first busy day there is the start of the data, not the build.
+    settled = min(g["date"]) + timedelta(days=7)
+    out = {}
+    for v in per.index.get_level_values(0).unique():
+        hit = [d for d, n in per[v].items() if n >= 20 and d in idx]
+        if hit and min(hit) > settled:
+            out[idx[min(hit)]] = re.sub(r"^[A-Za-z]+(?=\d)", "", v)
+    return sorted(out.items())
+
+
+def _crash_tables(r, cr, KGC):
+    """One build's crash lists: named crashes by name (with workaround), and the
+    uncatalogued tail by fault signature - so no crash is listed twice. Shares
+    are over this build's reports."""
     by_known = defaultdict(int)
     kmeta = {}
-    for _, row in cr[cr["known"].notna()].iterrows():
-        k = row["known"]
+    for k in cr["known"].dropna():
         by_known[k["id"]] += 1
         kmeta[k["id"]] = k
-
-    r.w("### Most common crashes", "")
-    r.w("**{}** of reports match the [known-crash list]({}).".format(
-            pc(matched, len(cr)), KGC), "")
     if by_known:
         r.w("| Crash | Share | Fix / workaround |")
         r.w("|---|--:|:--:|")
@@ -2274,21 +2602,16 @@ def _crashes(r, started, sessions, crashes):
             wk = "[✔]({})".format(sec) if k.get("workaround") else "-"
             r.w("| [{}]({}) | {} | {} |".format(k["name"], sec, pc(cnt, len(cr)), wk))
         r.w("")
-        r.w("*✔ = a documented workaround.*", "")
-
     # Uncatalogued tail - by fault signature, for whoever extends the catalogue.
     unc = cr[cr["known"].isna()]
     if len(unc):
         sig = ranked(unc["fault"])
-        r.w("", "### Not yet catalogued", "")
-        r.w("The other **{}**, most frequent first{}".format(
-                pc(len(unc), len(cr)),
-                ". `unknown+0x0` is an address in no loaded module (likely freed memory)."
-                if "unknown+0x0" in sig.index else "."), "")
-        r.w("| Fault (module + offset) | Category | Share |")
+        r.w("Not yet catalogued, **{}**, most frequent first:".format(pc(len(unc), len(cr))), "")
+        r.w("| Fault (module + offset) | Filed under | Share |")
         r.w("|---|---|--:|")
+        cat = unc.groupby("fault")["category"].agg(lambda c: c.mode().iloc[0])
         for fault, n in sig.head(10).items():
-            r.w("| `{}` | {} | {} |".format(fault, categorize_module(fault.split("+")[0]), pc(n, len(cr))))
+            r.w("| `{}` | {} | {} |".format(fault, cat[fault], pc(n, len(cr))))
         r.w("")
 
 
@@ -2392,6 +2715,8 @@ def selftest():
              "widget_speed": 1, "hud_count": 5, "widget_count": 3, "launch_count": 2,
              # 2.33.0: a deck flag each, and their count
              "deck_speed": 1, "deck_fuel": 0, "deck_count": 1,
+             # the masters the widget_/deck_ families count under
+             "feat_widgets": 1, "feat_decks": 1,
              "steam_runtime": 1, "install_age_days": 0,
              # 2.20.0 / 2.21.0: the two totals and two earned rows by id
              # deja_vu is Group::Hidden: earned here, named ONLY under the spoiler fold.
@@ -2414,6 +2739,13 @@ def selftest():
     ev("crash", base + 300, "userA1", "install-1",
        sp={"host": "mxbikes.exe", "fault": "mxbikes.exe+0x1f1923", "crash_plugin_version": "1.27.5.43",
            "game_build": "0x6A21833D", "code": "0xC0000005", "av_type": "read"})
+    # ReShade's null call, identified by the CALLER on its stack. It is on day 1,
+    # so the rollup round trip below carries it: a digest that dropped the stack
+    # would file it as Unknown and the two reports would differ.
+    ev("crash", base + 305, "userA1", "install-1",
+       sp={"host": "mxbikes.exe", "fault": "unknown+0x0", "crash_plugin_version": "1.27.5.43",
+           "game_build": "0x6A21833D", "code": "0xC0000005", "av_type": "execute",
+           "stack": "unknown+0x0 OPENGL32.dll+0x1d1673 webio.dll+0x30ea2 webio.dll+0xe0ab"})
     # FIVE MORE reliable crashes on the same install, shaped to exercise the two
     # REMAINDER rows the crash breakdowns carry: six distinct exception codes, so
     # the top-four table needs an "other"; and one crash with no av_type, so the
@@ -2515,6 +2847,49 @@ def selftest():
     da = dict((k, (en, rep)) for k, en, rep in flag_adoption(snap, "deck_"))
     assert "deck_count" not in da, "deck_count must not be treated as an adoption flag"
     assert da["deck_speed"] == (1, 1), "deck_speed: 1 enabled of 1 reporting (install-2 excluded)"
+    # A master switch hides its family whatever each member's own flag says, so
+    # a member counts only over installs with the master on: decks ship off, and
+    # over everyone the starter set's own flags read 98% beside a 10% master.
+    _m = pd.DataFrame({"_n": [{"feat_decks": 0, "deck_speed": 1},
+                              {"feat_decks": 1, "deck_speed": 1},
+                              {"feat_decks": 1, "deck_speed": 0},
+                              {"deck_speed": 1}]})
+    assert flag_adoption(_m, "deck_") == [("deck_speed", 1, 2)], \
+        "deck_* must count only over installs with the Decks master on"
+    _w = pd.DataFrame({"_n": [{"feat_widgets": 0, "widget_speed": 1},
+                              {"feat_widgets": 1, "widget_speed": 1}]})
+    assert flag_adoption(_w, "widget_") == [("widget_speed", 1, 1)], \
+        "widget_* must count only over installs with the Widgets master on"
+    # The headline word must not overstate its figure (46% read "Half").
+    assert [_share_words(v) for v in (46, 50, 58, 64, 67, 76, 90, 12)] == \
+        ["Nearly half", "Half", "Over half", "Nearly two thirds", "Two thirds",
+         "Three quarters", "Most", "12%"], "share words wrong"
+    # The crash lists show the newest build only: a named beta is one build
+    # across its re-release stamps, and a build under the floor (even a NEWER
+    # stray one, or a tester's) never takes the table.
+    _F = MIN_BUILD_CRASHES
+    _cr = pd.DataFrame({
+        "game": ["MX Bikes"] * (3 * _F) + ["GP Bikes"] * (2 * _F),
+        "game_build": (["0x6A21833D"] * _F + ["0x6A300001"] * (_F // 2) +
+                       ["0x6B032CE7"] * (_F // 2) + ["0x6B09C7BA"] * (_F - 1) +
+                       ["0x6B09D01A"] + ["0x7000000A"] * (2 * _F))})
+    _cr["date"] = date(2026, 12, 1)
+    _v = {"0x6A21833D": "beta21e", "0x6A300001": "beta21f", "0x6B032CE7": "beta21f",
+          "0x6B09C7BA": "beta21g"}
+    _t, _f = newest_build(_cr, _v)
+    assert (_t, len(_f)) == ("MX Bikes Beta 21f", _F), (_t, len(_f))
+    _t, _f = newest_build(_cr.iloc[:_F], {})
+    assert _t == "MX Bikes, build of 2026-06-04", _t
+    assert short_crash_name("Physics contact blow-up (bad table index)") == "Physics contact blow-up"
+
+    # Every shaded gap says what it is: a narrow one carries the label as a hover
+    # title, a week-wide one stands it up, a wide one writes it across.
+    _x = ["d{}".format(i) for i in range(160)]
+    _g = svg.lines("t", _x, [("s", [1] * 160, svg.PALETTE[0])],
+                   gaps=[(10, 10, "not recorded"), (40, 51, "not recorded"), (90, 130, "not recorded")])
+    assert _g.count("<title>not recorded</title>") == 3, "a gap band without its hover label"
+    assert _g.count('class="gaplbl"') == 2 and "rotate(-90" in _g, \
+        "a week-wide gap must carry a standing label, a wide one a flat one"
 
     _, lookup = load_known_crashes()
     assert match_known("mxbikes.exe+0x1f1923", "0x6A21833D", lookup), "known-crash join failed"
@@ -2545,8 +2920,99 @@ def selftest():
     assert trk and known_category(trk) == "Game", \
         "track-load crash faults in the CRT but is a game crash"
     assert categorize_module("msvcr90.dll") == "System / runtime"
-    obs = match_known("ntdll.dll+0xb9d3", None, lookup)
+    obs = match_known("ntdll.dll+0xb9d3", None, lookup,
+                      "ntdll.dll+0xb9d3 graphics-hook64.dll+0x1234 d3d11.dll+0x5 dxgi.dll+0x6")
     assert obs and known_category(obs) == "Third-party (OBS)", "third_party entry names its owner"
+    assert match_known("ntdll.dll+0xb9d3", None, lookup,
+                       "ntdll.dll+0xb9d3 mxbikes.exe+0x1234 KERNEL32.DLL+0x5") is None, \
+        "the same ntdll offset without OBS's hook on the stack is not OBS's crash"
+    assert match_known("ntdll.dll+0xb9d3", None, lookup) is None, "no stack: OBS not proven"
+    # ATTRIBUTION BY CALLER. A jump to address 0 is "unknown+0x0" whoever made it,
+    # so the address alone must never name a culprit: ReShade's null call is that
+    # fault WITH ReShade's opengl32.dll as the caller on a web-request thread.
+    _RS = "unknown+0x0 OPENGL32.dll+0x1d1673 webio.dll+0x30ea2 webio.dll+0xe0ab"
+    _rs = match_known("unknown+0x0", "0x6B09C7BA", lookup, _RS)
+    assert _rs and known_category(_rs) == "Third-party (ReShade)", "ReShade's null call is catalogued"
+    assert match_known("unknown+0x0", "0x6B09C7BA", lookup,
+                       _RS.replace("webio.dll", "WINHTTP.dll")), "WinHTTP's own frame counts too"
+    assert match_known("unknown+0x0", "0x6B09C7BA", lookup) is None, \
+        "a null call with no stack recorded must not be credited to ReShade"
+    assert match_known("unknown+0x0", "0x6B09C7BA", lookup,
+                       "unknown+0x0 soft_oal.dll+0x1234 mxbikes.exe+0x99") is None, \
+        "a null call from another module is not ReShade's"
+    assert match_known("unknown+0x0", "0x6B09C7BA", lookup,
+                       "unknown+0x0 OPENGL32.dll+0x4f00 mxbikes.exe+0x99") is None, \
+        "an opengl32 null call off the web-request thread (Wine's own, the system's) is not ReShade's"
+    assert match_known("unknown+0x0", "0x6B09C7BA", lookup, "unknown+0x0 OPENGL32.dll+0x1d1673") is None, \
+        "a stack cut off before the web-request frame proves nothing"
+    # ...and a null call from the plugin is filed under the plugin, not hidden.
+    assert crash_category(None, "unknown+0x0", "unknown+0x0 mxbmrp3.dlo+0x5da7a KERNEL32.DLL+0x1") \
+        == CAT_PLUGIN, "a null call made by the plugin must be filed under the plugin"
+    assert crash_category(None, "unknown+0x0", "") == CAT_UNKNOWN, "no stack: caller unknown"
+    # A fault inside Windows goes by its first non-Windows caller: another plugin's
+    # uncaught C++ exception ends in KERNELBASE's RaiseException, and by faulting
+    # module alone read as a Windows crash.
+    assert crash_category(None, "KERNELBASE.dll+0xc408a",
+                          "KERNELBASE.dll+0xc408a VCRUNTIME140.dll+0x55a9 MSVCP140.dll+0x44ef2 "
+                          "MaxHUD_MXB64.dlo+0x2e51") == "Other / third-party", \
+        "another plugin's exception must not be filed under Windows"
+    assert crash_category(None, "KERNELBASE.dll+0x8cc10",
+                          "KERNELBASE.dll+0x8cc10 mxbmrp3.dlo+0x5da7a mxbmrp3.dlo+0x1bada3") == CAT_PLUGIN, \
+        "Windows faulting under a plugin call is filed under the plugin"
+    assert crash_category(None, "MSVCR90.dll+0x1e359", "MSVCR90.dll+0x1e359 mxbikes.exe+0x208b4") == "Game"
+    assert crash_category(None, "KERNELBASE.dll+0x8cc10", "") == CAT_SYSTEM, "no stack: stays where it landed"
+    assert crash_category(None, "mxbikes.exe+0x1", "mxbikes.exe+0x1 mxbmrp3.dlo+0x2") == "Game", \
+        "only a Windows or unknown fault is re-filed by caller"
+    assert plugin_frame("KERNELBASE.dll+0x8cc10 mxbmrp3.dlo+0x5da7a x.dll+0x1") == "mxbmrp3.dlo+0x5da7a"
+    assert plugin_frame("mxbmrp3.dlo+0x10 ntdll.dll+0x1") is None, "the fault frame itself is not 'below'"
+    assert stack_frames("a.dll+0x1 0x7ff612340000") == [("a.dll", "+0x1"), ("unknown", "+0x7ff612340000")]
+    # OBS's hook crash lands at an ntdll offset that moves with Windows, so the
+    # hook's own module on the stack is its identity; the offset alone is not.
+    assert match_known("ntdll.dll+0xb9d3", None, lookup) is None, \
+        "an ntdll offset alone must not be credited to OBS"
+    assert categorize_module("graphics-hook64.dll") == "Overlay / capture"
+    assert categorize_module("igo64.dll") != "Graphics driver", "only Intel's driver names are drivers"
+    assert categorize_module("igxelpicd64.dll") == categorize_module("ig12icd64.dll") == "Graphics driver"
+    assert categorize_module("mx bikes.exe") == "Game", "a renamed exe with a space is still the game"
+    # The crash page's publishing guard: a stamp in a `builds` map that is not in
+    # build_versions (the list of PUBLIC builds) stops the generator, so a tester
+    # build cannot reach the public page by being given offsets alone.
+    import subprocess
+    _gd = tempfile.mkdtemp(prefix="analytics_selftest_gen_")
+    _gen = os.path.join(REPO_ROOT, "tools", "gen_known_crashes.py")
+    _cat = {"module": "mxbikes.exe", "build_versions": {"0x6A21833D": "beta21e"},
+            "crashes": [{"id": "x", "name": "X", "match": {"bytes": "00", "av": "READ"},
+                         "builds": {"0x6A21833D": "+0x1", "0x6F000001": "+0x2"}}]}
+    with open(os.path.join(_gd, "c.json"), "w") as f:
+        json.dump(_cat, f)
+    _run = subprocess.run([sys.executable, _gen, os.path.join(_gd, "c.json"), os.path.join(_gd, "c.md")],
+                          capture_output=True, text=True)
+    assert _run.returncode != 0 and "0x6F000001" in _run.stderr, \
+        "a build stamp that is not in build_versions must stop the crash-page generator"
+    del _cat["crashes"][0]["builds"]["0x6F000001"]
+    with open(os.path.join(_gd, "c.json"), "w") as f:
+        json.dump(_cat, f)
+    assert subprocess.run([sys.executable, _gen, os.path.join(_gd, "c.json"), os.path.join(_gd, "c.md")],
+                          capture_output=True).returncode == 0, "a catalogue of public builds must generate"
+    # The public-build check: a named build hardly anyone runs is called out.
+    _ub = pd.DataFrame({"game_build": ["0x6A21833D"] * UNPROVEN_BUILD_CRASHES + ["0x6B09C7BA"] * 3})
+    assert unproven_builds(_ub, {"0x6A21833D": "beta21e", "0x6b09c7ba": "beta21g", "0x60000000": "x"}) == \
+        [("0x60000000", "x", 0), ("0x6b09c7ba", "beta21g", 3)], "a named build nobody runs must be flagged"
+    # ...but only with a real window behind it, or every fixture would warn.
+    import contextlib
+    import io
+    _vv = {"0x6A21833D": "beta21e", "0x60000000": "x"}
+    for _n, _want in ((100 * UNPROVEN_BUILD_CRASHES - 1, False), (100 * UNPROVEN_BUILD_CRASHES, True)):
+        _err = io.StringIO()
+        with contextlib.redirect_stderr(_err):
+            warn_unproven_builds(pd.DataFrame({"game_build": ["0x6A21833D"] * _n}), _vv)
+        assert ("0x60000000" in _err.getvalue()) == _want, "the public-build warning needs a real window"
+    assert match_known("unknown", "0x6B09C7BA", lookup) is None, "a missing fault matches nothing"
+    nofault, _, _ = crash_population(
+        pd.DataFrame({"app_version": ["1.36.1.76"]}),
+        pd.DataFrame({"_s": [{"crash_plugin_version": "1.36.1.76", "game_build": "0x6B09C7BA"}]}))
+    assert match_known(nofault["fault"].iloc[0], "0x6B09C7BA", lookup) is None, \
+        "a crash event without a fault must not join the null-call entry"
 
     # pctstr caps: '100%' only for the literal whole; near-whole reads '>99%'.
     assert pctstr(1000, 1000) == "100%"
@@ -2587,6 +3053,33 @@ def selftest():
     assert "Plugin (MXBMRP3)" not in md, "no plugin-module crash should survive dev exclusion"
     assert "About this data" in md
     assert os.path.exists(os.path.join(out, "charts", "crash_categories.svg"))
+    assert "Third-party (ReShade)" in open(os.path.join(out, "charts", "crash_categories.svg")).read(), \
+        "the fixture's null call has ReShade as its caller and must be filed under it"
+    # The plugin-on-stack list: the fault inside the plugin, and the plugin having
+    # called into Windows when Windows faulted. Neither may go unlisted.
+    class _Lines:
+        def __init__(self):
+            self.out = []
+
+        def w(self, *lines):
+            self.out.extend(lines)
+    _pl = _Lines()
+    _plugin_on_stack(_pl, pd.DataFrame({
+        "fault": ["mxbmrp3.dlo+0x10", "KERNELBASE.dll+0x8cc10", "KERNELBASE.dll+0x8cc10", "mxbikes.exe+0x1"],
+        "module": ["mxbmrp3.dlo", "KERNELBASE.dll", "KERNELBASE.dll", "mxbikes.exe"],
+        "stack": ["", "KERNELBASE.dll+0x8cc10 mxbmrp3.dlo+0x5da7a", "KERNELBASE.dll+0x8cc10 mxbmrp3.dlo+0x5da7a",
+                  "mxbikes.exe+0x1 mxbikes.exe+0x2"],
+        "cpv": ["1.36.0.75", "1.36.1.76", "1.36.1.76", "1.36.1.76"],
+        "install_id": ["a", "b", "c", "d"]}))
+    _pt = "\n".join(_pl.out)
+    assert "**1** report faulted inside the plugin. Among the 3 reports that carry a stack, **2** more" in _pt, _pt
+    assert "| `KERNELBASE.dll+0x8cc10` | `mxbmrp3.dlo+0x5da7a` | 1.36.1 | 2 | 2 |" in _pt, _pt
+    assert "| `mxbmrp3.dlo+0x10` | `mxbmrp3.dlo+0x10` | 1.36.0 | 1 | 1 |" in _pt, _pt
+    _none = _Lines()
+    _plugin_on_stack(_none, pd.DataFrame({"fault": ["mxbikes.exe+0x1"], "module": ["mxbikes.exe"],
+                                          "stack": ["mxbikes.exe+0x1"], "cpv": ["1.36.1.76"],
+                                          "install_id": ["a"]}))
+    assert not _none.out, "nothing to list when the plugin is on no stack"
     # The access-violation breakdown carries its remainder, so it sums to the
     # whole. Asserted on the row only a remainder can produce: it did not exist
     # while the fixture had a single crash, which is how it shipped unpinned.
@@ -2927,6 +3420,10 @@ def selftest():
     # here is a reintroduction): they plotted the daily total and its new subset,
     # which new-versus-returning carries whole. The running total is NOT one of
     # them any more: it shows a level no other chart shows (see _activity).
+    # The crash trend is drawn from the first crash report; the per-build lists
+    # wait for a build to clear MIN_BUILD_CRASHES, which the fixture never does.
+    assert os.path.exists(os.path.join(out, "charts", "crash_trend.svg")), "crash trend missing"
+    assert "### Most common crashes on" not in md, "a build under the floor must not get the lists"
     for _gone in ("activity_active_installs.svg", "activity_new_installs.svg"):
         assert not os.path.exists(os.path.join(out, "charts", _gone)), \
             _gone + " is back - it plotted a quantity new-versus-returning already carries"
@@ -2941,9 +3438,9 @@ def selftest():
     # out twice, and a tile quietly disagreeing with the bullet under the chart
     # is precisely the failure nobody would catch by reading either one.
     _tiles = re.findall(r"^\| ([^|*]+?) \| \*\*", md[md.find("| At a glance |"):], re.M)[:6]
-    assert _tiles == ["Unique installs", "Downloads", "Releases since Dec 2025", "Avg active/day",
-                      "Launches", "Countries"], \
-        "the header tiles must carry the average active/day beside the lifetime Installs total: {}".format(_tiles)
+    assert _tiles == ["Downloads", "Unique installs", "Countries", "Avg active/day (last 30 days)",
+                      "Launches", "Releases since Dec 2025"], \
+        "the header tiles must run reach, then activity, then releases: {}".format(_tiles)
     assert "| Releases since Dec 2025 | **4** |" in md, "releases tile wrong"
 
     # Downloads: summed per release line, ordered by VERSION (1.10 above 1.9, which a
@@ -3208,6 +3705,28 @@ def selftest():
     assert hist is not None and len(hist) == len(day1), \
         "rollup must restore one row per stored event, got {}".format(len(hist))
     assert set(hist["event_name"]) == set(seed["event_name"]), "rollup lost an event kind"
+    # The crash stack is an OPTIONAL column: stored when a month has one, absent
+    # otherwise, and a shard without it (every month written before it existed)
+    # must still read back - as "no stack recorded", not as an error.
+    assert any("OPENGL32.dll+0x1d1673" in (x.get("stack") or "") for x in hist["_s"]), \
+        "the crash stack must survive the rollup"
+    import gzip as _gz
+    _shard = [f for f in os.listdir(roll_dir) if re.fullmatch(r"\d{4}-\d{2}\.csv\.gz", f)][0]
+    _spath = os.path.join(roll_dir, _shard)
+    _text = _gz.open(_spath, "rt").read()
+    assert "stack" in _text.split("\n")[0], "a month with a stack stores the column"
+    _old = pd.read_csv(_spath, dtype=str, keep_default_na=False, compression="gzip").drop(columns=["stack"])
+    _old_dir = tempfile.mkdtemp(prefix="analytics_selftest_oldshard_")
+    for _f in os.listdir(roll_dir):
+        with open(os.path.join(roll_dir, _f), "rb") as _a, open(os.path.join(_old_dir, _f), "wb") as _b:
+            _b.write(_a.read())
+    rollup._write_gz(os.path.join(_old_dir, _shard), _old.to_csv(index=False))
+    _oh, _os = rollup.read(_old_dir)
+    assert len(_oh) == len(hist) and not any("stack" in x for x in _oh["_s"]), \
+        "a shard written before the stack column must read back, with no stack"
+    rollup.write(_old_dir, _oh, _os)
+    assert "stack" not in _gz.open(os.path.join(_old_dir, _shard), "rt").readline(), \
+        "a month with no stack at all is written without the column (old months stay byte-identical)"
 
     merged_out = tempfile.mkdtemp(prefix="analytics_selftest_merged_")
     merged_path, _ = build(rollup.merge_events(hist, mkdf(day2)), merged_out,

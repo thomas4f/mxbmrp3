@@ -1,0 +1,119 @@
+# ============================================================================
+# GitHub Pages: the docs site plus the browser demo at /play/.
+#
+# Before this workflow the public site was GitHub's own "deploy from a branch"
+# Jekyll build of main. This builds the same Jekyll site with the same action
+# GitHub uses for that, then adds the browser build (wasm/) at /play/, so the
+# README's "Try it in your browser" button has a page to open. The built page
+# is never committed: it is made here on every publish.
+#
+# WHERE THIS RUNS: the PUBLIC mirror only (thomas4f/mxbmrp3), gated on the repo
+# NAME like codeql.yml and scorecard.yml. In the private repo every run skips,
+# so it costs no private minutes. ONE-TIME SWITCH in the public repo: Settings >
+# Pages > Source = "GitHub Actions". Until then the deploy step fails red and
+# the old branch-built site stays up.
+#
+# THE DEMO NEVER HOLDS THE DOCS HOSTAGE: a failed browser build (or smoke test)
+# leaves /play/ out of that publish and the docs still go out; the run shows a
+# warning instead of failing. The page shows only the made-up demo race from
+# tools/demo_reel/tapegen.cpp: smoke.sh always passes an empty
+# MXBMRP3_WASM_TAPES, so no real race tape (other riders' names) is ever
+# bundled into the page.
+#
+# fetch-depth 0: the page's title carries the version, whose 4th part is the
+# git commit count (cmake/stamp_version.cmake), the same as release.yml's.
+# ============================================================================
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time; a newer push waits rather than cancelling a deploy.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site and the browser demo
+    if: github.repository == 'thomas4f/mxbmrp3'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    # configure-pages and Jekyll's github-metadata read the Pages site's
+    # settings with this token.
+    permissions:
+      contents: read
+      pages: read
+    env:
+      EMSDK: ${{ github.workspace }}/../emsdk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+
+      # Runs before the browser build so the build output is never in its source.
+      - name: Build the docs site (Jekyll)
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697  # v1.0.13
+        with:
+          source: ./
+          destination: ./_site
+
+      # With no _config.yml Jekyll copies the whole tree. Two things don't belong
+      # on the site: wasm/index.html, an unbuilt loader at /wasm/ that would hang
+      # on its cover (/play/ is the page), and tests/, test data nobody browses.
+      - name: Drop what the site doesn't serve
+        run: sudo rm -rf _site/wasm/index.html _site/tests
+
+      # Same cache and pin as tests.yml's wasm job.
+      - name: Cache Emscripten
+        continue-on-error: true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../emsdk
+          key: emsdk-${{ runner.os }}-${{ hashFiles('tools/install_deps.sh') }}
+
+      - name: Build and smoke-test the browser demo
+        id: wasm
+        continue-on-error: true
+        run: |
+          ./tools/install_deps.sh emsdk
+          ./wasm/smoke.sh
+
+      # Jekyll's container writes _site as root.
+      - name: Add the demo at /play/
+        if: steps.wasm.outcome == 'success'
+        run: |
+          sudo mkdir -p _site/play
+          sudo cp -R build/wasm/site/. _site/play/
+
+      - name: Note a skipped demo
+        if: steps.wasm.outcome != 'success'
+        run: echo "::warning::Browser build failed; this publish has the docs without /play/."
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

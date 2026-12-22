@@ -18,6 +18,98 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-22
+
+Ready-made layouts from Aiden, Lynds, Smoksta and thomas4f, a settings
+menu of tick boxes and sliders, calmer live gaps, and a Map that turns
+with your line.
+It is the first stable release since 1.37.0, so the 1.37.1 and 1.37.2
+changes below come with it.
+
+### Added
+- **Layouts** (Settings > Appearance > Layouts): pick a whole layout in
+  one go - which HUDs show, where, and how they look - starting with
+  Aiden's, Lynds's, Smoksta's and thomas4f's. Your own layout is kept as
+  My layout, so you can always go back, and a layout you change shows as
+  "(custom)".
+
+### Changed
+- Every on/off in the settings menu is now a tick box: click the box or
+  its name. The menu's side list uses the same boxes in place of the red
+  and green icons, and each section lists its boxes two to a row above
+  its other choices, lined up with them, so most tabs are shorter.
+- The settings menu's side list no longer hides ten tabs behind "More":
+  every tab under Session profiles (until now Profiles) is in one list
+  that scrolls, with the wheel or its scrollbar, and opening a tab
+  scrolls its name into view.
+  The list is a little wider, so every tab's "New" tag fits beside its
+  name in every language.
+- The settings menu has no more "< >" arrows. A choice is a dropdown
+  (the profile picker too), a number is a slider, the Steam, Discord,
+  web server and chat switches are tick boxes with their status beside
+  them, and the web server port is a short typed field with the live
+  overlay address beside it.
+- The Race deck is as wide as the Timing deck and lines up with it, so
+  FINAL LAP and CHECKERED show whole in every font. A deck you placed
+  right beside it may need moving.
+- The in-game update message now leads with MXBMRP3 and the new
+  version, with "Click here to update the plugin" under it, so it is no
+  longer mistaken for a game update.
+- Live gaps on the Standings HUD and decks are calmer: they tick in
+  tenths, and when a timing point gives the exact gap, the row shows it
+  in full for the General tab's Freeze before it goes live again. The
+  figures stay in place as the extra digits come and go.
+- Settings > General > Live updates is now one tick box: on, gaps and
+  the running order both update live in races. Gaps without the live
+  order is gone; if you had it, the box starts ticked.
+- Map: start/finish is now a chequered strip behind its arrow, and the
+  splits and holeshot are labelled S1, S2 and HS. The labels turn with
+  the track, so they read upright as you ride towards them, and a label
+  that would crowd another marker is left out.
+- Icons are always on: the UI icons switch in Settings > Appearance is
+  gone, so HUD titles, settings tabs and the Toggles strip always show
+  their icons.
+- Decks lean with Panel theme None too: a leaning deck is drawn as plain
+  flat fills with smooth slanted edges, no frames. Before, every deck
+  stood upright without a theme. Decks on Auto (the default) now lean by
+  where they sit; set Shape to Upright to keep them straight.
+- The Map (with Rotate map on), the Radar and the spotter's left and
+  right follow the way you are travelling, not the way the bike points,
+  so a whip, scrub or slide no longer swings them round. Rolling back
+  or pushing the bike holds the last heading.
+- Settings rows for something Windows does not offer on this PC, such
+  as a sound device, OpenGL or memory figures, are greyed with N/A
+  instead of looking live and doing nothing.
+- The Standings deck's race numbers are one size bigger.
+- The Performance HUD shows "Threaded" as a small note on its title row,
+  like the other HUDs' notes, instead of in its title.
+- Updated vendored cpp-httplib to 0.72.0
+
+### Fixed
+- In some languages the settings menu's Save and Close buttons, and the
+  Updates tab's "Update" tag, ran into the text beside them.
+- The Dash's title no longer runs into the lap it compares against
+  (Session PB, All-time PB): that name now sits at the panel's right
+  edge.
+- Switching settings tabs with Motion on no longer flashes the track
+  through the lists for a moment: the new tab now appears at once.
+- A power cut or blue screen right after saving or updating no longer
+  leaves your settings reset or the plugin missing: files are written to
+  disk before they replace the old ones. A settings file that still
+  comes back empty is kept as a copy in the `mxbmrp3` folder.
+- Works around a ReShade bug that could crash the game right at start.
+  ReShade 5.3.0 to 6.7.3 can call a missing function when two web
+  requests start at the same moment
+  ([confirmed by its author](https://reshade.me/forum/troubleshooting/10284-frequent-crash-in-ws2-32-hooks-thread-safety-issue)
+  and fixed in ReShade 6.8.0). The plugin's first web request now goes
+  out on its own and the others wait for it. Updating ReShade is still
+  the real fix.
+- The spotter's gap to your last lap compared against the session's
+  second lap; it now compares against the lap before your latest, as the
+  Timing HUD does.
+- Updating from inside the plugin no longer moves your own files out of
+  `plugins\mxbmrp3_data\`, where the next update deleted them.
+
 ## [1.37.2] - 2026-12-15
 
 ### Changed

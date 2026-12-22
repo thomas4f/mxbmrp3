@@ -51,6 +51,7 @@
 #include "dash_hud.h"
 #include "stream_chat_hud.h"
 #include "../core/profile_manager.h"
+#include "dropdown_list.h"
 #include "../core/update_checker.h"
 #include "../core/update_downloader.h"
 #include "../core/director_manager.h"
@@ -69,6 +70,7 @@
 #include "../core/tracked_riders_manager.h"
 #include "../core/asset_manager.h"
 #include "../core/ui_config.h"
+#include "../core/layout_config.h"
 #include "../core/plugin_data.h"
 #include "../core/tooltip_manager.h"
 #include "../handlers/draw_handler.h"
@@ -88,7 +90,7 @@ using namespace PluginConstants;
 // position in the tab column. Adding a tab = one Tab enum value + one row.
 //
 // Notes:
-// - hud: backing HUD for the tab-list checkbox (HUD_TOGGLE) and, for gameGated
+// - hud: backing HUD for the tab-list checkbox (its Visible) and, for gameGated
 //   rows, the availability probe. Master-toggle tabs (Widgets/Rumble/Helmet/
 //   Updates/Director) keep hud=null - their checkbox is special-cased in the
 //   tab-list loop because they toggle managers, not a BaseHud.
@@ -98,16 +100,13 @@ using namespace PluginConstants;
 //   keep-visibility HUD reset), then resetExtra for anything outside the
 //   per-HUD snapshot.
 // - The global section lists every tab. The profile section lists its tabs
-//   most-used first, then a TAB_GROUP row ("More") owning the rest up to the
-//   next marker. A group never draws its tabs in the
-//   sidebar: its one row opens the More page (TAB_MORE, settings_tab_more.cpp),
-//   which lists them -- so the sidebar's height does not depend on the tab. The profile
+//   most-used first, in ONE SCROLLING LIST (buildTabBar) that fills the card
+//   to the footer -- so the sidebar never sets the panel's height and the
+//   less-used tabs are a scroll away rather than a page away. The profile
 //   tabs follow the usage survey's HUD adoption (MX Bikes, Oct 2026), Widgets
 //   first because widgets out-adopt every HUD; Records sits beside the Gap
-//   Bar and Delta Trace opens from More. A tab carrying what's-new markers
-//   sits ABOVE its section's More: the More header has no "New" tag (its tag
-//   slot shows the on-count), so news inside a closed More would draw
-//   nowhere. Pinned by whats_new_test.
+//   Bar. The menu opens on the first tab with news (showWhatsNew) and the
+//   list scrolls to the open tab, so a tagged tab low in the list still shows.
 // - Game-gated tabs (Records/FMX/Friends) are gated at RUNTIME via
 //   gameGated + a null HUD pointer (the 'Disabling a Feature Per-Game'
 //   pattern), so rows need no #if guards.
@@ -116,29 +115,23 @@ const SettingsHud::TabDescriptor SettingsHud::s_tabRegistry[] = {
     // tabId            name          tooltipId        hud (backing HUD getter)                                              gameGated  render                                 click                                     resetHud            resetExtra                              sectionIcon
     { TAB_SECTION_GLOBAL,   nullptr,  nullptr,         nullptr,                                                              false, nullptr,                                nullptr,                                  nullptr,            nullptr,                                nullptr, nullptr },
     { TAB_GENERAL,      N_("General"), "general",       nullptr,                                                              false, &SettingsHud::renderTabGeneral,         &SettingsHud::handleClickTabGeneral,      nullptr,            &SettingsHud::resetTabGeneral,          "hud-general" , nullptr },
-    { TAB_APPEARANCE,   N_("Appearance"), "appearance",    nullptr,                                                              false, &SettingsHud::renderTabAppearance,      &SettingsHud::handleClickTabAppearance,   nullptr,            &SettingsHud::resetTabAppearance,       "hud-appearance" , nullptr },
+    { TAB_APPEARANCE,   N_("Appearance"), "appearance",    nullptr,                                                              false, &SettingsHud::renderTabAppearance,      nullptr,                                  nullptr,            &SettingsHud::resetTabAppearance,       "hud-appearance" , nullptr },
     { TAB_HOTKEYS,      N_("Hotkeys"), "hotkeys",       nullptr,                                                              false, &SettingsHud::renderTabHotkeys,         &SettingsHud::handleClickTabHotkeys,      nullptr,            &SettingsHud::resetTabHotkeys,          "hud-hotkeys" , nullptr },
     { TAB_RIDERS,       N_("Riders"), "riders",        nullptr,                                                              false, &SettingsHud::renderTabRiders,          &SettingsHud::handleClickTabRiders,       nullptr,            &SettingsHud::resetTabRiders,           "hud-riders" , nullptr },
-    { TAB_RUMBLE,       N_("Rumble"), "rumble",        nullptr,                                                              false, &SettingsHud::renderTabRumble,          &SettingsHud::handleClickTabRumble,       nullptr,            &SettingsHud::resetTabRumble,           nullptr, nullptr },
-    { TAB_HELMET,       N_("Helmet"), "helmet",        nullptr,                                                              false, &SettingsHud::renderTabHelmet,          &SettingsHud::handleClickTabHelmet,       nullptr,            &SettingsHud::resetTabHelmet,           nullptr, nullptr },
+    { TAB_RUMBLE,       N_("Rumble"), "rumble",        nullptr,                                                              false, &SettingsHud::renderTabRumble,          nullptr,                                  nullptr,            &SettingsHud::resetTabRumble,           nullptr, nullptr },
+    { TAB_HELMET,       N_("Helmet"), "helmet",        nullptr,                                                              false, &SettingsHud::renderTabHelmet,          nullptr,                                  nullptr,            &SettingsHud::resetTabHelmet,           nullptr, nullptr },
     { TAB_DIRECTOR,     N_("Director"), "director",      nullptr,                                                              false, &SettingsHud::renderTabDirector,        nullptr,                                  nullptr,            &SettingsHud::resetTabDirector,         nullptr, nullptr },
     // A GLOBAL tab with a backing HUD: the sidebar checkbox is the chat HUD's own
-    // HUD_TOGGLE (visibility only -- each platform's connection has its own
+    // Visible (visibility only -- each platform's connection has its own
     // switch on the tab), and its settings persist in the global [StreamChat], not the
     // per-profile cache, so there is no resetHud: resetTabStreamChat replays that
-    // section instead (not [Twitch]/[YouTube]). NO badge: "Stream Chat" is 11 of the sidebar's 13 label
-    // cells, so a "New" tag (2.25 cells) would overflow them (see the badge
-    // comment in the tab-list loop); its rows still band, and so does its sidebar
-    // row instead of the tag (WhatsNew::tabCanTag / tabHighlightsRow).
+    // section instead (not [Twitch]/[YouTube]).
     { TAB_STREAM_CHAT,       N_("Stream Chat"), "stream_chat",   [](const SettingsHud&) -> BaseHud* { return &HudManager::getInstance().getStreamChatHud(); },
                                                                                                                                       false, &SettingsHud::renderTabStreamChat,          &SettingsHud::handleClickTabStreamChat,       nullptr,            &SettingsHud::resetTabStreamChat,           nullptr, nullptr },
     // The trailing pair: not hidden, and the subtitle widget is what this tab
     // positions (see TabDescriptor::previewHud).
-    { TAB_SPOTTER,      N_("Spotter"), "spotter",       nullptr,                                                              false, &SettingsHud::renderTabSpotter,         &SettingsHud::handleClickTabSpotter,      nullptr,            &SettingsHud::resetTabSpotter,          nullptr, N_("Beta"), false,
+    { TAB_SPOTTER,      N_("Spotter"), "spotter",       nullptr,                                                              false, &SettingsHud::renderTabSpotter,         nullptr,                                  nullptr,            &SettingsHud::resetTabSpotter,          nullptr, N_("Beta"), false,
       [](const SettingsHud&) -> BaseHud* { return &HudManager::getInstance().getSpotterWidget(); } },
-    // NO badge, ever: "Achievements" is 12 of the sidebar's 13 label cells, so a
-    // Small "New" (2.25 cells) would collide with it -- see settingsSidebarWidth.
-    // Its news bands the row instead (WhatsNew::tabHighlightsRow).
     { TAB_ACHIEVEMENTS, N_("Achievements"), "achievements", nullptr,                                                            true,  &SettingsHud::renderTabAchievements,    &SettingsHud::handleClickTabAchievements, nullptr,            &SettingsHud::resetTabAchievements,     nullptr, nullptr, false,
       // The card exists on every game (it carries the system toasts), so the
       // gate is the feature flag, not the widget being registered.
@@ -151,8 +144,6 @@ const SettingsHud::TabDescriptor SettingsHud::s_tabRegistry[] = {
     // page, not a HUD. Placed last for the same reason it would be if it were
     // listed.
     { TAB_ABOUT,        N_("About"),  "about",         nullptr,                                                              false, &SettingsHud::renderTabAbout,           nullptr,                                  nullptr,            nullptr,                                nullptr, nullptr, true },
-    // HIDDEN too: a section's More row opens it (m_moreGroupRow says which section).
-    { TAB_MORE,         N_("More"),   "more",          nullptr,                                                              false, &SettingsHud::renderTabMore,            nullptr,                                  nullptr,            nullptr,                                nullptr, nullptr, true },
     { TAB_FIND,         N_("Find"),   "find",          nullptr,                                                              false, &SettingsHud::renderTabFind,            &SettingsHud::handleClickTabFind,         nullptr,            nullptr,                                nullptr, nullptr, true },
     { TAB_SECTION_PROFILE,  nullptr,  nullptr,         nullptr,                                                              false, nullptr,                                nullptr,                                  nullptr,            nullptr,                                nullptr, nullptr },
     { TAB_WIDGETS,      N_("Widgets"), "widgets",       nullptr,                                                              false, &SettingsHud::renderTabWidgets,         nullptr,                                  nullptr,            &SettingsHud::resetTabWidgets,          nullptr, nullptr },
@@ -160,41 +151,37 @@ const SettingsHud::TabDescriptor SettingsHud::s_tabRegistry[] = {
       [](const SettingsHud&) -> BaseHud* { return HudManager::getInstance().getDeckHud(static_cast<int>(DeckHud::Kind::Notice)); } },   // the deck empty until something happens
     { TAB_DASH,         N_("Dash"),   "dash",          [](const SettingsHud&) -> BaseHud* { return &HudManager::getInstance().getDashHud(); },
                                                                                                                                       false, &SettingsHud::renderTabDash,            nullptr,                                  "DashHud",          nullptr,                                nullptr, nullptr },
-    { TAB_MAP,          N_("Map"),    "map",           [](const SettingsHud& s) -> BaseHud* { return s.m_mapHud; },          false, &SettingsHud::renderTabMap,             &SettingsHud::handleClickTabMap,          "MapHud",           nullptr,                                nullptr, nullptr },
+    { TAB_MAP,          N_("Map"),    "map",           [](const SettingsHud& s) -> BaseHud* { return s.m_mapHud; },          false, &SettingsHud::renderTabMap,             nullptr,                                  "MapHud",           nullptr,                                nullptr, nullptr },
     { TAB_NOTICES,      N_("Notices"), "notices",       [](const SettingsHud& s) -> BaseHud* { return s.m_notices; },         false, &SettingsHud::renderTabNotices,         nullptr,                                  "NoticesHud",       nullptr,                                nullptr, nullptr },
-    { TAB_STANDINGS,    N_("Standings"), "standings",     [](const SettingsHud& s) -> BaseHud* { return s.m_standings; },       false, &SettingsHud::renderTabStandings,       &SettingsHud::handleClickTabStandings,    "StandingsHud",     &SettingsHud::resetTabStandingsExtra,   nullptr, nullptr },
-    { TAB_FRIENDS,      N_("Friends"), "friends",       [](const SettingsHud& s) -> BaseHud* { return s.m_friends; },         true,  &SettingsHud::renderTabFriends,         &SettingsHud::handleClickTabFriends,      "FriendsHud",       nullptr,                                nullptr, nullptr },
-    { TAB_TIMING,       N_("Timing"), "timing",        [](const SettingsHud& s) -> BaseHud* { return s.m_timing; },          false, &SettingsHud::renderTabTiming,          &SettingsHud::handleClickTabTiming,       "TimingHud",        nullptr,                                nullptr, nullptr },
-    { TAB_LAP_LOG,      N_("Lap Log"), "lap_log",       [](const SettingsHud& s) -> BaseHud* { return s.m_lapLog; },          false, &SettingsHud::renderTabLapLog,          &SettingsHud::handleClickTabLapLog,       "LapLogHud",        nullptr,                                nullptr, nullptr },
-    { TAB_GAP_BAR,      N_("Gap Bar"), "gap_bar",       [](const SettingsHud& s) -> BaseHud* { return s.m_gapBar; },          false, &SettingsHud::renderTabGapBar,          &SettingsHud::handleClickTabGapBar,       "GapBarHud",        nullptr,                                nullptr, nullptr },
-    { TAB_RECORDS,      N_("Records"), "records",       [](const SettingsHud& s) -> BaseHud* { return s.m_records; },         true,  &SettingsHud::renderTabRecords,         &SettingsHud::handleClickTabRecords,      "RecordsHud",       &SettingsHud::resetTabRecordsExtra,     nullptr, nullptr },
+    { TAB_STANDINGS,    N_("Standings"), "standings",     [](const SettingsHud& s) -> BaseHud* { return s.m_standings; },       false, &SettingsHud::renderTabStandings,       nullptr,                                  "StandingsHud",     &SettingsHud::resetTabStandingsExtra,   nullptr, nullptr },
+    { TAB_FRIENDS,      N_("Friends"), "friends",       [](const SettingsHud& s) -> BaseHud* { return s.m_friends; },         true,  &SettingsHud::renderTabFriends,         nullptr,                                  "FriendsHud",       nullptr,                                nullptr, nullptr },
+    { TAB_TIMING,       N_("Timing"), "timing",        [](const SettingsHud& s) -> BaseHud* { return s.m_timing; },          false, &SettingsHud::renderTabTiming,          nullptr,                                  "TimingHud",        nullptr,                                nullptr, nullptr },
+    { TAB_LAP_LOG,      N_("Lap Log"), "lap_log",       [](const SettingsHud& s) -> BaseHud* { return s.m_lapLog; },          false, &SettingsHud::renderTabLapLog,          nullptr,                                  "LapLogHud",        nullptr,                                nullptr, nullptr },
+    { TAB_GAP_BAR,      N_("Gap Bar"), "gap_bar",       [](const SettingsHud& s) -> BaseHud* { return s.m_gapBar; },          false, &SettingsHud::renderTabGapBar,          nullptr,                                  "GapBarHud",        nullptr,                                nullptr, nullptr },
+    { TAB_RECORDS,      N_("Records"), "records",       [](const SettingsHud& s) -> BaseHud* { return s.m_records; },         true,  &SettingsHud::renderTabRecords,         nullptr,                                  "RecordsHud",       &SettingsHud::resetTabRecordsExtra,     nullptr, nullptr },
     { TAB_PITBOARD,     N_("Pitboard"), "pitboard",      [](const SettingsHud& s) -> BaseHud* { return s.m_pitboard; },        false, &SettingsHud::renderTabPitboard,        nullptr,                                  "PitboardHud",      nullptr,                                nullptr, nullptr },
-    { TAB_GROUP,        N_("More"),   nullptr,         nullptr,                                                              false, nullptr,                                nullptr,                                  nullptr,            nullptr,                                nullptr, nullptr },
     { TAB_RADAR,        N_("Radar"),  "radar",         [](const SettingsHud& s) -> BaseHud* { return s.m_radarHud; },        false, &SettingsHud::renderTabRadar,           nullptr,                                  "RadarHud",         nullptr,                                nullptr, nullptr },
     { TAB_IDEAL_LAP,    N_("Ideal Lap"), "ideal_lap",     [](const SettingsHud& s) -> BaseHud* { return s.m_idealLap; },        false, &SettingsHud::renderTabIdealLap,        nullptr,                                  "IdealLapHud",      nullptr,                                nullptr, nullptr },
-    { TAB_SESSION,      N_("Session"), "session",       [](const SettingsHud& s) -> BaseHud* { return s.m_session; },         false, &SettingsHud::renderTabSession,         &SettingsHud::handleClickTabSession,      "SessionHud",       nullptr,                                nullptr, nullptr },
+    { TAB_SESSION,      N_("Session"), "session",       [](const SettingsHud& s) -> BaseHud* { return s.m_session; },         false, &SettingsHud::renderTabSession,         nullptr,                                  "SessionHud",       nullptr,                                nullptr, nullptr },
     { TAB_PERFORMANCE,  N_("Performance"), "performance",   [](const SettingsHud& s) -> BaseHud* { return s.m_performance; },     false, &SettingsHud::renderTabPerformance,     &SettingsHud::handleClickTabPerformance,  "PerformanceHud",   nullptr,                                nullptr, nullptr },
-    { TAB_STATS,        N_("Stats"),  "stats",         [](const SettingsHud& s) -> BaseHud* { return s.m_statsHud; },        false, &SettingsHud::renderTabStats,           &SettingsHud::handleClickTabStats,        "StatsHud",         nullptr,                                nullptr, nullptr },
+    { TAB_STATS,        N_("Stats"),  "stats",         [](const SettingsHud& s) -> BaseHud* { return s.m_statsHud; },        false, &SettingsHud::renderTabStats,           nullptr,                                  "StatsHud",         nullptr,                                nullptr, nullptr },
     { TAB_TELEMETRY,    N_("Telemetry"), "telemetry",     [](const SettingsHud& s) -> BaseHud* { return s.m_telemetry; },       false, &SettingsHud::renderTabTelemetry,       nullptr,                                  "TelemetryHud",     nullptr,                                nullptr, nullptr },
-    // NO badge: "Delta Trace" is 11 of the sidebar's 13 label cells, like Stream
-    // Chat (WhatsNew::tabCanTag); marked, it moves above More and its row bands.
     { TAB_DELTA_TRACE,  N_("Delta Trace"), "delta_trace",   [](const SettingsHud&) -> BaseHud* { return &HudManager::getInstance().getDeltaTraceHud(); },
                                                                                                                                       false, &SettingsHud::renderTabDeltaTrace,      nullptr,                                  "DeltaTraceHud",    nullptr,                                nullptr, nullptr },
-    { TAB_FMX,          N_("FMX"),    "fmx",           [](const SettingsHud& s) -> BaseHud* { return s.m_fmxHud; },          true,  &SettingsHud::renderTabFmx,             &SettingsHud::handleClickTabFmx,          "FmxHud",           nullptr,                                nullptr, nullptr },
-    { TAB_EVENT_LOG,    N_("Event Log"), "event_log",     [](const SettingsHud& s) -> BaseHud* { return s.m_eventLog; },        false, &SettingsHud::renderTabEventLog,        &SettingsHud::handleClickTabEventLog,     "EventLogHud",      nullptr,                                nullptr, nullptr },
+    { TAB_FMX,          N_("FMX"),    "fmx",           [](const SettingsHud& s) -> BaseHud* { return s.m_fmxHud; },          true,  &SettingsHud::renderTabFmx,             nullptr,                                  "FmxHud",           nullptr,                                nullptr, nullptr },
+    { TAB_EVENT_LOG,    N_("Event Log"), "event_log",     [](const SettingsHud& s) -> BaseHud* { return s.m_eventLog; },        false, &SettingsHud::renderTabEventLog,        nullptr,                                  "EventLogHud",      nullptr,                                nullptr, nullptr },
     { TAB_SESSION_CHARTS, N_("Charts"), "session_charts",[](const SettingsHud& s) -> BaseHud* { return s.m_sessionCharts; },   false, &SettingsHud::renderTabSessionCharts,   nullptr,                                  "SessionChartsHud", nullptr,                                nullptr, nullptr },
 };
 
 // The Toggles widget's list (toggle_strip_widget.h): the sidebar's toggles but
-// Updates, Global section then Profile, in sidebar order, the More groups
-// inline. Here, beside the registry it walks.
+// Updates, Global section then Profile, in sidebar order. Here, beside the
+// registry it walks.
 int SettingsHud::tabToggles(TabToggle* out, int max) const {
     int n = 0;
     bool global = false;
     for (const TabDescriptor& row : s_tabRegistry) {
         if (row.tabId == TAB_SECTION_GLOBAL) { global = true; continue; }
         if (row.tabId == TAB_SECTION_PROFILE) { global = false; continue; }
-        if (row.tabId < 0) continue;   // More: its tabs follow inline
         if (row.hidden || !isTabAvailable(row.tabId)) continue;
         // Update checks is a once-in-a-while choice, not a switch to flip mid-session.
         if (row.tabId == TAB_UPDATES) continue;
@@ -218,438 +205,353 @@ const SettingsHud::TabDescriptor* SettingsHud::findTabDescriptor(int tabId) {
     return nullptr;
 }
 
-int SettingsHud::groupRowOf(int tabId) {
-    if (tabId < 0) return -1;
-    int group = -1;
-    const int registrySize = static_cast<int>(std::size(s_tabRegistry));
-    for (int r = 0; r < registrySize; ++r) {
-        const int id = s_tabRegistry[r].tabId;
-        if (id == TAB_GROUP) group = r;
-        else if (id < 0) group = -1;                 // a section header closes the group
-        else if (id == tabId) return s_tabRegistry[r].hidden ? -1 : group;   // About: no group
-    }
-    return -1;
-}
-
-// [Back] under the content of a tab opened from a More page: the way back to the
-// page, where the Updates tab puts Check Now. The same click as that group's More
-// row in the sidebar (a TAB region flagged GROUP_HEADER, see handleTabClick).
-// Its section gets no card (rebuildRenderData): the button sits on the panel.
-// Called after the tab's own rows in BOTH the measure and the drawing pass, so
-// its height is part of the tab's and the tallest-tab measure counts it.
-void SettingsHud::addBackButton(SettingsLayoutContext& ctx) {
-    if (groupRowOf(m_activeTab) < 0) return;
-    ctx.beginUntitledSection();
-    const size_t first = m_clickRegions.size();
-    ctx.addActionButton(TR("Back"), 6, ClickRegion::TAB,
-                        SettingsLayoutContext::ButtonRole::Accent, true, "more.back");
-    if (first < m_clickRegions.size()) {
-        ClickRegion& back = m_clickRegions[first];
-        back.flagBit = GROUP_HEADER;
-        back.tabIndex = m_activeTab;
-    }
-}
-
-// ==========================================================================
-// One More group's row in the tab bar: an icon, "More", and on the right edge how
-// many of its toggles are on (when it has two or more). It reads as a tab, and it
-// is selected while its More page -- or any tab it lists -- is open, so the
-// sidebar always shows where you are.
-//
-// A click opens the More page for this group (handleTabClick, keyed by the
-// region's GROUP_HEADER flag on an ordinary ClickRegion::TAB whose tabIndex names
-// the group's first tab). The region carries the "more" tooltip id.
-//
-// A group with no available tab (every one game-gated off) draws nothing.
-// ==========================================================================
-void SettingsHud::buildMoreRow(const ScaledDimensions& dim, const PanelPlan& plan,
-                               const PanelBox::ColumnGeom& col, int groupRow,
-                               float tabStartX, float& tabStartY,
-                               float tabWidth, float checkboxWidth) {
-    ColorConfig& cc = ColorConfig::getInstance();
-    const int registrySize = static_cast<int>(std::size(s_tabRegistry));
-
-    int firstTab = -1;
-    int toggles = 0;
-    int togglesOn = 0;
-    for (int r = groupRow + 1; r < registrySize && s_tabRegistry[r].tabId >= 0; ++r) {
-        const TabDescriptor& row = s_tabRegistry[r];
-        if (row.hidden || !isTabAvailable(row.tabId)) continue;
-        if (firstTab < 0) firstTab = row.tabId;
-        BaseHud* hud = row.hud ? row.hud(*this) : nullptr;
-        bool on = false;
-        if (tabToggleState(row.tabId, hud, &on)) {
-            ++toggles;
-            if (on) ++togglesOn;
-        }
-    }
-    if (firstTab < 0) return;
-
-    int pageGroup = -1;
-    moreGroupTabs(nullptr, 0, &pageGroup);
-    const bool selected = (m_activeTab == TAB_MORE && pageGroup == groupRow)
-                       || groupRowOf(m_activeTab) == groupRow;
-
-    // Band first, like a tab row's (quads draw in push order): the selected fill,
-    // else the hover band when the region this row is about to push is hovered.
-    if (selected) {
-        addButtonQuad(tabStartX, tabStartY, tabWidth, dim.lineHeightNormal,
-                      PluginUtils::applyOpacity(cc.getAccent(), 128.0f / 255.0f),
-                      /*opaque=*/true, ButtonFill::State);
-    } else if (m_hoveredRegionIndex >= 0 &&
-               static_cast<size_t>(m_hoveredRegionIndex) == m_clickRegions.size()) {
-        addRowHighlight(plan.rowBandX(col), tabStartY, plan.rowBandW(col), dim.lineHeightNormal,
-                        PluginUtils::applyOpacity(cc.getAccent(), ROW_HOVER_ALPHA));
-    }
-
-    const unsigned long color = selected ? cc.getPrimary() : cc.getAccent();
-    drawTabIcon(tabStartX, tabStartY, "hud-more", color, dim, checkboxWidth);
-
-    const float labelX = tabStartX + checkboxWidth;
-    const float labelW = tabWidth - checkboxWidth;
-
-    ClickRegion region;
-    region.x = tabStartX;
-    region.y = tabStartY;
-    region.width = tabWidth;
-    region.height = dim.lineHeightNormal;
-    region.type = ClickRegion::TAB;
-    region.targetPointer = std::monostate{};
-    region.flagBit = GROUP_HEADER;
-    region.isRequired = false;
-    region.targetHud = nullptr;
-    region.tabIndex = firstTab;
-    region.tooltipId = "more";
-    m_clickRegions.push_back(region);
-
-    addString(I18n::tr(s_tabRegistry[groupRow].name), labelX, tabStartY, Justify::LEFT,
-              Fonts::getNormal(), color, dim.fontSize);
-
-    // Right edge, Small and MUTED, in the slot and centring of a tab row's badge:
-    // how many of the group's toggles are on. The slot never carries "New" -- a
-    // tab with news sits above More instead (see the registry).
-    if (toggles > 1) {   // "0/1" over one toggle says less than the icon would
-        char count[8];
-        snprintf(count, sizeof(count), "%d/%d", togglesOn, toggles);
-        addString(count, labelX + labelW, tabStartY + labelRowYOffset(dim), Justify::RIGHT,
-                  Fonts::getStrong(), selected ? cc.getPrimary() : cc.getMuted(), dim.fontSizeSmall);
-    }
-
-    tabStartY += dim.lineHeightNormal;
-}
-
-// What the More page lists: the group its row opened, else the last group (a
-// restored "More" tab has no row to say which). Writes up to `cap` of the group's
-// available tab ids to `tabs` (may be null) and the group's row to *groupRow;
-// returns how many there are.
-int SettingsHud::moreGroupTabs(int* tabs, int cap, int* groupRow) const {
-    const int registrySize = static_cast<int>(std::size(s_tabRegistry));
-    int group = m_moreGroupRow;
-    if (group < 0) {
-        for (int r = 0; r < registrySize; ++r) {
-            if (s_tabRegistry[r].tabId == TAB_GROUP) group = r;
-        }
-    }
-    if (groupRow) *groupRow = group;
-    int count = 0;
-    for (int r = group + 1; group >= 0 && r < registrySize && s_tabRegistry[r].tabId >= 0; ++r) {
-        const TabDescriptor& row = s_tabRegistry[r];
-        if (row.hidden || !isTabAvailable(row.tabId)) continue;
-        if (tabs && count < cap) tabs[count] = row.tabId;
-        ++count;
-    }
-    return count;
+// A status tag on a sidebar row ("New", "Update", "Beta") costs one Small-size
+// space and its own letters at the Small size, right-aligned on the row's label
+// edge (the tag comment in buildTabRow). The label cells are the sidebar less
+// the icon column, and on a Session row less the scrollbar's cell too
+// (buildSessionList) -- counted as taken even on a screen tall enough not to
+// need the bar, so whether a tab tags does not depend on the screen. MEASURED,
+// not listed: a translation is free to use its tab's whole i18n limit, and a
+// name with no room for its tag falls back instead of drawing as one word with it.
+bool SettingsHud::sidebarRowFitsTag(int tabId, const char* tag) {
+    const TabDescriptor* row = findTabDescriptor(tabId);
+    if (!row || !row->name || !tag) return false;
+    const TabDescriptor* session = findTabDescriptor(TAB_SECTION_PROFILE);
+    const LayoutMetrics& lm = LayoutConfig::getInstance().defaults();
+    const int labelCells = lm.settingsSidebarWidth - SIDEBAR_ICON_CHARS - (session && row > session ? 1 : 0);
+    const float tagCells = static_cast<float>(strlen(tag) + 1) * lm.fontSizeS;
+    return static_cast<float>(strlen(I18n::tr(row->name))) + tagCells
+        <= static_cast<float>(labelCells) + 1e-4f;
 }
 
 // ==========================================================================
 // The vertical tab bar. Split out of rebuildRenderData: the loop reads only the
 // X origin, the plan and its sidebar column, the tab and checkbox widths, and
-// the scaled dimensions from the enclosing scope. tabStartY is
-// advanced locally and deliberately NOT returned: the
-// content column starts at the panel cursor, not below the tabs, so the final
-// value has no reader.
+// the scaled dimensions from the enclosing scope.
+//
+// TWO CARDS, Global and Session. Global lists its tabs flat; Session's are ONE
+// SCROLLING LIST under the profile picker, the same ScrollView every content
+// list scrolls with (beginScroll .. endScroll, through a layout context of its
+// own), filling its card to the footer (planSettingsPanel). When the list has
+// somewhere to go its rows end a cell short and the bar takes that cell: there
+// is no padding beside the sidebar to put it in, as the content lists do.
+// The list shows the open tab's row whenever the open tab changes (a Find
+// landing, the menu opening on news), and otherwise stays where it was put.
 //
 // Region emission ORDER is behaviour here -- clicks are hit-tested in order -- and
 // is pinned by tests/integration/tests/settings_layout_test.cpp's golden.
-// NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
+// ==========================================================================
 void SettingsHud::buildTabBar(const ScaledDimensions& dim, const PanelPlan& plan,
                               const PanelBox::ColumnGeom& col, float tabStartX,
                               float tabWidth, float checkboxWidth) {
-    // ONE SECTION PER GROUP, at the engine's own origin for it. Every group marker
-    // below jumps the cursor to the next section's top instead of advancing by a
-    // seam it computes -- the seam between two groups is the same one between any
-    // two sibling cards, and it is the engine's to spend. The cards themselves are
-    // drawn by addPlanBackground before any of this runs, so nothing here opens or
-    // closes one.
-    size_t group = 0;
-    float tabStartY = plan.colContentY(col, 0);
-    // Visual tab order comes straight from the descriptor registry (rows are in
-    // display order; negative TAB_SECTION_* rows are the section headers).
-    int curGroupRow = -1;   // the TAB_GROUP row owning the rows being walked; -1 = none
+    // ONE SECTION PER CARD, at the engine's own origin for it: a section marker
+    // jumps the cursor to the next section's top instead of advancing by a seam
+    // it computes -- the seam between two cards is the same one between any
+    // sibling cards, so it is the engine's to place.
+    size_t section = 0;
+    float y = plan.colContentY(col, 0);
     const int registrySize = static_cast<int>(std::size(s_tabRegistry));
     for (int rowIdx = 0; rowIdx < registrySize; ++rowIdx) {
         const TabDescriptor& tabRow = s_tabRegistry[rowIdx];
         const int i = tabRow.tabId;
-
-        if (i == TAB_GROUP) {
-            curGroupRow = rowIdx;
-            buildMoreRow(dim, plan, col, rowIdx, tabStartX, tabStartY, tabWidth, checkboxWidth);
-            continue;
-        }
-        if (i == TAB_SECTION_GLOBAL || i == TAB_SECTION_PROFILE) curGroupRow = -1;
-        // A group's tabs draw nothing here; its More page lists them.
-        if (i >= 0 && curGroupRow >= 0) continue;
-
-        // Skip game-gated tabs whose backing HUD isn't registered on this build (Records on
-        // GP Bikes, FMX on karts, Friends on non-Steam). Section headers are negative ids and
-        // fall through to their own handling below. Single source of truth: isTabAvailable().
-        // A HIDDEN tab draws no row: About is reached from the footer, not the list.
-        // Checked before availability because the two say different things -- hidden
-        // is "not in this column", available is "selectable at all", and About is
-        // both hidden and available.
-        if (tabRow.hidden) continue;
-        if (i >= 0 && !isTabAvailable(i)) {
-            continue;
-        }
-
-        // Section headers (bold, primary color, not clickable).
-
         if (i == TAB_SECTION_GLOBAL) {
-            // TWO GROUPS, Global and Profile: the element tabs ARE per-profile, so
-            // listing them under the profile cycler says what they are, and a third
-            // group would cost a card and a seam. Every caption row counts: the
-            // sidebar is the panel's binding height under theme_geometry_test's
-            // fits-the-screen contract.
-            tabStartY = plan.colContentY(col, group++);
-            addString(TR("Global"), tabStartX, tabStartY, Justify::LEFT,
+            // TWO CARDS, Global and Session: the element tabs ARE per-profile, so
+            // listing them under the profile picker says what they are, and a
+            // third card would cost a card and a seam.
+            y = plan.colContentY(col, section++);
+            addString(TR("Global"), tabStartX, y, Justify::LEFT,
                 Fonts::getStrong(), ColorConfig::getInstance().getPrimary(), dim.fontSize);
-            tabStartY += dim.lineHeightNormal;
+            y += dim.lineHeightNormal;
             continue;
         }
         if (i == TAB_SECTION_PROFILE) {
-            tabStartY = plan.colContentY(col, group++);
-            addString(TR("Profile"), tabStartX, tabStartY, Justify::LEFT,
+            const size_t card = section;
+            y = plan.colContentY(col, section++);
+            addString(TR("Session profiles"), tabStartX, y, Justify::LEFT,
                 Fonts::getStrong(), ColorConfig::getInstance().getPrimary(), dim.fontSize);
-            tabStartY += dim.lineHeightNormal;
-
-            // Profile cycle control: < Practice >
-            float charWidth = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
-            ProfileType activeProfile = ProfileManager::getInstance().getActiveProfile();
-            const char* profileName = I18n::tr(ProfileManager::getProfileName(activeProfile));
-
-            float currentX = tabStartX;
-
-            // Left arrow "<" with click region (cycles to previous profile)
-            addString("<", currentX, tabStartY, Justify::LEFT,
-                Fonts::getNormal(), ColorConfig::getInstance().getAccent(), dim.fontSize);
-            m_clickRegions.push_back(ClickRegion(
-                currentX, tabStartY, charWidth * 2, dim.lineHeightNormal,
-                ClickRegion::PROFILE_CYCLE_DOWN, nullptr
-            ));
-            currentX += charWidth * 2;
-
-            // Profile name (not clickable)
-            char profileLabel[12];
-            snprintf(profileLabel, sizeof(profileLabel), "%-8s", profileName);
-            addString(profileLabel, currentX, tabStartY, Justify::LEFT,
-                Fonts::getNormal(), ColorConfig::getInstance().getPrimary(), dim.fontSize);
-            currentX += charWidth * 8;
-
-            // Right arrow with click region (cycles to next profile)
-            addString(">", currentX + charWidth, tabStartY, Justify::LEFT,
-                Fonts::getNormal(), ColorConfig::getInstance().getAccent(), dim.fontSize);
-            m_clickRegions.push_back(ClickRegion(
-                currentX, tabStartY, charWidth * 2, dim.lineHeightNormal,
-                ClickRegion::PROFILE_CYCLE_UP, nullptr
-            ));
-
-            tabStartY += dim.lineHeightNormal;
-            continue;
+            y += dim.lineHeightNormal;
+            buildProfilePicker(dim, tabStartX, y);
+            y += dim.lineHeightNormal;
+            buildSessionList(dim, plan, col, card, rowIdx + 1, tabStartX, y, tabWidth, checkboxWidth);
+            return;   // the Session card is the column's last
         }
+        // A HIDDEN tab draws no row (About is reached from the footer), and a
+        // game-gated one whose HUD is not on this build is not listed at all
+        // (Records on GP Bikes, FMX on karts, Friends off Steam). Hidden is "not
+        // in this column", available "selectable at all"; About is both.
+        if (i < 0 || tabRow.hidden || !isTabAvailable(i)) continue;
+        buildTabRow(dim, plan, col, tabRow, tabStartX, y, tabWidth, /*trim=*/0.0f, checkboxWidth);
+        y += dim.lineHeightNormal;
+    }
+}
 
-        bool isActive = (i == m_activeTab);
+// The Session card's tabs, from registry row `firstRow` on, as one scrolling list
+// from `top` to the bottom of the column's section `card` (which planSettingsPanel
+// grew to the footer).
+void SettingsHud::buildSessionList(const ScaledDimensions& dim, const PanelPlan& plan,
+                                   const PanelBox::ColumnGeom& col, size_t card, int firstRow,
+                                   float x, float top, float tabWidth, float checkboxWidth) {
+    const int registrySize = static_cast<int>(std::size(s_tabRegistry));
+    int rows = 0;
+    for (int r = firstRow; r < registrySize && s_tabRegistry[r].tabId >= 0; ++r) {
+        if (!s_tabRegistry[r].hidden && isTabAvailable(s_tabRegistry[r].tabId)) ++rows;
+    }
+    const float bottom = card < col.sections.size()
+        ? plan.colContentY(col, card) + plan.H(col.sections[card].h) : top;
+    const float viewLines = std::max(0.0f, (bottom - top) / dim.lineHeightNormal);
+    // The bar's cell, only when there is somewhere to go: known before a row is
+    // drawn, so the rows never change width from one build to the next.
+    const float trim = static_cast<float>(rows) > viewLines + ScrollView::EPS
+        ? PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize) : 0.0f;
+    const float rowW = tabWidth - trim;
 
-        // Get the HUD for this tab (nullptr for master-toggle/section tabs)
-        BaseHud* tabHud = tabRow.hud ? tabRow.hud(*this) : nullptr;
+    // The list's own context: rows from x, `rowW` wide, with the bar centred in
+    // the cell beyond them (endScroll puts it between the rows' right edge and
+    // planPanelRightX).
+    SettingsLayoutContext list(this, dim, x, x, x, x, rowW, x + rowW, top);
+    list.planCardLeftX = x;
+    list.planPanelRightX = x + tabWidth;
+    list.beginScroll(ScrollView::SIDEBAR, viewLines);
+    const bool reveal = m_sidebarRevealedTab != m_activeTab;
+    for (int r = firstRow; r < registrySize && s_tabRegistry[r].tabId >= 0; ++r) {
+        const TabDescriptor& tabRow = s_tabRegistry[r];
+        if (tabRow.hidden || !isTabAvailable(tabRow.tabId)) continue;
+        if (reveal && tabRow.tabId == m_activeTab) list.scrollIntoView(1.0f);
+        if (!list.scrollRow(1.0f)) continue;   // outside the view: skipped, cursor advanced
+        buildTabRow(dim, plan, col, tabRow, x, list.currentY, tabWidth, trim, checkboxWidth);
+        list.currentY += dim.lineHeightNormal;
+    }
+    list.endScroll();
+    m_sidebarRevealedTab = m_activeTab;
+}
 
-        bool isHudEnabled = true;  // tabs without a toggle (General...) read as enabled
-        const bool rowHasCheckbox = tabToggleState(i, tabHud, &isHudEnabled);
+// The profile picker under the Session caption.
+void SettingsHud::buildProfilePicker(const ScaledDimensions& dim, float x, float y) {
+    // The profile picker: a dropdown of the four, as every choice is.
+    // Its box starts at the column's left edge and holds an 8-cell name
+    // (the i18n limit on the profile names).
+    constexpr int PROFILE_NAME_CHARS = 8;
+    const float charWidth = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
+    CycleControl profiles;
+    profiles.count = static_cast<int>(ProfileType::COUNT);
+    profiles.get = []() { return static_cast<int>(ProfileManager::getInstance().getActiveProfile()); };
+    profiles.set = [](int p) {
+        SettingsManager::getInstance().switchProfile(HudManager::getInstance(), static_cast<ProfileType>(p));
+    };
+    profiles.nameOf = [](int p) {
+        return std::string(I18n::tr(ProfileManager::getProfileName(static_cast<ProfileType>(p))));
+    };
+    const int cycleIndex = static_cast<int>(m_cycleControls.size());
+    m_cycleControls.push_back(std::move(profiles));
+    const float textX = x + charWidth * 0.3f;   // the box takes 0.3 cells of air before its text
+    const float fieldW = charWidth * (PROFILE_NAME_CHARS + SettingsLayoutContext::FIELD_EXTRA_CHARS);
+    const bool open = m_dropdown.open == cycleIndex && m_dropdown.tab == m_activeTab;
+    DropdownList::drawBox(*this, textX, y, fieldW, dim.lineHeightNormal, dim.fontSize,
+                          true, open, DropdownList::globalStyle());
+    addString(I18n::tr(ProfileManager::getProfileName(ProfileManager::getInstance().getActiveProfile())),
+              textX, y, Justify::LEFT, Fonts::getNormal(),
+              ColorConfig::getInstance().getPrimary(), dim.fontSize);
+    ClickRegion box(x, y, fieldW + charWidth * 0.3f, dim.lineHeightNormal,
+                    ClickRegion::DROPDOWN);
+    box.cycleIndex = cycleIndex;
+    m_clickRegions.push_back(box);
+    if (open) {
+        m_dropdown.anchored = true;
+        m_dropdown.x = x;
+        m_dropdown.y = y;
+        m_dropdown.w = fieldW + charWidth * 0.3f;
+        m_dropdown.textX = textX;
+        m_dropdown.rowH = dim.lineHeightNormal;
+        m_dropdown.fontSize = dim.fontSize;
+    }
 
-        // Tab color: PRIMARY if active, ACCENT if inactive
-        unsigned long tabColor = isActive ? ColorConfig::getInstance().getPrimary() : ColorConfig::getInstance().getAccent();
+}
 
-        float currentTabX = tabStartX;
+// NOLINTNEXTLINE(readability-function-size): moved whole out of buildTabBar, which predated the 250-line cap
+void SettingsHud::buildTabRow(const ScaledDimensions& dim, const PanelPlan& plan,
+                              const PanelBox::ColumnGeom& col, const TabDescriptor& tabRow,
+                              float x, float y, float tabWidth, float trim, float checkboxWidth) {
+    const int i = tabRow.tabId;
+    const float rowW = tabWidth - trim;
+    const float bandW = plan.rowBandW(col) - trim;
+    bool isActive = (i == m_activeTab);
 
-        // THE ROW'S BAND, EMITTED FIRST. Quads draw in push order, so a band pushed
-        // after the row's identity icon paints over it and the selected tab looks
-        // like it has none (the label survives only because it is pushed later
-        // still). That reads as a colour clash, but nothing about the colours is
-        // wrong.
-        //
-        // The hover test needs the index the TAB region will get, which is one past
-        // the checkbox region the branches below may push -- hence the prediction
-        // rather than a captured index. Click order: regions are pushed
-        // checkbox-then-tab, which is what makes a click on the box toggle rather
-        // than select (pinned by settings_layout_test's region golden).
-        const size_t tabRegionIndex = m_clickRegions.size() + (rowHasCheckbox ? 1u : 0u);
-        {
-            // The highlight spans the tab COLUMN, not the label: full row width,
-            // identity icon included, the same for every tab whatever its label length.
-            // Starting right of the icon would leave the icon outside the highlight
-            // meant to select its row; ending at the label would make the inset from
-            // the group card's right edge vary with the label while the left inset
-            // stays fixed -- uneven left/right margins in the tab menu.
-            if (isActive) {
-                // Themed button shape when the theme provides one; the plain solid
-                // quad otherwise. The COLOUR is passed through either way -- it
-                // carries state (unsaved / disabled / hovered), not decoration.
-                // ButtonFill::State: this is the SELECTED ROW of the tab list, not a
-                // control, so it keeps the accent fill rather than taking the neutral
-                // surface an unthemed button gets. A selection has to read at a
-                // glance; a button has a label to carry its meaning.
-                addButtonQuad(tabStartX, tabStartY, tabWidth, dim.lineHeightNormal,
-                              PluginUtils::applyOpacity(ColorConfig::getInstance().getAccent(),
-                                                        128.0f / 255.0f),
-                              /*opaque=*/true, ButtonFill::State);
-            } else if (m_hoveredRegionIndex >= 0 &&
-                       static_cast<size_t>(m_hoveredRegionIndex) == tabRegionIndex) {
-                // The same band every row highlight spans (plan.rowBandX/W), taken
-                // from THIS column's box -- the sidebar and the content column
-                // opposite it answer the same way.
-                addRowHighlight(plan.rowBandX(col), tabStartY, plan.rowBandW(col),
-                                dim.lineHeightNormal,
-                                PluginUtils::applyOpacity(ColorConfig::getInstance().getAccent(),
-                                                          ROW_HOVER_ALPHA));
-            } else if (WhatsNew::tabHighlightsRow(i)) {
-                // A tab with news but no room for the "New" tag gets the what's-new
-                // ROW band instead (addWhatsNewRowBands): same colour, same alpha,
-                // same span as the hover band that replaces it -- and hovering is
-                // what dismisses it (dismissMarkedTab).
-                addRowHighlight(plan.rowBandX(col), tabStartY, plan.rowBandW(col),
-                                dim.lineHeightNormal,
-                                PluginUtils::applyOpacity(ColorConfig::getInstance().getPositive(),
-                                                          ROW_HOVER_ALPHA));
-            }
+    // Get the HUD for this tab (nullptr for master-toggle/section tabs)
+    BaseHud* tabHud = tabRow.hud ? tabRow.hud(*this) : nullptr;
+
+    bool isHudEnabled = true;  // tabs without a toggle (General...) read as enabled
+    const bool rowHasCheckbox = tabToggleState(i, tabHud, &isHudEnabled);
+
+    // Tab color: PRIMARY if active, ACCENT if inactive
+    unsigned long tabColor = isActive ? ColorConfig::getInstance().getPrimary() : ColorConfig::getInstance().getAccent();
+
+    float currentTabX = x;
+
+    // A STATUS TAG ON THE ROW'S RIGHT EDGE -- "Beta", or "New" for a tab carrying an
+    // undismissed what's-new marker (see settings/whats_new.h). A tab's own
+    // badge wins: the Spotter is both new and beta, and "Spotter Beta New"
+    // says less than either alone.
+    // THREE SOURCES, in precedence order, and each says a different thing:
+    //   the tab's OWN badge ("Beta") -- a standing caveat, so it outranks news;
+    //   "Update"  -- a release is waiting on this tab (UpdateChecker);
+    //   "New"     -- an undismissed what's-new marker (settings/whats_new.h).
+    // One slot, so a tab that qualifies for two shows the more important: the
+    // Spotter is both new and beta, and "Spotter Beta New" says less than either.
+    const char* badge = tabRow.badge ? I18n::tr(tabRow.badge) : nullptr;
+    bool badgeIsNews = false;
+    if (!badge && i == TAB_UPDATES &&
+        UpdateChecker::getInstance().shouldShowUpdateTag()) {
+        badge = TR("Update");
+        badgeIsNews = true;
+    }
+    if (!badge && WhatsNew::tabHasLive(i)) { badge = TR("New"); badgeIsNews = true; }
+    // A tag that does not fit beside the name, as translated, is not drawn
+    // (sidebarRowFitsTag); news then bands the row instead, as a "New" with no
+    // room does (WhatsNew::tabHighlightsRow). A caveat ("Beta") has its own text
+    // on the tab, so it needs no stand-in.
+    const bool newsBandsRow = WhatsNew::tabHighlightsRow(i)
+        || (badge && badgeIsNews && !sidebarRowFitsTag(i, badge));
+    if (badge && !sidebarRowFitsTag(i, badge)) badge = nullptr;
+
+    // THE ROW'S BAND, EMITTED FIRST. Quads draw in push order, so a band pushed
+    // after the row's identity icon paints over it and the selected tab looks
+    // like it has none (the label survives only because it is pushed later
+    // still). That reads as a colour clash, but nothing about the colours is
+    // wrong.
+    //
+    // The hover test needs the index the TAB region will get, which is one past
+    // the checkbox region the branches below may push -- hence the prediction
+    // rather than a captured index. Click order: regions are pushed
+    // checkbox-then-tab, which is what makes a click on the box toggle rather
+    // than select (pinned by settings_layout_test's region golden).
+    const size_t tabRegionIndex = m_clickRegions.size() + (rowHasCheckbox ? 1u : 0u);
+    {
+        // The highlight spans the tab COLUMN, not the label: full row width,
+        // identity icon included, the same for every tab whatever its label length.
+        // Starting right of the icon would leave the icon outside the highlight
+        // meant to select its row; ending at the label would make the inset from
+        // the group card's right edge vary with the label while the left inset
+        // stays fixed -- uneven left/right margins in the tab menu.
+        if (isActive) {
+            // Themed button shape when the theme provides one; the plain solid
+            // quad otherwise. The COLOUR is passed through either way -- it
+            // carries state (unsaved / disabled / hovered), not decoration.
+            // ButtonFill::State: this is the SELECTED ROW of the tab list, not a
+            // control, so it keeps the accent fill rather than taking the neutral
+            // surface an unthemed button gets. A selection has to read at a
+            // glance; a button has a label to carry its meaning.
+            addButtonQuad(x, y, rowW, dim.lineHeightNormal,
+                          PluginUtils::applyOpacity(ColorConfig::getInstance().getAccent(),
+                                                    128.0f / 255.0f),
+                          /*opaque=*/true, ButtonFill::State);
+        } else if (m_hoveredRegionIndex >= 0 &&
+                   static_cast<size_t>(m_hoveredRegionIndex) == tabRegionIndex) {
+            // The same band every row highlight spans (plan.rowBandX/W), taken
+            // from THIS column's box -- the sidebar and the content column
+            // opposite it answer the same way.
+            addRowHighlight(plan.rowBandX(col), y, bandW,
+                            dim.lineHeightNormal,
+                            PluginUtils::applyOpacity(ColorConfig::getInstance().getAccent(),
+                                                      ROW_HOVER_ALPHA));
+        } else if (newsBandsRow) {
+            // A tab with news but no room for its tag gets the what's-new
+            // ROW band instead (addWhatsNewRowBands): same colour, same alpha,
+            // same span as the hover band that replaces it -- and hovering is
+            // what dismisses it (dismissMarkedTab).
+            addRowHighlight(plan.rowBandX(col), y, bandW,
+                            dim.lineHeightNormal,
+                            PluginUtils::applyOpacity(ColorConfig::getInstance().getPositive(),
+                                                      ROW_HOVER_ALPHA));
         }
+    }
 
-        // The row's toggle, when it has one: its icon IS the checkbox (tabToggleRegion
-        // names the region); otherwise the identity icon in the label's colour.
-        const char* iconName = tabIconName(i, tabHud);
-        if (rowHasCheckbox) {
-            m_clickRegions.push_back(tabToggleRegion(i, tabHud, currentTabX, tabStartY,
-                                                     checkboxWidth, dim.lineHeightNormal));
-            drawTabToggle(i, currentTabX, tabStartY, iconName, isHudEnabled, isActive, dim, checkboxWidth);
-        } else {
-            // Non-toggleable section tabs: the identity icon takes the SAME colour rule
-            // as the label beside it -- PRIMARY on the active row, ACCENT elsewhere.
-            //
-            // The active row's band is accent, so an icon pinned to ACCENT is accent on
-            // accent on the selected row and simply disappears while its label stays
-            // readable. One rule for the pair, so the band's colour cannot swallow
-            // half of it.
-            drawTabIcon(currentTabX, tabStartY, iconName ? iconName : "", tabColor, dim, checkboxWidth);
-        }
-        currentTabX += checkboxWidth;
-
-        // Tab click region (for selecting the tab)
-        float tabLabelWidth = tabWidth - checkboxWidth;
-        // (tabRegionIndex was predicted above, before the band was emitted.)
-        assert(tabRegionIndex == m_clickRegions.size());
-
-        // Tab ID for description lookup (lowercase). Table-driven, so a tab cannot
-        // be missing from a hand-maintained chain and show another's description.
-        const char* tabId = tabRow.tooltipId ? tabRow.tooltipId : "general";
-
-        ClickRegion tabRegion;
-        tabRegion.x = currentTabX;
-        tabRegion.y = tabStartY;
-        tabRegion.width = tabLabelWidth;
-        tabRegion.height = dim.lineHeightNormal;
-        tabRegion.type = ClickRegion::TAB;
-        tabRegion.targetPointer = std::monostate{};
-        tabRegion.flagBit = 0;
-        tabRegion.isRequired = false;
-        tabRegion.targetHud = nullptr;
-        tabRegion.tabIndex = i;
-        tabRegion.tooltipId = tabId;  // Show tab description on hover
-        m_clickRegions.push_back(tabRegion);
-
-        // Label stays at its original position (the highlight leads it, above).
-        const char* label = getTabLabel(i);
-        addString(label, currentTabX, tabStartY, Justify::LEFT, Fonts::getNormal(), tabColor, dim.fontSize);
-
-        // A STATUS TAG ON THE ROW'S RIGHT EDGE -- "Beta", or "New" for a tab carrying an
-        // undismissed what's-new marker (see settings/whats_new.h). A tab's own
-        // badge wins: the Spotter is both new and beta, and "Spotter Beta New"
-        // says less than either alone.
-        // THREE SOURCES, in precedence order, and each says a different thing:
-        //   the tab's OWN badge ("Beta") -- a standing caveat, so it outranks news;
-        //   "Update"  -- a release is waiting on this tab (UpdateChecker);
-        //   "New"     -- an undismissed what's-new marker (settings/whats_new.h).
-        // One slot, so a tab that qualifies for two shows the more important: the
-        // Spotter is both new and beta, and "Spotter Beta New" says less than either.
-        const char* badge = tabRow.badge ? I18n::tr(tabRow.badge) : nullptr;
-        bool badgeIsNews = false;
-        if (!badge && i == TAB_UPDATES &&
-            UpdateChecker::getInstance().shouldShowUpdateTag()) {
-            badge = TR("Update");
-            badgeIsNews = true;
-        }
-        if (!badge && WhatsNew::tabHasLive(i)) { badge = TR("New"); badgeIsNews = true; }
-
-        // The tag draws in the SMALL size, so it reads as a note about the tab rather
-        // than part of its name.
+    // The row's toggle, when it has one: a tick box in the icon's place
+    // (tabToggleControl is the switch); otherwise the identity icon in the
+    // label's colour.
+    const char* iconName = tabIconName(i, tabHud);
+    if (rowHasCheckbox) {
+        m_clickRegions.push_back(toggleRegion(tabToggleControl(i, tabHud), currentTabX, y,
+                                              checkboxWidth, dim.lineHeightNormal));
+        if (tabHud) m_clickRegions.back().tooltipId = "common.visible";
+        drawTabToggle(i, currentTabX, y, isHudEnabled, isActive, dim, checkboxWidth);
+    } else {
+        // Non-toggleable section tabs: the identity icon takes the SAME colour rule
+        // as the label beside it -- PRIMARY on the active row, ACCENT elsewhere.
         //
-        // TWO COLOURS, because the two tags say opposite things. "Beta" is a caveat --
-        // WARNING, the slot the tab's own body text uses for the same caveat. "New" is
-        // an invitation to go and look -- POSITIVE. One colour for both would make a
-        // finished feature announce itself in the colour this plugin uses everywhere
-        // else for "careful", and leave the actual caveat with nothing to distinguish
-        // it. The row bands below take the same POSITIVE for the same reason.
-        //
-        // Not folded into the label string, for two reasons. getTabName() is the
-        // PERSISTED name ([Profiles] activeTab, what setActiveTabByName matches, and
-        // what the "Reset <tab>" button reads), so badging it would strand anyone who
-        // had the tab open. And the sidebar has no room: 17 characters less the
-        // 4-character icon column leaves 13 for the label, which "Spotter (Beta)" (14)
-        // would overrun into the content column. At the small size the tag costs
-        // about three characters instead of seven, and fits.
-        //
-        // RIGHT-ALIGNED ON THE SIDEBAR'S CONTENT EDGE, not measured off the label.
-        // Measured placement puts each tag at a different x, so a column of tabs shows
-        // its tags on a ragged diagonal following the name lengths -- correct per row
-        // and wrong as a group. One edge for all of them reads as a column, and it is
-        // the same edge the content column starts after.
-        //
-        // "Update" is the longest badge (6 chars = 4.5 cells at fontSizeS) but sits on
-        // "Updates" (7), for 11.5 of the 13 -- roomier than the pair below.
-        //
-        // The tightest pair is Appearance + "New": the label area is
-        // settingsSidebarWidth minus the 4-character icon column, so 13 cells at the
-        // shipped 17; "Appearance" is 10 and a Small "New" costs 3 x fontSizeS =
-        // 2.25, leaving 0.75 of a cell between them -- exactly one small-font space.
-        // The 17 EXISTS FOR THIS PAIR: at 16 it is 12 cells against 12.25 asked, the
-        // tag starts where the label's last glyph ends, and the row reads
-        // "AppearanceNew". See the comment on settingsSidebarWidth, which owns the
-        // sum. Adding a badge to a tab with a longer name means redoing it, which
-        // nothing automates -- a collision here is a rendering artefact, not an
-        // overflow any layout test can measure.
-        //
-        // It is also why the tag is Small rather than Normal: at full size "New"
-        // would cost 3 whole cells and collide even at 17.
-        //
-        // Vertically it takes labelRowYOffset, the same centring every Small-size label
-        // in the plugin uses to sit in a normal-height row.
-        if (badge) {
-            addString(badge, currentTabX + tabLabelWidth,
-                      tabStartY + labelRowYOffset(dim), Justify::RIGHT,
-                      Fonts::getStrong(),
-                      badgeIsNews ? ColorConfig::getInstance().getPositive()
-                                  : ColorConfig::getInstance().getWarning(),
-                      dim.fontSizeSmall);
-        }
+        // The active row's band is accent, so an icon pinned to ACCENT is accent on
+        // accent on the selected row and simply disappears while its label stays
+        // readable. One rule for the pair, so the band's colour cannot swallow
+        // half of it.
+        drawTabIcon(currentTabX, y, iconName ? iconName : "", tabColor, dim, checkboxWidth);
+    }
+    currentTabX += checkboxWidth;
 
-        tabStartY += dim.lineHeightNormal;
+    // Tab click region (for selecting the tab)
+    float tabLabelWidth = rowW - checkboxWidth;
+    // (tabRegionIndex was predicted above, before the band was emitted.)
+    assert(tabRegionIndex == m_clickRegions.size());
+
+    // Tab ID for description lookup (lowercase). Table-driven, so a tab cannot
+    // be missing from a hand-maintained chain and show another's description.
+    const char* tabId = tabRow.tooltipId ? tabRow.tooltipId : "general";
+
+    ClickRegion tabRegion;
+    tabRegion.x = currentTabX;
+    tabRegion.y = y;
+    tabRegion.width = tabLabelWidth;
+    tabRegion.height = dim.lineHeightNormal;
+    tabRegion.type = ClickRegion::TAB;
+    tabRegion.targetPointer = std::monostate{};
+    tabRegion.flagBit = 0;
+    tabRegion.targetHud = nullptr;
+    tabRegion.tabIndex = i;
+    tabRegion.tooltipId = tabId;  // Show tab description on hover
+    m_clickRegions.push_back(tabRegion);
+
+    // Label stays at its original position (the highlight leads it, above).
+    const char* label = getTabLabel(i);
+    addString(label, currentTabX, y, Justify::LEFT, Fonts::getNormal(), tabColor, dim.fontSize);
+
+    // The tag draws in the SMALL size, so it reads as a note about the tab rather
+    // than part of its name.
+    //
+    // TWO COLOURS, because the two tags say opposite things. "Beta" is a caveat --
+    // WARNING, the slot the tab's own body text uses for the same caveat. "New" is
+    // an invitation to go and look -- POSITIVE. One colour for both would make a
+    // finished feature announce itself in the colour this plugin uses everywhere
+    // else for "careful", and leave the actual caveat with nothing to distinguish
+    // it. The row bands below take the same POSITIVE for the same reason.
+    //
+    // Not folded into the label string, for two reasons. getTabName() is the
+    // PERSISTED name ([Profiles] activeTab, what setActiveTabByName matches, and
+    // what the "Reset <tab>" button reads), so badging it would strand anyone who
+    // had the tab open. And the label cells are few (settingsSidebarWidth less
+    // the icon column): at the small size a tag costs about three characters
+    // instead of seven.
+    //
+    // RIGHT-ALIGNED ON THE SIDEBAR'S CONTENT EDGE, not measured off the label.
+    // Measured placement puts each tag at a different x, so a column of tabs shows
+    // its tags on a ragged diagonal following the name lengths -- correct per row
+    // and wrong as a group. One edge for all of them reads as a column, and it is
+    // the same edge the content column starts after.
+    //
+    // WHETHER IT FITS is measured, per tab and per language (sidebarRowFitsTag,
+    // chosen above): one rule for all three tags, so no tab and no pack needs a
+    // case of its own. settingsSidebarWidth is sized so every shipped name takes
+    // its "New"; a longer name or tag in a future pack falls back on its own.
+    //
+    // It is also why the tag is Small rather than Normal: at full size "New"
+    // would cost a whole cell more.
+    //
+    // Vertically it takes labelRowYOffset, the same centring every Small-size label
+    // in the plugin uses to sit in a normal-height row.
+    if (badge) {
+        addString(badge, currentTabX + tabLabelWidth,
+                  y + labelRowYOffset(dim), Justify::RIGHT,
+                  Fonts::getStrong(),
+                  badgeIsNews ? ColorConfig::getInstance().getPositive()
+                              : ColorConfig::getInstance().getWarning(),
+                  dim.fontSizeSmall);
     }
 }
 
@@ -726,8 +628,8 @@ const char* SettingsHud::testAnyTabNameAt(int i) const {
 
 const char* SettingsHud::testTabNameAt(int i) const {
     // The tab LIST's own order and its own availability rule, so a game-gated tab
-    // is absent here for the same reason it is absent on screen. Tabs in a closed
-    // More group are listed too: they are in the list, one header click away.
+    // is absent here for the same reason it is absent on screen. Tabs scrolled out
+    // of the Session list's view are listed too: they are in the list.
     if (i < 0) return nullptr;
     for (const TabDescriptor& row : s_tabRegistry) {
         if (row.tabId < 0) continue;                 // a section header, not a tab
@@ -795,7 +697,6 @@ SettingsHud::TabMeasure SettingsHud::measureTab(int tabId, const ScaledDimension
                               contentAreaStartX, contentAreaWidth,
                               panelContentRightX, /*currentY=*/0.0f);
     desc->render(ctx);
-    addBackButton(ctx);
     out.endList = ctx.listAtEnd();
     ctx.finishSections();
     out.endY = ctx.currentY;
@@ -811,7 +712,6 @@ void SettingsHud::discardBuild() {
     m_quads.clear();
     BrappedButton::forget();
     m_clickRegions.clear();
-    m_steppedControls.clear();
     m_cycleControls.clear();
     m_sliders.clear();
     m_dropdown.firstRegion = -1;
@@ -824,42 +724,33 @@ void SettingsHud::discardBuild() {
 // is the same seam it puts between any two sibling cards, which is why none of it
 // appears here.
 //
-// The registry is walked the same way buildTabBar walks it, so a new group or a
-// game-gated tab moves both without either being told: a section marker closes the
-// running card and opens the next, a visible tab or a non-empty group header is one
-// line, and each section's caption pays for itself (see buildTabBar).
+// The registry is walked the same way buildTabBar walks it, so a game-gated tab
+// moves both without either being told: a section marker closes the running card
+// and opens the next, a listed tab is one line, and each section's caption pays
+// for itself (see buildTabBar).
 //
-// ONE ROW PER GROUP, whatever tab is open: a More group never draws its tabs here
-// (its page lists them), so the sidebar's height does not change with the tab and
-// needs no slack for a tallest state.
+// THE SESSION CARD ASKS FOR ITS LIST'S SHORTEST, not its length: the caption, the
+// picker and one step of the list (ScrollView::STEP_LINES), then planSettingsPanel
+// grows it to the footer. So the sidebar never sets the panel's height -- the
+// tallest TAB does -- and the panel does not change with the number of tabs.
 std::vector<float> SettingsHud::measureTabGroups(const ScaledDimensions& dim) const {
     std::vector<float> rows;          // per section
-    bool groupHasTab = false;         // the group being walked has a visible tab
-    int groupRow = -1;                // its TAB_GROUP row; -1 = not in a group
-    auto closeGroup = [&]() {
-        if (groupRow >= 0 && groupHasTab) rows.back() += 1.0f;   // its More row
-        groupRow = -1;
-        groupHasTab = false;
-    };
+    bool listed = false;              // in the Session card: its tabs scroll, so they ask nothing each
     const int registrySize = static_cast<int>(std::size(s_tabRegistry));
     for (int r = 0; r < registrySize; ++r) {
         const TabDescriptor& row = s_tabRegistry[r];
         if (row.tabId >= 0) {
             // Hidden tabs cost the sidebar nothing -- that is the point of them.
-            if (row.hidden || !isTabAvailable(row.tabId) || rows.empty()) continue;
-            if (groupRow >= 0) groupHasTab = true;
-            else rows.back() += 1.0f;
-            continue;
-        }
-        closeGroup();
-        if (row.tabId == TAB_GROUP) {
-            groupRow = r;
+            if (listed || row.hidden || !isTabAvailable(row.tabId) || rows.empty()) continue;
+            rows.back() += 1.0f;
             continue;
         }
         rows.push_back(1.0f);                                    // the section's caption
-        if (row.tabId == TAB_SECTION_PROFILE) rows.back() += 1.0f;  // ...and its control row
+        if (row.tabId == TAB_SECTION_PROFILE) {
+            rows.back() += 1.0f + ScrollView::STEP_LINES;        // ...its picker and its list's shortest
+            listed = true;
+        }
     }
-    closeGroup();
 
     std::vector<float> out;
     out.reserve(rows.size());
@@ -960,7 +851,6 @@ void SettingsHud::rebuildRenderData() {
     m_quads.clear();
     BrappedButton::forget();    // placed again when the title band draws the button
     m_clickRegions.clear();
-    m_steppedControls.clear();  // rebuilt in lockstep with the click regions
     m_cycleControls.clear();    // rebuilt in lockstep with the click regions
     m_sliders.clear();          // ...and so are these
     m_dropdown.anchored = false;   // set again by the open dropdown's box, if drawn
@@ -1011,9 +901,9 @@ void SettingsHud::rebuildRenderData() {
     const float startY = snapEdgeY((1.0f - backgroundHeight) / 2.0f);
 
     // The frame, the caption's band and one card per section of BOTH columns --
-    // except a footer's (addBackButton) and a list of group cards (scrollGroup):
+    // except a list of group cards' (scrollGroup):
     // that section keeps its box, drawn bare, for what sits in it to draw on.
-    const bool bareLast = groupRowOf(m_activeTab) >= 0 || HudGroupList::of(m_activeTab) != nullptr || m_activeTab == TAB_ACHIEVEMENTS || (m_activeTab == TAB_FIND && m_find.listed);
+    const bool bareLast = HudGroupList::of(m_activeTab) != nullptr || m_activeTab == TAB_ACHIEVEMENTS || (m_activeTab == TAB_FIND && m_find.listed);
     const PanelBox::SectionGeom* backSection = bareLast && !mainCol.sections.empty() ? &mainCol.sections.back() : nullptr;
     addPlanBackground(plan, startX, startY, backSection);
     // UNTHEMED SECTIONS. A theme paints a card per section; without one the
@@ -1060,7 +950,7 @@ void SettingsHud::rebuildRenderData() {
     // there is no inset for the row to give back.
     const float panelContentRightX = contentAreaStartX + contentAreaWidth;
     float currentY = plan.colContentY(mainCol, 0);
-    float checkboxWidth = PluginUtils::calculateMonospaceTextWidth(4, dim.fontSize);  // "[X] " or "    "
+    float checkboxWidth = PluginUtils::calculateMonospaceTextWidth(SIDEBAR_ICON_CHARS, dim.fontSize);
 
     // The sidebar draws into its OWN column's sections -- one per tab-list group,
     // at the origins the engine placed them.
@@ -1081,12 +971,9 @@ void SettingsHud::rebuildRenderData() {
     recordTestAnchors(plan, sideCol, mainCol, leftColumnX, controlX, layoutCtx);
 #endif
 
-    // The tab body, marked for Motion (core/motion.h): on a tab switch it fades in
-    // over the panel, sidebar and footer, which stay put.
-    m_motionPartQuadFirst = static_cast<int>(m_quads.size());
-    m_motionPartStringFirst = static_cast<int>(m_strings.size());
-    setMotionPartKey(m_activeTab);
-
+    // NOT marked for Motion: a tab switch draws the new tab at once. Faded, the
+    // tab's list cards went see-through, because the panel fill is cut away
+    // under every card (motion_test pins the switch as an instant frame).
     currentY = renderActiveTab(layoutCtx, plan, mainCol, dim, currentY);
 
     currentY += sectionSpacing;
@@ -1096,8 +983,6 @@ void SettingsHud::rebuildRenderData() {
 
     // Render description or tooltip at the reserved position (replaces each other).
     renderTooltipText(layoutCtx, dim);
-    m_motionPartQuadEnd = static_cast<int>(m_quads.size());
-    m_motionPartStringEnd = static_cast<int>(m_strings.size());
 
     // Bottom button row: [Reset <Tab>] ... [Save/Saved] [Close] ... [About]
     // (settings_hud_footer.cpp).
@@ -1240,7 +1125,7 @@ void SettingsHud::renderTooltipText(const SettingsLayoutContext& layoutCtx, cons
             }
         } else {
             // Show control tooltip (a warning one in its tone); a row named after a TAB
-            // (the More page's) shows that tab's description.
+            // shows that tab's description.
             const char* tooltipText = TooltipManager::getInstance().getControlTooltip(m_hoveredTooltipId.c_str());
             if (!tooltipText || tooltipText[0] == '\0')
                 tooltipText = TooltipManager::getInstance().getTabTooltip(m_hoveredTooltipId.c_str());
@@ -1274,7 +1159,6 @@ float SettingsHud::renderActiveTab(SettingsLayoutContext& layoutCtx, const Panel
         // Route to the extracted per-tab renderer (settings_tab_*.cpp) via the registry.
         layoutCtx.currentY = currentY;   // Sync context cursor
         tabDesc->render(layoutCtx);
-        addBackButton(layoutCtx);
         layoutCtx.finishSections();
         currentY = layoutCtx.currentY;   // Sync local cursor back
 
@@ -1304,6 +1188,7 @@ void SettingsHud::recordTestAnchors(const PanelPlan& plan, const PanelBox::Colum
     // placed against the row, and it is the row that has to stand still.
     m_testLabelX    = leftColumnX;
     m_testControlX  = controlX;
+    m_testCharWidth = PluginUtils::calculateMonospaceTextWidth(1, layoutCtx.fontSize);
     m_testRowRightX = leftColumnX + layoutCtx.rowSpanWidth();
 
     // The two card edges bounding the GUTTER, straight off the engine's boxes --

@@ -8,47 +8,6 @@
 #include "../../core/color_config.h"
 #include "../../core/plugin_constants.h"
 
-// Static member function of SettingsHud - handles click events for Timing tab
-bool SettingsHud::handleClickTabTiming(const ClickRegion& region) {
-    switch (region.type) {
-        case ClickRegion::TIMING_TIME_TOGGLE:
-            if (m_timing) {
-                m_timing->setTimeEnabled(!m_timing->isTimeEnabled());
-                setDataDirty();
-            }
-            return true;
-
-        // Show mode (Splits/Always) is a data-driven CYCLE control now -
-        // registered in renderTabTiming via ctx.addCycleControl.
-
-        // Freeze duration is a data-driven STEPPED control now - registered in
-        // renderTabTiming via ctx.addSteppedControl.
-
-        // Comparison rows (one per gap type) — merged the old primary/secondary into a flat set.
-        case ClickRegion::TIMING_GAP_PB_TOGGLE:
-            if (m_timing) { m_timing->setComparisonEnabled(GAP_TO_PB, !m_timing->isComparisonEnabled(GAP_TO_PB)); setDataDirty(); }
-            return true;
-        case ClickRegion::TIMING_GAP_ALLTIME_TOGGLE:
-            if (m_timing) { m_timing->setComparisonEnabled(GAP_TO_ALLTIME, !m_timing->isComparisonEnabled(GAP_TO_ALLTIME)); setDataDirty(); }
-            return true;
-        case ClickRegion::TIMING_GAP_IDEAL_TOGGLE:
-            if (m_timing) { m_timing->setComparisonEnabled(GAP_TO_IDEAL, !m_timing->isComparisonEnabled(GAP_TO_IDEAL)); setDataDirty(); }
-            return true;
-        case ClickRegion::TIMING_GAP_OVERALL_TOGGLE:
-            if (m_timing) { m_timing->setComparisonEnabled(GAP_TO_OVERALL, !m_timing->isComparisonEnabled(GAP_TO_OVERALL)); setDataDirty(); }
-            return true;
-        case ClickRegion::TIMING_GAP_LASTLAP_TOGGLE:
-            if (m_timing) { m_timing->setComparisonEnabled(GAP_TO_LASTLAP, !m_timing->isComparisonEnabled(GAP_TO_LASTLAP)); setDataDirty(); }
-            return true;
-        case ClickRegion::TIMING_GAP_RECORD_TOGGLE:
-            if (m_timing) { m_timing->setComparisonEnabled(GAP_TO_RECORD, !m_timing->isComparisonEnabled(GAP_TO_RECORD)); setDataDirty(); }
-            return true;
-
-        default:
-            return false;
-    }
-}
-
 // Static member function of SettingsHud - inherits friend access to TimingHud
 BaseHud* SettingsHud::renderTabTiming(SettingsLayoutContext& ctx) {
     TimingHud* hud = ctx.parent->getTimingHud();
@@ -62,6 +21,9 @@ BaseHud* SettingsHud::renderTabTiming(SettingsLayoutContext& ctx) {
     // === LAYOUT SECTION ===
     ctx.addSectionHeading(TR("Layout"));
 
+    // Big time row toggle
+    ctx.addToggleControl(TR("Time"), SettingsHud::CycleControl::onOff(hud, &TimingHud::isTimeEnabled, &TimingHud::setTimeEnabled, hud), true, "timing.time");
+
     // Show mode: Splits (only after crossing splits) or Always
     const char* showValue = (hud->m_displayMode == ColumnMode::ALWAYS) ? TR("Always") : TR("At splits");
     // Two-state cycle over {SPLITS, ALWAYS}: ColumnMode also has OFF, which
@@ -73,6 +35,7 @@ BaseHud* SettingsHud::renderTabTiming(SettingsLayoutContext& ctx) {
         showCycle.set = [hud](int v) { hud->m_displayMode = v ? ColumnMode::ALWAYS : ColumnMode::SPLITS; };
         showCycle.count = 2;
         showCycle.dirtyHud = hud;
+        showCycle.nameOf = [](int i) { return std::string(i == 1 ? TR("Always") : TR("At splits")); };
         ctx.addCycleControl(TR("Show mode"), showValue, showCycle,
             hud, true, false, "timing.show");
     }
@@ -88,14 +51,10 @@ BaseHud* SettingsHud::renderTabTiming(SettingsLayoutContext& ctx) {
         targetCycle.set = [hud](int v) { hud->m_fullLapTarget = (v != 0); };
         targetCycle.count = 2;
         targetCycle.dirtyHud = hud;
+        targetCycle.nameOf = [](int i) { return std::string(i == 1 ? TR("Full lap") : TR("Splits")); };
         ctx.addCycleControl(TR("Target"), hud->m_fullLapTarget ? TR("Full lap") : TR("Splits"), targetCycle,
             hud, true, false, "timing.target");
     }
-
-    // Big time row toggle
-    ctx.addToggleControl(TR("Time"), hud->isTimeEnabled(),
-        SettingsHud::ClickRegion::TIMING_TIME_TOGGLE, hud, nullptr, 0, true,
-        "timing.time");
 
     // Gap: the Gap Bar's gap without the bar, large under the time, against a reference of its own
     // choosing (Off, then the same list the Gap Bar's Gap reference offers).
@@ -105,19 +64,17 @@ BaseHud* SettingsHud::renderTabTiming(SettingsLayoutContext& ctx) {
     // === COMPARISONS SECTION ===
     // Each enabled comparison is one row (name + value). No primary/secondary distinction.
     ctx.addSectionHeading(TR("Comparisons"));
-    ctx.beginColumns(2, 6);
-    ctx.addToggleControl(TR("Session PB"), hud->isComparisonEnabled(GAP_TO_PB),
-        SettingsHud::ClickRegion::TIMING_GAP_PB_TOGGLE, hud, nullptr, 0, true, "timing.gap_pb");
-    ctx.addToggleControl(TR("All-time PB"), hud->isComparisonEnabled(GAP_TO_ALLTIME),
-        SettingsHud::ClickRegion::TIMING_GAP_ALLTIME_TOGGLE, hud, nullptr, 0, true, "timing.gap_alltime");
-    ctx.addToggleControl(TR("Ideal"), hud->isComparisonEnabled(GAP_TO_IDEAL),
-        SettingsHud::ClickRegion::TIMING_GAP_IDEAL_TOGGLE, hud, nullptr, 0, true, "timing.gap_ideal");
-    ctx.addToggleControl(TR("Server best"), hud->isComparisonEnabled(GAP_TO_OVERALL),
-        SettingsHud::ClickRegion::TIMING_GAP_OVERALL_TOGGLE, hud, nullptr, 0, true, "timing.gap_overall");
-    ctx.addToggleControl(TR("Last lap"), hud->isComparisonEnabled(GAP_TO_LASTLAP),
-        SettingsHud::ClickRegion::TIMING_GAP_LASTLAP_TOGGLE, hud, nullptr, 0, true, "timing.gap_lastlap");
-    ctx.addToggleControl(TR("Record"), hud->isComparisonEnabled(GAP_TO_RECORD),
-        SettingsHud::ClickRegion::TIMING_GAP_RECORD_TOGGLE, hud, nullptr, 0, true, "timing.gap_record");
+    const auto comparison = [hud](auto which) {
+        return SettingsHud::CycleControl::onOff([hud, which]() { return hud->isComparisonEnabled(which); },
+            [hud, which](bool on) { hud->setComparisonEnabled(which, on); }, hud);
+    };
+    ctx.beginToggles(6);
+    ctx.addToggleControl(TR("Session PB"), comparison(GAP_TO_PB), true, "timing.gap_pb");
+    ctx.addToggleControl(TR("All-time PB"), comparison(GAP_TO_ALLTIME), true, "timing.gap_alltime");
+    ctx.addToggleControl(TR("Ideal"), comparison(GAP_TO_IDEAL), true, "timing.gap_ideal");
+    ctx.addToggleControl(TR("Server best"), comparison(GAP_TO_OVERALL), true, "timing.gap_overall");
+    ctx.addToggleControl(TR("Last lap"), comparison(GAP_TO_LASTLAP), true, "timing.gap_lastlap");
+    ctx.addToggleControl(TR("Record"), comparison(GAP_TO_RECORD), true, "timing.gap_record");
     ctx.endColumns();
 
     // === READOUTS SECTION ===
@@ -125,20 +82,17 @@ BaseHud* SettingsHud::renderTabTiming(SettingsLayoutContext& ctx) {
     // off by default, driven by the same READOUT_INFO table the renderer walks --
     // so adding a readout is one row there and nothing here.
     //
-    // The generic CHECKBOX region with a bitfield + mask, exactly as the standings
-    // columns do it: a toggle per readout would otherwise want a ClickRegion enum
-    // value and a handler case each, one per readout, for identical behaviours.
+    // One bit of the mask each (CycleControl::bits), as the standings columns do it.
     ctx.addSectionHeading(TR("Readouts"));
-    ctx.beginColumns(2, READOUT_COUNT);
+    ctx.beginToggles(READOUT_COUNT);
     for (int i = 0; i < READOUT_COUNT; i++) {
         const ReadoutInfo& info = READOUT_INFO[i];
         // ONE tooltip id shared by all seven rows: they are one feature (the extra
         // readouts), so they carry one description -- and one what's-new marker
         // covers the whole block rather than needing a row each. Hovering any of
         // them dismisses the block, which is right: they arrived together.
-        ctx.addToggleControl(I18n::tr(info.uiName), (hud->m_enabledReadouts & info.flag) != 0,
-            SettingsHud::ClickRegion::CHECKBOX, hud, &hud->m_enabledReadouts, info.flag,
-            true, "timing.readouts");
+        ctx.addToggleControl(I18n::tr(info.uiName),
+            SettingsHud::CycleControl::bits(&hud->m_enabledReadouts, info.flag, hud), true, "timing.readouts");
     }
     ctx.endColumns();
 

@@ -72,17 +72,9 @@ DeckHud* firstDeck() {
     return nullptr;
 }
 
-// Off / On as a two-step cycle, for a switch every deck reads (Title, Bars,
-// Stamps): it draws as every toggle row does, with no click type of its own.
+// A switch every deck reads (Title, Bars, Stamps)
 SettingsHud::CycleControl deckSwitch(bool (*get)(), void (*set)(bool)) {
-    SettingsHud::CycleControl c;
-    c.count = 2;
-    c.get = [get]() { return get() ? 1 : 0; };
-    c.set = [set](int i) { set(i == 1); };
-    c.nameOf = [](int i) { return std::string(i == 1 ? TR("On") : TR("Off")); };
-    c.dirtyHud = firstDeck();
-    c.repeat = false;
-    return c;
+    return SettingsHud::CycleControl::onOff(get, set, firstDeck());
 }
 
 // The Shapes (DeckHud::setShape), in DeckLayout::Shape order, then Auto, then
@@ -117,14 +109,7 @@ SettingsHud::CycleControl sharedShapeControl() {
     return c;
 }
 
-// Theme None draws every deck Upright (DeckHud::drawnShape), so its Shapes
-// grey out, kept for the theme picked next (his call, 2 Dec)
-bool shapesDraw() {
-    const DeckHud* d = firstDeck();
-    return !d || d->themeLeans();
-}
-
-const HudGroupList::Column kShapeColumn = { N_("Shape"), 8, &shapeControl, "decks.shape", &shapesDraw };
+const HudGroupList::Column kShapeColumn = { N_("Shape"), 8, &shapeControl, "decks.shape" };
 
 }  // namespace
 
@@ -143,30 +128,33 @@ BaseHud* SettingsHud::renderTabDecks(SettingsLayoutContext& ctx) {
         const SettingsHud::CycleControl bars = deckSwitch(&DeckHud::bars, &DeckHud::setBars);
         const SettingsHud::CycleControl stamps = deckSwitch(&DeckHud::stamps, &DeckHud::setStamps);
         const bool any = title.dirtyHud != nullptr;
-        ctx.beginColumns(2, 4);
-        ctx.addCycleControl(TR("Title"), title.nameOf(title.get()).c_str(), title,
-                            title.dirtyHud, any, !DeckHud::sharedTitle(), "decks.title");
-        ctx.addCycleControl(TR("Bars"), bars.nameOf(bars.get()).c_str(), bars,
-                            bars.dirtyHud, any, !DeckHud::bars(), "decks.bars");
-        ctx.addCycleControl(TR("Stamps"), stamps.nameOf(stamps.get()).c_str(), stamps,
-                            stamps.dirtyHud, any, !DeckHud::stamps(), "decks.stamps");
-        // The set's Shape, which each deck's Default follows; greyed under
-        // Theme None, as the decks' own are
+        ctx.beginToggles(3);
+        ctx.addToggleControl(TR("Title"), title, any, "decks.title");
+        ctx.addToggleControl(TR("Bars"), bars, any, "decks.bars");
+        ctx.addToggleControl(TR("Stamps"), stamps, any, "decks.stamps");
+        ctx.endColumns();
+        ctx.beginColumns(2, 1);
+        // The set's Shape, which each deck's Default follows
         const SettingsHud::CycleControl shape = sharedShapeControl();
-        const bool leans = shapesDraw();
-        ctx.addCycleControl(TR("Shape"), shape.nameOf(shape.get()).c_str(), shape, shape.dirtyHud, any && leans, false,
-                            leans ? "decks.shared_shape" : "decks.shape_none");
+        ctx.addCycleControl(TR("Shape"), shape.nameOf(shape.get()).c_str(), shape, shape.dirtyHud, any, false,
+                            "decks.shared_shape");
         ctx.endColumns();
     }
 
-    // The carousel (DeckHud, THE CAROUSEL): how it turns. Two rows of two,
-    // so the tab stays within the panel's height (the tallest tab sets every
+    // The carousel (DeckHud, THE CAROUSEL): how it turns. Its boxes, then its
+    // two choices: two rows, so the tab stays within the panel's height (the tallest tab sets every
     // tab's); which decks it turns through is INI-only for want of room
     // ([CarouselDeck] deckTiming=0 ...). Its own row is in the list below.
     DeckHud* carousel = HudManager::getInstance().getDeckHud(DeckHud::CAROUSEL_SLOT);
     if (carousel) {
         ctx.addSectionHeading(TR("Carousel"));
-        ctx.beginColumns(2, 4, 18);
+        ctx.beginToggles(2);
+        ctx.addToggleControl(TR("Deck names"),
+            SettingsHud::CycleControl::bits(&carousel->m_carOptions, DeckHud::CAR_NAMES, carousel), true, "decks.carousel_names");
+        ctx.addToggleControl(TR("Notice focus"),
+            SettingsHud::CycleControl::bits(&carousel->m_carOptions, DeckHud::CAR_NOTICES, carousel), true, "decks.carousel_notices");
+        ctx.endColumns();
+        ctx.beginColumns(2, 2, 18);
         {
             SettingsHud::CycleControl c = SettingsHud::CycleControl::enumMember(
                 carousel, &DeckHud::m_carAuto, DeckHud::AUTO_STEP_COUNT, carousel);
@@ -187,12 +175,6 @@ BaseHud* SettingsHud::renderTabDecks(SettingsLayoutContext& ctx) {
                                                       static_cast<int>(DeckHud::Marker::COUNT), carousel, kMarkers),
                 carousel, true, carousel->m_carMarker == DeckHud::Marker::Off, "decks.carousel_marker");
         }
-        ctx.addToggleControl(TR("Deck names"), (carousel->m_carOptions & DeckHud::CAR_NAMES) != 0,
-                             SettingsHud::ClickRegion::CHECKBOX, carousel, &carousel->m_carOptions, DeckHud::CAR_NAMES,
-                             true, "decks.carousel_names");
-        ctx.addToggleControl(TR("Notice focus"), (carousel->m_carOptions & DeckHud::CAR_NOTICES) != 0,
-                             SettingsHud::ClickRegion::CHECKBOX, carousel, &carousel->m_carOptions, DeckHud::CAR_NOTICES,
-                             true, "decks.carousel_notices");
         ctx.endColumns();
     }
 

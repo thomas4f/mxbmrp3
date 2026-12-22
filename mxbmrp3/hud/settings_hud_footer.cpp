@@ -30,14 +30,18 @@ void SettingsHud::buildFooterButtons(const ScaledDimensions& dim, const PanelPla
     const float buttonAreaCenterX = startX + panelWidth / 2.0f;
     bool settingsDirty = SettingsManager::getInstance().isDirty();
 
-    // Size both buttons for the widest label they can show (Saved / Close =
-    // 5 chars), plus the [button] border+padding each side — the box-model
+    // Size both buttons for the widest label they can show, as translated
+    // (Save / Saved / Close: 5 in English, 11 for German "Gespeichert"), so the
+    // pair does not change width as the label flips and no pack's word runs
+    // past its box -- plus the [button] border+padding each side — the box-model
     // terms, resolved with the same fallbacks the plan applies. The gap
     // between the two is the SUM of the facing [button] margins. At the
     // shipped defaults the gap is one character; the WIDTHS follow the terms
     // — 6 unthemed (padding 0.5/side), 8 themed (border 1 + padding 0.5/side)
     // — and [Advanced] buttonPadding retunes them.
-    float saveButtonWidth = PluginUtils::calculateMonospaceTextWidth(5, dim.fontSize)
+    const int buttonChars = static_cast<int>(std::max({ strlen(TR("Save")), strlen(TR("Saved")),
+                                                        strlen(TR("Close")) }));
+    float saveButtonWidth = PluginUtils::calculateMonospaceTextWidth(buttonChars, dim.fontSize)
         + bt.insetL + bt.insetR;
     float closeButtonWidth = saveButtonWidth;
     float buttonGap = bt.gap;
@@ -51,7 +55,7 @@ void SettingsHud::buildFooterButtons(const ScaledDimensions& dim, const PanelPla
         size_t saveRegionIndex = m_clickRegions.size();
         m_clickRegions.push_back(ClickRegion(
             saveButtonX, buttonRowY, saveButtonWidth, buttonBoxH,
-            ClickRegion::SAVE_BUTTON, nullptr, 0, false, 0
+            ClickRegion::SAVE_BUTTON, nullptr, 0, 0
         ));
         addStateButton(saveButtonX, buttonRowY, saveButtonWidth, buttonBoxH,
             TR("Save"), buttonRowY + bt.insetT, dim.fontSize,
@@ -70,7 +74,7 @@ void SettingsHud::buildFooterButtons(const ScaledDimensions& dim, const PanelPla
     size_t closeRegionIndex = m_clickRegions.size();
     m_clickRegions.push_back(ClickRegion(
         closeButtonX, buttonRowY, closeButtonWidth, buttonBoxH,
-        ClickRegion::CLOSE_BUTTON, nullptr, 0, false, 0
+        ClickRegion::CLOSE_BUTTON, nullptr, 0, 0
     ));
     addStateButton(closeButtonX, buttonRowY, closeButtonWidth, buttonBoxH,
         TR("Close"), buttonRowY + bt.insetT, dim.fontSize,

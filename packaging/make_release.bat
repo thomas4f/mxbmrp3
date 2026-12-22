@@ -153,11 +153,13 @@ echo Archiving debug symbols...
 echo.
 echo Symbols archived: %VERSION_DIR%\%RELEASE_NAME%-symbols-v%VERSION%.zip
 
-REM 12) Generate CycloneDX SBOM (third-party components inside the DLL) from
-REM      mxbmrp3\vendor\vendored.json — same generator the release workflow uses.
+REM 12) Generate CycloneDX SBOM (every third-party component shipped) from
+REM      THIRD_PARTY_LICENSES.md + mxbmrp3\vendor\vendored.json — same generator
+REM      the release workflow uses. --msvc-build gives the static C/C++ runtime
+REM      the version of the toolset that built the DLLs in step 2.
 echo.
 echo Generating SBOM...
-python tools\gen_sbom.py --version "%VERSION%" --out "%VERSION_DIR%\%RELEASE_NAME%.cdx.json" || exit /b %ERRORLEVEL%
+python tools\gen_sbom.py --version "%VERSION%" --out "%VERSION_DIR%\%RELEASE_NAME%.cdx.json" --msvc-build build\msvc || exit /b %ERRORLEVEL%
 echo SBOM written: %VERSION_DIR%\%RELEASE_NAME%.cdx.json
 
 REM 13) Clean up staging folder

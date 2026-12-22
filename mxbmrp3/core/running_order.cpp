@@ -6,6 +6,7 @@
 #include "running_order.h"
 
 #include <algorithm>
+#include <climits>
 
 #include "plugin_data.h"
 #include "plugin_utils.h"
@@ -14,7 +15,7 @@
 using namespace PluginConstants;
 
 bool RunningOrder::watched() const {
-    return UiConfig::getInstance().getLiveUpdates() == LiveUpdates::BOTH || m_active;
+    return UiConfig::getInstance().getLiveUpdates() || m_active;
 }
 
 int RunningOrder::positionOf(int raceNum) {
@@ -34,7 +35,7 @@ const std::vector<int>& RunningOrder::get() {
     const PluginData& pluginData = PluginData::getInstance();
     const std::vector<int>& official = pluginData.getDisplayClassificationOrder();
     const SessionData& sessionData = pluginData.getSessionData();
-    const bool live = UiConfig::getInstance().getLiveUpdates() == LiveUpdates::BOTH && pluginData.isRaceSession() &&
+    const bool live = UiConfig::getInstance().getLiveUpdates() && pluginData.isRaceSession() &&
         (sessionData.sessionState & SessionState::IN_PROGRESS) != 0;
     if (!live) {
         if (m_active) {   // hand the official order back, once
@@ -109,7 +110,7 @@ StandingsGap::Table RunningOrder::gapTable(const std::vector<int>& order, int di
     gapTable.scope = scope;
     gapTable.isRace = isRace;
     // Live gaps in race sessions when enabled
-    gapTable.liveGapsEnabled = isRace && UiConfig::getInstance().getLiveUpdates() != LiveUpdates::OFF;
+    gapTable.liveGapsEnabled = isRace && UiConfig::getInstance().getLiveUpdates();
     gapTable.playerIsLeader = playerIsLeader;
     gapTable.playerOfficialGap = (playerStanding && playerStanding->gap > 0) ? playerStanding->gap : 0;
     gapTable.playerGapLaps = playerStanding ? playerStanding->gapLaps : 0;
@@ -129,6 +130,11 @@ StandingsGap::Table RunningOrder::gapTable(const std::vector<int>& order, int di
         gapTable.referenceRaceNum = shown.empty() ? -1 : shown[0];
     }
     gapTable.officialLeaderRaceNum = order.empty() ? -1 : order[0];
+    // An exact gap that has just come in is held for General's Freeze (gapRow)
+    if (gapTable.liveGapsEnabled) {
+        gapTable.freezeMs = UiConfig::getInstance().getDefaultFreezeMs();
+        gapTable.now = pluginData.liveGapNow();
+    }
 
     return gapTable;
 }
@@ -153,7 +159,23 @@ StandingsGap::Row RunningOrder::gapRow(const StandingsGap::Table& table, int rac
     // there is one at all (both fresh, racing, on the leader's lap)
     row.liveValid = table.liveGapsEnabled && pd.liveGap(table.referenceRaceNum, raceNum, &row.liveGap);
     // And as it stood at the pair's last timing point, measured from the player
+    int heldAt = INT_MIN;
     row.heldValid = table.reference == StandingsGap::Reference::PLAYER &&
-        pd.splitGap(table.referenceRaceNum, raceNum, &row.heldGap);
+        pd.splitGap(table.referenceRaceNum, raceNum, &row.heldGap, &heldAt);
+    // Frozen while that exact gap is fresh: the held one from the player, the
+    // game's own from the leader (only while the reference IS the official
+    // leader: the game's gap is to them). Only a row that would be live.
+    if (row.liveValid && table.freezeMs > 0) {
+        // A stamp ahead of the clock is a session's before it restarted
+        const auto fresh = [&table](int at) { return at != INT_MIN && at <= table.now && table.now - at < table.freezeMs; };
+        if (table.reference == StandingsGap::Reference::PLAYER) {
+            row.frozen = row.heldValid && fresh(heldAt);
+        } else {
+            heldAt = s->gapAt;
+            row.frozen = table.referenceRaceNum == table.officialLeaderRaceNum && s->gap > 0 && s->gapLaps == 0 &&
+                fresh(heldAt);
+        }
+        if (row.frozen) row.thawAt = heldAt + table.freezeMs;
+    }
     return row;
 }

@@ -416,7 +416,187 @@ bool StreamChatHud::showPlatformIcons() const {
     return live > 1;
 }
 
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
+// How much of a name is drawn: all of it, unless the Width setting leaves
+// less room than the name plus its ": " -- then it is cut to fit rather than
+// drawn past the panel edge. Wrap and render both use this one answer.
+int StreamChatHud::nameCharsFor(const StreamChatEntry& e, int textCols) {
+    const int room = std::max(1, textCols - (e.isAction ? 3 : 2));
+    return std::min(static_cast<int>(e.display.size()), room);
+}
+
+// The top rows: each platform with something to say about its connection,
+// named when more than one is on. Returns how many lines were written.
+int StreamChatHud::collectStatusLines(StatusLine (&statusLines)[Chat::PLATFORM_COUNT],
+                                      int platformsOn) const {
+    int statusCount = 0;
+    for (int p = 0; p < Chat::PLATFORM_COUNT; ++p) {
+        const Notice n = platformNotice(p);
+        const char* msg = nullptr;
+        char connecting[64];
+        switch (n) {
+        case Notice::CONNECTING:
+            if (p == TWITCH) {
+                snprintf(connecting, sizeof(connecting), TR("Connecting to #%s..."),
+                         TwitchChatManager::getInstance().getChannel().c_str());
+            } else {
+                snprintf(connecting, sizeof(connecting), TR("Connecting to %s..."),
+                         YouTubeChatManager::getInstance().getChannel().c_str());
+            }
+            msg = connecting;
+            break;
+        case Notice::RETRYING:    msg = TR("Connection lost - retrying..."); break;
+        case Notice::NOT_LIVE:    msg = TR("Not live - checking every minute"); break;
+        case Notice::NO_CHANNEL:  msg = TR("No channel set"); break;
+        case Notice::NOT_FOUND:   msg = TR("Channel not found"); break;
+        case Notice::UNAVAILABLE: msg = TR("Unavailable"); break;
+        default: break;
+        }
+        if (!msg) continue;
+        StatusLine& line = statusLines[statusCount++];
+        if (platformsOn > 1) snprintf(line.text, sizeof(line.text), "%s: %s", platformName(p), msg);
+        else snprintf(line.text, sizeof(line.text), "%s", msg);
+        // A notice that blocks the platform reads NEGATIVE, the colour of the same
+        // notice as a blocking headline below; a transient retry stays WARNING.
+        line.color = (n == Notice::CONNECTING || n == Notice::NOT_LIVE) ? getColor(ColorSlot::MUTED)
+                   : (n == Notice::RETRYING) ? getColor(ColorSlot::WARNING)
+                                             : getColor(ColorSlot::NEGATIVE);
+    }
+    return statusCount;
+}
+
+// Every switched-on platform stuck, or none on: the chat is replaced by
+// headline(s) over a hint, centred in the chat area.
+void StreamChatHud::drawBlockingNotice(const PanelPlan& plan, const ScaledDimensions& dim,
+                                       int platformsOn) {
+    const float contentX = plan.contentX();
+    // Centred in the chat area, headline(s) over a hint -- the Gamepad
+    // widget's disconnected message, down to its offsets. One headline per
+    // stuck platform (named when both are on); the hint only if it fits.
+    const char* headlines[Chat::PLATFORM_COUNT];
+    char named[Chat::PLATFORM_COUNT][64];
+    int headlineCount = 0;
+    bool onlyUnavailable = true;
+    if (!anyPlatformOn()) {
+        headlines[headlineCount++] = TR("Stream chat off");
+        onlyUnavailable = false;
+    } else {
+        for (int p = 0; p < Chat::PLATFORM_COUNT; ++p) {
+            const Notice n = platformNotice(p);
+            if (n == Notice::OFF) continue;
+            const char* h = (n == Notice::NO_CHANNEL) ? TR("No channel set")
+                          : (n == Notice::NOT_FOUND) ? TR("Channel not found")
+                          : TR("YouTube chat unavailable");
+            if (n != Notice::UNAVAILABLE) onlyUnavailable = false;
+            if (platformsOn > 1 && n != Notice::UNAVAILABLE) {
+                snprintf(named[headlineCount], sizeof(named[headlineCount]), "%s: %s", platformName(p), h);
+                headlines[headlineCount] = named[headlineCount];
+            } else {
+                headlines[headlineCount] = h;
+            }
+            ++headlineCount;
+        }
+    }
+    // Nothing in Settings fixes a format this build cannot read, so the hint
+    // says what it is rather than sending the player there. No promise of a
+    // fix: YouTube's chat is unofficial.
+    const char* hint = onlyUnavailable ? TR("YouTube's chat can't be read") : settingsHint();
+
+    const float lineH = dim.lineHeightNormal;
+    const float centerX = contentX + PluginUtils::calculateMonospaceTextWidth(m_widthChars, dim.fontSize) * 0.5f;
+    const float centerY = plan.contentY() + m_maxRows * lineH * 0.5f;
+    const int shownHeadlines = std::min(headlineCount, m_maxRows);
+    const bool withHint = m_maxRows > shownHeadlines;
+    const int lines = shownHeadlines + (withHint ? 1 : 0);
+    // Line i's centre, the block's middle on the chat area's middle. A
+    // one-row panel has room for its headline only, drawn on that row.
+    auto lineY = [&](int i, float fontSize) {
+        if (m_maxRows == 1) return plan.contentY();
+        return centerY + (static_cast<float>(i) - (lines - 1) * 0.5f) * lineH - rowCenterOffset(fontSize);
+    };
+    for (int i = 0; i < shownHeadlines; ++i) {
+        addString(headlines[i], centerX, lineY(i, dim.fontSize),
+                  PluginConstants::Justify::CENTER, getFont(FontCategory::NORMAL),
+                  getColor(ColorSlot::NEGATIVE), dim.fontSize);
+#ifdef MXBMRP3_TEST_BUILD
+        m_testRows.push_back(std::string("!|") + headlines[i]);
+        m_testRowSprites.push_back({ 0, 0 });
+#endif
+    }
+    if (withHint) {
+        addString(hint, centerX, lineY(shownHeadlines, dim.fontSize * 0.8f),
+                  PluginConstants::Justify::CENTER, getFont(FontCategory::NORMAL),
+                  getColor(ColorSlot::MUTED), dim.fontSize * 0.8f);
+#ifdef MXBMRP3_TEST_BUILD
+        m_testRows.push_back(std::string("!|") + hint);
+        m_testRowSprites.push_back({ 0, 0 });
+#endif
+    }
+    m_renderedRows = lines;
+}
+
+void StreamChatHud::addRowIcon(const ChatColumns& c, float colX, float rowY, int sprite,
+                               unsigned long color, const ScaledDimensions& dim) {
+    float cx = colX + c.iconColWidth * 0.25f;
+    float cy = rowY + dim.lineHeightNormal * 0.5f;
+    applyOffset(cx, cy);
+    SPluginQuad_t quad;
+    quad.m_aafPos[0][0] = cx - c.iconHalfWidth; quad.m_aafPos[0][1] = cy - c.iconHalfSize;
+    quad.m_aafPos[1][0] = cx - c.iconHalfWidth; quad.m_aafPos[1][1] = cy + c.iconHalfSize;
+    quad.m_aafPos[2][0] = cx + c.iconHalfWidth; quad.m_aafPos[2][1] = cy + c.iconHalfSize;
+    quad.m_aafPos[3][0] = cx + c.iconHalfWidth; quad.m_aafPos[3][1] = cy - c.iconHalfSize;
+    quad.m_iSprite = sprite;
+    quad.m_ulColor = color;
+    m_quads.push_back(quad);
+    shadowLastIcon();
+}
+
+// One chat row: icons, time and name on a message's first row; continuation
+// rows hang under the name column.
+void StreamChatHud::drawChatRow(const ChatRow& row, const ChatColumns& c, float y,
+                                const ScaledDimensions& dim) {
+    const StreamChatEntry& e = *row.entry;
+    const unsigned long nameColor = m_nameColors ? e.nameColor : c.primary;
+    const unsigned long textColor = m_textColors ? e.nameColor : c.primary;
+
+    if (row.first) {
+        int platformSprite = 0;
+        if (c.showPlatforms) {
+            unsigned long platformColor = c.primary;
+            platformSprite = getPlatformIcon(e.platform, &platformColor);
+            if (platformSprite > 0) addRowIcon(c, c.platformX, y, platformSprite, platformColor, dim);
+        }
+        const uint16_t role = Chat::primaryRole(e.roles, static_cast<uint16_t>(m_roleMask));
+        unsigned long badgeColor = c.primary;
+        const int sprite = c.showIcons ? getBadgeForRole(e.platform, role, &badgeColor) : 0;
+        if (sprite > 0) addRowIcon(c, c.iconX, y, sprite, badgeColor, dim);
+        if (m_showTimestamps) {
+            addString(e.time, c.timeX, y, PluginConstants::Justify::LEFT,
+                      getFont(FontCategory::DIGITS), c.timeColor, dim.fontSize);
+        }
+        char name[MAX_WIDTH_CHARS + 4];   // nameCharsFor() can grant up to the full width
+        snprintf(name, sizeof(name), e.isAction ? "* %.*s" : "%.*s:", nameCharsFor(e, c.textCols), e.display.c_str());
+        addString(name, c.nameX, y, PluginConstants::Justify::LEFT, c.textFont, nameColor, dim.fontSize);
+        const float textX = c.nameX + PluginUtils::calculateMonospaceTextWidth(
+            static_cast<int>(strlen(name)) + 1, dim.fontSize);
+        if (!row.text.empty()) {
+            addString(row.text.c_str(), textX, y, PluginConstants::Justify::LEFT,
+                      c.textFont, e.isAction && !m_textColors ? nameColor : textColor, dim.fontSize);
+        }
+#ifdef MXBMRP3_TEST_BUILD
+        m_testRows.push_back(std::string(name) + "|" + row.text);
+        m_testRowSprites.push_back({ platformSprite, sprite });
+#endif
+    } else {
+        // Continuation rows hang under the name column.
+        addString(row.text.c_str(), c.nameX, y, PluginConstants::Justify::LEFT,
+                  c.textFont, e.isAction && !m_textColors ? nameColor : textColor, dim.fontSize);
+#ifdef MXBMRP3_TEST_BUILD
+        m_testRows.push_back("|" + row.text);
+        m_testRowSprites.push_back({ 0, 0 });
+#endif
+    }
+}
+
 void StreamChatHud::rebuildRenderData() {
     m_quads.clear();
     clearStrings();
@@ -436,21 +616,7 @@ void StreamChatHud::rebuildRenderData() {
                                      - (showIcons ? ICON_COL_WIDTH : 0)
                                      - (m_showTimestamps ? TIMESTAMP_WIDTH : 0);
 
-    // How much of a name is drawn: all of it, unless the Width setting leaves
-    // less room than the name plus its ": " -- then it is cut to fit rather than
-    // drawn past the panel edge. Wrap and render both use this one answer.
-    auto nameCharsFor = [textCols](const StreamChatEntry& e) {
-        const int room = std::max(1, textCols - (e.isAction ? 3 : 2));
-        return std::min(static_cast<int>(e.display.size()), room);
-    };
-
-    // One rendered row of one message.
-    struct Row {
-        const StreamChatEntry* entry;
-        bool first;          // carries icons, time and name
-        std::string text;    // this row's slice of the message
-    };
-    std::vector<Row> rows;
+    std::vector<ChatRow> rows;
     rows.reserve(static_cast<size_t>(m_maxRows) + 4);
 
     // The connection notices. With nothing switched on, or every switched-on
@@ -461,43 +627,8 @@ void StreamChatHud::rebuildRenderData() {
     for (int p = 0; p < Chat::PLATFORM_COUNT; ++p) platformsOn += m_lastEnabled[p] ? 1 : 0;
     const bool blocking = !anyPlatformOn() || allOnAreBlocked();
 
-    struct StatusLine { char text[96]; unsigned long color; };
     StatusLine statusLines[Chat::PLATFORM_COUNT];
-    int statusCount = 0;
-    if (!blocking) {
-        for (int p = 0; p < Chat::PLATFORM_COUNT; ++p) {
-            const Notice n = platformNotice(p);
-            const char* msg = nullptr;
-            char connecting[64];
-            switch (n) {
-            case Notice::CONNECTING:
-                if (p == TWITCH) {
-                    snprintf(connecting, sizeof(connecting), TR("Connecting to #%s..."),
-                             TwitchChatManager::getInstance().getChannel().c_str());
-                } else {
-                    snprintf(connecting, sizeof(connecting), TR("Connecting to %s..."),
-                             YouTubeChatManager::getInstance().getChannel().c_str());
-                }
-                msg = connecting;
-                break;
-            case Notice::RETRYING:    msg = TR("Connection lost - retrying..."); break;
-            case Notice::NOT_LIVE:    msg = TR("Not live - checking every minute"); break;
-            case Notice::NO_CHANNEL:  msg = TR("No channel set"); break;
-            case Notice::NOT_FOUND:   msg = TR("Channel not found"); break;
-            case Notice::UNAVAILABLE: msg = TR("Unavailable"); break;
-            default: break;
-            }
-            if (!msg) continue;
-            StatusLine& line = statusLines[statusCount++];
-            if (platformsOn > 1) snprintf(line.text, sizeof(line.text), "%s: %s", platformName(p), msg);
-            else snprintf(line.text, sizeof(line.text), "%s", msg);
-            // A notice that blocks the platform reads NEGATIVE, the colour of the same
-            // notice as a blocking headline below; a transient retry stays WARNING.
-            line.color = (n == Notice::CONNECTING || n == Notice::NOT_LIVE) ? getColor(ColorSlot::MUTED)
-                       : (n == Notice::RETRYING) ? getColor(ColorSlot::WARNING)
-                                                 : getColor(ColorSlot::NEGATIVE);
-        }
-    }
+    const int statusCount = blocking ? 0 : collectStatusLines(statusLines, platformsOn);
     const int statusRows = std::min(statusCount, m_maxRows);
     const int chatRowBudget = blocking ? 0 : m_maxRows - statusRows;
 
@@ -509,7 +640,7 @@ void StreamChatHud::rebuildRenderData() {
     auto wrapMessage = [&](const StreamChatEntry& e) {
         const std::string& body = m_showEmotes ? e.text : e.textNoEmotes;
         // "Name: text", or "* Name text" for /me.
-        const int prefixLen = nameCharsFor(e) + (e.isAction ? 3 : 2);
+        const int prefixLen = nameCharsFor(e, textCols) + (e.isAction ? 3 : 2);
         return ChatText::wrapChat(body, textCols - prefixLen, textCols);
     };
 
@@ -564,103 +695,30 @@ void StreamChatHud::rebuildRenderData() {
     addPlanTitle(plan, title(), getColor(ColorSlot::PRIMARY));
 
     const float contentX = plan.contentX();
-    const float iconColWidth = PluginUtils::calculateMonospaceTextWidth(ICON_COL_WIDTH, dim.fontSize);
+    ChatColumns cols;
+    cols.iconColWidth = PluginUtils::calculateMonospaceTextWidth(ICON_COL_WIDTH, dim.fontSize);
     const float timeWidth = PluginUtils::calculateMonospaceTextWidth(TIMESTAMP_WIDTH, dim.fontSize);
-    const float platformX = contentX;
-    const float iconX = platformX + (showPlatforms ? iconColWidth : 0.0f);
-    const float timeX = iconX + (showIcons ? iconColWidth : 0.0f);
-    const float nameX = timeX + (m_showTimestamps ? timeWidth : 0.0f);
-    const float iconHalfSize = ICON_BASE_SIZE * m_fScale;
-    const float iconHalfWidth = iconHalfSize / PluginConstants::UI_ASPECT_RATIO;
+    cols.platformX = contentX;
+    cols.iconX = cols.platformX + (showPlatforms ? cols.iconColWidth : 0.0f);
+    cols.timeX = cols.iconX + (showIcons ? cols.iconColWidth : 0.0f);
+    cols.nameX = cols.timeX + (m_showTimestamps ? timeWidth : 0.0f);
+    cols.iconHalfSize = ICON_BASE_SIZE * m_fScale;
+    cols.iconHalfWidth = cols.iconHalfSize / PluginConstants::UI_ASPECT_RATIO;
+    cols.textCols = textCols;
+    cols.showPlatforms = showPlatforms;
+    cols.showIcons = showIcons;
 
     // Author names in the normal font, like rider names in every other HUD; the
     // name colour and trailing colon already set them apart from the message.
-    const int textFont = getFont(FontCategory::NORMAL);
-    const unsigned long primary = getColor(ColorSlot::PRIMARY);
-    const unsigned long timeColor = getColor(ColorSlot::TERTIARY);
+    cols.textFont = getFont(FontCategory::NORMAL);
+    cols.primary = getColor(ColorSlot::PRIMARY);
+    cols.timeColor = getColor(ColorSlot::TERTIARY);
 
     if (blocking) {
-        // Centred in the chat area, headline(s) over a hint -- the Gamepad
-        // widget's disconnected message, down to its offsets. One headline per
-        // stuck platform (named when both are on); the hint only if it fits.
-        const char* headlines[Chat::PLATFORM_COUNT];
-        char named[Chat::PLATFORM_COUNT][64];
-        int headlineCount = 0;
-        bool onlyUnavailable = true;
-        if (!anyPlatformOn()) {
-            headlines[headlineCount++] = TR("Stream chat off");
-            onlyUnavailable = false;
-        } else {
-            for (int p = 0; p < Chat::PLATFORM_COUNT; ++p) {
-                const Notice n = platformNotice(p);
-                if (n == Notice::OFF) continue;
-                const char* h = (n == Notice::NO_CHANNEL) ? TR("No channel set")
-                              : (n == Notice::NOT_FOUND) ? TR("Channel not found")
-                              : TR("YouTube chat unavailable");
-                if (n != Notice::UNAVAILABLE) onlyUnavailable = false;
-                if (platformsOn > 1 && n != Notice::UNAVAILABLE) {
-                    snprintf(named[headlineCount], sizeof(named[headlineCount]), "%s: %s", platformName(p), h);
-                    headlines[headlineCount] = named[headlineCount];
-                } else {
-                    headlines[headlineCount] = h;
-                }
-                ++headlineCount;
-            }
-        }
-        // Nothing in Settings fixes a format this build cannot read, so the hint
-        // says what it is rather than sending the player there. No promise of a
-        // fix: YouTube's chat is unofficial.
-        const char* hint = onlyUnavailable ? TR("YouTube's chat can't be read") : settingsHint();
-
-        const float lineH = dim.lineHeightNormal;
-        const float centerX = contentX + PluginUtils::calculateMonospaceTextWidth(m_widthChars, dim.fontSize) * 0.5f;
-        const float centerY = plan.contentY() + m_maxRows * lineH * 0.5f;
-        const int shownHeadlines = std::min(headlineCount, m_maxRows);
-        const bool withHint = m_maxRows > shownHeadlines;
-        const int lines = shownHeadlines + (withHint ? 1 : 0);
-        // Line i's centre, the block's middle on the chat area's middle. A
-        // one-row panel has room for its headline only, drawn on that row.
-        auto lineY = [&](int i, float fontSize) {
-            if (m_maxRows == 1) return plan.contentY();
-            return centerY + (static_cast<float>(i) - (lines - 1) * 0.5f) * lineH - rowCenterOffset(fontSize);
-        };
-        for (int i = 0; i < shownHeadlines; ++i) {
-            addString(headlines[i], centerX, lineY(i, dim.fontSize),
-                      PluginConstants::Justify::CENTER, getFont(FontCategory::NORMAL),
-                      getColor(ColorSlot::NEGATIVE), dim.fontSize);
-#ifdef MXBMRP3_TEST_BUILD
-            m_testRows.push_back(std::string("!|") + headlines[i]);
-            m_testRowSprites.push_back({ 0, 0 });
-#endif
-        }
-        if (withHint) {
-            addString(hint, centerX, lineY(shownHeadlines, dim.fontSize * 0.8f),
-                      PluginConstants::Justify::CENTER, getFont(FontCategory::NORMAL),
-                      getColor(ColorSlot::MUTED), dim.fontSize * 0.8f);
-#ifdef MXBMRP3_TEST_BUILD
-            m_testRows.push_back(std::string("!|") + hint);
-            m_testRowSprites.push_back({ 0, 0 });
-#endif
-        }
-        m_renderedRows = lines;
+        drawBlockingNotice(plan, dim, platformsOn);
         setBounds(START_X, START_Y, START_X + plan.width(), START_Y + plan.height());
         return;
     }
-
-    auto addIcon = [&](float colX, float rowY, int sprite, unsigned long color) {
-        float cx = colX + iconColWidth * 0.25f;
-        float cy = rowY + dim.lineHeightNormal * 0.5f;
-        applyOffset(cx, cy);
-        SPluginQuad_t quad;
-        quad.m_aafPos[0][0] = cx - iconHalfWidth; quad.m_aafPos[0][1] = cy - iconHalfSize;
-        quad.m_aafPos[1][0] = cx - iconHalfWidth; quad.m_aafPos[1][1] = cy + iconHalfSize;
-        quad.m_aafPos[2][0] = cx + iconHalfWidth; quad.m_aafPos[2][1] = cy + iconHalfSize;
-        quad.m_aafPos[3][0] = cx + iconHalfWidth; quad.m_aafPos[3][1] = cy - iconHalfSize;
-        quad.m_iSprite = sprite;
-        quad.m_ulColor = color;
-        m_quads.push_back(quad);
-        shadowLastIcon();
-    };
 
     // Chat sits at the newest end of the panel with any empty space beyond its
     // oldest line -- at the bottom by default, the way both platforms fill; the
@@ -688,48 +746,8 @@ void StreamChatHud::rebuildRenderData() {
 
     const float rowsTop = y;
     const size_t rowsQuad = m_quads.size(), rowsString = m_strings.size();
-    for (const Row& row : rows) {
-        const StreamChatEntry& e = *row.entry;
-        const unsigned long nameColor = m_nameColors ? e.nameColor : primary;
-        const unsigned long textColor = m_textColors ? e.nameColor : primary;
-
-        if (row.first) {
-            int platformSprite = 0;
-            if (showPlatforms) {
-                unsigned long platformColor = primary;
-                platformSprite = getPlatformIcon(e.platform, &platformColor);
-                if (platformSprite > 0) addIcon(platformX, y, platformSprite, platformColor);
-            }
-            const uint16_t role = Chat::primaryRole(e.roles, static_cast<uint16_t>(m_roleMask));
-            unsigned long badgeColor = primary;
-            const int sprite = showIcons ? getBadgeForRole(e.platform, role, &badgeColor) : 0;
-            if (sprite > 0) addIcon(iconX, y, sprite, badgeColor);
-            if (m_showTimestamps) {
-                addString(e.time, timeX, y, PluginConstants::Justify::LEFT,
-                          getFont(FontCategory::DIGITS), timeColor, dim.fontSize);
-            }
-            char name[MAX_WIDTH_CHARS + 4];   // nameCharsFor() can grant up to the full width
-            snprintf(name, sizeof(name), e.isAction ? "* %.*s" : "%.*s:", nameCharsFor(e), e.display.c_str());
-            addString(name, nameX, y, PluginConstants::Justify::LEFT, textFont, nameColor, dim.fontSize);
-            const float textX = nameX + PluginUtils::calculateMonospaceTextWidth(
-                static_cast<int>(strlen(name)) + 1, dim.fontSize);
-            if (!row.text.empty()) {
-                addString(row.text.c_str(), textX, y, PluginConstants::Justify::LEFT,
-                          textFont, e.isAction && !m_textColors ? nameColor : textColor, dim.fontSize);
-            }
-#ifdef MXBMRP3_TEST_BUILD
-            m_testRows.push_back(std::string(name) + "|" + row.text);
-            m_testRowSprites.push_back({ platformSprite, sprite });
-#endif
-        } else {
-            // Continuation rows hang under the name column.
-            addString(row.text.c_str(), nameX, y, PluginConstants::Justify::LEFT,
-                      textFont, e.isAction && !m_textColors ? nameColor : textColor, dim.fontSize);
-#ifdef MXBMRP3_TEST_BUILD
-            m_testRows.push_back("|" + row.text);
-            m_testRowSprites.push_back({ 0, 0 });
-#endif
-        }
+    for (const ChatRow& row : rows) {
+        drawChatRow(row, cols, y, dim);
         y += dim.lineHeightNormal;
     }
     // The rows to the scrollback's edge rule, before anything follows them.

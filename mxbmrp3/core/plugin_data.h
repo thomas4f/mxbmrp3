@@ -415,12 +415,12 @@ public:
     const RiderTrackState* getRiderTrackState(int raceNum) const;  // nullptr until the rider's first position
     void updateRealTimeGaps();  // every rider's trail, and the gaps to the leader
     void clearLiveGapTimingPoints();  // Clear timing points for new session
-    // How far `raceNum` is behind `refNum` as the classification counts it
-    // (penalties in), live; negative when ahead. See plugin_data_livegaps.cpp.
+    // How far `raceNum` is behind `refNum` as the classification counts it (penalties in), live; negative when ahead
     bool liveGap(int refNum, int raceNum, int* gapMs) const;
     void testSetLiveGapWallClock(bool on) { m_liveGapClock.wall = on; }
+    int liveGapNow() const { return m_liveGapClock.now; }   // the trails' clock (ms): when gaps were held, and now
     void holdSplitGaps(int raceNum);   // a rider crossed a timing point (plugin_data_livegaps.cpp)
-    bool splitGap(int refNum, int raceNum, int* gapMs) const;
+    bool splitGap(int refNum, int raceNum, int* gapMs, int* heldAt = nullptr) const;   // heldAt: liveGapNow() then
 
     // Per-rider session crash counter (rising-edge count from the crashed flag).
     // Returns 0 for unknown riders, riders we haven't observed yet, or games

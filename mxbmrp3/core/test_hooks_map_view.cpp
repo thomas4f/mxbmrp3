@@ -3,7 +3,8 @@
 // The MXBMRP3_Test_* exports for the Map's views (map_view_test): set the
 // View, and read back the track ribbon - how many quads are faded, how many
 // sit outside the map's clip rect, and how wide the ribbon is in the map's top
-// and bottom thirds (the tilt makes the far track narrower).
+// and bottom thirds (the tilt makes the far track narrower). Also the angle
+// the rotated Map and the Radar turn by (core/travel_heading.h).
 //
 // Same rules as core/test_hooks.cpp: the whole file is gated on
 // MXBMRP3_TEST_BUILD and mxbmrp3/CMakeLists.txt removes it from every shipping
@@ -15,7 +16,9 @@
 
 #include "hud_manager.h"
 #include "plugin_constants.h"
+#include "plugin_data.h"
 #include "../hud/map_hud.h"
+#include "../hud/radar_hud.h"
 
 #include <algorithm>
 #include <cmath>
@@ -58,7 +61,20 @@ int MXBMRP3_Test_MapViewQuadsImpl(float* clip, int* faded, int* outside, float* 
     return static_cast<int>(map.m_ribbonQuads.size());
 }
 
+// What the Map would rotate by on its next rebuild, and the Radar's forward
+// (degrees, compass-style): the direction of travel, not the chassis yaw.
+float MXBMRP3_Test_MapRotationAngleImpl() {
+    return HudManager::getInstance().getMapHud().calculateRotationAngle();
+}
+float MXBMRP3_Test_RadarHeadingImpl() {
+    const RadarHud& radar = HudManager::getInstance().getRadarHud();
+    return radar.findPlayerFrame(PluginData::getInstance().getDisplayRaceNum()).headingDeg;
+}
+
 extern "C" {
+
+__declspec(dllexport) float MXBMRP3_Test_MapRotationAngle() { return MXBMRP3_Test_MapRotationAngleImpl(); }
+__declspec(dllexport) float MXBMRP3_Test_RadarHeading() { return MXBMRP3_Test_RadarHeadingImpl(); }
 
 // The Map's tilt in degrees (0 flat).
 __declspec(dllexport) void MXBMRP3_Test_MapSetTilt(int degrees) {
@@ -70,6 +86,22 @@ __declspec(dllexport) void MXBMRP3_Test_MapSetAdaptiveRange(int on) {
 }
 __declspec(dllexport) int MXBMRP3_Test_MapViewQuads(float* clip, int* faded, int* outside, float* width) {
     return MXBMRP3_Test_MapViewQuadsImpl(clip, faded, outside, width);
+}
+// How many of the Map's quads are wound against the game's order. The game culls
+// those and our renderers draw them, so only this sees a piece go missing in game
+// (the marker arrows did, once). Shoelace sum; the game's order (TL, BL, BR, TR
+// with y down) is negative, a triangle's repeated corner adds nothing.
+__declspec(dllexport) int MXBMRP3_Test_MapReversedQuads() {
+    int reversed = 0;
+    for (const SPluginQuad_t& q : HudManager::getInstance().getMapHud().getQuads()) {
+        float area = 0.0f;
+        for (int i = 0; i < 4; ++i) {
+            const int j = (i + 1) % 4;
+            area += q.m_aafPos[i][0] * q.m_aafPos[j][1] - q.m_aafPos[j][0] * q.m_aafPos[i][1];
+        }
+        if (area > 1e-9f) ++reversed;
+    }
+    return reversed;
 }
 
 }  // extern "C"

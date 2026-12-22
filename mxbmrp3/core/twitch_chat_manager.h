@@ -120,6 +120,7 @@ private:
     std::string m_channelGame;  // mt-plain: game thread only; the worker reads m_channel under m_mutex
     bool m_enabledGame = false;  // mt-plain: game thread only; the worker reads m_wanted under m_mutex
     long long m_lastRestartMs = 0;  // mt-plain: game thread only (ensureWorker's restart throttle)
+    bool m_startRefused = false;    // mt-plain: game thread only (ensureWorker: the system refused the last start)
 
     Mutex m_mutex;
     std::condition_variable m_cv;

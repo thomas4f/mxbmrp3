@@ -21,48 +21,12 @@
 #include "../../core/plugin_data.h"
 #include "../../core/ui_config.h"
 #include "../../core/companion_window.h"
+#include "../../core/platform_caps.h"
 #include "../../core/system_messages.h"
 #include "../../core/i18n.h"
 #include "../../core/settings_manager.h"
 
 using namespace PluginConstants;
-
-// Static member function of SettingsHud - handles click events for Appearance tab
-bool SettingsHud::handleClickTabAppearance(const ClickRegion& region) {
-    switch (region.type) {
-        case ClickRegion::SHORT_TIME_FORMAT_TOGGLE:
-            {
-                PluginData& pd = PluginData::getInstance();
-                pd.setShortTimeFormat(!pd.isShortTimeFormat());
-                HudManager::getInstance().markAllHudsDirty();
-                rebuildRenderData();
-            }
-            return true;
-
-        case ClickRegion::DROP_SHADOW_TOGGLE:
-            {
-                UiConfig& uiConfig = UiConfig::getInstance();
-                uiConfig.setDropShadow(!uiConfig.getDropShadow());
-                HudManager::getInstance().markAllHudsDirty();
-                rebuildRenderData();
-            }
-            return true;
-
-        case ClickRegion::TITLE_ICONS_TOGGLE:
-            {
-                UiConfig& uiConfig = UiConfig::getInstance();
-                uiConfig.setTitleIcons(!uiConfig.getTitleIcons());
-                HudManager::getInstance().markAllHudsDirty();
-                rebuildRenderData();
-            }
-            return true;
-
-        // CLOCK_FORMAT_TOGGLE is handled by the common handlers (works from any tab).
-
-        default:
-            return false;
-    }
-}
 
 // A unit row's list (Speed, Fuel, Temp): System, which follows the Windows
 // region (core/unit_region.h), then the metric unit, then the other. Three
@@ -86,10 +50,13 @@ static SettingsHud::CycleControl unitCycle(UnitSetting<E>* setting, E metric, co
     return c;
 }
 
-// A font category's list: FontConfig::cycleFont's ring, in its order -- Default
-// (follows the theme; picking it un-pins the category), then every face but the
-// emphasis companions.
-static SettingsHud::CycleControl fontCycle(FontCategory category) {
+// A font category's list: Default first, then every face but the emphasis
+// companions (a heavier cut is a weight the categories pick for themselves, not a
+// typeface choice: AssetManager::emphasisBaseOf). DEFAULT IS A REAL ENTRY, meaning
+// "not pinned, follow the theme": picking it is the only thing that un-pins a
+// category, and the default FACE is not a way out -- a category pinned to it stays
+// put when the theme changes.
+SettingsHud::CycleControl SettingsHud::fontCycle(FontCategory category) {
     auto fonts = std::make_shared<std::vector<const FontAsset*>>();
     for (const FontAsset& f : AssetManager::getInstance().getFonts()) {
         if (!f.emphasisOnly) fonts->push_back(&f);
@@ -119,15 +86,15 @@ static SettingsHud::CycleControl fontCycle(FontCategory category) {
         if (i <= 0) return assets.getFontIndexByName(FontConfig::getThemeOrDefaultFontName(category));
         return static_cast<int>((*fonts)[static_cast<size_t>(i) - 1] - assets.getFonts().data()) + 1;
     };
-    // The arrows take FontConfig::cycleFont's own step (also what the tests pin).
-    c.step = [category](bool forward) { FontConfig::getInstance().cycleFont(category, forward); };
     c.postStep = []() { HudManager::getInstance().markAllHudsDirty(); };
     return c;
 }
 
-// A colour slot's list: ColorConfig::cycleColor's ring -- Default (follows the
-// theme; picking it un-pins the slot), then the palette. Each entry carries its swatch.
-static SettingsHud::CycleControl colorCycle(ColorSlot slot) {
+// A colour slot's list: Default (follows the theme; picking it un-pins the slot),
+// then the palette. A theme's colour is seldom a palette entry, so without the
+// Default entry a pick could not be undone short of a reset. An off-palette pin
+// (a hand-edited ini) reads as Default. Each entry carries its swatch.
+SettingsHud::CycleControl SettingsHud::colorCycle(ColorSlot slot) {
     SettingsHud::CycleControl c;
     c.count = static_cast<int>(ColorPalette::ALL_COLORS.size()) + 1;
     c.get = [slot]() {
@@ -146,23 +113,68 @@ static SettingsHud::CycleControl colorCycle(ColorSlot slot) {
     c.swatchOf = [slot](int i) {
         return i <= 0 ? ColorConfig::getThemeOrDefaultColor(slot) : ColorPalette::ALL_COLORS[static_cast<size_t>(i) - 1];
     };
-    c.step = [slot](bool forward) { ColorConfig::getInstance().cycleColor(slot, forward); };
     c.postStep = []() { HudManager::getInstance().markAllHudsDirty(); };
     return c;
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
-BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
-    ctx.addTabTooltip("appearance");
+// The Layouts section's one row. Entries: My layout, then each installed layout
+// by name. The factory layout has no entry of its own: it is where the player's
+// own starts, so it reads as My layout too (Reset gives it back). The field shows
+// where the live layout stands, "Aiden (custom)" once a preset has been changed;
+// picking the same preset again puts it back as shipped.
+void SettingsHud::addPresetRow(SettingsLayoutContext& ctx, int labelChars) {
+    SettingsManager& settings = SettingsManager::getInstance();
+    const SettingsManager::PresetState state = settings.presetState(HudManager::getInstance());
 
-    FontConfig& fontConfig = FontConfig::getInstance();
-    ColorConfig& colorConfig = ColorConfig::getInstance();
+    // [id] per entry: MY_SETUP_ID, then the presets' ids.
+    auto ids = std::make_shared<std::vector<std::string>>();
+    auto names = std::make_shared<std::vector<std::string>>();
+    ids->push_back(SettingsManager::MY_SETUP_ID);
+    names->push_back(TR("My layout"));
+    for (const SettingsManager::PresetInfo& p : settings.presets()) {
+        ids->push_back(p.id);
+        names->push_back(p.name);
+    }
 
-    // === DISPLAY SECTION ===
-    // Shown first so the theme and the units/format sit at the top of the tab.
-    ctx.addSectionHeading(TR("Display"));
-    constexpr int DISPLAY_LABEL_CHARS = 14;   // "Compact times" and a space
+    int current = 0;   // the player's own, changed or not
+    std::string valueLabel = names->front();
+    const SettingsManager::PresetInfo* active = settings.activePresetInfo();
+    if (active && (state == SettingsManager::PresetState::PRESET ||
+                   state == SettingsManager::PresetState::PRESET_CUSTOM)) {
+        for (size_t i = 0; i < ids->size(); ++i) {
+            if ((*ids)[i] == active->id) current = static_cast<int>(i);
+        }
+        if (state == SettingsManager::PresetState::PRESET_CUSTOM) {
+            char buf[96];
+            snprintf(buf, sizeof(buf), TR("%s (custom)"), active->name.c_str());
+            valueLabel = buf;
+        } else {
+            valueLabel = active->name;
+        }
+    }
+    if (ids->size() < 2) return;   // My layout alone is no choice (no presets installed)
 
+    ctx.addSectionHeading(TR("Layouts"));
+    SettingsHud::CycleControl c;
+    c.count = static_cast<int>(ids->size());
+    c.get = [current]() { return current; };
+    c.set = [ids](int i) {
+        if (i < 0 || i >= static_cast<int>(ids->size())) return;
+        SettingsManager::getInstance().applyPreset(HudManager::getInstance(), (*ids)[static_cast<size_t>(i)]);
+    };
+    c.nameOf = [names, valueLabel](int i) {
+        return (i >= 0 && i < static_cast<int>(names->size())) ? (*names)[static_cast<size_t>(i)] : valueLabel;
+    };
+    ctx.setRowLabelChars(labelChars);
+    ctx.addCycleControl(TR("Layout"), valueLabel.c_str(), c,
+                        /*targetHud=*/nullptr, /*enabled=*/true, /*isOff=*/false, "appearance.preset");
+    ctx.setRowLabelChars(0);
+}
+
+// ---- Appearance, section by section (renderTabAppearance runs them in order) ----
+
+// Display's first two rows, each a full-width dropdown.
+static void addThemeRow(SettingsLayoutContext& ctx, int labelChars) {
     // Panel theme: None + every theme discovered under mxbmrp3_data\themes\.
     // Hidden entirely when no themes are installed -- a cycler with one option is
     // just noise, and the folder is optional (users can delete it).
@@ -202,15 +214,17 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
             HudManager::getInstance().markAllHudsDirty();
             HudManager::getInstance().requestPositionValidation();
         };
-        themes.repeat = false;   // a step re-lays out every HUD
-        // Full width for a theme's name, its arrows in the column of the cells below.
-        ctx.setRowLabelChars(DISPLAY_LABEL_CHARS);
+        // Full width for a theme's name, its field in the column of the cells below.
+        ctx.setRowLabelChars(labelChars);
         ctx.addCycleControl(TR("Panel theme"), valueLabel.c_str(), themes,
                             /*targetHud=*/nullptr, /*enabled=*/true, /*isOff=*/false,
                             "appearance.theme");
         ctx.setRowLabelChars(0);
     }
 
+}
+
+static void addLanguageRow(SettingsLayoutContext& ctx, int labelChars) {
     // Language: System (follow Windows, the default), English, then every pack
     // under mxbmrp3_data\languages\, stored by FOLDER name like a theme
     // (core/i18n.h). Hidden while no pack is installed, as the theme row is. The
@@ -245,8 +259,7 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
                      : i == 1 ? std::string(TR("English"))
                      : (*langs)[static_cast<size_t>(i) - 2].displayName;
             };
-            lang.repeat = false;   // a step loads a pack and rebuilds every HUD
-            ctx.setRowLabelChars(DISPLAY_LABEL_CHARS);
+            ctx.setRowLabelChars(labelChars);
             const bool sys = I18n::languageFolder() == I18n::kSystemLanguage;
             ctx.addCycleControl(TR("Language"), sys ? TR("System") : I18n::languageDisplayName(), lang,
                                 /*targetHud=*/nullptr, /*enabled=*/true, /*isOff=*/false,
@@ -255,9 +268,48 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
         }
     }
 
+}
+
+static void addDisplayToggles(SettingsLayoutContext& ctx) {
+    // Display's boxes (beginToggles), then the rest of its choices.
+    ctx.beginToggles(4);
+    // Compact time format toggle
+    ctx.addToggleControl(TR("Compact times"),
+        SettingsHud::CycleControl::onOff([]() { return PluginData::getInstance().isShortTimeFormat(); }, [](bool on) {
+            PluginData::getInstance().setShortTimeFormat(on);
+            HudManager::getInstance().markAllHudsDirty();
+        }),
+        true, "appearance.compact_times");
+
+    // Drop shadow toggle
+    ctx.addToggleControl(TR("Drop shadow"),
+        SettingsHud::CycleControl::onOff([]() { return UiConfig::getInstance().getDropShadow(); }, [](bool on) {
+            UiConfig::getInstance().setDropShadow(on);
+            HudManager::getInstance().markAllHudsDirty();
+        }),
+        true, "appearance.drop_shadow");
+
+    // Glow: a soft halo behind the signal lights (BaseHud::addGlow). Its look is
+    // INI-only ([Display] glowIntensity / glowWidth).
+    ctx.addToggleControl(TR("Glow"),
+        SettingsHud::CycleControl::onOff(&UiConfig::getInstance(), &UiConfig::getGlow, &UiConfig::setGlow), true,
+        "appearance.glow");
+
+    // Messages: the system toasts (core/system_messages.h) -- what a hotkey hid,
+    // the profile auto-switch, a failed save. Separate from the achievement
+    // toasts' own switch, which says nothing about these.
+    ctx.addToggleControl(TR("Messages"),
+        SettingsHud::CycleControl::onOff(&SystemMessages::getInstance(), &SystemMessages::isEnabled,
+                                         &SystemMessages::setEnabled), true, "appearance.messages");
+
+    ctx.endColumns();
+
+}
+
+void SettingsHud::addDisplayChoices(SettingsLayoutContext& ctx, int labelChars) {
     // The rest of Display side by side: short labels and short values. The
     // count is the rows below; one short and the last row lands on the next.
-    ctx.beginColumns(2, 11, DISPLAY_LABEL_CHARS);
+    ctx.beginColumns(2, 6, labelChars);
 
     // Speed, fuel and temperature units: System (follows the Windows region),
     // then the metric unit, then the other.
@@ -289,28 +341,13 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     // Clock format toggle
     {
         ClockWidget* clockWidget = ctx.parent->getClockWidget();
-        ctx.addCycleControl(TR("Clock format"), (clockWidget && clockWidget->getFormat24h()) ? "24h" : "12h",
-                            SettingsHud::ClickRegion::CLOCK_FORMAT_TOGGLE,
-                            SettingsHud::ClickRegion::CLOCK_FORMAT_TOGGLE,
-                            clockWidget, /*enabled=*/true, /*isOff=*/false,
-                            "appearance.clock_format");
+        SettingsHud::CycleControl format = SettingsHud::CycleControl::onOff(
+            [clockWidget]() { return clockWidget && clockWidget->getFormat24h(); },
+            [clockWidget](bool on) { if (clockWidget) clockWidget->setFormat24h(on); }, clockWidget);
+        format.nameOf = [](int i) { return std::string(i == 1 ? "24h" : "12h"); };
+        ctx.addCycleControl(TR("Clock format"), format.nameOf(format.get()).c_str(), format, clockWidget,
+                            /*enabled=*/true, /*isOff=*/false, "appearance.clock_format");
     }
-
-    // Compact time format toggle
-    ctx.addToggleControl(TR("Compact times"), PluginData::getInstance().isShortTimeFormat(),
-        SettingsHud::ClickRegion::SHORT_TIME_FORMAT_TOGGLE, nullptr, nullptr, 0, true,
-        "appearance.compact_times");
-
-    // Drop shadow toggle
-    ctx.addToggleControl(TR("Drop shadow"), UiConfig::getInstance().getDropShadow(),
-        SettingsHud::ClickRegion::DROP_SHADOW_TOGGLE, nullptr, nullptr, 0, true,
-        "appearance.drop_shadow");
-
-    // UI icons toggle (HUD title icons, settings tab/section icons, carets and pager
-    // chevrons, the Toggles strip; off = text stand-ins)
-    ctx.addToggleControl(TR("UI icons"), UiConfig::getInstance().getTitleIcons(),
-        SettingsHud::ClickRegion::TITLE_ICONS_TOGGLE, nullptr, nullptr, 0, true,
-        "appearance.hud_icons");
 
     // Motion: HUDs fade and slide in and out (core/motion.h). Off / Subtle / Normal.
     {
@@ -322,34 +359,6 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
         motion.nameOf = [](int v) { return std::string(I18n::tr(Motion::levelName(static_cast<Motion::Level>(v)))); };
         ctx.addCycleControl(TR("Motion"), I18n::tr(Motion::levelName(level)), motion, nullptr, true,
                             level == Motion::Level::OFF, "appearance.motion");
-    }
-
-    // Glow: a soft halo behind the signal lights (BaseHud::addGlow). Its look is
-    // INI-only ([Display] glowIntensity / glowWidth).
-    {
-        const bool on = UiConfig::getInstance().getGlow();
-        static const char* const kOnOff[] = { N_("Off"), N_("On") };
-        SettingsHud::CycleControl glow;
-        glow.count = 2;
-        glow.get = []() { return UiConfig::getInstance().getGlow() ? 1 : 0; };
-        glow.set = [](int v) { UiConfig::getInstance().setGlow(v != 0); };
-        glow.nameOf = [](int v) { return std::string(I18n::tr(kOnOff[v])); };
-        ctx.addCycleControl(TR("Glow"), on ? TR("On") : TR("Off"), glow, nullptr, true, !on, "appearance.glow");
-    }
-
-    // Messages: the system toasts (core/system_messages.h) -- what a hotkey hid,
-    // the profile auto-switch, a failed save. Separate from the achievement
-    // toasts' own switch, which says nothing about these.
-    {
-        const bool on = SystemMessages::getInstance().isEnabled();
-        static const char* const kOnOff[] = { N_("Off"), N_("On") };
-        SettingsHud::CycleControl messages;
-        messages.count = 2;
-        messages.get = []() { return SystemMessages::getInstance().isEnabled() ? 1 : 0; };
-        messages.set = [](int v) { SystemMessages::getInstance().setEnabled(v != 0); };
-        messages.nameOf = [](int v) { return std::string(I18n::tr(kOnOff[v])); };
-        ctx.addCycleControl(TR("Messages"), on ? TR("On") : TR("Off"), messages, nullptr, true, !on,
-                            "appearance.messages");
     }
 
     // UI scale: every HUD, this panel included, draws at its own Scale times
@@ -377,8 +386,10 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
 
     ctx.endColumns();
 
-    // (Grid Snap / Screen Clamp placement toggles live on the General tab's
-    // Preferences section; still persisted under [Display].)
+}
+
+void SettingsHud::addFontsSection(SettingsLayoutContext& ctx) {
+    FontConfig& fontConfig = FontConfig::getInstance();
 
     // === FONTS SECTION ===
     ctx.addSectionHeading(TR("Fonts"));
@@ -400,11 +411,11 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
                         FontConfig::getThemeOrDefaultFontName(category)) == 0;
         // The value goes through the shared field like every other row's: a name
         // longer than the 17-character field ("RobotoMono-Regular" renders as
-        // "Roboto Mono Regular", 19) is cut at it rather than running through the
-        // ">" arrow beside it.
+        // "Roboto Mono Regular", 19) is cut at it rather than running past the
+        // field's caret.
         //
-        // NOTHING AFTER THE CONTROL. "Default" is simply one of the values the cycler
-        // steps through, and the row reads as every other row on the tab. Trailing
+        // NOTHING AFTER THE CONTROL. "Default" is simply one of the entries in the
+        // list, and the row reads as every other row on the tab. Trailing
         // the resolved name in muted parentheses -- "Default  (Roboto Mono Regular)"
         // -- would answer a question ("which font IS the default") that the row is
         // not asking, put a second column of text on six rows that no other control
@@ -426,6 +437,11 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     addFontRow(FontCategory::SMALL, "appearance.font_small");
     ctx.endColumns();
 
+}
+
+void SettingsHud::addColorsSection(SettingsLayoutContext& ctx) {
+    ColorConfig& colorConfig = ColorConfig::getInstance();
+
     // === COLORS SECTION ===
     ctx.addSectionHeading(TR("Colors"));
 
@@ -435,7 +451,7 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     // the tallest section on the tab.
     //
     // The label column is 12: the label (up to 10, "Background"), then the swatch
-    // in the two characters before the "<".
+    // in the two characters before the field.
     constexpr int COLOR_LABEL_CHARS = 12;
     const float cw = PluginUtils::calculateMonospaceTextWidth(1, ctx.fontSize);
 
@@ -483,15 +499,21 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     addColorCell(ColorSlot::NEGATIVE, "appearance.color_negative");
     ctx.endColumns();
 
+}
+
+static void addCompanionSection(SettingsLayoutContext& ctx, int labelChars) {
     // === COMPANION SECTION ===
     // The standalone window and its background, with the OBS recipe the key
     // colours exist for: a Window Capture is the only capture that can single the
     // window out (Game Capture hooks the game's own swapchain in the same
     // process), and a Chroma Key filter of the matching preset leaves the HUD.
     ctx.addSectionHeading(TR("Companion window"));
-    ctx.beginColumns(2, 2, DISPLAY_LABEL_CHARS);
+    // No display to open a window on (the browser build has none): the section
+    // greys and reads N/A, like Steam without Steam (core/platform_caps.h).
+    const bool windowsAvailable = PlatformCaps::has(PlatformCaps::Cap::Windows);
+    ctx.beginColumns(2, 2, labelChars);
     // HUD display target: In-game / Companion (standalone window) / Both. A
-    // < value > cycler with friendly labels; opens/closes the companion window on
+    // dropdown with friendly labels; opens/closes the companion window on
     // change.
     {
         DisplayTarget target = UiConfig::getInstance().getDisplayTarget();
@@ -511,9 +533,9 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
             CompanionWindow::getInstance().setEnabled(next != DisplayTarget::IN_GAME);
         };
         targetCycle.postStep = []() { HudManager::getInstance().markAllHudsDirty(); };
-        targetCycle.repeat = false;   // a step opens or closes the companion window
-        ctx.addCycleControl(TR("HUD display"), valueLabel, targetCycle,
-                            /*targetHud=*/nullptr, /*enabled=*/true, /*isOff=*/false,
+        ctx.addCycleControl(TR("HUD display"),
+                            windowsAvailable ? valueLabel : PluginConstants::Placeholders::NOT_AVAILABLE, targetCycle,
+                            /*targetHud=*/nullptr, windowsAvailable, /*isOff=*/false,
                             "appearance.display_target");
     }
 
@@ -535,11 +557,40 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
         };
         ctx.addCycleControl(TR("Companion bg"), I18n::tr(kBackgrounds[static_cast<int>(bg)]), bgCycle,
                             /*targetHud=*/nullptr,
-                            UiConfig::getInstance().getDisplayTarget() != DisplayTarget::IN_GAME,
+                            windowsAvailable &&
+                                UiConfig::getInstance().getDisplayTarget() != DisplayTarget::IN_GAME,
                             /*isOff=*/false, "appearance.companion_background");
     }
     ctx.endColumns();
     ctx.addNote(TR("OBS: Window Capture of MXBMRP3 + Chroma Key of the bg colour"));
+
+}
+
+BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
+    ctx.addTabTooltip("appearance");
+
+    constexpr int DISPLAY_LABEL_CHARS = 14;   // "Compact times" and a space
+
+    // === PRESETS SECTION ===
+    // A whole layout in one pick (SettingsManager::PresetInfo): Default, the
+    // player's own layout once there is one, then the shipped presets. Above
+    // Display, since a pick changes the theme and everything below it.
+    addPresetRow(ctx, DISPLAY_LABEL_CHARS);
+
+    // === DISPLAY SECTION ===
+    // The theme and the units/format sit at the top of the rest of the tab.
+    ctx.addSectionHeading(TR("Display"));
+    addThemeRow(ctx, DISPLAY_LABEL_CHARS);
+    addLanguageRow(ctx, DISPLAY_LABEL_CHARS);
+    addDisplayToggles(ctx);
+    addDisplayChoices(ctx, DISPLAY_LABEL_CHARS);
+
+    // (Grid Snap / Screen Clamp placement toggles live on the General tab's
+    // Preferences section; still persisted under [Display].)
+
+    addFontsSection(ctx);
+    addColorsSection(ctx);
+    addCompanionSection(ctx, DISPLAY_LABEL_CHARS);
 
     // No active HUD for appearance settings
     return nullptr;

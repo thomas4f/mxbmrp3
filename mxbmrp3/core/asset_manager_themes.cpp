@@ -18,6 +18,307 @@
 #include <sstream>
 #include <fstream>
 
+namespace {
+
+// A theme is four SLICE SETS of nine files each, named <set>_<part>.tga --
+// frame, card, button, title (plus the optional slant ends). The ini sections
+// that size them are [panel], [content], [button] and [title].
+const char* const kCornerFiles[4] = {"corner_tl", "corner_tr", "corner_bl", "corner_br"};
+const char* const kEdgeFiles[4]   = {"edge_top", "edge_bottom", "edge_left", "edge_right"};
+
+// A partial optional set would draw a card with holes in it; the missing pieces
+// fall back to the centre, which is a perfectly good flat band.
+void fillSliceHoles(int (&corners)[4], int (&edges)[4], int center) {
+    for (int i = 0; i < 4; ++i) {
+        if (corners[i] == 0) corners[i] = center;
+        if (edges[i] == 0)   edges[i]   = center;
+    }
+}
+
+}  // namespace
+
+// A theme's slanted frame ends from `dir` (ThemeAsset::slantLeftSprite), for
+// the standalone and skin paths alike, and their mirrors where it has them
+// (the frame leaning back: its left end the right one flipped), each left end
+// with its turned copy where it has one; `add` registers one picture
+template <class Add>
+void AssetManager::readSlantEnds(const std::string& dir, ThemeAsset& theme, Add& add) {
+    static const char* const kEnds[2][2] = { { "frame_slant_left", "frame_slant_right" },
+                                             { "frame_slant_right_mirror", "frame_slant_left_mirror" } };
+    for (int back = 0; back < 2; ++back) {
+        int lw = 0, lh = 0, rw = 0, rh = 0;
+        readTgaDimensions(dir + kEnds[back][0] + ".tga", lw, lh);
+        readTgaDimensions(dir + kEnds[back][1] + ".tga", rw, rh);
+        if (lh <= 0 || rh <= 0) {   // a skin's own ends never lean back on its base's mirrors
+            theme.slantLeftSprite[back] = theme.slantRightSprite[back] = theme.slantLeftTurnedSprite[back] = 0;
+            continue;
+        }
+        theme.slantLeftSprite[back] = add(kEnds[back][0]);
+        int tw = 0, th = 0;
+        readTgaDimensions(dir + kEnds[back][0] + "_turned.tga", tw, th);
+        theme.slantLeftTurnedSprite[back] = tw == lw && th == lh ? add(std::string(kEnds[back][0]) + "_turned") : 0;
+        theme.slantRightSprite[back] = add(kEnds[back][1]);
+        theme.slantLeftAspect[back] = static_cast<float>(lw) / static_cast<float>(lh);
+        theme.slantRightAspect[back] = static_cast<float>(rw) / static_cast<float>(rh);
+    }
+}
+
+// One standalone theme from themes/<dir>/: its slice sets, slant ends and icon
+// overrides. A theme missing part of its frame set is skipped, and the sprite
+// counter rewound so no later theme's indices shift.
+void AssetManager::discoverStandaloneTheme(const std::string& themesRoot, const std::string& dir,
+                                           int& spriteIndex) {
+    const std::string base = themesRoot + "\\" + dir + "\\";
+    int w = 0, h = 0;
+
+    auto exists = [&](const std::string& stem) {
+        return readTgaDimensions(base + stem + ".tga", w, h);
+    };
+
+    if (!exists("frame_center")) {
+        DEBUG_WARN_F("AssetManager: theme '%s' skipped - center.tga is required", dir.c_str());
+        return;
+    }
+
+    ThemeAsset theme;
+    theme.name = dir;
+    theme.displayName = generateDisplayName(dir);
+    readThemeIni(packIniPath(base, theme.name, PackIni::kTheme), theme);
+
+    // Sprite indices are handed out as files are found, but a theme can still be
+    // rejected below -- and HudManager only registers the sprites of themes that
+    // made it into m_themes. So remember where this theme started and rewind on
+    // rejection, or every LATER theme's indices shift by the dropped file count
+    // and each one draws another theme's sprites.
+    const int themeFirstSprite = spriteIndex;
+
+    // Register a file once and hand back its sprite index. `spriteFiles` and the
+    // index counter advance together, which is what keeps this in step with
+    // HudManager's registration loop.
+    auto add = [&](const std::string& stem) {
+        if (theme.spriteFiles.empty()) theme.firstOwnSprite = spriteIndex;
+        theme.spriteFiles.push_back(stem);
+        return spriteIndex++;
+    };
+
+    theme.centerSprite = add("frame_center");
+
+    // A 9-slice is nine distinct files: center + four corners + four edges. There
+    // is no shared corner.tga/edge.tga shorthand: every slice is drawn AS AUTHORED
+    // (NineSlice::build emits one winding for all nine), so a single bitmap in all
+    // four corners would only ever be right for art with no orientation at all.
+    bool complete = true;
+    for (int i = 0; i < 4; ++i) {
+        const std::string fc = std::string("frame_") + kCornerFiles[i];
+        const std::string fe = std::string("frame_") + kEdgeFiles[i];
+        theme.cornerSprites[i] = exists(fc) ? add(fc) : 0;
+        theme.edgeSprites[i]   = exists(fe) ? add(fe) : 0;
+        if (theme.cornerSprites[i] == 0 || theme.edgeSprites[i] == 0) complete = false;
+    }
+
+    // CARD slice set, optional. Per-position like the frame set, and registered
+    // AFTER it so a theme without card slices is unaffected by the optional sets
+    // that follow.
+    if (exists("card_center")) {
+        theme.cardCenterSprite = add("card_center");
+        for (int i = 0; i < 4; ++i) {
+            const std::string ic = std::string("card_") + kCornerFiles[i];
+            const std::string ie = std::string("card_") + kEdgeFiles[i];
+            theme.cardCornerSprites[i] = exists(ic) ? add(ic) : 0;
+            theme.cardEdgeSprites[i]   = exists(ie) ? add(ie) : 0;
+        }
+        fillSliceHoles(theme.cardCornerSprites, theme.cardEdgeSprites, theme.cardCenterSprite);
+    }
+
+    // BUTTON slice set, optional, registered after the card set.
+    if (exists("button_center")) {
+        theme.buttonCenterSprite = add("button_center");
+        for (int i = 0; i < 4; ++i) {
+            const std::string bc = std::string("button_") + kCornerFiles[i];
+            const std::string be = std::string("button_") + kEdgeFiles[i];
+            theme.buttonCornerSprites[i] = exists(bc) ? add(bc) : 0;
+            theme.buttonEdgeSprites[i]   = exists(be) ? add(be) : 0;
+        }
+        fillSliceHoles(theme.buttonCornerSprites, theme.buttonEdgeSprites, theme.buttonCenterSprite);
+    }
+
+    // TITLE slice set, optional, registered after the button set; same
+    // fallback-to-centre rule (ThemeAsset::titleCenterSprite).
+    if (exists("title_center")) {
+        theme.titleCenterSprite = add("title_center");
+        for (int i = 0; i < 4; ++i) {
+            const std::string tc = std::string("title_") + kCornerFiles[i];
+            const std::string te = std::string("title_") + kEdgeFiles[i];
+            theme.titleCornerSprites[i] = exists(tc) ? add(tc) : 0;
+            theme.titleEdgeSprites[i]   = exists(te) ? add(te) : 0;
+        }
+        fillSliceHoles(theme.titleCornerSprites, theme.titleEdgeSprites, theme.titleCenterSprite);
+    }
+
+    // SLANTED FRAME ENDS, optional, after the title set (ThemeAsset::slantLeftSprite)
+    if (exists("frame_slant_left") && exists("frame_slant_right")) readSlantEnds(base, theme, add);
+
+    // ICON OVERRIDES: themes/<name>/icons/<icon>.tga, one sprite each, registered
+    // after the slice sets so a theme without them is unaffected. Ordered by the
+    // BASE set so registration order is a property of
+    // the install rather than of directory enumeration -- the same discipline the
+    // slice order needs (see ThemeAsset::spriteFiles).
+    //
+    // A file that names no base icon is IGNORED, loudly: a theme may restyle the
+    // vocabulary, never extend it (see ThemeAsset::iconOverrides), and silence
+    // here would read as "my icon did not load" with nothing to go on.
+    {
+        const std::string iconDir = base + ICONS_SUBDIR + "\\";
+        for (const IconAsset& icon : m_icons) {
+            if (!readTgaDimensions(iconDir + icon.filename + ".tga", w, h)) continue;
+            const int sprite = add(std::string(ICONS_SUBDIR) + "\\" + icon.filename);
+            theme.iconOverrides[icon.filename] = sprite;
+            theme.iconOverrideShape[sprite] =
+                static_cast<int>(&icon - &m_icons[0]) + 1;
+        }
+        for (const DataPack::Entry& e : DataPack::list(iconDir, "*.tga")) {
+            if (e.isDir) continue;
+            std::string stem = e.name;
+            const size_t dot = stem.find_last_of('.');
+            if (dot != std::string::npos) stem = stem.substr(0, dot);
+            if (theme.iconOverrides.count(stem)) continue;
+            DEBUG_WARN_F("Theme '%s': icons\\%s.tga does not match any icon in the "
+                         "base set, so it is ignored - a theme may restyle an icon, "
+                         "not add one (put new glyphs in the user icons folder)",
+                         dir.c_str(), stem.c_str());
+        }
+    }
+
+    if (!complete) {
+        DEBUG_WARN_F("AssetManager: theme '%s' skipped - it needs the whole frame_ "
+                     "slice set (frame_center.tga, frame_corner_tl/tr/bl/br.tga, "
+                     "frame_edge_top/bottom/left/right.tga)", dir.c_str());
+        spriteIndex = themeFirstSprite;   // rewind; nothing of this theme is registered
+        return;                           // dropped before push_back, so never half-registered
+    }
+
+    warnIfCardWithoutInner(theme);
+    m_themes.push_back(theme);
+}
+
+// SKINS. A skin inherits the base BY VALUE -- every sprite index, the palette,
+// the fonts, the box terms, the icon overrides -- and then overwrites only what
+// it actually brings. Sprite indices are global and already registered, so a
+// skin that redraws nothing registers nothing: `spriteFiles` stays empty and
+// HudManager adds no files for it.
+//
+// Resolution is PER FILE, not per slice set: a skin that supplies card_center
+// and no card corners gets the base's corners, exactly as the documented rule
+// says ("what this folder states wins; what it leaves out comes from the
+// base"). The only fallback re-applied below is for a skin INTRODUCING a card
+// or button set the base did not have, where there is no base value to inherit.
+void AssetManager::discoverThemeSkin(const std::string& themesRoot, const std::string& dir,
+                                     const std::string& baseKey, size_t standaloneThemes,
+                                     int& spriteIndex) {
+    const std::string skinDir = themesRoot + "\\" + dir + "\\";
+    const std::string ini = packIniPath(skinDir, dir, PackIni::kTheme);
+
+    const ThemeAsset* baseLayout = nullptr;
+    for (size_t i = 0; i < standaloneThemes; ++i) {
+        if (m_themes[i].name == baseKey) { baseLayout = &m_themes[i]; break; }
+    }
+    if (!baseLayout) {
+        DEBUG_WARN_F("AssetManager: theme '%s' skipped - base '%s' is not a "
+                     "standalone theme (a base cannot itself declare a base)",
+                     dir.c_str(), baseKey.c_str());
+        return;
+    }
+
+    ThemeAsset theme = *baseLayout;
+    theme.name = dir;
+    theme.baseName = baseKey;
+    theme.displayName = generateDisplayName(dir);
+    // Only this folder's OWN files from here on; everything else keeps the
+    // base's index, which is already in the sprite list under the base's name.
+    theme.spriteFiles.clear();
+    theme.firstOwnSprite = -1;   // the copied value is the BASE's first file
+    theme.iconOverrideShape.clear();
+
+    int w = 0, h = 0;
+    auto owns = [&](const std::string& stem) {
+        return readTgaDimensions(skinDir + stem + ".tga", w, h);
+    };
+    auto add = [&](const std::string& stem) {
+        if (theme.spriteFiles.empty()) theme.firstOwnSprite = spriteIndex;
+        theme.spriteFiles.push_back(stem);
+        return spriteIndex++;
+    };
+
+    if (owns("frame_center")) theme.centerSprite = add("frame_center");
+    for (int i = 0; i < 4; ++i) {
+        const std::string fc = std::string("frame_") + kCornerFiles[i];
+        const std::string fe = std::string("frame_") + kEdgeFiles[i];
+        if (owns(fc)) theme.cornerSprites[i] = add(fc);
+        if (owns(fe)) theme.edgeSprites[i]   = add(fe);
+    }
+    if (owns("card_center")) theme.cardCenterSprite = add("card_center");
+    for (int i = 0; i < 4; ++i) {
+        const std::string ic = std::string("card_") + kCornerFiles[i];
+        const std::string ie = std::string("card_") + kEdgeFiles[i];
+        if (owns(ic)) theme.cardCornerSprites[i] = add(ic);
+        if (owns(ie)) theme.cardEdgeSprites[i]   = add(ie);
+    }
+    if (owns("button_center")) theme.buttonCenterSprite = add("button_center");
+    for (int i = 0; i < 4; ++i) {
+        const std::string bc = std::string("button_") + kCornerFiles[i];
+        const std::string be = std::string("button_") + kEdgeFiles[i];
+        if (owns(bc)) theme.buttonCornerSprites[i] = add(bc);
+        if (owns(be)) theme.buttonEdgeSprites[i]   = add(be);
+    }
+    if (owns("title_center")) theme.titleCenterSprite = add("title_center");
+    for (int i = 0; i < 4; ++i) {
+        const std::string tc = std::string("title_") + kCornerFiles[i];
+        const std::string te = std::string("title_") + kEdgeFiles[i];
+        if (owns(tc)) theme.titleCornerSprites[i] = add(tc);
+        if (owns(te)) theme.titleEdgeSprites[i]   = add(te);
+    }
+    if (owns("frame_slant_left") && owns("frame_slant_right")) readSlantEnds(skinDir, theme, add);
+    // A skin that INTRODUCES a set the base lacked has nothing to inherit for
+    // the pieces it did not draw, and a partial set draws a card with holes in
+    // it -- so those fall back to the centre, the same flat band the standalone
+    // path settles for.
+    if (theme.cardCenterSprite != 0) {
+        fillSliceHoles(theme.cardCornerSprites, theme.cardEdgeSprites, theme.cardCenterSprite);
+    }
+    if (theme.buttonCenterSprite != 0) {
+        fillSliceHoles(theme.buttonCornerSprites, theme.buttonEdgeSprites, theme.buttonCenterSprite);
+    }
+    if (theme.titleCenterSprite != 0) {
+        fillSliceHoles(theme.titleCornerSprites, theme.titleEdgeSprites, theme.titleCenterSprite);
+    }
+
+    // Icon overrides, per file like the slices. The base's map is inherited, so
+    // this only replaces the ones the skin redraws -- and the shape map is
+    // rebuilt for every entry, base or own, because it is keyed by sprite.
+    {
+        const std::string iconDir = skinDir + ICONS_SUBDIR + "\\";
+        for (const IconAsset& icon : m_icons) {
+            if (readTgaDimensions(iconDir + icon.filename + ".tga", w, h)) {
+                theme.iconOverrides[icon.filename] =
+                    add(std::string(ICONS_SUBDIR) + "\\" + icon.filename);
+            }
+            auto it = theme.iconOverrides.find(icon.filename);
+            if (it != theme.iconOverrides.end()) {
+                theme.iconOverrideShape[it->second] =
+                    static_cast<int>(&icon - &m_icons[0]) + 1;
+            }
+        }
+    }
+
+    readThemeIni(ini, theme);
+    warnIfCardWithoutInner(theme);
+
+    DEBUG_INFO_F("AssetManager: Found theme skin '%s' (%s) over '%s', %zu own file(s)",
+                 theme.name.c_str(), theme.displayName.c_str(), baseKey.c_str(),
+                 theme.spriteFiles.size());
+    m_themes.push_back(std::move(theme));
+}
+
 // Scan themes/<name>/ for the nine required frame_ slices. A directory missing any
 // of them is skipped with a warning rather than half-registered -- a theme that
 // draws an incomplete frame would render a visibly broken panel, and the
@@ -27,34 +328,8 @@
 // renderer's `firstIcon` boundary classes them as icons. That is harmless: the
 // flag only picks a directory, and Renderer::tex() resolves path-style names
 // (which theme sprites use) before consulting it.
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
 void AssetManager::discoverThemes() {
     const std::string themesRoot = std::string(DISCOVERY_DIR) + "\\" + THEMES_SUBDIR;
-    // A theme's slanted frame ends from `dir` (ThemeAsset::slantLeftSprite), for
-    // the standalone and skin paths alike, and their mirrors where it has them
-    // (the frame leaning back: its left end the right one flipped), each left end
-    // with its turned copy where it has one; `add` registers one picture
-    const auto readSlantEnds = [](const std::string& dir, ThemeAsset& theme, auto& add) {
-        static const char* const kEnds[2][2] = { { "frame_slant_left", "frame_slant_right" },
-                                                 { "frame_slant_right_mirror", "frame_slant_left_mirror" } };
-        for (int back = 0; back < 2; ++back) {
-            int lw = 0, lh = 0, rw = 0, rh = 0;
-            readTgaDimensions(dir + kEnds[back][0] + ".tga", lw, lh);
-            readTgaDimensions(dir + kEnds[back][1] + ".tga", rw, rh);
-            if (lh <= 0 || rh <= 0) {   // a skin's own ends never lean back on its base's mirrors
-                theme.slantLeftSprite[back] = theme.slantRightSprite[back] = theme.slantLeftTurnedSprite[back] = 0;
-                continue;
-            }
-            theme.slantLeftSprite[back] = add(kEnds[back][0]);
-            int tw = 0, th = 0;
-            readTgaDimensions(dir + kEnds[back][0] + "_turned.tga", tw, th);
-            theme.slantLeftTurnedSprite[back] = tw == lw && th == lh ? add(std::string(kEnds[back][0]) + "_turned") : 0;
-            theme.slantRightSprite[back] = add(kEnds[back][1]);
-            theme.slantLeftAspect[back] = static_cast<float>(lw) / static_cast<float>(lh);
-            theme.slantRightAspect[back] = static_cast<float>(rw) / static_cast<float>(rh);
-        }
-    };
-
     if (!DataPack::dirExists(themesRoot)) {
         DEBUG_INFO_F("AssetManager: No themes directory (%s) - themed backgrounds unavailable", themesRoot.c_str());
         return;
@@ -70,289 +345,23 @@ void AssetManager::discoverThemes() {
     // Themes start after the icon block.
     int spriteIndex = m_firstIconSpriteIndex + static_cast<int>(m_icons.size());
 
-    // A theme is four SLICE SETS of nine files each, named <set>_<part>.tga --
-    // frame, card, button, title (plus the optional slant ends). The ini sections
-    // that size them are [panel], [content], [button] and [title].
-    static const char* kCornerFiles[4] = {"corner_tl", "corner_tr", "corner_bl", "corner_br"};
-    static const char* kEdgeFiles[4]   = {"edge_top", "edge_bottom", "edge_left", "edge_right"};
-
     // TWO PHASES, same shape and same reasons as the other pack types: standalone
     // themes first, then skins resolved against them. A skin brings no art of its
-    // own in the common case, so the completeness check below would reject it --
-    // it is checked against the RESOLVED set instead, which the base guarantees.
+    // own in the common case, so the completeness check would reject it -- it is
+    // checked against the RESOLVED set instead, which the base guarantees.
     for (const std::string& dir : dirs) {
         const std::string base = themesRoot + "\\" + dir + "\\";
-        int w = 0, h = 0;
-
-        auto exists = [&](const std::string& stem) {
-            return readTgaDimensions(base + stem + ".tga", w, h);
-        };
-
         if (!readPackStringKey(packIniPath(base, dir, PackIni::kTheme), PackIni::kKeyBase).empty()) continue;
-
-        if (!exists("frame_center")) {
-            DEBUG_WARN_F("AssetManager: theme '%s' skipped - center.tga is required", dir.c_str());
-            continue;
-        }
-
-        ThemeAsset theme;
-        theme.name = dir;
-        theme.displayName = generateDisplayName(dir);
-        readThemeIni(packIniPath(base, theme.name, PackIni::kTheme), theme);
-
-        // Sprite indices are handed out as files are found, but a theme can still be
-        // rejected below -- and HudManager only registers the sprites of themes that
-        // made it into m_themes. So remember where this theme started and rewind on
-        // rejection, or every LATER theme's indices shift by the dropped file count
-        // and each one draws another theme's sprites.
-        const int themeFirstSprite = spriteIndex;
-
-        // Register a file once and hand back its sprite index. `spriteFiles` and the
-        // index counter advance together, which is what keeps this in step with
-        // HudManager's registration loop.
-        auto add = [&](const std::string& stem) {
-            if (theme.spriteFiles.empty()) theme.firstOwnSprite = spriteIndex;
-            theme.spriteFiles.push_back(stem);
-            return spriteIndex++;
-        };
-
-        theme.centerSprite = add("frame_center");
-
-        // A 9-slice is nine distinct files: center + four corners + four edges. There
-        // is no shared corner.tga/edge.tga shorthand: every slice is drawn AS AUTHORED
-        // (NineSlice::build emits one winding for all nine), so a single bitmap in all
-        // four corners would only ever be right for art with no orientation at all.
-        bool complete = true;
-        for (int i = 0; i < 4; ++i) {
-            const std::string fc = std::string("frame_") + kCornerFiles[i];
-            const std::string fe = std::string("frame_") + kEdgeFiles[i];
-            theme.cornerSprites[i] = exists(fc) ? add(fc) : 0;
-            theme.edgeSprites[i]   = exists(fe) ? add(fe) : 0;
-            if (theme.cornerSprites[i] == 0 || theme.edgeSprites[i] == 0) complete = false;
-        }
-
-        // CARD slice set, optional. Per-position like the frame set, and registered
-        // AFTER it so a theme without card slices is unaffected by the optional sets
-        // that follow.
-        if (exists("card_center")) {
-            theme.cardCenterSprite = add("card_center");
-            for (int i = 0; i < 4; ++i) {
-                const std::string ic = std::string("card_") + kCornerFiles[i];
-                const std::string ie = std::string("card_") + kEdgeFiles[i];
-                theme.cardCornerSprites[i] = exists(ic) ? add(ic) : 0;
-                theme.cardEdgeSprites[i]   = exists(ie) ? add(ie) : 0;
-            }
-            // A partial card set would draw a card with holes in it; fall back to
-            // the centre alone, which is a perfectly good flat band.
-            for (int i = 0; i < 4; ++i) {
-                if (theme.cardCornerSprites[i] == 0) theme.cardCornerSprites[i] = theme.cardCenterSprite;
-                if (theme.cardEdgeSprites[i] == 0)   theme.cardEdgeSprites[i]   = theme.cardCenterSprite;
-            }
-        }
-
-        // BUTTON slice set, optional, registered after the card set.
-        if (exists("button_center")) {
-            theme.buttonCenterSprite = add("button_center");
-            for (int i = 0; i < 4; ++i) {
-                const std::string bc = std::string("button_") + kCornerFiles[i];
-                const std::string be = std::string("button_") + kEdgeFiles[i];
-                theme.buttonCornerSprites[i] = exists(bc) ? add(bc) : 0;
-                theme.buttonEdgeSprites[i]   = exists(be) ? add(be) : 0;
-            }
-            for (int i = 0; i < 4; ++i) {
-                if (theme.buttonCornerSprites[i] == 0) theme.buttonCornerSprites[i] = theme.buttonCenterSprite;
-                if (theme.buttonEdgeSprites[i] == 0)   theme.buttonEdgeSprites[i]   = theme.buttonCenterSprite;
-            }
-        }
-
-        // TITLE slice set, optional, registered after the button set; same
-        // fallback-to-centre rule (ThemeAsset::titleCenterSprite).
-        if (exists("title_center")) {
-            theme.titleCenterSprite = add("title_center");
-            for (int i = 0; i < 4; ++i) {
-                const std::string tc = std::string("title_") + kCornerFiles[i];
-                const std::string te = std::string("title_") + kEdgeFiles[i];
-                theme.titleCornerSprites[i] = exists(tc) ? add(tc) : 0;
-                theme.titleEdgeSprites[i]   = exists(te) ? add(te) : 0;
-            }
-            for (int i = 0; i < 4; ++i) {
-                if (theme.titleCornerSprites[i] == 0) theme.titleCornerSprites[i] = theme.titleCenterSprite;
-                if (theme.titleEdgeSprites[i] == 0)   theme.titleEdgeSprites[i]   = theme.titleCenterSprite;
-            }
-        }
-
-        // SLANTED FRAME ENDS, optional, after the title set (ThemeAsset::slantLeftSprite)
-        if (exists("frame_slant_left") && exists("frame_slant_right")) readSlantEnds(base, theme, add);
-
-        // ICON OVERRIDES: themes/<name>/icons/<icon>.tga, one sprite each, registered
-        // after the slice sets so a theme without them is unaffected. Ordered by the
-        // BASE set so registration order is a property of
-        // the install rather than of directory enumeration -- the same discipline the
-        // slice order needs (see ThemeAsset::spriteFiles).
-        //
-        // A file that names no base icon is IGNORED, loudly: a theme may restyle the
-        // vocabulary, never extend it (see ThemeAsset::iconOverrides), and silence
-        // here would read as "my icon did not load" with nothing to go on.
-        {
-            const std::string iconDir = base + ICONS_SUBDIR + "\\";
-            for (const IconAsset& icon : m_icons) {
-                if (!readTgaDimensions(iconDir + icon.filename + ".tga", w, h)) continue;
-                const int sprite = add(std::string(ICONS_SUBDIR) + "\\" + icon.filename);
-                theme.iconOverrides[icon.filename] = sprite;
-                theme.iconOverrideShape[sprite] =
-                    static_cast<int>(&icon - &m_icons[0]) + 1;
-            }
-            for (const DataPack::Entry& e : DataPack::list(iconDir, "*.tga")) {
-                if (e.isDir) continue;
-                std::string stem = e.name;
-                const size_t dot = stem.find_last_of('.');
-                if (dot != std::string::npos) stem = stem.substr(0, dot);
-                if (theme.iconOverrides.count(stem)) continue;
-                DEBUG_WARN_F("Theme '%s': icons\\%s.tga does not match any icon in the "
-                             "base set, so it is ignored - a theme may restyle an icon, "
-                             "not add one (put new glyphs in the user icons folder)",
-                             dir.c_str(), stem.c_str());
-            }
-        }
-
-        if (!complete) {
-            DEBUG_WARN_F("AssetManager: theme '%s' skipped - it needs the whole frame_ "
-                         "slice set (frame_center.tga, frame_corner_tl/tr/bl/br.tga, "
-                         "frame_edge_top/bottom/left/right.tga)", dir.c_str());
-            spriteIndex = themeFirstSprite;   // rewind; nothing of this theme is registered
-            continue;                         // dropped before push_back, so never half-registered
-        }
-
-        warnIfCardWithoutInner(theme);
-        m_themes.push_back(theme);
+        discoverStandaloneTheme(themesRoot, dir, spriteIndex);
     }
     const size_t standaloneThemes = m_themes.size();
 
-    // SKINS. A skin inherits the base BY VALUE -- every sprite index, the palette,
-    // the fonts, the box terms, the icon overrides -- and then overwrites only what
-    // it actually brings. Sprite indices are global and already registered, so a
-    // skin that redraws nothing registers nothing: `spriteFiles` stays empty and
-    // HudManager adds no files for it.
-    //
-    // Resolution is PER FILE, not per slice set: a skin that supplies card_center
-    // and no card corners gets the base's corners, exactly as the documented rule
-    // says ("what this folder states wins; what it leaves out comes from the
-    // base"). The only fallback re-applied below is for a skin INTRODUCING a card
-    // or button set the base did not have, where there is no base value to inherit.
     for (const std::string& dir : dirs) {
         const std::string skinDir = themesRoot + "\\" + dir + "\\";
-        const std::string ini = packIniPath(skinDir, dir, PackIni::kTheme);
-        const std::string baseKey = readPackStringKey(ini, PackIni::kKeyBase);
+        const std::string baseKey = readPackStringKey(packIniPath(skinDir, dir, PackIni::kTheme),
+                                                      PackIni::kKeyBase);
         if (baseKey.empty()) continue;
-
-        const ThemeAsset* baseLayout = nullptr;
-        for (size_t i = 0; i < standaloneThemes; ++i) {
-            if (m_themes[i].name == baseKey) { baseLayout = &m_themes[i]; break; }
-        }
-        if (!baseLayout) {
-            DEBUG_WARN_F("AssetManager: theme '%s' skipped - base '%s' is not a "
-                         "standalone theme (a base cannot itself declare a base)",
-                         dir.c_str(), baseKey.c_str());
-            continue;
-        }
-
-        ThemeAsset theme = *baseLayout;
-        theme.name = dir;
-        theme.baseName = baseKey;
-        theme.displayName = generateDisplayName(dir);
-        // Only this folder's OWN files from here on; everything else keeps the
-        // base's index, which is already in the sprite list under the base's name.
-        theme.spriteFiles.clear();
-        theme.firstOwnSprite = -1;   // the copied value is the BASE's first file
-        theme.iconOverrideShape.clear();
-
-        int w = 0, h = 0;
-        auto owns = [&](const std::string& stem) {
-            return readTgaDimensions(skinDir + stem + ".tga", w, h);
-        };
-        auto add = [&](const std::string& stem) {
-            if (theme.spriteFiles.empty()) theme.firstOwnSprite = spriteIndex;
-            theme.spriteFiles.push_back(stem);
-            return spriteIndex++;
-        };
-
-        if (owns("frame_center")) theme.centerSprite = add("frame_center");
-        for (int i = 0; i < 4; ++i) {
-            const std::string fc = std::string("frame_") + kCornerFiles[i];
-            const std::string fe = std::string("frame_") + kEdgeFiles[i];
-            if (owns(fc)) theme.cornerSprites[i] = add(fc);
-            if (owns(fe)) theme.edgeSprites[i]   = add(fe);
-        }
-        if (owns("card_center")) theme.cardCenterSprite = add("card_center");
-        for (int i = 0; i < 4; ++i) {
-            const std::string ic = std::string("card_") + kCornerFiles[i];
-            const std::string ie = std::string("card_") + kEdgeFiles[i];
-            if (owns(ic)) theme.cardCornerSprites[i] = add(ic);
-            if (owns(ie)) theme.cardEdgeSprites[i]   = add(ie);
-        }
-        if (owns("button_center")) theme.buttonCenterSprite = add("button_center");
-        for (int i = 0; i < 4; ++i) {
-            const std::string bc = std::string("button_") + kCornerFiles[i];
-            const std::string be = std::string("button_") + kEdgeFiles[i];
-            if (owns(bc)) theme.buttonCornerSprites[i] = add(bc);
-            if (owns(be)) theme.buttonEdgeSprites[i]   = add(be);
-        }
-        if (owns("title_center")) theme.titleCenterSprite = add("title_center");
-        for (int i = 0; i < 4; ++i) {
-            const std::string tc = std::string("title_") + kCornerFiles[i];
-            const std::string te = std::string("title_") + kEdgeFiles[i];
-            if (owns(tc)) theme.titleCornerSprites[i] = add(tc);
-            if (owns(te)) theme.titleEdgeSprites[i]   = add(te);
-        }
-        if (owns("frame_slant_left") && owns("frame_slant_right")) readSlantEnds(skinDir, theme, add);
-        // A skin that INTRODUCES a set the base lacked has nothing to inherit for
-        // the pieces it did not draw, and a partial set draws a card with holes in
-        // it -- so those fall back to the centre, the same flat band the standalone
-        // path settles for.
-        if (theme.cardCenterSprite != 0) {
-            for (int i = 0; i < 4; ++i) {
-                if (theme.cardCornerSprites[i] == 0) theme.cardCornerSprites[i] = theme.cardCenterSprite;
-                if (theme.cardEdgeSprites[i] == 0)   theme.cardEdgeSprites[i]   = theme.cardCenterSprite;
-            }
-        }
-        if (theme.buttonCenterSprite != 0) {
-            for (int i = 0; i < 4; ++i) {
-                if (theme.buttonCornerSprites[i] == 0) theme.buttonCornerSprites[i] = theme.buttonCenterSprite;
-                if (theme.buttonEdgeSprites[i] == 0)   theme.buttonEdgeSprites[i]   = theme.buttonCenterSprite;
-            }
-        }
-        if (theme.titleCenterSprite != 0) {
-            for (int i = 0; i < 4; ++i) {
-                if (theme.titleCornerSprites[i] == 0) theme.titleCornerSprites[i] = theme.titleCenterSprite;
-                if (theme.titleEdgeSprites[i] == 0)   theme.titleEdgeSprites[i]   = theme.titleCenterSprite;
-            }
-        }
-
-        // Icon overrides, per file like the slices. The base's map is inherited, so
-        // this only replaces the ones the skin redraws -- and the shape map is
-        // rebuilt for every entry, base or own, because it is keyed by sprite.
-        {
-            const std::string iconDir = skinDir + ICONS_SUBDIR + "\\";
-            for (const IconAsset& icon : m_icons) {
-                if (readTgaDimensions(iconDir + icon.filename + ".tga", w, h)) {
-                    theme.iconOverrides[icon.filename] =
-                        add(std::string(ICONS_SUBDIR) + "\\" + icon.filename);
-                }
-                auto it = theme.iconOverrides.find(icon.filename);
-                if (it != theme.iconOverrides.end()) {
-                    theme.iconOverrideShape[it->second] =
-                        static_cast<int>(&icon - &m_icons[0]) + 1;
-                }
-            }
-        }
-
-        readThemeIni(ini, theme);
-        warnIfCardWithoutInner(theme);
-
-        DEBUG_INFO_F("AssetManager: Found theme skin '%s' (%s) over '%s', %zu own file(s)",
-                     theme.name.c_str(), theme.displayName.c_str(), baseKey.c_str(),
-                     theme.spriteFiles.size());
-        m_themes.push_back(std::move(theme));
+        discoverThemeSkin(themesRoot, dir, baseKey, standaloneThemes, spriteIndex);
     }
 
     bumpThemeGeneration();

@@ -83,14 +83,33 @@ std::vector<PluginHost::TextRoom> tabTextRooms(PluginHost& host, const std::stri
     return rooms;
 }
 
+// Every feature the machine might lack (core/platform_caps.h) set to
+// available: a greyed row reads "N/A" and measures another room, so without
+// this the fixture follows the machine (a runner with no sound device greys
+// the Spotter rows; one with no OpenGL greys Direct GL).
+void allCapsAvailable(PluginHost& host) {
+    REQUIRE(host.hasPlatformCapHook());
+    for (int cap = 0; cap <= static_cast<int>(PluginHost::PlatformCap::Controllers); ++cap)
+        host.setPlatformCap(static_cast<PluginHost::PlatformCap>(cap), 1);
+}
+
 }  // namespace
 
 TEST_CASE("i18n limits: every settings label's room, measured in English, matches the fixture") {
     PluginHost host(dllPath());
     const char* save = "Z:\\tmp\\mxbmrp3-tests\\i18n_limits\\";
     host.writeSettingsFile(save, "[Settings]\nversion=11\n\n[Advanced]\ndeveloperMode=1\n");
+    // A layout preset, so Appearance draws its Presets row as the game does (the
+    // game's come from the data pack; this tree has none, and the row hides
+    // without one). Removed again once measured: the tree is shared by the run.
+    CreateDirectoryA("plugins", nullptr);
+    CreateDirectoryA("plugins\\mxbmrp3_data", nullptr);
+    CreateDirectoryA("plugins\\mxbmrp3_data\\presets", nullptr);
+    CreateDirectoryA("plugins\\mxbmrp3_data\\presets\\limits", nullptr);
+    std::ofstream("plugins\\mxbmrp3_data\\presets\\limits\\preset.ini") << "[pack]\nname=Limits\n";
     REQUIRE(host.loaded());
     REQUIRE(host.startup(save) >= 0);
+    allCapsAvailable(host);
     host.showSettings(true);
 
     const std::map<std::string, int> ids = templateIds("Z:\\tmp\\mxbmrp3-tests\\fixtures\\template.pot");
@@ -138,6 +157,8 @@ TEST_CASE("i18n limits: every settings label's room, measured in English, matche
     if (have.str() != json.str()) {
         std::ofstream(kNewWine, std::ios::binary) << json.str();   // LF, like the checked-in fixture
     }
+    DeleteFileA("plugins\\mxbmrp3_data\\presets\\limits\\preset.ini");
+    RemoveDirectoryA("plugins\\mxbmrp3_data\\presets\\limits");
     const std::string how = "settings label room changed: copy " + kNewWine +
                             " over tests/fixtures/i18n_limits.json, then run tools/i18n/pot.sh --update";
     CHECK_MESSAGE(have.str() == json.str(), how);
@@ -163,6 +184,7 @@ std::string overlapsUnder(const std::string& save, const char* language, int& ro
                                           language + "\n").c_str());
     REQUIRE(host.loaded());
     REQUIRE(host.startup(save.c_str()) >= 0);
+    allCapsAvailable(host);
     host.showSettings(true);
     rows = 0;
     std::string overlaps;

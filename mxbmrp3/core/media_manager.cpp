@@ -13,6 +13,7 @@
 
 #include "chat_text.h"
 #include "thread_detach_grace.h"
+#include "thread_start.h"
 #include "../diagnostics/logger.h"
 
 // C++/WinRT for Windows.Media.Control (Windows 10 1809+). MSVC-only, like the
@@ -241,7 +242,14 @@ void MediaManager::startWorker() {
     }
     m_workerStop.store(false);
     m_workerFinished.store(false);
-    m_worker = std::thread([this] { workerLoop(); });
+    if (!ThreadStart::start(m_worker, "MediaManager", [this] { workerLoop(); })) {
+        // Refused (thread_start.h): nothing reads the player, as on a system
+        // without media sessions.
+        m_workerFinished.store(true);
+        Snapshot next;
+        next.state = State::UNAVAILABLE;
+        publish(next);
+    }
 }
 
 void MediaManager::workerLoop() {

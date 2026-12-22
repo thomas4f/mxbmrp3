@@ -9,6 +9,11 @@ A free, [open-source](https://github.com/thomas4f/mxbmrp3) plugin for MX Bikes, 
 ![Most HUDs, widgets and decks, in four themes](assets/hud-showcase.png)
 *Most HUDs, widgets and decks, cut diagonally through four themes: Carbon Dark, Modern Light, Retro Dark and Cabinet Dark. Every element is customizable - see [Tips & Tricks](docs/tips.md) for setup ideas.*
 
+## Download
+
+[![Download Installer](assets/download-installer.svg)](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi) [![Try it in your browser](https://img.shields.io/badge/-Try_it_in_your_browser-555555?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik03IDR2MTZsMTMtOHoiLz48L3N2Zz4%3D)](https://thomas4f.github.io/mxbmrp3/play/)\
+<sub>or download the [ZIP archive](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3.zip) to install by hand</sub>
+
 ## Features
 
 - **Racing:** Live standings, timing, dash, gap bar, track map, radar and online records
@@ -22,15 +27,12 @@ A free, [open-source](https://github.com/thomas4f/mxbmrp3) plugin for MX Bikes, 
 
 ## How It Works
 
-MXBMRP3 works through the game's plugin interface. It never reads race data out of the game's memory and never writes to it, never patches the game's code and never changes the game's files. A few features reach beyond the game, such as a mouse for the menus and a controller for rumble. Two go online by default: the update check, and the anonymous usage survey (the installer asks first; a ZIP install starts with it off). [How MXBMRP3 works](docs/what-it-does.md) lists each one, with what it uses, whether it goes online and whether it's on by default.
+MXBMRP3 works only through the game's plugin interface: it never reads or writes the game's memory, patches its code or changes its files. Only the update check and the anonymous usage survey go online by default. [How MXBMRP3 works](docs/what-it-does.md) lists every feature, what it uses and whether it goes online.
 
 ## Get Started
 
-[![Download Installer](https://img.shields.io/badge/-Download_Installer-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0zIDNoOC41djguNUgzek0xMi41IDNIMjF2OC41aC04LjV6TTMgMTIuNWg4LjVWMjFIM3pNMTIuNSAxMi41SDIxVjIxaC04LjV6Ii8%2BPC9zdmc%2B)](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi)
-[![Download ZIP Archive](https://img.shields.io/badge/-Download_ZIP_Archive-6c757d?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik01IDNoMTRsMiA0djE0SDNWN3ptMS4yIDItMSAyaDEzLjZsLTEtMnpNNSA5djEwaDE0Vjl6bTQgMmg2djJIOXoiLz48L3N2Zz4%3D)](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3.zip)
-
 > **Quick Start**
-> 1. Download the installer above and run it
+> 1. [Download the installer](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi) and run it
 > 2. Launch the game and load a track
 > 3. Move the mouse to bring up the pointer, then right-click and drag to reposition elements
 > 4. Click an icon in the **Toggles** strip (right edge, shown while the mouse moves) to switch it on or off, or the gear at its start - or **Tilde (~)** - for the settings menu
@@ -61,8 +63,6 @@ MXBMRP3 works through the game's plugin interface. It never reads race data out 
 
 1. Download the latest installer [`mxbmrp3-Setup.msi`](https://github.com/thomas4f/mxbmrp3/releases/latest/download/mxbmrp3-Setup.msi)
 2. Run the installer - it opens in your Windows language, finds your MX Bikes, GP Bikes and Kart Racing Pro installations (Steam or standalone), lets you pick which to install for, puts the files in each one's `plugins\` folder, and keeps your settings on an upgrade
-
-Installed with the older `mxbmrp3-Setup.exe`? The `.msi` takes that install over. To add a game later, run a newer release's installer, or uninstall (your settings are kept) and install again.
 
 ### Manual Installation
 

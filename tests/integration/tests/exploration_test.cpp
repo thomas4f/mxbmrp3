@@ -1804,12 +1804,6 @@ TEST_CASE("exploration: Profile Hopper counts a switch by hand and by auto-switc
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup(kSaveWin);
-    // ...and the sidebar arrow does NOT auto-repeat while held. Every other
-    // _UP/_DOWN pair walks a value, where holding is the point; holding this one
-    // cycled the four profiles several times a second, which made the row
-    // something you earn by leaning on an arrow rather than by using profiles.
-    REQUIRE(host.hasProfileArrowRepeats());
-    CHECK_FALSE(host.profileArrowRepeats());
     host.switchProfile(1);                                // Practice -> Qualify, by hand
     CHECK(host.achievementValue("profile_hopper") == doctest::Approx(1.0));
     host.switchProfile(1);                                // already there: not a switch

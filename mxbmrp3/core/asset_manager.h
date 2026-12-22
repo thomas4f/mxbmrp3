@@ -709,6 +709,11 @@ public:
     // Theme Access (9-slice panel themes)
     // ========================================================================
 
+    // Generate display name from filename
+    // e.g., "RobotoMono-Regular" -> "Roboto Mono". Public: a pack without a
+    // [pack] name (layout presets included) is shown by its folder this way.
+    std::string generateDisplayName(const std::string& filename) const;
+
     // All discovered themes, sorted by name. May be empty (themes are optional).
     const std::vector<ThemeAsset>& getThemes() const { return m_themes; }
 
@@ -1024,6 +1029,7 @@ public:
     static constexpr const char* SPOTTERS_SUBDIR = "spotters";
     static constexpr const char* GAUGES_SUBDIR = "gauges";
     static constexpr const char* LANGUAGES_SUBDIR = "languages";
+    static constexpr const char* PRESETS_SUBDIR = "presets";
     static constexpr const char* WEB_SUBDIR = "web";
     // User override directory (under savePath, e.g., Documents\PiBoSo\MX Bikes\mxbmrp3\)
     static constexpr const char* USER_OVERRIDE_DIR = MXB_USER_DIR_NAME;
@@ -1056,7 +1062,7 @@ public:
         // pack's ini (PackIni::k*, core/pack_ini_path.h) -- the same object, so
         // what the log calls a type and what it is called on disk cannot drift.
         const char* label;
-        const char* media;   // FindFirstFile pattern for the payload files
+        const char* media;   // FindFirstFile pattern for the payload files (null: the ini is all)
     };
     static constexpr PackType PACK_TYPES[] = {
         { THEMES_SUBDIR,    PackIni::kTheme,    "*.tga" },
@@ -1065,6 +1071,7 @@ public:
         { SPOTTERS_SUBDIR,  PackIni::kSpotter,  "*.wav" },
         { GAUGES_SUBDIR,    PackIni::kGauges,   "*.tga" },
         { LANGUAGES_SUBDIR, PackIni::kLanguage, "*.po" },
+        { PRESETS_SUBDIR,   PackIni::kPreset,   nullptr },   // the ini is the whole pack
     };
 
 private:
@@ -1097,6 +1104,12 @@ private:
     void discoverTextures();
     void discoverIcons();
     void discoverThemes();
+    // discoverThemes' two phases; asset_manager_themes.cpp.
+    template <class Add>
+    static void readSlantEnds(const std::string& dir, ThemeAsset& theme, Add& add);
+    void discoverStandaloneTheme(const std::string& themesRoot, const std::string& dir, int& spriteIndex);
+    void discoverThemeSkin(const std::string& themesRoot, const std::string& dir,
+                           const std::string& baseKey, size_t standaloneThemes, int& spriteIndex);
     void discoverGamepads();
     void discoverPitboards();
     void discoverGauges();
@@ -1194,10 +1207,6 @@ private:
     // Parse texture filename to extract base name and variant number
     // e.g., "standings_hud_1.tga" -> ("standings_hud", 1)
     bool parseTextureFilename(const std::string& filename, std::string& baseName, int& variant) const;
-
-    // Generate display name from filename
-    // e.g., "RobotoMono-Regular" -> "Roboto Mono"
-    std::string generateDisplayName(const std::string& filename) const;
 
     // Read TGA header to get pixel dimensions (false if the file can't be read, or
     // either side is over hudassets::kMaxTexDim: oversized pack art counts as absent)

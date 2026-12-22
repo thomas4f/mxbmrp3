@@ -16,6 +16,7 @@
 #include "hold_timer.h"
 #include "freeze_duration.h"
 #include "row_slide.h"
+#include <climits>
 #include <vector>
 #include <unordered_map>
 #include <chrono>
@@ -213,6 +214,7 @@ private:
             COUNT       // sentinel: cardinality, mirrored in StandingsGap::Style
         };
         GapStyle gapStyle;
+        bool gapTenths = false;          // A live gap in tenths: drawn where the thousandths would end (PluginUtils::formatTimeDiff)
         unsigned long gapColorOverride;  // Non-zero = override gap column color (e.g., adjacent coloring)
 
         char formattedPosition[4];
@@ -252,6 +254,8 @@ private:
     // Shared by renderRiderRow and the drag fast path in rebuildRenderData so the
     // two never disagree and make columns jump when the HUD is moved.
     float getColumnTextX(uint8_t columnIndex, float columnPosition, float fontSize, bool isPlaceholder, bool gapRightAlign = false) const;
+    // How far left of the gap column's edge a gap in tenths ends (DisplayEntry::gapTenths): the hidden digits' width
+    float gapTenthsShift(float fontSize) const;
 
     // There is deliberately no getColumnTextY() beside getColumnTextX(). It existed to
     // drop the race number onto its plate, and both row-placing paths had to call it or
@@ -531,6 +535,7 @@ private:
     int m_longNameChars = DEFAULT_LONG_NAME_CHARS;  // INI-only: static visible chars in LONG name mode (4-24, default 16)
 
     uint32_t m_builtOrderRevision = 0;   // the running order's revision the last rebuild drew
+    int m_gapThawAt = INT_MAX;           // the live gaps' clock when the first row frozen on an exact gap goes live
 
     // ========================================================================
     // Position Animation

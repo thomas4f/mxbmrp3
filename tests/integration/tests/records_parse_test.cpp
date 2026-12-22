@@ -23,11 +23,12 @@
 // pointers the worker dereferences on completion. Completing without a
 // crash/hang IS the assertion.
 //
-// The HUD's Filter row is pinned here too: its category picker is a dropdown
-// (the settings panel's, via DropdownList). A click on the box opens the list,
-// a click on an entry picks it and closes the list, a click anywhere else
-// (inside the HUD or out) only closes it, and hiding the HUD shuts it --
-// driven through the real click path with injected mouse.
+// The HUD's Filter row is pinned here too: its provider and category pickers
+// are dropdowns (the settings panel's, via DropdownList), with no "< >"
+// steppers since settings dropped theirs. A click on a box opens its list, a
+// click on an entry picks it and closes the list, a click anywhere else
+// (inside the HUD or out, another box included) only closes it, and hiding
+// the HUD shuts it -- driven through the real click path with injected mouse.
 //
 // GAME_HAS_RECORDS_PROVIDER is MXB-only; on a build without the hooks the tests
 // no-op (hasRecords() false).
@@ -325,6 +326,53 @@ TEST_CASE("records hud: the category dropdown opens, picks and closes") {
     host.draw();
     CHECK(countString(host, "MX-E OEM") == 0);
     CHECK(countString(host, "MX2 OEM") == 1);
+
+    host.shutdown();
+}
+
+TEST_CASE("records hud: the provider dropdown picks, one list at a time, no arrows") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\records_provider\\");
+    if (!host.hasRecords()) { MESSAGE("records hooks not exported (non-MXB build); skipping"); host.shutdown(); return; }
+    REQUIRE_MESSAGE((host.hasInjectedMouse() && host.hasStringRows()), "build without the hooks");
+    host.setEveryHudVisible(false);
+    REQUIRE(host.setHudVisible("records_hud", true));
+    host.draw();
+    host.draw();
+
+    // The row is two boxes: no stepper arrows either side of them.
+    CHECK(countString(host, "<") == 0);
+    CHECK(countString(host, ">") == 0);
+
+    // Closed: the value reads "CBR" and the other provider is not drawn.
+    PluginHost::StringRow value;
+    REQUIRE(countString(host, "CBR", &value) == 1);
+    CHECK(countString(host, "MXB Ranked") == 0);
+
+    // A click on the box opens its list: both providers, the current one too.
+    clickString(host, value);
+    CHECK(countString(host, "CBR") == 2);
+    PluginHost::StringRow entry;
+    REQUIRE(countString(host, "MXB Ranked", &entry) == 1);
+    CHECK(countString(host, "MX-E OEM") == 0);   // the category list stays shut
+
+    // A click on an entry picks it and closes the list.
+    clickString(host, entry);
+    CHECK(countString(host, "MXB Ranked") == 1);   // the value now
+    CHECK(countString(host, "CBR") == 0);
+
+    // One list at a time: with the provider list open, a click on the category
+    // box only closes it; the category list does not open under it.
+    REQUIRE(countString(host, "MXB Ranked", &value) == 1);
+    clickString(host, value);
+    REQUIRE(countString(host, "CBR") == 1);
+    PluginHost::StringRow category;
+    REQUIRE(countString(host, "All", &category) == 1);
+    clickString(host, category);
+    CHECK(countString(host, "CBR") == 0);
+    CHECK(countString(host, "MX-E OEM") == 0);
+    CHECK(countString(host, "MXB Ranked") == 1);
 
     host.shutdown();
 }

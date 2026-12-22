@@ -62,30 +62,6 @@ TEST_CASE("resolve: stored by name, degrading to the default when absent") {
     CHECK(resolve({}, "Microsoft David Desktop") == "");
 }
 
-TEST_CASE("cycle: the system default is a reachable entry, both directions") {
-    const std::vector<std::string> installed = { "David", "Zira" };
-
-    // Forward from the default walks the list, then wraps back to default.
-    CHECK(cycle(installed, "", true) == "David");
-    CHECK(cycle(installed, "David", true) == "Zira");
-    CHECK(cycle(installed, "Zira", true) == "");
-
-    // Backward is the mirror.
-    CHECK(cycle(installed, "", false) == "Zira");
-    CHECK(cycle(installed, "Zira", false) == "David");
-    CHECK(cycle(installed, "David", false) == "");
-
-    // A stored voice that is no longer installed cycles from the default
-    // rather than getting stuck or vanishing.
-    CHECK(cycle(installed, "Hazel", true) == "David");
-
-    // No voices at all (every Wine prefix): the default is the only stop,
-    // in both directions — never an out-of-range pick.
-    CHECK(cycle({}, "", true) == "");
-    CHECK(cycle({}, "", false) == "");
-    CHECK(cycle({}, "David", true) == "");
-}
-
 // Windows keeps voices in TWO registry hives and SAPI only reads one of them:
 // `Speech\Voices\Tokens` (the classic "Desktop" voices) and
 // `Speech_OneCore\Voices\Tokens` (the newer engines, and every voice a player

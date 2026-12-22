@@ -11,6 +11,7 @@
 //   - with Motion off a move lands at once; with it on the list glides from
 //     where it is DRAWN, so a second move mid-glide does not jump back
 //   - the thumb's share and place, and the drag's inverse of them
+//   - revealing a row (the sidebar's open tab) moves the least that shows it whole
 //   - THE ONE INPUT CORE every list answers its bar with (press / follow; the
 //     HUD lists' too, hud_scroll.h): which part a point hits (the hit strip
 //     wider than the bar), an arrow's step and hold-repeat that stops off its
@@ -82,6 +83,25 @@ TEST_CASE("scroll view: the track moves a view's worth, at least one row") {
     const std::vector<float> tall{ 0.0f, 3.0f, 6.0f, 9.0f };
     CHECK(ScrollView::page(tall, 6.0f, 0.0f, 2.0f, 1) == doctest::Approx(3.0f));
     CHECK(ScrollView::page(tall, 6.0f, 6.0f, 2.0f, -1) == doctest::Approx(3.0f));
+}
+
+TEST_CASE("scroll view: revealing a row moves only as far as it takes to show it whole") {
+    // 22 one-line rows in a 14.6-line view (the sidebar's Session list).
+    const std::vector<float> rows = oneLineRows(22);
+    const float limit = ScrollView::maxRest(rows, 22.0f, 14.6f);
+    REQUIRE(limit == doctest::Approx(8.0f));
+    // Already in view, whole: the list stays.
+    CHECK(ScrollView::reveal(rows, limit, 0.0f, 14.6f, 5.0f, 1.0f) == doctest::Approx(0.0f));
+    CHECK(ScrollView::reveal(rows, limit, 3.0f, 14.6f, 3.0f, 1.0f) == doctest::Approx(3.0f));
+    // Below it: the nearest rest that brings the row's bottom in, not the row to the top.
+    CHECK(ScrollView::reveal(rows, limit, 0.0f, 14.6f, 15.0f, 1.0f) == doctest::Approx(2.0f));
+    // Partly cut at the foot counts as below.
+    CHECK(ScrollView::reveal(rows, limit, 0.0f, 14.6f, 14.0f, 1.0f) == doctest::Approx(1.0f));
+    // The last row: the last rest.
+    CHECK(ScrollView::reveal(rows, limit, 0.0f, 14.6f, 21.0f, 1.0f) == doctest::Approx(limit));
+    // Above it: the row itself becomes the top.
+    CHECK(ScrollView::reveal(rows, limit, 6.0f, 14.6f, 2.0f, 1.0f) == doctest::Approx(2.0f));
+    CHECK(ScrollView::reveal(rows, limit, 6.0f, 14.6f, 0.0f, 1.0f) == doctest::Approx(0.0f));
 }
 
 TEST_CASE("scroll view: Motion off lands at once; on, it glides from where it is drawn") {

@@ -9,6 +9,7 @@
 #include "plugin_constants.h"
 #include "plugin_manager.h"
 #include "update_checker.h"
+#include "thread_start.h"
 #include "../game/game_config.h"
 #include "../diagnostics/logger.h"
 
@@ -21,6 +22,7 @@
 
 // ZIP extraction
 #include "../vendor/miniz/miniz.h"
+#include "winhttp_send.h"
 
 #include <cstring>
 #include <fstream>
@@ -148,8 +150,17 @@ void UpdateDownloader::startDownload(const std::string& url, size_t expectedSize
     m_shutdownRequested = false;
     m_state = State::DOWNLOADING;
 
-    // Start worker thread
-    m_workerThread = std::thread(&UpdateDownloader::workerThread, this);
+    // Start worker thread. Refused (thread_start.h): the download failed,
+    // with the reason shown where a network error's would be.
+    if (!ThreadStart::start(m_workerThread, "UpdateDownloader", [this] { workerThread(); })) {
+        {
+            MutexLock lock(m_mutex);
+            m_stepStatus[static_cast<int>(Step::DOWNLOAD)] = StepStatus::PENDING;
+            m_errorMessage = "could not start the download";
+        }
+        m_state = State::FAILED;
+        notifyStateChange();
+    }
 }
 
 void UpdateDownloader::cancelDownload() {
@@ -693,17 +704,16 @@ bool UpdateDownloader::downloadFile(std::vector<char>& outData, std::string& out
 
     // --- Blocking calls begin (cancellable by shutdown via closeHttpHandles) ---
 
-    BOOL bResults = WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS,
-                                        0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-    if (!bResults) {
+    const WinHttpSend sendResult = winHttpSendAndReceive(
+        hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0);
+    if (sendResult == WinHttpSend::SendFailed) {
         DWORD err = GetLastError();
         closeHttpHandles();
         outError = "Send failed (error " + std::to_string(err) + ")";
         return false;
     }
 
-    bResults = WinHttpReceiveResponse(hRequest, NULL);
-    if (!bResults) {
+    if (sendResult == WinHttpSend::NoResponse) {
         DWORD err = GetLastError();
         closeHttpHandles();
         outError = "No response (error " + std::to_string(err) + ")";

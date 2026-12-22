@@ -36,17 +36,6 @@ enum class TemperatureUnit : uint8_t {
     FAHRENHEIT = 1
 };
 
-// Live updates in races, between the game's own updates at the splits. No order
-// without gaps: a live order with official gaps would put a rider's gap out of
-// step with the row they sit on. Read by the Standings HUD and deck, and (Both)
-// by the Position widget and the Dash's Standings page.
-enum class LiveUpdates : uint8_t {
-    OFF = 0,   // Gaps and order update at the splits only
-    GAPS = 1,  // Live gaps
-    BOTH = 2,  // Live gaps and live order (standings_live_order.h)
-    COUNT
-};
-
 // Personal best scope (per-bike or per-category)
 enum class PBScope : uint8_t {
     BIKE = 0,
@@ -139,8 +128,14 @@ public:
     void setDefaultReference(int ref) { m_defaultReference = (ref < 0 || ref >= REFERENCE_COUNT) ? 0 : ref; }
     static constexpr int REFERENCE_COUNT = 4;   // PbGapTracker::REF_COUNT, static_asserted in hud_defaults.h
     int getDefaultFreezeMs() const { return m_defaultFreezeMs; }
-    LiveUpdates getLiveUpdates() const { return m_liveUpdates; }
-    void setLiveUpdates(LiveUpdates mode) { m_liveUpdates = mode < LiveUpdates::COUNT ? mode : LiveUpdates::OFF; }
+    // Live updates in races, between the game's own updates at the splits: live
+    // gaps AND the live running order (standings_live_order.h), one switch. No
+    // order without gaps: a live order with official gaps would put a rider's
+    // gap out of step with the row they sit on; no gaps without order either,
+    // since the box asks one question. Read by every gap and place reader
+    // through RunningOrder.
+    bool getLiveUpdates() const { return m_bLiveUpdates; }
+    void setLiveUpdates(bool enabled) { m_bLiveUpdates = enabled; }
     // Whole seconds, like the rows that show it: a hand-edited 2500 would read
     // "2s" and hold 2.5.
     void setDefaultFreezeMs(int ms) {
@@ -173,11 +168,6 @@ public:
         if (!std::isfinite(threshold)) { m_fSegmentSnapThreshold = 0.02f; return; }
         m_fSegmentSnapThreshold = (threshold < 0.0f) ? 0.0f : (threshold > 0.25f) ? 0.25f : threshold;
     }
-
-    // HUD title icons: draw each HUD's identity icon to the left of its title text.
-    // The same icon is used by the settings panel tab list. On by default.
-    bool getTitleIcons() const { return m_bTitleIcons; }
-    void setTitleIcons(bool enabled) { m_bTitleIcons = enabled; }
 
     // Grid overlay (INI-only, debug/alignment aid): draw the HUD snap grid across the
     // whole screen so you can see where each HUD's edges land. Off by default. Every
@@ -352,14 +342,13 @@ private:
     PBScope m_pbScope = PBScope::CATEGORY;  // Per-category PB tracking by default
     int m_defaultReference = 0;             // Session PB (PbGapTracker::Ref::SESSION_PB)
     int m_defaultFreezeMs = 5000;           // FreezeDuration::DEFAULT_MS
-    LiveUpdates m_liveUpdates = LiveUpdates::OFF;  // Official gaps and order by default
+    bool m_bLiveUpdates = false;  // Official gaps and order by default
     float m_fUiScale = 1.0f;                // UI scale: 100%
     DisplayTarget m_displayTarget = DisplayTarget::IN_GAME;  // HUD in the game by default
     bool m_bSnapSegmentsToSplits = true;    // Snap segment boundaries to nearby splits by default
     float m_fSegmentSnapThreshold = 0.02f;  // Snap distance: 2% of the lap
     int m_holdRepeatFastMs = 50;     // Max repeat speed: 50ms (~20/sec)
     float m_fCursorActivationThreshold = 0.015f;  // Mouse travel from rest before cursor appears (~29px horiz on 1080p)
-    bool m_bTitleIcons = true;       // HUD title identity icons enabled by default
     std::atomic<bool> m_bPluginThread{ false };  // Experimental plugin worker thread (INI-only, off by default; live-toggle via reconcileEnabled)
     std::atomic<bool> m_bGlInGame{ false };          // EXPERIMENTAL in-context GL renderer (General > Direct GL, off by default)
     std::atomic<int>  m_renderProbeQuads{ 0 };       // DEBUG: extra synthetic quads/frame for engine render-cost measurement (INI-only, off by default)

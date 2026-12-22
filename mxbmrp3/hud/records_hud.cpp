@@ -202,7 +202,8 @@ void RecordsHud::startFetch() {
     // else: index 0 ("All") => no category filter (empty)
 
     // Start new fetch thread (the fetcher joins any previous, finished worker
-    // first). The completion callback runs ON THE WORKER THREAD.
+    // first). The completion callback runs ON THE WORKER THREAD, or here on the
+    // game thread when the system refuses one (RecordsFetcher::start).
     m_fetcher.start(fetchProvider, std::move(fetchTrackName), std::move(fetchCategory),
                     [this](RecordsFetcher::Result&& result) {
                         onFetchComplete(std::move(result));
@@ -259,15 +260,18 @@ void RecordsHud::storeParsedRecords(RecordsFetcher::Result&& result) {
 // ============================================================================
 
 void RecordsHud::handleClick(float mouseX, float mouseY) {
-    // An open list takes the click: an entry picks its category, anything else
-    // only closes it (the click under the list was not aimed at what it covers).
-    if (m_categoryOpen) {
-        closeCategoryList();
+    // An open list takes the click: an entry picks its provider or category,
+    // anything else only closes it (the click under the list was not aimed at
+    // what it covers).
+    if (m_openList != FilterList::NONE) {
+        const FilterList list = m_openList;
+        closeFilterList();
         for (const auto& region : m_clickRegions) {
-            if (region.type == ClickRegionType::CATEGORY_OPTION &&
+            if (region.type == ClickRegionType::LIST_OPTION &&
                 isPointInRect(mouseX, mouseY,
                     region.x + m_fOffsetX, region.y + m_fOffsetY, region.width, region.height)) {
-                m_categoryIndex = region.entry;
+                if (list == FilterList::PROVIDER) m_provider = static_cast<DataProvider>(region.entry);
+                else m_categoryIndex = region.entry;
                 SettingsManager::getInstance().markDirty();
                 break;
             }
@@ -280,26 +284,13 @@ void RecordsHud::handleClick(float mouseX, float mouseY) {
                 region.x + m_fOffsetX, region.y + m_fOffsetY, region.width, region.height)) {
             bool saveSettings = false;
             switch (region.type) {
-                case ClickRegionType::PROVIDER_LEFT:
-                    cycleProvider(-1);
-                    saveSettings = true;
-                    break;
-                case ClickRegionType::PROVIDER_RIGHT:
-                    cycleProvider(1);
-                    saveSettings = true;
-                    break;
-                case ClickRegionType::CATEGORY_LEFT:
-                    cycleCategory(-1);
-                    saveSettings = true;
-                    break;
-                case ClickRegionType::CATEGORY_RIGHT:
-                    cycleCategory(1);
-                    saveSettings = true;
+                case ClickRegionType::PROVIDER_BOX:
+                    m_openList = FilterList::PROVIDER;
                     break;
                 case ClickRegionType::CATEGORY_BOX:
-                    m_categoryOpen = true;
+                    m_openList = FilterList::CATEGORY;
                     break;
-                case ClickRegionType::CATEGORY_OPTION:   // only drawn while open, handled above
+                case ClickRegionType::LIST_OPTION:   // only drawn while open, handled above
                     break;
                 case ClickRegionType::FETCH_BUTTON:
                     startFetch();
@@ -315,24 +306,9 @@ void RecordsHud::handleClick(float mouseX, float mouseY) {
     }
 }
 
-void RecordsHud::cycleProvider(int direction) {
-    int count = static_cast<int>(DataProvider::COUNT);
-    int current = static_cast<int>(m_provider);
-    current = (current + direction + count) % count;
-    m_provider = static_cast<DataProvider>(current);
-}
-
-void RecordsHud::cycleCategory(int direction) {
-    int count = static_cast<int>(m_categoryList.size());
-    if (count == 0) return;
-
-    // Cycle through all categories including "All" (index 0)
-    m_categoryIndex = (m_categoryIndex + direction + count) % count;
-}
-
-void RecordsHud::closeCategoryList() {
-    m_categoryOpen = false;
-    m_hoveredCategory = -1;
+void RecordsHud::closeFilterList() {
+    m_openList = FilterList::NONE;
+    m_hoveredEntry = -1;
     setDataDirty();
 }
 
@@ -409,7 +385,7 @@ void RecordsHud::update() {
 
     // Skip UI processing when not visible
     if (!isVisibleAnySurface()) {
-        m_categoryOpen = false;   // hidden, the list shuts: it does not reopen with the HUD
+        m_openList = FilterList::NONE;   // hidden, the list shuts: it does not reopen with the HUD
         clearDataDirty();
         clearLayoutDirty();
         return;
@@ -417,7 +393,7 @@ void RecordsHud::update() {
 
     // The scrollbar first (not under an open category list): a press on it is
     // not the table's.
-    if (!m_categoryOpen && m_scroll.poll(*this)) setDataDirty();
+    if (m_openList == FilterList::NONE && m_scroll.poll(*this)) setDataDirty();
 
     // Handle mouse input for click regions — only when the cursor is usable.
     // Gating on isValid mirrors StandingsHud/MapHud and means a hidden cursor
@@ -429,8 +405,8 @@ void RecordsHud::update() {
     mapCursorToHudSpace(cursor.x, cursor.y);
     bool wasHovered = m_fetchButtonHovered;
     m_fetchButtonHovered = false;
-    const int wasHoveredCategory = m_hoveredCategory;
-    m_hoveredCategory = -1;
+    const int wasHoveredEntry = m_hoveredEntry;
+    m_hoveredEntry = -1;
 
     if (cursor.isValid) {
         float mouseX = cursor.x;
@@ -439,22 +415,22 @@ void RecordsHud::update() {
         // Fetch button and list entry hover (click regions store base positions, add offset for hit testing)
         for (const auto& region : m_clickRegions) {
             if (region.type != ClickRegionType::FETCH_BUTTON &&
-                region.type != ClickRegionType::CATEGORY_OPTION) continue;
+                region.type != ClickRegionType::LIST_OPTION) continue;
             const bool over = isPointInRect(mouseX, mouseY,
                 region.x + m_fOffsetX, region.y + m_fOffsetY, region.width, region.height);
             if (region.type == ClickRegionType::FETCH_BUTTON) m_fetchButtonHovered = over;
-            else if (over) m_hoveredCategory = region.entry;
+            else if (over) m_hoveredEntry = region.entry;
         }
 
         // Handle clicks; one anywhere but on this HUD closes an open list
         if (inputManager.getLeftButton().isClicked() && !isHeldBack() && !m_scroll.tookClick()) {
             if (ownsClick()) handleClick(mouseX, mouseY);
-            else if (m_categoryOpen) closeCategoryList();
+            else if (m_openList != FilterList::NONE) closeFilterList();
         }
     }
     // Repaint on any hover transition, including losing hover when the cursor
     // goes away (both were reset above).
-    if (wasHovered != m_fetchButtonHovered || wasHoveredCategory != m_hoveredCategory) {
+    if (wasHovered != m_fetchButtonHovered || wasHoveredEntry != m_hoveredEntry) {
         setDataDirty();
     }
 
@@ -614,25 +590,34 @@ void RecordsHud::rebuildRenderData() {
                   Justify::LEFT, this->getFont(FontCategory::NORMAL), this->getColor(ColorSlot::MUTED), dim.fontSizeSmall);
     }
 
-    // The open category list, last so it covers the rows under it.
-    if (m_categoryOpen) {
-        addCategoryList(backgroundWidth, plan.height());
+    // The open filter list, last so it covers the rows under it.
+    if (m_openList != FilterList::NONE) {
+        addFilterList(backgroundWidth, plan.height());
     }
 }
 
-void RecordsHud::addCategoryList(float panelWidth, float panelHeight) {
+void RecordsHud::addFilterList(float panelWidth, float panelHeight) {
     DropdownList::Entries entries;
-    entries.count = static_cast<int>(m_categoryList.size());
-    entries.current = m_categoryIndex;
-    entries.hovered = m_hoveredCategory;
-    entries.nameOf = [this](int i) { return i == 0 ? std::string(TR("All")) : m_categoryList[static_cast<size_t>(i)]; };
+    const bool provider = m_openList == FilterList::PROVIDER;
+    if (provider) {
+        entries.count = static_cast<int>(DataProvider::COUNT);
+        entries.current = static_cast<int>(m_provider);
+        entries.nameOf = [](int i) {
+            return std::string(RecordsFetcher::getProviderDisplayName(static_cast<DataProvider>(i)));
+        };
+    } else {
+        entries.count = static_cast<int>(m_categoryList.size());
+        entries.current = m_categoryIndex;
+        entries.nameOf = [this](int i) { return i == 0 ? std::string(TR("All")) : m_categoryList[static_cast<size_t>(i)]; };
+    }
+    entries.hovered = m_hoveredEntry;
     std::vector<DropdownList::Rect> rects;
-    DropdownList::build(*this, m_categoryAnchor,
+    DropdownList::build(*this, provider ? m_providerAnchor : m_categoryAnchor,
         {START_X, START_Y, START_X + panelWidth, START_Y + panelHeight}, entries, dropdownStyle(), rects);
     // In front of the rows' regions: hit-testing takes the first match, and the
-    // list covers the table (and, opened upwards, the selectors).
+    // list covers the table (and, opened upwards, the boxes).
     for (size_t i = 0; i < rects.size(); ++i) {
-        ClickRegion region{rects[i].x, rects[i].y, rects[i].w, rects[i].h, ClickRegionType::CATEGORY_OPTION};
+        ClickRegion region{rects[i].x, rects[i].y, rects[i].w, rects[i].h, ClickRegionType::LIST_OPTION};
         region.entry = static_cast<int>(i);
         m_clickRegions.insert(m_clickRegions.begin() + static_cast<std::ptrdiff_t>(i), region);
     }
@@ -649,57 +634,39 @@ DropdownList::Style RecordsHud::dropdownStyle() const {
     return style;
 }
 
-// The provider/category selectors under the Filter heading.
+// The provider/category dropdowns under the Filter heading: the settings
+// panel's dropdown (DropdownList), so a choice looks and opens the same in
+// both places.
 void RecordsHud::addFilterRow(float contentStartX, float currentY, const ScaledDimensions& dim) {
     addSectionHeading(TR("Filter"), contentStartX, currentY, dim);
     currentY += sectionHeadingRowHeight(dim);
-    float rowX = contentStartX;
-    float charWidth = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
-
-    // Provider selector: "< MXB Ranked >" - use fixed width so arrows don't jump
+    const float charWidth = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
+    // Fixed widths, so a box does not change size with its value.
     static constexpr int PROVIDER_WIDTH_CHARS = 10;  // Longest: "MXB Ranked"
-    float providerFixedWidth = PluginUtils::calculateMonospaceTextWidth(PROVIDER_WIDTH_CHARS, dim.fontSize);
-
-    addString("<", rowX, currentY, Justify::LEFT, this->getFont(FontCategory::NORMAL), this->getColor(ColorSlot::ACCENT), dim.fontSize);
-    m_clickRegions.push_back({rowX, currentY, charWidth * 2, dim.lineHeightNormal, ClickRegionType::PROVIDER_LEFT});
-    rowX += charWidth * 2;  // "< "
-
-    addString(RecordsFetcher::getProviderDisplayName(m_provider), rowX, currentY, Justify::LEFT,
-              this->getFont(FontCategory::NORMAL), this->getColor(ColorSlot::PRIMARY), dim.fontSize);
-    rowX += providerFixedWidth;  // Fixed width regardless of actual name length
-
-    addString(">", rowX + charWidth, currentY, Justify::LEFT, this->getFont(FontCategory::NORMAL), this->getColor(ColorSlot::ACCENT), dim.fontSize);
-    m_clickRegions.push_back({rowX, currentY, charWidth * 2, dim.lineHeightNormal, ClickRegionType::PROVIDER_RIGHT});
-    rowX += charWidth * 4;  // " > " + gap
-
-    // Category selector: "< MX1-2T OEM v >" - use fixed width so arrows don't jump.
-    // Seven categories, so the value is a dropdown box (the settings panel's, via
-    // DropdownList) over the field and the caret's cell; the arrows still step.
     static constexpr int CATEGORY_WIDTH_CHARS = 10;  // Longest: "MX1-2T OEM"
-    float categoryFixedWidth = PluginUtils::calculateMonospaceTextWidth(CATEGORY_WIDTH_CHARS, dim.fontSize);
-    const float valueX = rowX + charWidth * 2;
-    const float fieldW = categoryFixedWidth + charWidth;
-    m_categoryAnchor = {valueX - charWidth * 0.3f, currentY, fieldW + charWidth * 0.3f, valueX,
-                        dim.lineHeightNormal, dim.fontSize};
-    // The box's region first: hit-testing takes the first match, and the arrows'
-    // two-cell regions reach into the box's air and the caret's cell.
-    m_clickRegions.push_back({m_categoryAnchor.x, currentY, m_categoryAnchor.w, dim.lineHeightNormal,
-                              ClickRegionType::CATEGORY_BOX});
-    DropdownList::drawBox(*this, valueX, currentY, fieldW, dim.lineHeightNormal, dim.fontSize, true,
-                          m_categoryOpen, dropdownStyle());
+    static constexpr int BOX_GAP_CHARS = 2;
+    // The box takes a little air to its value's left; that air starts at the
+    // content edge, so the box lines up with the Filter heading.
+    const float air = charWidth * 0.3f;
 
-    addString("<", rowX, currentY, Justify::LEFT, this->getFont(FontCategory::NORMAL), this->getColor(ColorSlot::ACCENT), dim.fontSize);
-    m_clickRegions.push_back({rowX, currentY, charWidth * 2, dim.lineHeightNormal, ClickRegionType::CATEGORY_LEFT});
-    rowX += charWidth * 2;  // "< "
+    auto addBox = [&](float boxX, int valueChars, const char* value, bool open,
+                      ClickRegionType type, DropdownList::Anchor& anchor) {
+        const float valueX = boxX + air;
+        const float fieldW = PluginUtils::calculateMonospaceTextWidth(valueChars, dim.fontSize) + charWidth;   // + the caret's cell
+        anchor = {boxX, currentY, fieldW + air, valueX, dim.lineHeightNormal, dim.fontSize};
+        m_clickRegions.push_back({anchor.x, currentY, anchor.w, dim.lineHeightNormal, type});
+        DropdownList::drawBox(*this, valueX, currentY, fieldW, dim.lineHeightNormal, dim.fontSize, true,
+                              open, dropdownStyle());
+        addString(value, valueX, currentY, Justify::LEFT,
+                  this->getFont(FontCategory::NORMAL), this->getColor(ColorSlot::PRIMARY), dim.fontSize);
+        return boxX + anchor.w;
+    };
 
-    const char* catName = getCurrentCategoryDisplay();
-    addString(catName, rowX, currentY, Justify::LEFT,
-              this->getFont(FontCategory::NORMAL), this->getColor(ColorSlot::PRIMARY), dim.fontSize);
-    rowX += categoryFixedWidth;  // Fixed width regardless of actual name length
-
-    addString(">", rowX + charWidth, currentY, Justify::LEFT, this->getFont(FontCategory::NORMAL), this->getColor(ColorSlot::ACCENT), dim.fontSize);
-    m_clickRegions.push_back({rowX, currentY, charWidth * 2, dim.lineHeightNormal, ClickRegionType::CATEGORY_RIGHT});
-    rowX += charWidth * 4;  // " > " + gap
+    float rowX = addBox(contentStartX, PROVIDER_WIDTH_CHARS, RecordsFetcher::getProviderDisplayName(m_provider),
+                        m_openList == FilterList::PROVIDER, ClickRegionType::PROVIDER_BOX, m_providerAnchor);
+    rowX += charWidth * BOX_GAP_CHARS;
+    addBox(rowX, CATEGORY_WIDTH_CHARS, getCurrentCategoryDisplay(),
+           m_openList == FilterList::CATEGORY, ClickRegionType::CATEGORY_BOX, m_categoryAnchor);
 }
 
 void RecordsHud::addCompareButton(const PanelPlan& plan, const ScaledDimensions& dim) {
@@ -813,7 +780,7 @@ bool RecordsHud::getFastestRecordSectors(int& sector1, int& sector2, int& sector
 
 void RecordsHud::resetToDefaults() {
     m_bVisible = false;
-    m_categoryOpen = false;
+    m_openList = FilterList::NONE;
     m_bShowTitle = true;
     setTextureVariant(0);  // No texture by default
     m_fBackgroundOpacity = SettingsLimits::DEFAULT_OPACITY;

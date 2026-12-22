@@ -45,6 +45,7 @@ void PluginData::updateStandings(int raceNum, int state, int bestLap, int bestLa
                 startPitExitGrace(raceNum);
             }
 
+            if (it->second.gap != gap || it->second.gapLaps != gapLaps) it->second.gapAt = m_liveGapClock.now;
             it->second.state = state;
             it->second.bestLap = bestLap;
             it->second.bestLapNum = bestLapNum;
@@ -168,6 +169,9 @@ void PluginData::batchUpdateStandings(Unified::RaceClassificationEntry* entries,
                     }
                 }
 
+                // A new official gap: the gap column holds it for a while
+                // (StandingsData::gapAt, RunningOrder::gapRow)
+                if (standing.gap != effectiveGap || standing.gapLaps != entry.gapLaps) standing.gapAt = m_liveGapClock.now;
                 standing.state = entryState;
                 standing.bestLap = entry.bestLap;
                 standing.bestLapNum = entry.bestLapNum;

@@ -27,9 +27,11 @@
 #include "doctest.h"
 #include "integration_main.h"
 #include "plugin_host.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -518,6 +520,8 @@ TEST_CASE("default positions: every deck opens on screen, clear of every HUD tha
     // 1 Dec), which leans each deck toward the middle from its side, and all
     // Lean (1.36's Slanted, as laid out). Lean last: its migration writes the
     // Shape into the base the next load of this process would start from
+    // Each deck's Upright width, which the leaning styles measure their lean against
+    std::map<std::string, int> uprightW;
     for (const char* style : { "upright", "auto", "lean" }) {
     INFO("style " << std::string(style));
     const std::string shape = style;
@@ -537,9 +541,16 @@ TEST_CASE("default positions: every deck opens on screen, clear of every HUD tha
         REQUIRE_MESSAGE(drawn(e), name << " drew nothing alone");
         ++measured;
         INFO(name << " " << str(e));
+        // A leaning deck is wider than its Upright slot by its lean (Theme
+        // None leans too since 19 Dec, so this is measured, not assumed): the
+        // slot is the Upright box, the lean the slanted end past it
+        if (shape == "upright") uprightW[name] = e.r - e.l;
+        const int lean = shape == "upright" ? 0 : std::max(0, (e.r - e.l) - uprightW[name]);
         CHECK(e.l >= 0);
         CHECK(e.t >= 0);
-        CHECK(e.r <= 1000000);
+        // A Lean / deck on the right edge's slot reaches past it by the lean
+        // (his slots are Upright cells, 2 Dec); Auto stands that end instead
+        CHECK(e.r - (shape == "lean" ? lean : 0) <= 1000000);
         CHECK(e.b <= 1000000);
         for (const auto& [onName, o] : on) {
             INFO("ships on: " << std::string(onName) << " " << str(o));
@@ -548,9 +559,9 @@ TEST_CASE("default positions: every deck opens on screen, clear of every HUD tha
         for (const auto& [otherName, d] : decks) {
             INFO("deck: " << otherName << " " << str(d));
             // Leaning side by side, decks nest: each box's leaning end reaches
-            // under its neighbour's by the lean, under a cell, as laid out in
-            // game -- Auto's too, which leans neighbours the same way
-            const int tuck = shape != "upright" ? static_cast<int>(host.layoutCells().cellW * 1e6) : 0;
+            // under its neighbour's by the lean -- Auto's too, which leans
+            // neighbours the same way
+            const int tuck = std::max(lean, shape == "upright" ? 0 : std::max(0, (d.r - d.l) - uprightW[otherName]));
             CHECK_FALSE(overlaps(Edges{ e.l, e.t, e.r - tuck, e.b }, Edges{ d.l, d.t, d.r - tuck, d.b }));
         }
         decks.emplace_back(name, e);
@@ -564,7 +575,7 @@ TEST_CASE("default positions: every deck opens on screen, clear of every HUD tha
         struct Slot { const char* id; int x, y; };
         static const Slot kSlots[] = {
             {"timing_deck", 1, 1},     {"race_deck", 1, 11},      {"standings_deck", 1, 22},
-            {"rival_deck", 22, 11},    {"gap_deck", 32, 1},       {"combo_deck", 1, 59},
+            {"rival_deck", 32, 11},    {"gap_deck", 32, 1},       {"combo_deck", 1, 59},
             {"wheelie_deck", 1, 69},   {"slide_deck", 22, 69},    {"laplog_deck", 1, 79},
             {"spin_deck", 32, 79},     {"notice_deck", 76, 11},   {"session_deck", 118, 69},
             {"inputs_deck", 108, 79},  {"speed_deck", 138, 79},   {"media_deck", -31, 69},

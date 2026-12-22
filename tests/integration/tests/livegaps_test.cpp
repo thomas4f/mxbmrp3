@@ -15,16 +15,16 @@
 // official split) or one that's lapped. This is the overlay-facing companion to
 // trackpos_stale_test, which pins the underlying realTimeGap value itself.
 //
-// Also here: Standings' "Live updates: Positions" (standings_live_order.h),
-// end to end from a hand-written INI - a pass the track positions have held
-// moves the rows before the game's next classification; Gaps keeps the
-// official order.
+// Also here: Live updates' live order (standings_live_order.h), end to end
+// from a hand-written INI - a pass the track positions have held moves the
+// rows before the game's next classification; Off keeps the official order.
 // Self-contained doctest; see run_tests.sh.
 // ============================================================================
 #include "doctest.h"
 #include "integration_main.h"
 #include "plugin_host.h"
 #include "assertions.h"
+#include "ini.h"
 
 #include <algorithm>
 #include <string>
@@ -117,14 +117,21 @@ static std::vector<int> standingsRows(PluginHost& host, const std::vector<int>& 
     return out;
 }
 
-TEST_CASE("live updates: Both moves a held pass up before the game does") {
+// Live updates was a list until the box: 1 was Gaps (live gaps, official
+// order) and 2 Gaps+order. Both load as on, with the live order running, and
+// save back as 1. Fails if either old value loads off.
+TEST_CASE("live updates: on moves a held pass up before the game does") {
     const char* save = "Z:\\tmp\\mxbmrp3-tests\\liveorder\\";
+    std::string stored;
+    SUBCASE("saved as on, or as Gaps from the old list") { stored = "1"; }
+    SUBCASE("saved as Gaps+order from the old list") { stored = "2"; }
+    INFO("liveUpdates=" << stored);
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasStringRows());
     REQUIRE(host.startup(save) >= 0);
-    host.writeSettingsFile(save, "[Settings]\nversion=10\n\n[General]\nliveUpdates=2\n\n[StandingsHud]\nvisible=1\n"
-                                 "posGainMode=RACE_START\n");
+    host.writeSettingsFile(save, "[Settings]\nversion=10\n\n[General]\nliveUpdates=" + stored +
+                                 "\n\n[StandingsHud]\nvisible=1\nposGainMode=RACE_START\n");
     host.loadSettings(save);
 
     host.eventInit("TestTrack", "Alice");
@@ -174,6 +181,14 @@ TEST_CASE("live updates: Both moves a held pass up before the game does") {
         for (const auto& r : host.hudStringRows("standings_hud")) lostOne = lostOne || (r.y == aliceY && r.text == "1");
         CHECK(lostOne);
     }
+    // Saved back as the box's on
+    {
+        REQUIRE(host.save());
+        const ini::Map saved = ini::parse(ini::readFile(std::string(save) + "mxbmrp3\\mxbmrp3_settings.ini"));
+        const auto live = saved.find({ "General", "liveUpdates" });
+        REQUIRE(live != saved.end());
+        CHECK(live->second == "1");
+    }
     // Every other consumer keeps the game's order
     {
         const auto st = host.snapshot().value("standings", nlohmann::json::array());
@@ -181,8 +196,8 @@ TEST_CASE("live updates: Both moves a held pass up before the game does") {
         CHECK(st[0].value("num", -1) == 10);
     }
 
-    // Gaps: the official order again, at once
-    host.writeSettingsFile(save, "[Settings]\nversion=10\n\n[General]\nliveUpdates=1\n\n[StandingsHud]\nvisible=1\n");
+    // Off: the official order again, at once
+    host.writeSettingsFile(save, "[Settings]\nversion=10\n\n[General]\nliveUpdates=0\n\n[StandingsHud]\nvisible=1\n");
     host.loadSettings(save);
     std::this_thread::sleep_for(std::chrono::milliseconds(150));   // the 100 ms poll
     host.draw();
@@ -199,7 +214,7 @@ static bool hudShows(PluginHost& host, const char* hud, const std::string& text)
     return false;
 }
 
-TEST_CASE("live updates: Both moves the Position widget and the Dash, with Standings hidden") {
+TEST_CASE("live updates: on moves the Position widget and the Dash, with Standings hidden") {
     // The live order is Standings', but it runs for its other readers too: here
     // Standings is off and only the Position widget and the Dash's Standings page
     // show it.
@@ -209,7 +224,7 @@ TEST_CASE("live updates: Both moves the Position widget and the Dash, with Stand
     REQUIRE(host.hasStringRows());
     REQUIRE(host.startup(save) >= 0);
     host.writeSettingsFile(save, "[Settings]\nversion=10\n\n[Messages]\ndashTried=1\n\n"
-                                 "[General]\nliveUpdates=2\n\n[StandingsHud]\nvisible=0\n\n"
+                                 "[General]\nliveUpdates=1\n\n[StandingsHud]\nvisible=0\n\n"
                                  "[DashHud]\nvisible=1\npage=standings\npage_standings=1\n"
                                  "page_names=0\nnotice_takeover=0\n");
     host.loadSettings(save);
@@ -262,9 +277,9 @@ TEST_CASE("live updates: Both moves the Position widget and the Dash, with Stand
     CHECK(hudShows(host, "position_widget", "2/3"));
     CHECK(dashRows() == std::vector<int>{ 22, 10, 33 });
 
-    // Gaps: the official order again
+    // Off: the official order again
     host.writeSettingsFile(save, "[Settings]\nversion=10\n\n[Messages]\ndashTried=1\n\n"
-                                 "[General]\nliveUpdates=1\n\n[StandingsHud]\nvisible=0\n\n"
+                                 "[General]\nliveUpdates=0\n\n[StandingsHud]\nvisible=0\n\n"
                                  "[DashHud]\nvisible=1\npage=standings\npage_standings=1\n"
                                  "page_names=0\nnotice_takeover=0\n");
     host.loadSettings(save);

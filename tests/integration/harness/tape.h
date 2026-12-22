@@ -14,6 +14,12 @@
 // same literal sizes/offsets (the contract block below), so a one-sided edit
 // fails to compile.
 //
+// TrackCenterline: [int numSegments][SPluginsTrackSegment_t...], optionally
+// followed by the RACE_DATA_FLOATS marker floats the game passes as raceData
+// (start/finish, splits, holeshot, in metres). The recorder leaves them out (the
+// API gives no size), so a recorded tape has none and replays without markers;
+// tools/demo_reel/tapegen writes them, so the demo race shows its splits.
+//
 // TapeWriter lets a test synthesize a tape (used to round-trip-verify the
 // replayer without a game); the real fidelity comes from a recorded tape.
 // ============================================================================
@@ -27,6 +33,10 @@
 #include "plugin_api.h"
 
 namespace tape {
+
+// The raceData floats a TrackCenterline record may carry after its segments
+// (MX Bikes: start/finish, split 1, split 2, holeshot; the plugin reads four).
+constexpr size_t RACE_DATA_FLOATS = 4;
 
 enum class EventType : uint32_t {
     None = 0, Startup = 1, Shutdown = 2, EventInit = 3, EventDeinit = 4,
@@ -142,6 +152,17 @@ public:
         if (!positions.empty())
             std::memcpy(buf.data() + sizeof(pre), positions.data(), positions.size() * sizeof(positions[0]));
         writeSimple(EventType::RaceTrackPosition, buf.data(), (uint32_t)buf.size());
+    }
+    // raceData empty = the recorder's form (no markers).
+    void writeTrackCenterline(const std::vector<TrackSegmentRow>& segs,
+                              const std::vector<float>& raceData = {}) {
+        const int n = (int)segs.size();
+        std::vector<uint8_t> buf(sizeof(n) + segs.size() * sizeof(segs[0]) + raceData.size() * sizeof(float));
+        std::memcpy(buf.data(), &n, sizeof(n));
+        if (!segs.empty()) std::memcpy(buf.data() + sizeof(n), segs.data(), segs.size() * sizeof(segs[0]));
+        if (!raceData.empty())
+            std::memcpy(buf.data() + sizeof(n) + segs.size() * sizeof(segs[0]), raceData.data(), raceData.size() * sizeof(float));
+        writeSimple(EventType::TrackCenterline, buf.data(), (uint32_t)buf.size());
     }
     void close() { if (m_f) { fclose(m_f); m_f = nullptr; } }
     ~TapeWriter() { close(); }

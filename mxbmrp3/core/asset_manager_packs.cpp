@@ -10,6 +10,7 @@
 #include "../diagnostics/call_counters.h"
 #include "icon_resolve.h"
 #include "layout_config.h"
+#include "settings_manager.h"
 #include "../diagnostics/logger.h"
 #include <windows.h>
 #include <algorithm>
@@ -306,6 +307,10 @@ void AssetManager::reloadThemeLayouts() {
     // runs right after this on the hotkey — it re-reads the copy under plugins\,
     // so without this pass it would re-read the stale one.
     syncAllPackTypes(m_userBaseDir);
+    // Layout presets are packs too, but listed by SettingsManager: re-listed from
+    // what that pass copied in, so a preset dropped into Documents joins the
+    // dropdown on the hotkey like a theme does.
+    SettingsManager::getInstance().rescanPresets();
 
     for (ThemeAsset& theme : m_themes) {
         // Reset to the ThemeAsset defaults first, so a key DELETED from a theme's file

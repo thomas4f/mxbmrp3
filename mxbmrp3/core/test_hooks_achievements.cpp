@@ -29,7 +29,9 @@
 #include "../hud/settings_hud.h"
 #include "../hud/settings/settings_layout.h"
 
+#include <cstdio>
 #include <cstring>
+#include <string>
 
 extern "C" {
 
@@ -157,6 +159,16 @@ __declspec(dllexport) int MXBMRP3_Test_SetHudVisible(const char* name, int visib
         }
     }
     return 0;
+}
+// Every registered HUD's harness id, one per line, in registration order. The
+// total length is returned; the buffer is filled as far as it holds.
+__declspec(dllexport) int MXBMRP3_Test_HudIds(char* buf, int size) {
+    std::string all;
+    for (const auto& hud : HudManager::getInstance().getHuds()) {
+        if (hud) { all += hud->getHarnessId(); all += '\n'; }
+    }
+    if (buf && size > 0) snprintf(buf, static_cast<size_t>(size), "%s", all.c_str());
+    return static_cast<int>(all.size());
 }
 // One HUD's game-surface visibility by harness id: 1 on, 0 off, -1 no such HUD.
 __declspec(dllexport) int MXBMRP3_Test_HudVisible(const char* name) {

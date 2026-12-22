@@ -282,61 +282,31 @@ struct Geom {
     bool overTopY = false, overX = false;
 };
 
-// NOLINTNEXTLINE(readability-function-size): predates the cap; split it, never grow it
-inline Geom layoutPanel(const Spec& spec) {
-    const double unit = spec.unit;
-    const auto sides = [unit](const Sides& raw) {
-        SideVals s;
-        s.t = raw.t * unit; s.b = raw.b * unit; s.l = raw.l; s.r = raw.r;
-        s.raw = raw;
-        return s;
-    };
-    const auto box = [&sides](const BoxTerms& bx) {
-        BoxVals v;
-        v.m = sides(bx.margin); v.b = sides(bx.border); v.p = sides(bx.padding);
-        return v;
-    };
-    const Sides Z{};
-    BoxVals zbox;
-    zbox.m = sides(Z); zbox.b = sides(Z); zbox.p = sides(Z);
+namespace detail {
 
-    BoxVals P = box(spec.panel), T = box(spec.title), C = box(spec.content), B = box(spec.button);
-    if (!spec.themed) { P.b = sides(Z); T.b = sides(Z); C.b = sides(Z); B.b = sides(Z); }
+// A term CONVERTED for layout (SideVals): t/b in y-cells, l/r kept in x-cells.
+inline SideVals sideVals(const Sides& raw, double unit) {
+    SideVals s;
+    s.t = raw.t * unit; s.b = raw.b * unit; s.l = raw.l; s.r = raw.r;
+    s.raw = raw;
+    return s;
+}
+inline BoxVals boxVals(const BoxTerms& bx, double unit) {
+    BoxVals v;
+    v.m = sideVals(bx.margin, unit); v.b = sideVals(bx.border, unit); v.p = sideVals(bx.padding, unit);
+    return v;
+}
+inline double insetL(const BoxVals& x) { return x.m.l + x.b.l + x.p.l; }
+inline double insetR(const BoxVals& x) { return x.m.r + x.b.r + x.p.r; }
 
-    const bool hasCaption = spec.hasCaption;
-    // hasTitle / hasCard are about DRAWING: a band or a card needs a theme with
-    // art to draw it with. They are NOT about whether the box exists.
-    const bool hasTitle = spec.themed && spec.band && hasCaption;
-    const bool hasCard = spec.themed && spec.card;
-    const int nBtn = spec.buttons;
-    // A BOX EXISTS WHENEVER ITS CONTENT DOES — but its BORDER exists only when
-    // the art that fills it is actually drawn. Margin and padding are pure
-    // spacing and owe a theme nothing; a border is the width of a slice, and
-    // reserving one nobody paints is an empty inset the user cannot explain.
-    //
-    // These used to collapse the WHOLE box on `hasTitle` / `hasCard`, which
-    // conflated the two — so on an unthemed panel titleMargin, titlePadding,
-    // contentMargin and contentPadding did nothing at all, while panelPadding
-    // (never collapsed) worked. Four of the box model's eight terms were dead
-    // for every user who has no theme selected, which is the default.
-    //
-    // Un-collapsing them then went one step too far in the other direction:
-    // `themed` zeroes the borders, but `[card] hud-content = 0` (or a theme
-    // with frame art and no card art) leaves a THEMED panel whose card is not
-    // drawn, and its border was still being spent. Both switches now say the
-    // same thing to the border that they say to the painter.
-    BoxVals t = hasCaption ? T : zbox;
-    BoxVals c = C;
-    BoxVals b = (nBtn > 0) ? B : zbox;
-    if (!hasTitle) t.b = sides(Z);
-    if (!hasCard) c.b = sides(Z);
-    // THE BODY, normalised. `bands` is the general form; `sections`/`cols` is the
-    // one-column shorthand every panel in the tree still states its body in, and
-    // it builds exactly one band of one column — so a single-column panel's
-    // numbers are untouched by the existence of the general path.
-    //
-    // At least one section, so the outputs derived from the first/last exist —
-    // a panel with no content still has a content box of zero height.
+// THE BODY, normalised. `bands` is the general form; `sections`/`cols` is the
+// one-column shorthand every panel in the tree still states its body in, and
+// it builds exactly one band of one column — so a single-column panel's
+// numbers are untouched by the existence of the general path.
+//
+// At least one section, so the outputs derived from the first/last exist —
+// a panel with no content still has a content box of zero height.
+inline std::vector<BandAsk> normalisedBands(const Spec& spec) {
     std::vector<BandAsk> bands = spec.bands;
     if (bands.empty()) {
         ColumnAsk only;
@@ -349,28 +319,44 @@ inline Geom layoutPanel(const Spec& spec) {
         for (ColumnAsk& col : bandAsk.columns)
             if (col.sections.empty()) col.sections.push_back(0.0);
     }
+    return bands;
+}
 
-    Geom g;
-    g.P = P; g.T = t; g.C = c; g.B = b;
-    g.hasTitle = hasTitle; g.hasCard = hasCard; g.nBtn = nBtn;
+// The seam between two buttons: their facing margins PLUS the junction gap.
+// `gap` is documented as the air at each junction between a panel's stacked
+// children, and it names the buttons among them — a button row is a stack
+// laid sideways. Without this, zeroing buttonMargin makes adjacent labels
+// touch, which is what the settings footer did the moment the shipped
+// margins went to 0 and the gap carried the seams instead.
+inline double buttonSeam(const Geom& g, const Spec& spec) {
+    return g.B.m.r + g.B.m.l + spec.gap;
+}
+inline double columnSeam(const Geom& g, const Spec& spec) {
+    return g.C.m.r + g.C.m.l + spec.gap;
+}
+// A TITLE BAR: the caption band as the frame's top (Spec::titleInFrame).
+inline bool hasTitleBar(const Geom& g, const Spec& spec) {
+    return g.hasTitle && spec.titleInFrame;
+}
+inline double buttonWidth(const Geom& g, const Spec& spec) {
+    const BoxVals& b = g.B;
+    return (g.nBtn > 0) ? spec.buttonW + b.b.l + b.p.l + b.p.r + b.b.r : 0.0;
+}
 
-    // ---- horizontal: shrink-to-fit over every child, each with its OWN column
-    const auto insetL = [](const BoxVals& x) { return x.m.l + x.b.l + x.p.l; };
-    const auto insetR = [](const BoxVals& x) { return x.m.r + x.b.r + x.p.r; };
+// ---- horizontal: shrink-to-fit over every child, each with its OWN column
+inline void layoutWidth(Geom& g, const Spec& spec, const std::vector<BandAsk>& bands) {
+    const BoxVals& P = g.P;
+    const BoxVals& t = g.T;
+    const BoxVals& c = g.C;
+    const BoxVals& b = g.B;
+    const int nBtn = g.nBtn;
     const double panelInnerLeft = P.b.l + P.p.l;
-    const double btnW = (nBtn > 0) ? spec.buttonW + b.b.l + b.p.l + b.p.r + b.b.r : 0.0;
-    // The seam between two buttons: their facing margins PLUS the junction gap.
-    // `gap` is documented as the air at each junction between a panel's stacked
-    // children, and it names the buttons among them — a button row is a stack
-    // laid sideways. Without this, zeroing buttonMargin makes adjacent labels
-    // touch, which is what the settings footer did the moment the shipped
-    // margins went to 0 and the gap carried the seams instead.
-    const double gapX = spec.gap;
-    const double btnSeam = b.m.r + b.m.l + gapX;
+    const double btnW = buttonWidth(g, spec);
+    const double btnSeam = buttonSeam(g, spec);
     const double btnRowW = (nBtn > 0) ? nBtn * btnW + (nBtn - 1) * btnSeam : 0.0;
     // A BAND'S ASK is its columns' own asks plus the seams between them; the
     // ROWS ask is the widest band. One column collapses to today's expression.
-    const double colSeam = c.m.r + c.m.l + gapX;
+    const double colSeam = columnSeam(g, spec);
     double rowsAsk = 0.0;
     for (const BandAsk& bandAsk : bands) {
         double w = 0.0;
@@ -380,7 +366,7 @@ inline Geom layoutPanel(const Spec& spec) {
     }
     struct Ask { Geom::WidthSetBy k; double w; };
     std::vector<Ask> asks{{Geom::ROWS, rowsAsk}};
-    if (hasCaption) asks.push_back({Geom::CAPTION, insetL(t) + spec.captionW + insetR(t)});
+    if (spec.hasCaption) asks.push_back({Geom::CAPTION, insetL(t) + spec.captionW + insetR(t)});
     if (nBtn > 0) asks.push_back({Geom::BUTTONS, insetL(b) + btnRowW + insetR(b)});
     Ask winner = asks[0];
     for (const Ask& a : asks)
@@ -398,18 +384,23 @@ inline Geom layoutPanel(const Spec& spec) {
     g.panelInnerLeft = panelInnerLeft;
     // A TITLE BAR spans the panel's OUTER box, so its column starts at the
     // panel's left edge rather than inside the frame (see Spec::titleInFrame).
-    const bool titleBar = hasTitle && spec.titleInFrame;
+    const bool titleBar = hasTitleBar(g, spec);
     g.captionX = (titleBar ? 0.0 : panelInnerLeft) + insetL(t);
     g.rowsX = panelInnerLeft + insetL(c);
     g.buttonX = panelInnerLeft + insetL(b);
     g.panelCols = panelInnerLeft + innerW + P.p.r + P.b.r;
-    g.columnSplit = hasCaption ? std::fabs(g.captionX - g.rowsX) : 0.0;
+    g.columnSplit = spec.hasCaption ? std::fabs(g.captionX - g.rowsX) : 0.0;
+}
 
-    // ---- vertical, outside in ----------------------------------------------
-    const double gapY = spec.gap * unit;
+// ---- vertical, outside in: the caption block. Returns where the body starts.
+inline double layoutCaption(Geom& g, const Spec& spec) {
+    const BoxVals& P = g.P;
+    const BoxVals& t = g.T;
+    const double gapY = spec.gap * spec.unit;
+    const bool titleBar = hasTitleBar(g, spec);
     g.panelInner = P.b.t + P.p.t;
     double y = titleBar ? 0.0 : g.panelInner;
-    if (hasCaption) {
+    if (spec.hasCaption) {
         g.hasCaptionRow = true;
         g.titleTop = y + t.m.t;
         g.titleH = t.b.t + t.p.t + spec.captionH + t.p.b + t.b.b;
@@ -428,7 +419,7 @@ inline Geom layoutPanel(const Spec& spec) {
         // fractional term and reintroduce the titled/untitled slack split.
         const double adv = t.m.t + g.titleH + t.m.b + (titleBar ? 0.0 : gapY);
         g.titleSlack = std::ceil(adv - 1e-9) - adv;
-        g.bandDrawnBot = g.titleBot + (hasTitle ? g.titleSlack : 0.0);
+        g.bandDrawnBot = g.titleBot + (g.hasTitle ? g.titleSlack : 0.0);
         y += adv + g.titleSlack;
     }
     // THE FRAME STARTS UNDER THE TITLE BAR, and its own top chrome is spent
@@ -438,15 +429,24 @@ inline Geom layoutPanel(const Spec& spec) {
         g.panelInner = y + P.b.t + P.p.t;
         y = g.panelInner;
     }
-    // ONE BOX PER SECTION, stacked down its column; the seam between two is the
-    // sum of their margins plus the junction gap. A BAND is as tall as its
-    // tallest column, and the next band starts below the whole of it.
-    //
-    // THE LAST COLUMN ABSORBS THE LEFTOVER WIDTH, which is what makes the
-    // one-column case identical to the plain stack it replaced: that column
-    // spans the panel's whole inner width, exactly as a full-width section did.
-    // For a real split it is also the one you want -- a sidebar keeps its stated
-    // ask and the content column grows with the panel.
+    return y;
+}
+
+// ONE BOX PER SECTION, stacked down its column; the seam between two is the
+// sum of their margins plus the junction gap. A BAND is as tall as its
+// tallest column, and the next band starts below the whole of it.
+//
+// THE LAST COLUMN ABSORBS THE LEFTOVER WIDTH, which is what makes the
+// one-column case identical to the plain stack it replaced: that column
+// spans the panel's whole inner width, exactly as a full-width section did.
+// For a real split it is also the one you want -- a sidebar keeps its stated
+// ask and the content column grows with the panel.
+inline double layoutBands(Geom& g, const Spec& spec, const std::vector<BandAsk>& bands, double y) {
+    const BoxVals& c = g.C;
+    const double gapY = spec.gap * spec.unit;
+    const double panelInnerLeft = g.panelInnerLeft;
+    const double innerW = g.innerW;
+    const double colSeam = columnSeam(g, spec);
     bool firstBand = true;
     for (const BandAsk& bandAsk : bands) {
         if (!firstBand) y += gapY;
@@ -488,81 +488,85 @@ inline Geom layoutPanel(const Spec& spec) {
         g.bands.push_back(std::move(band));
         y = bandBot;
     }
-    // The floor, spent once under the whole body -- after the bands, before the
-    // button row picks up from y. A band's own geometry is untouched, which is
-    // the point: the extra is air the panel carries, not height any card grew by.
-    bool floorBinds = false;
-    if (spec.minBodyH > 0.0) {
-        const double bodyTop = g.bands.empty() ? y : g.bands.front().top;
-        const double shortfall = spec.minBodyH - (y - bodyTop);
-        if (shortfall > 0.0) y += shortfall;
-        // Not > 0: a floor that a body exactly MEETS (the tallest settings tab)
-        // round-trips cells -> screen -> cells on the way in and comes back a few
-        // 1e-6 cells high, and a "binding" floor there would stop that tab's last
-        // card short of the panel's bottom. 1e-4 cells is far below a pixel.
-        floorBinds = shortfall > 1e-4;
+    return y;
+}
+
+// The floor, spent once under the whole body -- after the bands, before the
+// button row picks up from y. A band's own geometry is untouched, which is
+// the point: the extra is air the panel carries, not height any card grew by.
+// Returns whether the floor binds; y moves down to it.
+inline bool applyBodyFloor(const Geom& g, const Spec& spec, double& y) {
+    if (spec.minBodyH <= 0.0) return false;
+    const double bodyTop = g.bands.empty() ? y : g.bands.front().top;
+    const double shortfall = spec.minBodyH - (y - bodyTop);
+    if (shortfall > 0.0) y += shortfall;
+    // Not > 0: a floor that a body exactly MEETS (the tallest settings tab)
+    // round-trips cells -> screen -> cells on the way in and comes back a few
+    // 1e-6 cells high, and a "binding" floor there would stop that tab's last
+    // card short of the panel's bottom. 1e-4 cells is far below a pixel.
+    return shortfall > 1e-4;
+}
+
+// The button row, laid along X. Its own margin above and below, like any sibling.
+inline double layoutButtons(Geom& g, const Spec& spec, double y) {
+    const BoxVals& b = g.B;
+    const int nBtn = g.nBtn;
+    if (nBtn <= 0) return y;
+    const double gapY = spec.gap * spec.unit;
+    const double btnW = buttonWidth(g, spec);
+    const double btnSeam = buttonSeam(g, spec);
+    g.hasButtonRow = true;
+    y += gapY;
+    g.btnTop = y + b.m.t;
+    g.btnH = b.b.t + b.p.t + spec.buttonH + b.p.b + b.b.b;
+    g.btnW = btnW;
+    double bx = g.buttonX - b.b.l - b.p.l;
+    for (int k = 0; k < nBtn; ++k) {
+        g.btns.push_back({bx, btnW, bx + b.b.l + b.p.l});
+        bx += btnW + btnSeam;
     }
-    // THE FLATTENED VIEW, first column of every band, top to bottom — what every
-    // reader in the tree walks today, and identical to the old list while every
-    // panel states a one-column body. A split's further columns are in g.bands.
-    for (const BandGeom& band : g.bands)
-        for (const SectionGeom& sec : band.columns.front().sections)
-            g.sections.push_back(sec);
-    g.seam = (g.sections.size() > 1) ? (c.m.b + c.m.t + gapY) : 0.0;
-    // The button row, laid along X. Its own margin above and below, like any sibling.
-    if (nBtn > 0) {
-        g.hasButtonRow = true;
-        y += gapY;
-        g.btnTop = y + b.m.t;
-        g.btnH = b.b.t + b.p.t + spec.buttonH + b.p.b + b.b.b;
-        g.btnW = btnW;
-        double bx = g.buttonX - b.b.l - b.p.l;
-        for (int k = 0; k < nBtn; ++k) {
-            g.btns.push_back({bx, btnW, bx + b.b.l + b.p.l});
-            bx += btnW + btnSeam;
-        }
-        y = g.btnTop + g.btnH + b.m.b;
-    }
-    g.artBot = y + P.p.b + P.b.b;
-    g.panelH = std::ceil(g.artBot - 1e-9);
-    g.slackY = g.panelH - g.artBot;
-    // THE CEIL REMAINDER GROWS THE LAST SECTION'S OWN BOX, buttons or not —
-    // content box and drawn card stay one rectangle (bare fill below the last
-    // card reads as stray pixels; a shorter content box makes every full-bleed
-    // filler stop a strip above the card, the Notices-slab bug). With a button
-    // row the row RIDES DOWN by the same amount, so the card→buttons junction
-    // stays TERM-EXACT (gap + margins) and the bottom chrome stays exact.
-    // Both other placements were tried and reported as bugs: bare below the
-    // row (small-and-variable air under the Records footer), and joining the
-    // junction (the same variable air, now above the button — 'space around
-    // the button doesn't look right'). A section absorbing the remainder is
-    // the one placement that reads as the body ending, which is why the
-    // buttonless case always did it.
-    //
-    // THE COLUMN THAT SET THE BAND'S BOTTOM absorbs it — not columns.front()
-    // blindly. The remainder exists between the band's bottom and the ceiled
-    // panel edge, and only the tallest column's card reaches that bottom; give
-    // it to a shorter column and the clearance below the REAL lowest card
-    // carries the remainder instead of the bottom chrome. Invisible while
-    // every fractional term summed to whole cells (the shipped metrics did,
-    // for the settings panel's card sizes — a ratio coincidence), and measured
-    // as the settings panel's bottom clearance varying by thirds of a cell
-    // with [card] size the moment uiLineHeight moved. One-column panels are
-    // untouched: front IS the column that set the bottom.
-    //
-    // NOBODY absorbs it while the FLOOR binds: then no card reaches the body's
-    // bottom (the floor's air is already below every card), so growing one only
-    // makes that card's height depend on which body is showing. The settings
-    // sidebar did exactly that -- its card was a fraction of a cell taller on
-    // every tab whose content ended above it, so the air under More changed
-    // between tabs on a themed panel. The remainder joins the floor's air instead.
-    //
-    // EVERY COLUMN THAT REACHES THAT BOTTOM absorbs it, ties included (within
-    // 1e-4 cells, the floor's own tolerance): a column filled to the body's
-    // height (a settings tab's last list, filled to the footer) ties the
-    // sidebar, and giving the remainder to one of the two made the other's
-    // card stop a fraction of a cell short -- which one depending on float
-    // noise in the fill.
+    y = g.btnTop + g.btnH + b.m.b;
+    return y;
+}
+
+// THE CEIL REMAINDER GROWS THE LAST SECTION'S OWN BOX, buttons or not —
+// content box and drawn card stay one rectangle (bare fill below the last
+// card reads as stray pixels; a shorter content box makes every full-bleed
+// filler stop a strip above the card, the Notices-slab bug). With a button
+// row the row RIDES DOWN by the same amount, so the card→buttons junction
+// stays TERM-EXACT (gap + margins) and the bottom chrome stays exact.
+// Both other placements were tried and reported as bugs: bare below the
+// row (small-and-variable air under the Records footer), and joining the
+// junction (the same variable air, now above the button — 'space around
+// the button doesn't look right'). A section absorbing the remainder is
+// the one placement that reads as the body ending, which is why the
+// buttonless case always did it.
+//
+// THE COLUMN THAT SET THE BAND'S BOTTOM absorbs it — not columns.front()
+// blindly. The remainder exists between the band's bottom and the ceiled
+// panel edge, and only the tallest column's card reaches that bottom; give
+// it to a shorter column and the clearance below the REAL lowest card
+// carries the remainder instead of the bottom chrome. Invisible while
+// every fractional term summed to whole cells (the shipped metrics did,
+// for the settings panel's card sizes — a ratio coincidence), and measured
+// as the settings panel's bottom clearance varying by thirds of a cell
+// with [card] size the moment uiLineHeight moved. One-column panels are
+// untouched: front IS the column that set the bottom.
+//
+// NOBODY absorbs it while the FLOOR binds: then no card reaches the body's
+// bottom (the floor's air is already below every card), so growing one only
+// makes that card's height depend on which body is showing. The settings
+// sidebar did exactly that -- its card was a fraction of a cell taller on
+// every tab whose content ended above it, so the air under More changed
+// between tabs on a themed panel. The remainder joins the floor's air instead.
+//
+// EVERY COLUMN THAT REACHES THAT BOTTOM absorbs it, ties included (within
+// 1e-4 cells, the floor's own tolerance): a column filled to the body's
+// height (a settings tab's last list, filled to the footer) ties the
+// sidebar, and giving the remainder to one of the two made the other's
+// card stop a fraction of a cell short -- which one depending on float
+// noise in the fill.
+inline void absorbSlack(Geom& g, bool floorBinds) {
     BandGeom& lastBand = g.bands.back();
     double tallBot = lastBand.columns.front().sections.back().bot;
     for (size_t ci = 1; ci < lastBand.columns.size(); ++ci)
@@ -582,12 +586,16 @@ inline Geom layoutPanel(const Spec& spec) {
             g.sections.back().bot += absorbed;
         }
     }
-    if (nBtn > 0) g.btnTop += g.slackY;
+}
 
-    const auto sq = [](const SideVals& bd) {
-        return std::fabs(bd.raw.t - bd.raw.r) < 1e-9 && std::fabs(bd.raw.r - bd.raw.b) < 1e-9
-            && std::fabs(bd.raw.b - bd.raw.l) < 1e-9;
-    };
+// The one-column views and the readout flags, from the laid-out geometry.
+inline void finishGeom(Geom& g, const Spec& spec) {
+    const BoxVals& P = g.P;
+    const BoxVals& t = g.T;
+    const BoxVals& c = g.C;
+    const double panelInnerLeft = g.panelInnerLeft;
+    const double innerW = g.innerW;
+    const bool titleBar = hasTitleBar(g, spec);
     // A block child SPANS its parent's content box, inset by its own margins.
     const auto lOf = [&](const BoxVals& x) { return panelInnerLeft + x.m.l; };
     const auto wOf = [&](const BoxVals& x) { return innerW - x.m.l - x.m.r; };
@@ -610,11 +618,83 @@ inline Geom layoutPanel(const Spec& spec) {
     g.contentH = g.sections.front().h;
     g.cardTop = g.sections.front().top;
     g.cardBot = g.sections.back().bot;
-    g.captionY = hasCaption ? (g.titleTop + t.b.t + t.p.t) : 0.0;
-    g.squareBorders = sq(P.b) && (!hasTitle || sq(T.b)) && (!hasCard || sq(C.b))
-                   && (nBtn == 0 || sq(B.b));
+    g.captionY = spec.hasCaption ? (g.titleTop + t.b.t + t.p.t) : 0.0;
     g.overTopY = g.sections.front().rowsTop < P.b.t - 1e-9;
     g.overX = panelInnerLeft < P.b.l - 1e-9;
+}
+
+inline bool squareSides(const SideVals& bd) {
+    return std::fabs(bd.raw.t - bd.raw.r) < 1e-9 && std::fabs(bd.raw.r - bd.raw.b) < 1e-9
+        && std::fabs(bd.raw.b - bd.raw.l) < 1e-9;
+}
+
+}  // namespace detail
+
+inline Geom layoutPanel(const Spec& spec) {
+    using namespace detail;
+    const double unit = spec.unit;
+    const SideVals zero = sideVals(Sides{}, unit);
+    BoxVals zbox;
+    zbox.m = zero; zbox.b = zero; zbox.p = zero;
+
+    BoxVals P = boxVals(spec.panel, unit), T = boxVals(spec.title, unit),
+            C = boxVals(spec.content, unit), B = boxVals(spec.button, unit);
+    if (!spec.themed) { P.b = zero; T.b = zero; C.b = zero; B.b = zero; }
+
+    const bool hasCaption = spec.hasCaption;
+    // hasTitle / hasCard are about DRAWING: a band or a card needs a theme with
+    // art to draw it with. They are NOT about whether the box exists.
+    const bool hasTitle = spec.themed && spec.band && hasCaption;
+    const bool hasCard = spec.themed && spec.card;
+    const int nBtn = spec.buttons;
+    // A BOX EXISTS WHENEVER ITS CONTENT DOES — but its BORDER exists only when
+    // the art that fills it is actually drawn. Margin and padding are pure
+    // spacing and owe a theme nothing; a border is the width of a slice, and
+    // reserving one nobody paints is an empty inset the user cannot explain.
+    //
+    // These used to collapse the WHOLE box on `hasTitle` / `hasCard`, which
+    // conflated the two — so on an unthemed panel titleMargin, titlePadding,
+    // contentMargin and contentPadding did nothing at all, while panelPadding
+    // (never collapsed) worked. Four of the box model's eight terms were dead
+    // for every user who has no theme selected, which is the default.
+    //
+    // Un-collapsing them then went one step too far in the other direction:
+    // `themed` zeroes the borders, but `[card] hud-content = 0` (or a theme
+    // with frame art and no card art) leaves a THEMED panel whose card is not
+    // drawn, and its border was still being spent. Both switches now say the
+    // same thing to the border that they say to the painter.
+    BoxVals t = hasCaption ? T : zbox;
+    BoxVals c = C;
+    BoxVals b = (nBtn > 0) ? B : zbox;
+    if (!hasTitle) t.b = zero;
+    if (!hasCard) c.b = zero;
+    const std::vector<BandAsk> bands = normalisedBands(spec);
+
+    Geom g;
+    g.P = P; g.T = t; g.C = c; g.B = b;
+    g.hasTitle = hasTitle; g.hasCard = hasCard; g.nBtn = nBtn;
+
+    layoutWidth(g, spec, bands);
+    double y = layoutCaption(g, spec);
+    y = layoutBands(g, spec, bands, y);
+    const bool floorBinds = applyBodyFloor(g, spec, y);
+    // THE FLATTENED VIEW, first column of every band, top to bottom — what every
+    // reader in the tree walks today, and identical to the old list while every
+    // panel states a one-column body. A split's further columns are in g.bands.
+    for (const BandGeom& band : g.bands)
+        for (const SectionGeom& sec : band.columns.front().sections)
+            g.sections.push_back(sec);
+    g.seam = (g.sections.size() > 1) ? (c.m.b + c.m.t + spec.gap * unit) : 0.0;
+    y = layoutButtons(g, spec, y);
+    g.artBot = y + P.p.b + P.b.b;
+    g.panelH = std::ceil(g.artBot - 1e-9);
+    g.slackY = g.panelH - g.artBot;
+    absorbSlack(g, floorBinds);
+    if (nBtn > 0) g.btnTop += g.slackY;
+
+    finishGeom(g, spec);
+    g.squareBorders = squareSides(P.b) && (!hasTitle || squareSides(T.b)) && (!hasCard || squareSides(C.b))
+                   && (nBtn == 0 || squareSides(B.b));
     return g;
 }
 

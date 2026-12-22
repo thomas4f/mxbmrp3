@@ -38,7 +38,7 @@ TEST_CASE("replay golden (24-rider race): full real classification reconstructs"
     // Podium (winner + leader-relative gaps).
     auto p1 = riderByNum(d, 147);
     CHECK(p1.value("pos", -1) == 1);
-    CHECK(p1.value("fullName", std::string()) == "Hjalleballe");
+    CHECK(p1.value("fullName", std::string()) == "Seraphina");
     CHECK(p1.value("gap", std::string()) == "Leader");
     CHECK(p1.value("finished", false) == true);
     CHECK(p1.value("bestLap", std::string()) == "1:28.118");

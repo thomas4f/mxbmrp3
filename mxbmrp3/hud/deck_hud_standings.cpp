@@ -119,9 +119,13 @@ void DeckHud::gatherStandings(int rows) {
         }
         if (me) continue;   // no gap to yourself
         int laps = 0;
-        const int gap = gapToPlayer(p, &laps);
+        bool live = false;
+        const int gap = gapToPlayer(p, &laps, &live);
         if (laps != 0) snprintf(g, sizeof(text[0]), "%+dL", laps);
-        else if (gap != INT_MAX) formatDelta(g, sizeof(text[0]), gap);
+        else if (gap != INT_MAX && live) {
+            // Live, in tenths, in the room of the full figure (Rows::ghost)
+            m_rows.rowGhost[r][ROW_GAP - ROW_FIELD_FIRST] = static_cast<uint8_t>(formatDeltaTenths(g, sizeof(text[0]), gap));
+        } else if (gap != INT_MAX) formatDelta(g, sizeof(text[0]), gap);
         else {
             snprintf(g, sizeof(text[0]), "%s", Placeholders::GENERIC);
             tone[ROW_GAP - ROW_FIELD_FIRST] = TONE_EMPTY;

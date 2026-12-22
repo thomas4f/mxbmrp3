@@ -7,6 +7,7 @@
 #include "plugin_data.h"
 #include "plugin_utils.h"
 #include "seh_compat.h"
+#include "thread_start.h"
 #include "../diagnostics/logger.h"
 #include "../vendor/steam/steam_api_minimal.h"
 
@@ -262,7 +263,9 @@ void SteamFriendsManager::startWorker() {
         return;                       // already running
     }
     m_workerStop.store(false);
-    m_worker = std::thread([this] { workerLoop(); });
+    // Refused (thread_start.h): presence is still set from the game thread;
+    // only the friends list stays empty.
+    ThreadStart::start(m_worker, "SteamFriendsManager", [this] { workerLoop(); });
 }
 
 void SteamFriendsManager::stopWorker() {

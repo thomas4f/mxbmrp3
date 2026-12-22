@@ -303,6 +303,12 @@ const char* StandingsHud::getColumnHeaderLabel(uint8_t columnIndex) {
     }
 }
 
+float StandingsHud::gapTenthsShift(float fontSize) const {
+    // The digits font's figures share one width (the shipped fonts are normalised)
+    return AssetManager::getInstance().textWidth(this->getFont(FontCategory::DIGITS), "0", fontSize) *
+           static_cast<float>(PluginUtils::TIME_DIFF_TENTHS_HIDDEN);
+}
+
 float StandingsHud::getColumnHeaderTextX(uint8_t columnIndex, float columnPosition, float fontSize, int* outJustify) const {
     // Headers right-align with the gap column the same way data values do.
     bool gapRightAlign = (columnIndex == COL_IDX_GAP);
@@ -583,6 +589,9 @@ void StandingsHud::renderRiderRow(const DisplayEntry& entry, bool isPlaceholder,
         // X anchor comes from getColumnTextX so the drag fast path stays in sync.
         bool gapRightAlign = (col.columnIndex == COL_IDX_GAP && !isPlaceholder);
         float textX = getColumnTextX(col.columnIndex, col.position, dim.fontSize, isPlaceholder, gapRightAlign);
+        // A live gap in tenths ends where its thousandths would: the figures
+        // stay put when the row freezes on the full gap and back
+        if (gapRightAlign && entry.gapTenths) textX -= gapTenthsShift(dim.fontSize);
         int justify = static_cast<int>(col.justify);
         if (!isPlaceholder) {
             if (col.columnIndex == COL_IDX_POS) {

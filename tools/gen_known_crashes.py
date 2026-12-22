@@ -153,6 +153,18 @@ def main():
             v = parse_tds(k)
             if v is not None:
                 build_val[k] = v
+    # PUBLISHING GUARD. This page is public, and every stamp in a `builds` map is
+    # printed on it with its compile date. A stamp reaches the page only once it is
+    # named in build_versions, which is the list of builds PiBoSo has released to
+    # everyone (see _build_versions_note in the JSON). Two tester builds were once
+    # published here because nothing asked; now an unlisted stamp stops the run,
+    # and check_docs.py (which runs this generator) fails with it.
+    public = {k.lower() for k in versions}
+    unlisted = sorted(k for k in build_val if k.lower() not in public)
+    if unlisted:
+        sys.exit("error: {} in a 'builds' map but not in build_versions. List a build there "
+                 "only once it is public; a tester or pre-release exe must not be "
+                 "catalogued.".format(", ".join(unlisted)))
     builds_sorted = sorted(build_val, key=lambda k: build_val[k], reverse=True)
     latest = builds_sorted[0] if builds_sorted else None
     modstable = [c for c in game

@@ -208,22 +208,22 @@ TEST_CASE("theme geometry: the settings panel fits the screen") {
 }
 
 // ============================================================================
-// Contract 4: EVERY ROW'S CLOSING ARROW ENDS ON THE ROW'S RIGHT EDGE.
+// Contract 4: EVERY ROW'S FIELD ENDS ON THE ROW'S RIGHT EDGE.
 //
-// A row is label left, `< value >` right, and the value field is whatever the row
-// leaves once the label column and the two arrow cells are paid
-// (SettingsLayoutContext::valueChars) -- so the ">" of every row on every tab lands
-// in one column, the row's own right edge. The field used to be a fixed 10
+// A row is label left, field right (a dropdown's box or a slider's track), and the
+// field is whatever the row leaves once the label column is paid
+// (SettingsLayoutContext::valueChars, fieldWidth) -- so every row's field on every
+// tab ends in one column, the row's own right edge. The field used to be a fixed 10
 // characters that stopped mid-row: values were cut to 10 while the rest of the row
 // stood empty. Held for every tab, themed and not, so a tab that hand-rolls its own
 // width, or a layout change that moves the row edge without the field, fails here.
 // ============================================================================
-TEST_CASE("theme geometry: every settings row's closing arrow ends on the row edge") {
+TEST_CASE("theme geometry: every settings row's field ends on the row edge") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\theme_geometry\\");
-    REQUIRE_MESSAGE(host.settingsClosingArrows().count >= 0,
-                    "MXBMRP3_Test_SettingsClosingArrowRightX not exported");
+    REQUIRE_MESSAGE(host.settingsFieldEdges().count >= 0,
+                    "MXBMRP3_Test_SettingsFieldRightX not exported");
 
     host.showSettings(true);
     const std::vector<std::string> tabs = host.settingsTabNames();
@@ -235,18 +235,18 @@ TEST_CASE("theme geometry: every settings row's closing arrow ends on the row ed
             host.setActiveTab(tab.c_str());
             host.draw();
             const int rowRight = host.settingsContentX().rowRight;
-            const auto a = host.settingsClosingArrows();
+            const auto a = host.settingsFieldEdges();
             if (a.count == 0) continue;
             seen += a.count;
             CHECK_MESSAGE(std::abs(a.minRight - rowRight) <= kPxFixed,
-                          skin << ", tab " << tab << ": a closing arrow ends at " << a.minRight
+                          skin << ", tab " << tab << ": a field ends at " << a.minRight
                                << ", short of the row edge " << rowRight);
             CHECK_MESSAGE(std::abs(a.maxRight - rowRight) <= kPxFixed,
-                          skin << ", tab " << tab << ": a closing arrow ends at " << a.maxRight
+                          skin << ", tab " << tab << ": a field ends at " << a.maxRight
                                << ", past the row edge " << rowRight);
         }
         // The sweep measured something: most tabs are built from these rows.
-        CHECK_MESSAGE(seen > 20, skin << ": only " << seen << " closing arrows across all tabs");
+        CHECK_MESSAGE(seen > 20, skin << ": only " << seen << " fields across all tabs");
     };
 
     everyTab("unthemed");

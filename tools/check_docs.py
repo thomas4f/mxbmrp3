@@ -1076,10 +1076,8 @@ def read_tab_registry(failures, check_name):
             in_profile = True
         elif tab == "TAB_SECTION_GLOBAL":
             in_profile = False
-        elif tab == "TAB_GROUP":
-            pass  # a purpose-group header inside a section, not a tab
-        elif tab in ("TAB_MORE", "TAB_FIND"):
-            pass  # the More page a group's row opens / the Find box's results, not tabs of their own
+        elif tab == "TAB_FIND":
+            pass  # the Find box's results, not a tab of its own
         elif in_profile:
             prof.append(name)
         else:
@@ -1231,7 +1229,7 @@ def check_menu_tables(failures):
     HWD = "docs/huds-widgets-decks.md"
     for label, page, code, doc, where in (
             ("global settings tabs", "docs/settings.md", glob,
-             documented("docs/settings.md", "| Icon | Tab | Description |", "### Profiles"),
+             documented("docs/settings.md", "| Icon | Tab | Description |", "### Session profiles"),
              "s_tabRegistry (settings_hud_render.cpp)"),
             # Widgets come first, as the Widgets tab heads the Profile section.
             ("HUDs", HWD, prof, documented(HWD, "## HUDs", None),

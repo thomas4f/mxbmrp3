@@ -1893,13 +1893,13 @@ public:
     ClipMarks m_clip;                  // what our own renderers draw differently; see clip_marks.h
     // Motion (core/motion.h): a sub-range of m_quads / m_strings, [first, end),
     // that fades in on its own over the unchanged panel each time the HUD bumps
-    // m_motionPartEpoch - the settings menu's tab body on a tab switch. -1 = none.
+    // m_motionPartEpoch - the Toggles strip's switches as it opens. -1 = none.
     int m_motionPartQuadFirst = -1, m_motionPartQuadEnd = -1;
     int m_motionPartStringFirst = -1, m_motionPartStringEnd = -1;
     int m_overlayQuadFirst = -1, m_overlayStringFirst = -1;   // stacks over own text; see render_layers.h
     int m_stackRank = 0;   // see getStackRank()
     uint32_t m_motionPartEpoch = 0;
-    int m_motionPartKey = -1;   // what the range showed last build (the tab)
+    int m_motionPartKey = -1;   // what the range showed last build (the fold)
     // Marks what the range shows this build; a change bumps the epoch.
     void setMotionPartKey(int key) {
         if (key != m_motionPartKey) { m_motionPartKey = key; ++m_motionPartEpoch; }

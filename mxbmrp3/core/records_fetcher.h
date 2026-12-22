@@ -14,7 +14,8 @@
 //    result under its own lock (RecordsHud::m_recordsMutex) and may notify
 //    other HUDs (TimingHud) — which is why the owner's join entry point
 //    (RecordsHud::joinFetchThread) must run before HudManager nulls its cached
-//    HUD pointers.
+//    HUD pointers. The one exception: when the system refuses the thread,
+//    start() hands the owner a failed result on the game thread instead.
 //  - join() blocks until the worker is done. Safe to call multiple times.
 //  - The worker body carries the top-level exception barrier: an uncaught
 //    throw in a std::thread calls std::terminate() and kills the host game.

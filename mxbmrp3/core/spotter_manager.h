@@ -88,6 +88,8 @@
 
 namespace Unified { struct TrackPositionData; }
 namespace Fmx { enum class TrickType; }
+struct StandingsData;
+struct IdealLapData;
 
 // One spoken (or subtitle-only) cue, kept in the history ring for the
 // subtitle widget and the headless tests.
@@ -438,6 +440,11 @@ private:
     struct WorkerState;
     enum class WorkerWake { Stop, Retry, ListVoices, Cue };
     WorkerWake workerWaitForCue(WorkerState& w, SpotterCue& cue, bool& cuttingIn);
+    // The pop that ends a wait for `next` (Play or CutIn); false = Retry.
+    bool workerTakeCueLocked(SpotterCueQueue::Next next, SpotterCue& cue, bool& cuttingIn)
+        MXB_REQUIRES(m_mutex);
+    // One cue, out loud: what the worker does with each cue it takes.
+    void workerPlayCue(WorkerState& w, const SpotterCue& cue, bool cuttingIn);
     void workerDeliverVoiceList();
     void workerSpeak(WorkerState& w, const std::string& utf8);
     bool workerApplyVoice(WorkerState& w, const std::string& voiceName);
@@ -462,8 +469,9 @@ private:
     // Ask the worker for the installed voices, once per session.
     void requestTtsVoices();
     bool requestTtsVoicesFromWorker();
-    // Start the worker if it is not running. Game thread, m_mutex held.
-    void startWorkerLocked() MXB_REQUIRES(m_mutex);
+    // Start the worker if it is not running; false = none runs (refused).
+    // Game thread, m_mutex held.
+    bool startWorkerLocked() MXB_REQUIRES(m_mutex);
 
     // Shared emission path for event cues and detector cues: pack phrase
     // override / explicit mute / mix / wav resolution, cue log, then audio.
@@ -484,6 +492,13 @@ private:
     // Fill the always-available half of `vars` from live state. Called by
     // emitCue for every cue; separate so the voice_preview can use it too.
     void fillAmbientVars(SpotterVars::Vars& vars) const;
+    // fillAmbientVars' parts, in the order it fills them; spotter_manager_compose.cpp.
+    void fillSessionVars(SpotterVars::Vars& v) const;
+    static void fillRiderNameVar(SpotterVars::Vars& v, int me);
+    static void fillStandingVars(SpotterVars::Vars& v, int pos, const StandingsData* mine);
+    void fillReferenceLapVars(SpotterVars::Vars& v, const StandingsData* mine,
+                              const IdealLapData* ideal) const;
+    void fillNeighbourVars(SpotterVars::Vars& v, int me, int pos, const StandingsData* mine) const;
 
 #if defined(MXBMRP3_TEST_BUILD)
 public:
@@ -527,6 +542,15 @@ public:
     bool testWorkerParked() const {
         return m_workerParked.load(std::memory_order_acquire);
     }
+
+    // A host with no threads (the browser build) runs the worker's loop
+    // itself: testDriveWorker() before the first cue, then testPumpWorker()
+    // once a frame, which plays at most one due cue on the CALLER's thread
+    // and never waits. Same queue, same turn policy, same play code as the
+    // worker; the host's SAPI and PlaySound must not block. True when it
+    // played a cue or delivered the voice list.
+    void testDriveWorker();
+    bool testPumpWorker();
 private:
     std::string m_lastAudioRoute;   // mt-plain: game thread only (emitCue, previewVoice)
     int m_pinVariant = -1;          // mt-plain: game thread only (emitCue)
@@ -820,6 +844,14 @@ private:
     // orchestrated join is the "must not outlive the DLL" shape.
     std::atomic<bool> m_shutdown{false};
     std::atomic<bool> m_finished{false};   // worker's last store; see dtor
+    bool m_startRefused MXB_GUARDED_BY(m_mutex) = false;   // the system refused the worker (startWorkerLocked)
+#if defined(MXBMRP3_TEST_BUILD)
+    bool m_testDriven MXB_GUARDED_BY(m_mutex) = false;     // testDriveWorker: the host runs the loop
+    // Its own deleter: WorkerState is complete only in spotter_manager_audio.cpp.
+    struct WorkerStateDelete { void operator()(WorkerState* w) const; };
+    // mt-plain: game thread only (testPumpWorker is the driven worker).
+    std::unique_ptr<WorkerState, WorkerStateDelete> m_testDrivenState;
+#endif
     // True only while the worker is parked in m_cv.wait with an empty queue,
     // i.e. it has finished every lazy first-cue setup (CoInitializeEx, the
     // CoCreateInstance that LOADS the engine's DLLs) and is holding no state

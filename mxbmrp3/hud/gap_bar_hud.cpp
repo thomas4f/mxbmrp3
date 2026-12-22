@@ -739,7 +739,7 @@ int GapBarHud::collectMarkers(const Unified::TrackPositionData* riders, int coun
 // ============================================================================
 void GapBarHud::renderRiderMarkers(float innerX, float innerY, float innerWidth, float innerHeight,
                                     const ScaledDimensions& dim) {
-    // Labels show places in the running order, live with Live updates on Gaps+order
+    // Labels show places in the running order, live with Live updates on
     const RunningOrder& running = PluginData::getInstance().getRunningOrder();
 
     // Icon size scaled with HUD and marker scale (matches MapHud/StandingsHud pattern)

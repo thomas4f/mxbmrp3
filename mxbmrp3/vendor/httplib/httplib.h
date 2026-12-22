@@ -8,8 +8,8 @@
 #ifndef CPPHTTPLIB_HTTPLIB_H
 #define CPPHTTPLIB_HTTPLIB_H
 
-#define CPPHTTPLIB_VERSION "0.70.0"
-#define CPPHTTPLIB_VERSION_NUM "0x004600"
+#define CPPHTTPLIB_VERSION "0.72.0"
+#define CPPHTTPLIB_VERSION_NUM "0x004800"
 
 #ifdef _WIN32
 #if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0A00
@@ -53,6 +53,10 @@
 
 #ifndef CPPHTTPLIB_CONNECTION_TIMEOUT_USECOND
 #define CPPHTTPLIB_CONNECTION_TIMEOUT_USECOND 0
+#endif
+
+#ifndef CPPHTTPLIB_CONNECTION_ATTEMPT_DELAY_MSECOND
+#define CPPHTTPLIB_CONNECTION_ATTEMPT_DELAY_MSECOND 250
 #endif
 
 #ifndef CPPHTTPLIB_SERVER_READ_TIMEOUT_SECOND
@@ -432,6 +436,7 @@ using socket_t = int;
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <random>
 #include <regex>
 #include <set>
@@ -1462,8 +1467,23 @@ using Params =
     detail::insertion_ordered_multimap<std::string, std::equal_to<std::string>>;
 using Match = std::smatch;
 
-using DownloadProgress = std::function<bool(size_t current, size_t total)>;
-using UploadProgress = std::function<bool(size_t current, size_t total)>;
+// Bytes of the request and response bodies as they cross the wire (before
+// decompression). A total is 0 when it is not known.
+struct Progress {
+  size_t uploaded = 0;
+  size_t upload_total = 0;
+  size_t downloaded = 0;
+  size_t download_total = 0;
+};
+
+// Return false to cancel the request.
+using ProgressHandler = std::function<bool(const Progress &progress)>;
+
+namespace detail {
+
+using BodyProgress = std::function<bool(size_t current, size_t total)>;
+
+} // namespace detail
 
 /*
  * detail: type-erased storage used by UserData.
@@ -1877,8 +1897,7 @@ struct Request {
   std::vector<std::string> accept_content_types;
   ResponseHandler response_handler;
   ContentReceiverWithProgress content_receiver;
-  DownloadProgress download_progress;
-  UploadProgress upload_progress;
+  ProgressHandler progress_handler;
 
   bool has_header(const std::string &key) const;
   std::string get_header_value(const std::string &key, const char *def = "",
@@ -2158,6 +2177,7 @@ void default_socket_options(socket_t sock);
 
 bool set_socket_opt(socket_t sock, int level, int optname, int optval);
 
+// Empty for a status code it doesn't know
 const char *status_message(int status);
 
 std::string to_string(Error error);
@@ -2489,6 +2509,9 @@ protected:
   std::atomic<socket_t> svr_sock_{INVALID_SOCKET};
   // stop() takes the listening socket away; listen() then waits for handlers
   bool is_stopping() const { return svr_sock_ == INVALID_SOCKET; }
+  // For a connection that never got as far as a request, e.g. a failed TLS
+  // handshake
+  void close_unopened(socket_t sock) const;
 
   // See set_keep_alive_parking(). Defined in the implementation part.
   struct KeepAliveConnection;
@@ -2888,94 +2911,94 @@ public:
   };
 
   // clang-format off
-  Result Get(const std::string &path, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, ResponseHandler response_handler, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Headers &headers, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Headers &headers, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Headers &headers, ResponseHandler response_handler, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Params &params, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Params &params, const Headers &headers, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Params &params, const Headers &headers, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Params &params, const Headers &headers, ResponseHandler response_handler, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Get(const std::string &path, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, ResponseHandler response_handler, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Headers &headers, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Headers &headers, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Headers &headers, ResponseHandler response_handler, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Params &params, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Params &params, const Headers &headers, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Params &params, const Headers &headers, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Params &params, const Headers &headers, ResponseHandler response_handler, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
 
   Result Head(const std::string &path);
   Result Head(const std::string &path, const Headers &headers);
 
   Result Post(const std::string &path);
-  Result Post(const std::string &path, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Post(const std::string &path, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Post(const std::string &path, const Params &params);
-  Result Post(const std::string &path, const UploadFormDataItems &items, UploadProgress progress = nullptr);
+  Result Post(const std::string &path, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
   Result Post(const std::string &path, const Headers &headers);
-  Result Post(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Post(const std::string &path, const Headers &headers, const Params &params);
-  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
 
   Result Put(const std::string &path);
-  Result Put(const std::string &path, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Put(const std::string &path, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Put(const std::string &path, const Params &params);
-  Result Put(const std::string &path, const UploadFormDataItems &items, UploadProgress progress = nullptr);
+  Result Put(const std::string &path, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
   Result Put(const std::string &path, const Headers &headers);
-  Result Put(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Put(const std::string &path, const Headers &headers, const Params &params);
-  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
 
   Result Patch(const std::string &path);
-  Result Patch(const std::string &path, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Patch(const std::string &path, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Patch(const std::string &path, const Params &params);
-  Result Patch(const std::string &path, const UploadFormDataItems &items, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Patch(const std::string &path, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Patch(const std::string &path, const Headers &headers, const Params &params);
-  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
 
-  Result Delete(const std::string &path, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const char *body, size_t content_length, const std::string &content_type, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const std::string &body, const std::string &content_type, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Params &params, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Headers &headers, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Headers &headers, const Params &params, DownloadProgress progress = nullptr);
+  Result Delete(const std::string &path, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Params &params, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Headers &headers, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Headers &headers, const Params &params, ProgressHandler progress = nullptr);
 
   Result Options(const std::string &path);
   Result Options(const std::string &path, const Headers &headers);
@@ -3116,6 +3139,7 @@ protected:
                        bool close_connection, Error &error);
 
   bool write_content_with_provider(Stream &strm, const Request &req,
+                                   const detail::BodyProgress &progress,
                                    Error &error) const;
 
   void output_log(const Request &req, const Response &res) const;
@@ -3222,8 +3246,10 @@ private:
   bool read_response_line(Stream &strm, const Request &req, Response &res,
                           bool skip_100_continue = true) const;
   bool write_request(Stream &strm, Request &req, bool close_connection,
-                     Error &error, bool skip_body, bool &rejected_locally);
-  bool write_request_body(Stream &strm, Request &req, Error &error);
+                     const detail::BodyProgress &progress, Error &error,
+                     bool skip_body, bool &rejected_locally);
+  bool write_request_body(Stream &strm, Request &req,
+                          const detail::BodyProgress &progress, Error &error);
   void prepare_default_headers(Request &r, bool for_stream,
                                const std::string &ct);
   bool redirect(Request &req, Response &res, Error &error);
@@ -3234,6 +3260,8 @@ private:
   template <typename ClientType> void setup_redirect_client(ClientType &client);
   bool handle_request(Stream &strm, Request &req, Response &res,
                       bool close_connection, Error &error);
+  bool answers_auth_challenge(const Request &req, const Response &res,
+                              std::map<std::string, std::string> &auth) const;
   std::unique_ptr<Response> send_with_content_provider_and_receiver(
       Request &req, const char *body, size_t content_length,
       ContentProvider content_provider,
@@ -3246,7 +3274,7 @@ private:
       ContentProvider content_provider,
       ContentProviderWithoutLength content_provider_without_length,
       const std::string &content_type, ContentReceiver content_receiver,
-      UploadProgress progress);
+      ProgressHandler progress);
   ContentProviderWithoutLength get_multipart_content_provider(
       const std::string &boundary, const UploadFormDataItems &items,
       const FormDataProviderItems &provider_items) const;
@@ -3332,94 +3360,94 @@ public:
   bool is_valid() const;
 
   // clang-format off
-  Result Get(const std::string &path, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, ResponseHandler response_handler, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Headers &headers, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Headers &headers, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Headers &headers, ResponseHandler response_handler, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Params &params, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Params &params, const Headers &headers, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Params &params, const Headers &headers, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Get(const std::string &path, const Params &params, const Headers &headers, ResponseHandler response_handler, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Get(const std::string &path, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, ResponseHandler response_handler, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Headers &headers, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Headers &headers, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Headers &headers, ResponseHandler response_handler, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Params &params, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Params &params, const Headers &headers, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Params &params, const Headers &headers, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Get(const std::string &path, const Params &params, const Headers &headers, ResponseHandler response_handler, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
 
   Result Head(const std::string &path);
   Result Head(const std::string &path, const Headers &headers);
 
   Result Post(const std::string &path);
-  Result Post(const std::string &path, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Post(const std::string &path, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Post(const std::string &path, const Params &params);
-  Result Post(const std::string &path, const UploadFormDataItems &items, UploadProgress progress = nullptr);
+  Result Post(const std::string &path, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
   Result Post(const std::string &path, const Headers &headers);
-  Result Post(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Post(const std::string &path, const Headers &headers, const Params &params);
-  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, UploadProgress progress = nullptr);
-  Result Post(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, ProgressHandler progress = nullptr);
+  Result Post(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
 
   Result Put(const std::string &path);
-  Result Put(const std::string &path, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Put(const std::string &path, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Put(const std::string &path, const Params &params);
-  Result Put(const std::string &path, const UploadFormDataItems &items, UploadProgress progress = nullptr);
+  Result Put(const std::string &path, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
   Result Put(const std::string &path, const Headers &headers);
-  Result Put(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Put(const std::string &path, const Headers &headers, const Params &params);
-  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, UploadProgress progress = nullptr);
-  Result Put(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, ProgressHandler progress = nullptr);
+  Result Put(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
 
   Result Patch(const std::string &path);
-  Result Patch(const std::string &path, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Patch(const std::string &path, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Patch(const std::string &path, const Params &params);
-  Result Patch(const std::string &path, const UploadFormDataItems &items, UploadProgress progress = nullptr);
+  Result Patch(const std::string &path, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
   Result Patch(const std::string &path, const Headers &headers);
-  Result Patch(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, UploadProgress progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, size_t content_length, ContentProvider content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, ContentProviderWithoutLength content_provider, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
   Result Patch(const std::string &path, const Headers &headers, const Params &params);
-  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, UploadProgress progress = nullptr);
-  Result Patch(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, DownloadProgress progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const std::string &boundary, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const UploadFormDataItems &items, const FormDataProviderItems &provider_items, ProgressHandler progress = nullptr);
+  Result Patch(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ContentReceiver content_receiver, ProgressHandler progress = nullptr);
 
-  Result Delete(const std::string &path, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const char *body, size_t content_length, const std::string &content_type, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const std::string &body, const std::string &content_type, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Params &params, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Headers &headers, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, DownloadProgress progress = nullptr);
-  Result Delete(const std::string &path, const Headers &headers, const Params &params, DownloadProgress progress = nullptr);
+  Result Delete(const std::string &path, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Params &params, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Headers &headers, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Headers &headers, const char *body, size_t content_length, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Headers &headers, const std::string &body, const std::string &content_type, ProgressHandler progress = nullptr);
+  Result Delete(const std::string &path, const Headers &headers, const Params &params, ProgressHandler progress = nullptr);
 
   Result Options(const std::string &path);
   Result Options(const std::string &path, const Headers &headers);
@@ -3592,7 +3620,7 @@ private:
   size_t handshakes_in_progress_ = 0;
   size_t updates_pending_ = 0;
 
-  int last_ssl_error_ = 0;
+  std::atomic<int> last_ssl_error_{0};
 };
 
 class SSLClient final : public ClientImpl {
@@ -3909,7 +3937,7 @@ std::string make_host_and_port_string(const std::string &host, int port,
                                       bool is_ssl);
 
 template <typename T>
-bool check_and_write_headers(Stream &strm, Headers &headers, T header_writer,
+bool check_and_write_headers(Stream &strm, Request &req, T header_writer,
                              Error &error);
 
 bool write_data(Stream &strm, const char *d, size_t l);
@@ -4151,6 +4179,7 @@ public:
   typedef std::function<bool(const char *data, size_t data_len)> Callback;
   virtual bool decompress(const char *data, size_t data_length,
                           Callback callback) = 0;
+  virtual bool is_finished() const = 0;
 };
 
 class nocompressor final : public compressor {
@@ -4181,6 +4210,7 @@ public:
   ~gzip_decompressor() override;
 
   bool is_valid() const override;
+  bool is_finished() const override;
 
   bool decompress(const char *data, size_t data_length,
                   Callback callback) override;
@@ -4214,6 +4244,7 @@ public:
   ~brotli_decompressor();
 
   bool is_valid() const override;
+  bool is_finished() const override;
 
   bool decompress(const char *data, size_t data_length,
                   Callback callback) override;
@@ -4243,12 +4274,14 @@ public:
   ~zstd_decompressor();
 
   bool is_valid() const override;
+  bool is_finished() const override;
 
   bool decompress(const char *data, size_t data_length,
                   Callback callback) override;
 
 private:
   ZSTD_DCtx *ctx_ = nullptr;
+  bool is_finished_ = false;
 };
 #endif
 
@@ -4704,7 +4737,7 @@ namespace sse {
 struct SSEMessage {
   std::string event; // Event type (default: "message")
   std::string data;  // Event payload
-  std::string id;    // Event ID for Last-Event-ID header
+  std::string id;    // Last event ID, kept until the server sets another
 
   SSEMessage();
   void clear();
@@ -4791,7 +4824,9 @@ public:
   using IdHandler = std::function<void(const std::string &id)>;
   using RetryHandler = std::function<void(int retry_ms)>;
 
-  SSEParser(EventHandler on_event, IdHandler on_id, RetryHandler on_retry,
+  // last_event_id carries the ID over from the previous connection
+  SSEParser(std::string last_event_id, EventHandler on_event, IdHandler on_id,
+            RetryHandler on_retry,
             size_t max_event_length = CPPHTTPLIB_SSE_MAX_EVENT_LENGTH);
 
   // Returns false once the line and the event still waiting for their end
@@ -5345,10 +5380,13 @@ inline std::string Result::read_all() {
 
 namespace detail {
 
-inline SSEParser::SSEParser(EventHandler on_event, IdHandler on_id,
-                            RetryHandler on_retry, size_t max_event_length)
+inline SSEParser::SSEParser(std::string last_event_id, EventHandler on_event,
+                            IdHandler on_id, RetryHandler on_retry,
+                            size_t max_event_length)
     : on_event_(std::move(on_event)), on_id_(std::move(on_id)),
-      on_retry_(std::move(on_retry)), max_event_length_(max_event_length) {}
+      on_retry_(std::move(on_retry)), max_event_length_(max_event_length) {
+  msg_.id = std::move(last_event_id);
+}
 
 inline bool SSEParser::parse(const char *buf, size_t n) {
   // What is left in the buffer has no line ending
@@ -5396,7 +5434,9 @@ inline void SSEParser::parse_line(const std::string &line) {
     // An event without a data field is not dispatched
     if (has_data_ && on_event_) { on_event_(msg_); }
 
-    msg_.clear();
+    // The last event ID stays for the events that follow
+    msg_.event = "message";
+    msg_.data.clear();
     has_data_ = false;
     has_id_ = false;
     return;
@@ -5589,7 +5629,7 @@ inline void SSEClient::run_event_loop() {
 
     // Event receiving loop
     detail::SSEParser parser(
-        [this](const SSEMessage &msg) { dispatch_event(msg); },
+        last_event_id(), [this](const SSEMessage &msg) { dispatch_event(msg); },
         [this](const std::string &id) {
           std::lock_guard<std::mutex> lock(last_event_id_mutex_);
           last_event_id_ = id;
@@ -5709,8 +5749,10 @@ ssize_t write(session_t session, const void *buf, size_t len, TlsError &err);
 int pending(const_session_t session);
 void shutdown(session_t session, bool graceful);
 
-// Connection state
+// Connection state. A session that failed with a Fatal error counts as
+// closed, and the overload taking err reports that error in it.
 bool is_peer_closed(session_t session, socket_t sock);
+bool is_peer_closed(session_t session, socket_t sock, TlsError &err);
 
 // Certificate verification
 cert_t get_peer_cert(const_session_t session);
@@ -5856,8 +5898,15 @@ inline std::string compute_etag(const FileStat &fs,
 
 // Format time_t as HTTP-date (RFC 9110 Section 5.6.7): "Sun, 06 Nov 1994
 // 08:49:37 GMT" This implementation is defensive: it validates `mtime`, checks
-// return values from `gmtime_r`/`gmtime_s`, and ensures `strftime` succeeds.
+// return values from `gmtime_r`/`gmtime_s`, and bounds-checks the result.
 inline std::string file_mtime_to_http_date(time_t mtime) {
+  // Not strftime: %a and %b follow LC_TIME.
+  static const char *const day_names[] = {"Sun", "Mon", "Tue", "Wed",
+                                          "Thu", "Fri", "Sat"};
+  static const char *const month_names[] = {"Jan", "Feb", "Mar", "Apr",
+                                            "May", "Jun", "Jul", "Aug",
+                                            "Sep", "Oct", "Nov", "Dec"};
+
   if (mtime < 0) { return std::string(); }
 
   struct tm tm_buf;
@@ -5866,12 +5915,23 @@ inline std::string file_mtime_to_http_date(time_t mtime) {
 #else
   if (gmtime_r(&mtime, &tm_buf) == nullptr) { return std::string(); }
 #endif
-  char buf[64];
-  if (strftime(buf, sizeof(buf), "%a, %d %b %Y %H:%M:%S GMT", &tm_buf) == 0) {
+
+  if (tm_buf.tm_wday < 0 || tm_buf.tm_wday > 6 || tm_buf.tm_mon < 0 ||
+      tm_buf.tm_mon > 11) {
     return std::string();
   }
 
-  return std::string(buf);
+  char buf[64];
+  auto len = snprintf(buf, sizeof(buf), "%s, %02d %s %04lld %02d:%02d:%02d GMT",
+                      day_names[tm_buf.tm_wday], tm_buf.tm_mday,
+                      month_names[tm_buf.tm_mon],
+                      static_cast<long long>(tm_buf.tm_year) + 1900,
+                      tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec);
+  if (len <= 0 || static_cast<size_t>(len) >= sizeof(buf)) {
+    return std::string();
+  }
+
+  return std::string(buf, static_cast<size_t>(len));
 }
 
 // Parse HTTP-date (RFC 9110 Section 5.6.7) to time_t. Returns -1 on failure.
@@ -7187,40 +7247,49 @@ inline std::chrono::steady_clock::time_point deadline_after(time_t sec,
   return now + std::chrono::seconds(sec) + std::chrono::microseconds(usec);
 }
 
-// Waits only for the time left until deadline, so that all the waits of one
-// TLS handshake come out of a single timeout. With interrupted, it waits in
-// slices and gives up once interrupted() returns true, as a local shutdown()
-// would not wake the wait on Windows.
+// poll() on fds, but waits only for the time left until deadline, so that all
+// the waits of one TLS handshake or one connect come out of a single timeout.
+// With interrupted, it waits in slices and gives up once interrupted() returns
+// true, as a local shutdown() would not wake the wait on Windows.
+inline ssize_t poll_until(struct pollfd *fds, nfds_t nfds,
+                          std::chrono::steady_clock::time_point deadline,
+                          const std::function<bool()> &interrupted = nullptr) {
+  assert(nfds > 0); // WSAPoll() fails on an empty set
+  const auto never = (std::chrono::steady_clock::time_point::max)();
+  const auto slice_msec = 100;
+  while (!(interrupted && interrupted())) {
+    auto timeout = -1;
+    auto last = true;
+    if (deadline != never) {
+      auto left_usec = std::chrono::duration_cast<std::chrono::microseconds>(
+                           deadline - std::chrono::steady_clock::now())
+                           .count();
+      // poll() takes whole milliseconds, so round up to keep the wait from
+      // ending before the deadline
+      auto left_msec =
+          (std::max)((left_usec + 999) / 1000, decltype(left_usec){0});
+      last = left_msec <= INT_MAX;
+      timeout = last ? static_cast<int>(left_msec) : INT_MAX;
+    }
+    if (interrupted && (timeout < 0 || timeout > slice_msec)) {
+      timeout = slice_msec;
+      last = false;
+    }
+    auto ret = handle_EINTR([&]() { return poll_wrapper(fds, nfds, timeout); });
+    if (ret != 0 || last) { return ret; }
+  }
+  return 0;
+}
+
 inline ssize_t
 select_until(socket_t sock, short events,
              std::chrono::steady_clock::time_point deadline,
              const std::function<bool()> &interrupted = nullptr) {
-  if (!interrupted) {
-    if (deadline == (std::chrono::steady_clock::time_point::max)()) {
-      return select_impl(sock, events, -1, 0);
-    }
-    auto left = std::chrono::duration_cast<std::chrono::microseconds>(
-                    deadline - std::chrono::steady_clock::now())
-                    .count();
-    if (left <= 0) { return 0; }
-    return select_impl(sock, events, static_cast<time_t>(left / 1000000),
-                       static_cast<time_t>(left % 1000000));
-  }
-
-  const auto slice = std::chrono::microseconds(100000);
-  while (!interrupted()) {
-    auto left = std::chrono::duration_cast<std::chrono::microseconds>(
-        deadline - std::chrono::steady_clock::now());
-    auto last = left < slice;
-    // poll() takes whole milliseconds, so round the last wait up to keep it
-    // from ending before the deadline.
-    auto wait_usec = last ? (std::max)((left.count() + 999) / 1000 * 1000,
-                                       static_cast<decltype(left.count())>(0))
-                          : slice.count();
-    auto ret = select_impl(sock, events, 0, static_cast<time_t>(wait_usec));
-    if (ret != 0 || last) { return ret; }
-  }
-  return 0;
+  struct pollfd pfd;
+  pfd.fd = sock;
+  pfd.events = events;
+  pfd.revents = 0;
+  return poll_until(&pfd, 1, deadline, interrupted);
 }
 
 // select_impl(), but waits in slices and gives up once interrupted() returns
@@ -7236,27 +7305,6 @@ inline ssize_t
 select_read_interruptible(socket_t sock, time_t sec, time_t usec,
                           const std::function<bool()> &interrupted) {
   return select_interruptible(sock, POLLIN, sec, usec, interrupted);
-}
-
-// Waits for a connect in progress, which ends as Error::Canceled once
-// interrupted() returns true
-inline Error
-wait_until_socket_is_ready(socket_t sock, time_t sec, time_t usec,
-                           const std::function<bool()> &interrupted = nullptr) {
-  auto ret =
-      select_interruptible(sock, POLLIN | POLLOUT, sec, usec, interrupted);
-  if (ret == 0) {
-    return interrupted && interrupted() ? Error::Canceled
-                                        : Error::ConnectionTimeout;
-  }
-  if (ret < 0) { return Error::Connection; }
-
-  // A failed connect reports its error here, whatever events poll() returned
-  auto error = 0;
-  socklen_t len = sizeof(error);
-  auto res = getsockopt(sock, SOL_SOCKET, SO_ERROR,
-                        reinterpret_cast<char *>(&error), &len);
-  return res >= 0 && !error ? Error::Success : Error::Connection;
 }
 
 inline bool is_socket_alive(socket_t sock) {
@@ -7480,20 +7528,88 @@ unescape_abstract_namespace_unix_domain(const std::string &s) {
   return s;
 }
 
+#if defined(CPPHTTPLIB_USE_NON_BLOCKING_GETADDRINFO) && defined(_WIN32)
+// Nodes of the lists getaddrinfo_with_timeout() returns. Free them with
+// freeaddrinfo_with_timeout(), never ::freeaddrinfo().
+struct addrinfo_node {
+  struct addrinfo ai;
+  struct sockaddr_storage addr;
+};
+
+// Frees a list from getaddrinfo_with_timeout()
+inline void freeaddrinfo_with_timeout(struct addrinfo *res) {
+  while (res) {
+    auto next = res->ai_next;
+    delete reinterpret_cast<addrinfo_node *>(res);
+    res = next;
+  }
+}
+
+// Copies an addrinfo or ADDRINFOEXW list. No caller asks for AI_CANONNAME, so
+// ai_canonname stays null.
+template <typename T>
+inline int copy_addrinfo_list(const T *src, struct addrinfo **res) {
+  struct addrinfo *head = nullptr;
+  auto tail = &head;
+  for (auto p = src; p; p = p->ai_next) {
+    if (!p->ai_addr || p->ai_addrlen > sizeof(sockaddr_storage)) { continue; }
+
+    auto node = new (std::nothrow) addrinfo_node();
+    if (!node) {
+      freeaddrinfo_with_timeout(head);
+      return EAI_MEMORY;
+    }
+    node->ai.ai_flags = p->ai_flags;
+    node->ai.ai_family = p->ai_family;
+    node->ai.ai_socktype = p->ai_socktype;
+    node->ai.ai_protocol = p->ai_protocol;
+    node->ai.ai_addrlen = p->ai_addrlen;
+    node->ai.ai_addr = reinterpret_cast<struct sockaddr *>(&node->addr);
+    memcpy(&node->addr, p->ai_addr, p->ai_addrlen);
+
+    *tail = &node->ai;
+    tail = &node->ai.ai_next;
+  }
+  if (!head) { return EAI_NONAME; }
+  *res = head;
+  return 0;
+}
+#else
+// Frees a list from getaddrinfo_with_timeout()
+inline void freeaddrinfo_with_timeout(struct addrinfo *res) {
+  if (res) { freeaddrinfo(res); }
+}
+#endif
+
 inline int getaddrinfo_with_timeout(const char *node, const char *service,
                                     const struct addrinfo *hints,
                                     struct addrinfo **res, time_t timeout_sec) {
 #ifdef CPPHTTPLIB_USE_NON_BLOCKING_GETADDRINFO
   if (timeout_sec <= 0) {
     // No timeout specified, use standard getaddrinfo
+#ifdef _WIN32
+    // Copied like the GetAddrInfoExW() list below, so that
+    // freeaddrinfo_with_timeout() can free every list from here
+    struct addrinfo *result = nullptr;
+    auto ret = getaddrinfo(node, service, hints, &result);
+    if (ret) { return ret; }
+    ret = copy_addrinfo_list(result, res);
+    freeaddrinfo(result);
+    return ret;
+#else
     return getaddrinfo(node, service, hints, res);
+#endif
   }
 
 #ifdef _WIN32
   // Windows-specific implementation using GetAddrInfoEx with overlapped I/O
+  auto wnode = u8string_to_wstring(node);
+  auto wservice = u8string_to_wstring(service);
+
   OVERLAPPED overlapped = {};
   HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   if (!event) { return EAI_FAIL; }
+  auto event_guard = scope_exit([&] { ::CloseHandle(event); });
 
   overlapped.hEvent = event;
 
@@ -7508,37 +7624,33 @@ inline int getaddrinfo_with_timeout(const char *node, const char *service,
     hints_ex.ai_protocol = hints->ai_protocol;
   }
 
-  auto wnode = u8string_to_wstring(node);
-  auto wservice = u8string_to_wstring(service);
-
-  auto ret = ::GetAddrInfoExW(wnode.data(), wservice.data(), NS_DNS, nullptr,
-                              hints ? &hints_ex : nullptr, &result_addrinfo,
-                              nullptr, &overlapped, nullptr, &cancel_handle);
+  // Keep a null node or service null: an empty node name would return every
+  // address of this host instead of the loopback (or wildcard) address.
+  auto ret = ::GetAddrInfoExW(
+      node ? wnode.c_str() : nullptr, service ? wservice.c_str() : nullptr,
+      NS_DNS, nullptr, hints ? &hints_ex : nullptr, &result_addrinfo, nullptr,
+      &overlapped, nullptr, &cancel_handle);
 
   if (ret == WSA_IO_PENDING) {
-    auto wait_result =
-        ::WaitForSingleObject(event, static_cast<DWORD>(timeout_sec * 1000));
-    if (wait_result == WAIT_TIMEOUT) {
+    const auto max_timeout_sec = static_cast<time_t>((INFINITE - 1) / 1000);
+    auto timeout_ms = timeout_sec > max_timeout_sec
+                          ? INFINITE - 1
+                          : static_cast<DWORD>(timeout_sec) * 1000;
+    auto wait_result = ::WaitForSingleObject(event, timeout_ms);
+    if (wait_result == WAIT_OBJECT_0) {
+      ret = ::GetAddrInfoExOverlappedResult(&overlapped);
+    } else {
       if (cancel_handle) { ::GetAddrInfoExCancel(&cancel_handle); }
-      ::CloseHandle(event);
-      return EAI_AGAIN;
-    }
-
-    DWORD bytes_returned;
-    if (!::GetOverlappedResult((HANDLE)INVALID_SOCKET, &overlapped,
-                               &bytes_returned, FALSE)) {
-      ::CloseHandle(event);
-      return ::WSAGetLastError();
+      // The lookup may also have completed just before the cancel. Either
+      // way, wait for it to signal, as it writes to overlapped and
+      // result_addrinfo until then. A result it still returned is freed below.
+      ::WaitForSingleObject(event, INFINITE);
+      ret = (wait_result == WAIT_TIMEOUT) ? EAI_AGAIN : EAI_FAIL;
     }
   }
 
-  ::CloseHandle(event);
-
-  if (ret == NO_ERROR || ret == WSA_IO_PENDING) {
-    *res = reinterpret_cast<struct addrinfo *>(result_addrinfo);
-    return 0;
-  }
-
+  if (ret == NO_ERROR) { ret = copy_addrinfo_list(result_addrinfo, res); }
+  if (result_addrinfo) { ::FreeAddrInfoExW(result_addrinfo); }
   return ret;
 #elif TARGET_OS_MAC && defined(__clang__)
   if (!node) { return EAI_NONAME; }
@@ -7812,11 +7924,92 @@ inline int getaddrinfo_with_timeout(const char *node, const char *service,
 #endif
 }
 
-template <typename BindOrConnect>
-socket_t create_socket(const std::string &host, const std::string &ip, int port,
-                       int address_family, int socket_flags, bool tcp_nodelay,
-                       bool ipv6_v6only, SocketOptions socket_options,
-                       BindOrConnect bind_or_connect, time_t timeout_sec = 0) {
+// A socket for ai, with the options every bind or connect wants first
+inline socket_t create_socket_for(const struct addrinfo &ai, bool tcp_nodelay,
+                                  bool ipv6_v6only,
+                                  const SocketOptions &socket_options) {
+#if !defined(_WIN32) || defined(CPPHTTPLIB_HAVE_AFUNIX_H)
+  if (ai.ai_family == AF_UNIX) {
+#ifdef SOCK_CLOEXEC
+    auto sock =
+        socket(ai.ai_family, ai.ai_socktype | SOCK_CLOEXEC, ai.ai_protocol);
+#else
+    auto sock = socket(ai.ai_family, ai.ai_socktype, ai.ai_protocol);
+#endif
+    if (sock == INVALID_SOCKET) { return INVALID_SOCKET; }
+
+#ifndef SOCK_CLOEXEC
+#ifndef _WIN32
+    fcntl(sock, F_SETFD, FD_CLOEXEC);
+#endif
+#endif
+
+    if (socket_options) { socket_options(sock); }
+
+#ifdef _WIN32
+    // Setting SO_REUSEADDR seems not to work well with AF_UNIX on windows, so
+    // remove the option.
+    set_socket_opt(sock, SOL_SOCKET, SO_REUSEADDR, 0);
+#endif
+    return sock;
+  }
+#endif
+
+#ifdef _WIN32
+  auto sock = WSASocketW(ai.ai_family, ai.ai_socktype, ai.ai_protocol, nullptr,
+                         0, WSA_FLAG_NO_HANDLE_INHERIT | WSA_FLAG_OVERLAPPED);
+  /**
+   * Since the WSA_FLAG_NO_HANDLE_INHERIT is only supported on Windows 7 SP1
+   * and above the socket creation fails on older Windows Systems.
+   *
+   * Let's try to create a socket the old way in this case.
+   *
+   * Reference:
+   * https://docs.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasocketa
+   *
+   * WSA_FLAG_NO_HANDLE_INHERIT:
+   * This flag is supported on Windows 7 with SP1, Windows Server 2008 R2 with
+   * SP1, and later
+   *
+   */
+  if (sock == INVALID_SOCKET) {
+    sock = socket(ai.ai_family, ai.ai_socktype, ai.ai_protocol);
+  }
+#else
+
+#ifdef SOCK_CLOEXEC
+  auto sock =
+      socket(ai.ai_family, ai.ai_socktype | SOCK_CLOEXEC, ai.ai_protocol);
+#else
+  auto sock = socket(ai.ai_family, ai.ai_socktype, ai.ai_protocol);
+#endif
+
+#endif
+  if (sock == INVALID_SOCKET) { return INVALID_SOCKET; }
+
+#if !defined _WIN32 && !defined SOCK_CLOEXEC
+  if (fcntl(sock, F_SETFD, FD_CLOEXEC) == -1) {
+    close_socket(sock);
+    return INVALID_SOCKET;
+  }
+#endif
+
+  if (tcp_nodelay) { set_socket_opt(sock, IPPROTO_TCP, TCP_NODELAY, 1); }
+
+  if (ai.ai_family == AF_INET6) {
+    set_socket_opt(sock, IPPROTO_IPV6, IPV6_V6ONLY, ipv6_v6only ? 1 : 0);
+  }
+
+  if (socket_options) { socket_options(sock); }
+
+  return sock;
+}
+
+// Resolves host (or ip) and hands the addresses to open()
+template <typename Open>
+socket_t open_socket(const std::string &host, const std::string &ip, int port,
+                     int address_family, int socket_flags, Open open,
+                     time_t timeout_sec = 0) {
   // Get address info
   const char *node = nullptr;
   struct addrinfo hints;
@@ -7842,45 +8035,17 @@ socket_t create_socket(const std::string &host, const std::string &ip, int port,
     const auto addrlen = host.length();
     if (addrlen > sizeof(sockaddr_un::sun_path)) { return INVALID_SOCKET; }
 
-#ifdef SOCK_CLOEXEC
-    auto sock = socket(hints.ai_family, hints.ai_socktype | SOCK_CLOEXEC,
-                       hints.ai_protocol);
-#else
-    auto sock = socket(hints.ai_family, hints.ai_socktype, hints.ai_protocol);
-#endif
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
 
-    if (sock != INVALID_SOCKET) {
-      sockaddr_un addr{};
-      addr.sun_family = AF_UNIX;
+    auto unescaped_host = unescape_abstract_namespace_unix_domain(host);
+    std::copy(unescaped_host.begin(), unescaped_host.end(), addr.sun_path);
 
-      auto unescaped_host = unescape_abstract_namespace_unix_domain(host);
-      std::copy(unescaped_host.begin(), unescaped_host.end(), addr.sun_path);
+    hints.ai_addr = reinterpret_cast<sockaddr *>(&addr);
+    hints.ai_addrlen =
+        static_cast<socklen_t>(sizeof(addr) - sizeof(addr.sun_path) + addrlen);
 
-      hints.ai_addr = reinterpret_cast<sockaddr *>(&addr);
-      hints.ai_addrlen = static_cast<socklen_t>(
-          sizeof(addr) - sizeof(addr.sun_path) + addrlen);
-
-#ifndef SOCK_CLOEXEC
-#ifndef _WIN32
-      fcntl(sock, F_SETFD, FD_CLOEXEC);
-#endif
-#endif
-
-      if (socket_options) { socket_options(sock); }
-
-#ifdef _WIN32
-      // Setting SO_REUSEADDR seems not to work well with AF_UNIX on windows, so
-      // remove the option.
-      set_socket_opt(sock, SOL_SOCKET, SO_REUSEADDR, 0);
-#endif
-
-      bool dummy;
-      if (!bind_or_connect(sock, hints, dummy)) {
-        close_socket(sock);
-        sock = INVALID_SOCKET;
-      }
-    }
-    return sock;
+    return open(&hints);
   }
 #endif
 
@@ -7893,68 +8058,28 @@ socket_t create_socket(const std::string &host, const std::string &ip, int port,
 #endif
     return INVALID_SOCKET;
   }
-  auto se = detail::scope_exit([&] { freeaddrinfo(result); });
+  auto se = detail::scope_exit([&] { freeaddrinfo_with_timeout(result); });
 
-  for (auto rp = result; rp; rp = rp->ai_next) {
-    // Create a socket
-#ifdef _WIN32
-    auto sock =
-        WSASocketW(rp->ai_family, rp->ai_socktype, rp->ai_protocol, nullptr, 0,
-                   WSA_FLAG_NO_HANDLE_INHERIT | WSA_FLAG_OVERLAPPED);
-    /**
-     * Since the WSA_FLAG_NO_HANDLE_INHERIT is only supported on Windows 7 SP1
-     * and above the socket creation fails on older Windows Systems.
-     *
-     * Let's try to create a socket the old way in this case.
-     *
-     * Reference:
-     * https://docs.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasocketa
-     *
-     * WSA_FLAG_NO_HANDLE_INHERIT:
-     * This flag is supported on Windows 7 with SP1, Windows Server 2008 R2 with
-     * SP1, and later
-     *
-     */
-    if (sock == INVALID_SOCKET) {
-      sock = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
-    }
-#else
+  return open(result);
+}
 
-#ifdef SOCK_CLOEXEC
-    auto sock =
-        socket(rp->ai_family, rp->ai_socktype | SOCK_CLOEXEC, rp->ai_protocol);
-#else
-    auto sock = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
-#endif
-
-#endif
-    if (sock == INVALID_SOCKET) { continue; }
-
-#if !defined _WIN32 && !defined SOCK_CLOEXEC
-    if (fcntl(sock, F_SETFD, FD_CLOEXEC) == -1) {
-      close_socket(sock);
-      continue;
-    }
-#endif
-
-    if (tcp_nodelay) { set_socket_opt(sock, IPPROTO_TCP, TCP_NODELAY, 1); }
-
-    if (rp->ai_family == AF_INET6) {
-      set_socket_opt(sock, IPPROTO_IPV6, IPV6_V6ONLY, ipv6_v6only ? 1 : 0);
-    }
-
-    if (socket_options) { socket_options(sock); }
-
-    // bind or connect
-    auto quit = false;
-    if (bind_or_connect(sock, *rp, quit)) { return sock; }
-
-    close_socket(sock);
-
-    if (quit) { break; }
-  }
-
-  return INVALID_SOCKET;
+// The first address that bind_or_connect() succeeds on
+template <typename BindOrConnect>
+socket_t create_socket(const std::string &host, const std::string &ip, int port,
+                       int address_family, int socket_flags, bool tcp_nodelay,
+                       bool ipv6_v6only, SocketOptions socket_options,
+                       BindOrConnect bind_or_connect) {
+  return open_socket(host, ip, port, address_family, socket_flags,
+                     [&](const struct addrinfo *list) -> socket_t {
+                       for (auto rp = list; rp; rp = rp->ai_next) {
+                         auto sock = create_socket_for(
+                             *rp, tcp_nodelay, ipv6_v6only, socket_options);
+                         if (sock == INVALID_SOCKET) { continue; }
+                         if (bind_or_connect(sock, *rp)) { return sock; }
+                         close_socket(sock);
+                       }
+                       return INVALID_SOCKET;
+                     });
 }
 
 inline void set_nonblocking(socket_t sock, bool nonblocking) {
@@ -8030,7 +8155,7 @@ inline bool create_socket_pair(socket_t sv[2]) {
 #ifdef _WIN32
   auto listener = create_socket(
       std::string(), "127.0.0.1", 0, AF_INET, 0, false, false, nullptr,
-      [](socket_t sock, struct addrinfo &ai, bool &) {
+      [](socket_t sock, const struct addrinfo &ai) {
         return ::bind(sock, ai.ai_addr, static_cast<int>(ai.ai_addrlen)) == 0 &&
                ::listen(sock, 1) == 0;
       });
@@ -8044,7 +8169,7 @@ inline bool create_socket_pair(socket_t sv[2]) {
       0) {
     a = create_socket(std::string(), "127.0.0.1", ntohs(addr.sin_port), AF_INET,
                       0, true, false, nullptr,
-                      [](socket_t sock, struct addrinfo &ai, bool &) {
+                      [](socket_t sock, const struct addrinfo &ai) {
                         return ::connect(sock, ai.ai_addr,
                                          static_cast<int>(ai.ai_addrlen)) == 0;
                       });
@@ -8351,7 +8476,7 @@ inline bool bind_ip_address(socket_t sock, const std::string &host) {
     return false;
   }
 
-  auto se = detail::scope_exit([&] { freeaddrinfo(result); });
+  auto se = detail::scope_exit([&] { freeaddrinfo_with_timeout(result); });
 
   auto ret = false;
   for (auto rp = result; rp; rp = rp->ai_next) {
@@ -8407,6 +8532,132 @@ inline std::string if2ip(int address_family, const std::string &ifn) {
 }
 #endif
 
+// The addresses of list with their families interleaved, starting with the
+// first one's (RFC 8305 section 4)
+inline std::vector<const struct addrinfo *>
+interleave_address_families(const struct addrinfo *list) {
+  std::vector<const struct addrinfo *> first;
+  std::vector<const struct addrinfo *> other;
+  for (auto rp = list; rp; rp = rp->ai_next) {
+    (rp->ai_family == list->ai_family ? first : other).push_back(rp);
+  }
+
+  std::vector<const struct addrinfo *> addrs;
+  for (size_t i = 0; i < first.size() || i < other.size(); i++) {
+    if (i < first.size()) { addrs.push_back(first[i]); }
+    if (i < other.size()) { addrs.push_back(other[i]); }
+  }
+  return addrs;
+}
+
+// Connects to one of addrs as RFC 8305 does: an address starts once an attempt
+// fails or the latest one has been connecting for the attempt delay, the first
+// to connect wins, and one timeout bounds them all. Returns a non-blocking
+// socket.
+inline socket_t
+connect_to_any(const std::vector<const struct addrinfo *> &addrs,
+               bool tcp_nodelay, bool ipv6_v6only,
+               const SocketOptions &socket_options, const std::string &bind_ip,
+               time_t timeout_sec, time_t timeout_usec,
+               const std::function<bool()> &interrupted, Error &error) {
+  using clock = std::chrono::steady_clock;
+  const auto delay =
+      std::chrono::milliseconds(CPPHTTPLIB_CONNECTION_ATTEMPT_DELAY_MSECOND);
+  const auto deadline = deadline_after(timeout_sec, timeout_usec);
+
+  auto next = size_t{0};
+  auto next_start = clock::now();
+  std::vector<struct pollfd> pending;
+  auto se = detail::scope_exit([&] {
+    for (const auto &pfd : pending) {
+      close_socket(pfd.fd);
+    }
+  });
+
+  // The socket if it connects at once; otherwise it fails or joins pending
+  auto start = [&](const struct addrinfo &ai) -> socket_t {
+    auto sock = create_socket_for(ai, tcp_nodelay, ipv6_v6only, socket_options);
+    if (sock == INVALID_SOCKET) { return INVALID_SOCKET; }
+
+    if (!bind_ip.empty() && !bind_ip_address(sock, bind_ip)) {
+      error = Error::BindIPAddress;
+      close_socket(sock);
+      return INVALID_SOCKET;
+    }
+
+    set_nonblocking(sock, true);
+    if (::connect(sock, ai.ai_addr, static_cast<socklen_t>(ai.ai_addrlen)) ==
+        0) {
+      return sock;
+    }
+    if (is_connection_error()) {
+      error = Error::Connection;
+      close_socket(sock);
+      return INVALID_SOCKET;
+    }
+
+    struct pollfd pfd;
+    pfd.fd = sock;
+    pfd.events = POLLIN | POLLOUT;
+    pfd.revents = 0;
+    pending.push_back(pfd);
+    next_start = clock::now() + delay;
+    return INVALID_SOCKET;
+  };
+
+  for (;;) {
+    if (next < addrs.size() &&
+        (pending.empty() || clock::now() >= next_start)) {
+      auto sock = start(*addrs[next++]);
+      if (sock != INVALID_SOCKET) { return sock; }
+      continue;
+    }
+    if (pending.empty()) { return INVALID_SOCKET; }
+
+    auto wake =
+        next < addrs.size() ? (std::min)(next_start, deadline) : deadline;
+    auto ret = poll_until(pending.data(), static_cast<nfds_t>(pending.size()),
+                          wake, interrupted);
+    if (ret < 0) {
+      error = Error::Connection;
+      return INVALID_SOCKET;
+    }
+    if (ret == 0) {
+      if (interrupted && interrupted()) {
+        error = Error::Canceled;
+        return INVALID_SOCKET;
+      }
+      if (clock::now() >= deadline) {
+        error = Error::ConnectionTimeout;
+        return INVALID_SOCKET;
+      }
+      continue;
+    }
+
+    for (auto it = pending.begin(); it != pending.end();) {
+      if (!it->revents) {
+        ++it;
+        continue;
+      }
+      auto sock = it->fd;
+      it = pending.erase(it);
+
+      // A failed connect reports its error here, whatever events poll()
+      // returned
+      auto err = 0;
+      socklen_t len = sizeof(err);
+      if (getsockopt(sock, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&err),
+                     &len) >= 0 &&
+          !err) {
+        return sock;
+      }
+      close_socket(sock);
+      error = Error::Connection;
+      next_start = clock::now();
+    }
+  }
+}
+
 inline socket_t
 create_client_socket(const std::string &host, const std::string &ip, int port,
                      int address_family, bool tcp_nodelay, bool ipv6_v6only,
@@ -8416,59 +8667,35 @@ create_client_socket(const std::string &host, const std::string &ip, int port,
                      time_t read_timeout_usec, time_t write_timeout_sec,
                      time_t write_timeout_usec, const std::string &intf,
                      Error &error, const std::function<bool()> &interrupted) {
-  auto sock = create_socket(
-      host, ip, port, address_family, 0, tcp_nodelay, ipv6_v6only,
-      std::move(socket_options),
-      [&](socket_t sock2, struct addrinfo &ai, bool &quit) -> bool {
-        if (!intf.empty()) {
+  std::string bind_ip;
+  if (!intf.empty()) {
 #ifdef USE_IF2IP
-          auto ip_from_if = if2ip(address_family, intf);
-          if (ip_from_if.empty()) { ip_from_if = intf; }
-          if (!bind_ip_address(sock2, ip_from_if)) {
-            error = Error::BindIPAddress;
-            return false;
-          }
+    bind_ip = if2ip(address_family, intf);
+    if (bind_ip.empty()) { bind_ip = intf; }
 #endif
-        }
+  }
 
-        set_nonblocking(sock2, true);
-
-        auto ret =
-            ::connect(sock2, ai.ai_addr, static_cast<socklen_t>(ai.ai_addrlen));
-
-        if (ret < 0) {
-          if (is_connection_error()) {
-            error = Error::Connection;
-            return false;
-          }
-          error =
-              wait_until_socket_is_ready(sock2, connection_timeout_sec,
-                                         connection_timeout_usec, interrupted);
-          if (error != Error::Success) {
-            if (error == Error::ConnectionTimeout || error == Error::Canceled) {
-              quit = true;
-            }
-            return false;
-          }
-        }
-
-        set_nonblocking(sock2, false);
-        set_socket_opt_time(sock2, SOL_SOCKET, SO_RCVTIMEO, read_timeout_sec,
-                            read_timeout_usec);
-        set_socket_opt_time(sock2, SOL_SOCKET, SO_SNDTIMEO, write_timeout_sec,
-                            write_timeout_usec);
-
-        error = Error::Success;
-        return true;
+  auto sock = open_socket(
+      host, ip, port, address_family, 0,
+      [&](const struct addrinfo *list) {
+        return connect_to_any(interleave_address_families(list), tcp_nodelay,
+                              ipv6_v6only, socket_options, bind_ip,
+                              connection_timeout_sec, connection_timeout_usec,
+                              interrupted, error);
       },
       connection_timeout_sec); // Pass DNS timeout
 
-  if (sock != INVALID_SOCKET) {
-    error = Error::Success;
-  } else {
+  if (sock == INVALID_SOCKET) {
     if (error == Error::Success) { error = Error::Connection; }
+    return INVALID_SOCKET;
   }
 
+  set_nonblocking(sock, false);
+  set_socket_opt_time(sock, SOL_SOCKET, SO_RCVTIMEO, read_timeout_sec,
+                      read_timeout_usec);
+  set_socket_opt_time(sock, SOL_SOCKET, SO_SNDTIMEO, write_timeout_sec,
+                      write_timeout_usec);
+  error = Error::Success;
   return sock;
 }
 
@@ -8712,6 +8939,28 @@ inline bool parse_quality(const char *b, const char *e, std::string &token,
   return !invalid;
 }
 
+// Content codings are case-insensitive (RFC 9110 8.4.1). Matching them
+// case-sensitively would make a response labeled e.g. "GZIP" look like an
+// unknown coding, and its payload would be handed back still compressed.
+// "x-gzip" is the same coding under its older name, which a recipient should
+// treat as "gzip" (RFC 9110 8.4.1.3).
+inline bool is_gzip_encoding(const std::string &encoding) {
+  return case_ignore::equal(encoding, "gzip") ||
+         case_ignore::equal(encoding, "x-gzip");
+}
+
+inline bool is_zlib_encoding(const std::string &encoding) {
+  return is_gzip_encoding(encoding) || case_ignore::equal(encoding, "deflate");
+}
+
+inline bool is_brotli_encoding(const std::string &encoding) {
+  return case_ignore::equal(encoding, "br");
+}
+
+inline bool is_zstd_encoding(const std::string &encoding) {
+  return case_ignore::equal(encoding, "zstd");
+}
+
 inline EncodingType encoding_type(const Request &req,
                                   const std::string &content_type) {
   if (!can_compress_content_type(content_type)) { return EncodingType::None; }
@@ -8742,15 +8991,15 @@ inline EncodingType encoding_type(const Request &req,
 
     EncodingType type = EncodingType::None;
 #ifdef CPPHTTPLIB_BROTLI_SUPPORT
-    if (case_ignore::equal(name, "br")) { type = EncodingType::Brotli; }
+    if (is_brotli_encoding(name)) { type = EncodingType::Brotli; }
 #endif
 #ifdef CPPHTTPLIB_ZLIB_SUPPORT
-    if (type == EncodingType::None && case_ignore::equal(name, "gzip")) {
+    if (type == EncodingType::None && is_gzip_encoding(name)) {
       type = EncodingType::Gzip;
     }
 #endif
 #ifdef CPPHTTPLIB_ZSTD_SUPPORT
-    if (type == EncodingType::None && case_ignore::equal(name, "zstd")) {
+    if (type == EncodingType::None && is_zstd_encoding(name)) {
       type = EncodingType::Zstd;
     }
 #endif
@@ -8889,6 +9138,11 @@ inline gzip_decompressor::~gzip_decompressor() { inflateEnd(&strm_); }
 
 inline bool gzip_decompressor::is_valid() const { return is_valid_; }
 
+inline bool gzip_decompressor::is_finished() const {
+  // A lone ID1 byte can still be the start of an incomplete next member.
+  return state_ == State::MemberEnded || state_ == State::Ignoring;
+}
+
 inline bool gzip_decompressor::decompress(const char *data, size_t data_length,
                                           Callback callback) {
   assert(is_valid_);
@@ -8974,6 +9228,9 @@ inline bool gzip_decompressor::decompress(const char *data, size_t data_length,
 #ifdef CPPHTTPLIB_BROTLI_SUPPORT
 inline brotli_compressor::brotli_compressor() {
   state_ = BrotliEncoderCreateInstance(nullptr, nullptr, nullptr);
+  // The library default, 11, is meant for compressing ahead of time. 5 is
+  // about as fast as gzip and still smaller.
+  BrotliEncoderSetParameter(state_, BROTLI_PARAM_QUALITY, 5);
 }
 
 inline brotli_compressor::~brotli_compressor() {
@@ -9024,6 +9281,10 @@ inline brotli_decompressor::~brotli_decompressor() {
 
 inline bool brotli_decompressor::is_valid() const { return decoder_s; }
 
+inline bool brotli_decompressor::is_finished() const {
+  return decoder_r == BROTLI_DECODER_RESULT_SUCCESS;
+}
+
 inline bool brotli_decompressor::decompress(const char *data,
                                             size_t data_length,
                                             Callback callback) {
@@ -9060,7 +9321,7 @@ inline bool brotli_decompressor::decompress(const char *data,
 #ifdef CPPHTTPLIB_ZSTD_SUPPORT
 inline zstd_compressor::zstd_compressor() {
   ctx_ = ZSTD_createCCtx();
-  ZSTD_CCtx_setParameter(ctx_, ZSTD_c_compressionLevel, ZSTD_fast);
+  ZSTD_CCtx_setParameter(ctx_, ZSTD_c_compressionLevel, 1);
 }
 
 inline zstd_compressor::~zstd_compressor() { ZSTD_freeCCtx(ctx_); }
@@ -9094,6 +9355,8 @@ inline zstd_decompressor::~zstd_decompressor() { ZSTD_freeDCtx(ctx_); }
 
 inline bool zstd_decompressor::is_valid() const { return ctx_ != nullptr; }
 
+inline bool zstd_decompressor::is_finished() const { return is_finished_; }
+
 inline bool zstd_decompressor::decompress(const char *data, size_t data_length,
                                           Callback callback) {
   std::array<char, CPPHTTPLIB_COMPRESSION_BUFSIZ> buff{};
@@ -9104,6 +9367,7 @@ inline bool zstd_decompressor::decompress(const char *data, size_t data_length,
     size_t const remaining = ZSTD_decompressStream(ctx_, &output, &input);
 
     if (ZSTD_isError(remaining)) { return false; }
+    is_finished_ = remaining == 0;
 
     if (!callback(buff.data(), output.pos)) { return false; }
   }
@@ -9111,22 +9375,6 @@ inline bool zstd_decompressor::decompress(const char *data, size_t data_length,
   return true;
 }
 #endif
-
-// Content codings are case-insensitive (RFC 9110 8.4.1). Matching them
-// case-sensitively would make a response labeled e.g. "GZIP" look like an
-// unknown coding, and its payload would be handed back still compressed.
-inline bool is_zlib_encoding(const std::string &encoding) {
-  return case_ignore::equal(encoding, "gzip") ||
-         case_ignore::equal(encoding, "deflate");
-}
-
-inline bool is_brotli_encoding(const std::string &encoding) {
-  return case_ignore::equal(encoding, "br");
-}
-
-inline bool is_zstd_encoding(const std::string &encoding) {
-  return case_ignore::equal(encoding, "zstd");
-}
 
 // Returns true if the content coding is one cpp-httplib is able to decompress
 // when the corresponding support is compiled in.
@@ -9456,8 +9704,7 @@ enum class ReadContentResult {
 };
 
 inline ReadContentResult read_content_with_length(
-    Stream &strm, size_t len, DownloadProgress progress,
-    ContentReceiverWithProgress out,
+    Stream &strm, size_t len, ContentReceiverWithProgress out,
     size_t payload_max_length = (std::numeric_limits<size_t>::max)()) {
   char buf[CPPHTTPLIB_RECV_BUFSIZ];
 
@@ -9487,10 +9734,6 @@ inline ReadContentResult read_content_with_length(
       return ReadContentResult::Error;
     }
     r += static_cast<size_t>(n);
-
-    if (progress) {
-      if (!progress(r, len)) { return ReadContentResult::Error; }
-    }
   }
 
   return ReadContentResult::Success;
@@ -9632,8 +9875,10 @@ bool prepare_content_receiver(T &x, int &status,
     if (decompressor) {
       if (decompressor->is_valid()) {
         size_t decompressed_size = 0;
+        auto received = false;
         ContentReceiverWithProgress out = [&](const char *buf, size_t n,
                                               size_t off, size_t len) {
+          if (n > 0) { received = true; }
           return decompressor->decompress(
               buf, n, [&](const char *buf2, size_t n2) {
                 // Guard against zip-bomb: check
@@ -9648,7 +9893,12 @@ bool prepare_content_receiver(T &x, int &status,
                 return receiver(buf2, n2, off, len);
               });
         };
-        return callback(std::move(out));
+        if (!callback(std::move(out))) { return false; }
+        if (received && !decompressor->is_finished()) {
+          status = StatusCode::BadRequest_400;
+          return false;
+        }
+        return true;
       } else {
         status = StatusCode::InternalServerError_500;
         return false;
@@ -9665,12 +9915,26 @@ bool prepare_content_receiver(T &x, int &status,
 
 template <typename T>
 bool read_content(Stream &strm, T &x, size_t payload_max_length, int &status,
-                  DownloadProgress progress,
-                  ContentReceiverWithProgress receiver, bool decompress) {
+                  BodyProgress progress, ContentReceiverWithProgress receiver,
+                  bool decompress) {
   bool exceed_payload_max_length = false;
   return prepare_content_receiver(
       x, status, std::move(receiver), decompress, payload_max_length,
-      exceed_payload_max_length, [&](const ContentReceiverWithProgress &out) {
+      exceed_payload_max_length,
+      [&](const ContentReceiverWithProgress &receive) {
+        // Count the body as it arrives, before it is decoded.
+        auto total = size_t{0};
+        auto current = size_t{0};
+        ContentReceiverWithProgress counted;
+        if (progress) {
+          counted = [&](const char *buf, size_t n, size_t off, size_t len) {
+            if (!receive(buf, n, off, len)) { return false; }
+            current += n;
+            return progress(current, total);
+          };
+        }
+        const auto &out = progress ? counted : receive;
+
         auto ret = true;
         // Note: exceed_payload_max_length may also be set by the decompressor
         // wrapper in prepare_content_receiver when the decompressed payload
@@ -9706,8 +9970,9 @@ bool read_content(Stream &strm, T &x, size_t payload_max_length, int &status,
           if (is_invalid_value) {
             ret = false;
           } else if (len > 0) {
-            auto result = read_content_with_length(
-                strm, len, std::move(progress), out, payload_max_length);
+            total = static_cast<size_t>(len);
+            auto result =
+                read_content_with_length(strm, len, out, payload_max_length);
             ret = (result == ReadContentResult::Success);
             if (result == ReadContentResult::PayloadTooLarge) {
               exceed_payload_max_length = true;
@@ -9738,11 +10003,16 @@ inline ssize_t write_request_line(Stream &strm, const std::string &method,
   return strm.write(s.data(), s.size());
 }
 
-inline ssize_t write_response_line(Stream &strm, int status) {
+inline ssize_t write_response_line(Stream &strm, int status,
+                                   const std::string &reason = std::string()) {
   std::string s = "HTTP/1.1 ";
   s += std::to_string(status);
   s += ' ';
-  s += httplib::status_message(status);
+  if (reason.empty()) {
+    s += httplib::status_message(status);
+  } else {
+    s += reason;
+  }
   s += "\r\n";
   return strm.write(s.data(), s.size());
 }
@@ -9776,16 +10046,22 @@ inline bool write_data(Stream &strm, const char *d, size_t l) {
   return true;
 }
 
+// Why a body ended early: a failed write is a write error, even when the
+// provider passed on sink.write()'s false.
+inline Error content_provider_error(bool write_ok, bool canceled) {
+  return write_ok || canceled ? Error::Canceled : Error::Write;
+}
+
 template <typename T>
-inline bool write_content_with_progress(Stream &strm,
-                                        const ContentProvider &content_provider,
-                                        size_t offset, size_t length,
-                                        T is_shutting_down,
-                                        const UploadProgress &upload_progress,
-                                        Error &error) {
+inline bool
+write_content_with_progress(Stream &strm,
+                            const ContentProvider &content_provider,
+                            size_t offset, size_t length, T is_shutting_down,
+                            const BodyProgress &progress, Error &error) {
   size_t end_offset = offset + length;
   size_t start_offset = offset;
   auto ok = true;
+  auto canceled = false;
   auto finished = false;
   DataSink data_sink;
 
@@ -9800,12 +10076,9 @@ inline bool write_content_with_progress(Stream &strm,
       if (write_data(strm, d, l)) {
         offset += l;
 
-        if (upload_progress && length > 0) {
-          size_t current_written = offset - start_offset;
-          if (!upload_progress(current_written, length)) {
-            ok = false;
-            return false;
-          }
+        if (progress && l > 0 && !progress(offset - start_offset, length)) {
+          ok = false;
+          canceled = true;
         }
       } else {
         ok = false;
@@ -9827,11 +10100,9 @@ inline bool write_content_with_progress(Stream &strm,
     if (!strm.wait_writable() || !strm.is_peer_alive()) {
       error = Error::Write;
       return false;
-    } else if (!content_provider(offset, end_offset - offset, data_sink)) {
-      error = Error::Canceled;
-      return false;
-    } else if (!ok) {
-      error = Error::Write;
+    } else if (!content_provider(offset, end_offset - offset, data_sink) ||
+               !ok) {
+      error = content_provider_error(ok, canceled);
       return false;
     }
 
@@ -9975,13 +10246,37 @@ inline void set_file_content_provider(Response &res,
 }
 
 template <typename T, typename U>
-inline bool
-write_content_chunked(Stream &strm, const ContentProvider &content_provider,
-                      const T &is_shutting_down, U &compressor, Error &error) {
-  size_t offset = 0;
+inline bool write_content_chunked(Stream &strm,
+                                  const ContentProvider &content_provider,
+                                  const T &is_shutting_down, U &compressor,
+                                  const BodyProgress &progress, Error &error) {
+  auto offset = size_t{0};
+  auto written = size_t{0};
   auto data_available = true;
   auto ok = true;
+  auto canceled = false;
   DataSink data_sink;
+
+  auto write_chunk = [&](const char *d, size_t l, bool last) {
+    std::string payload;
+    if (!compressor.compress(d, l, last,
+                             [&](const char *data, size_t data_len) {
+                               payload.append(data, data_len);
+                               return true;
+                             })) {
+      return false;
+    }
+    if (payload.empty()) { return true; }
+    // Emit chunked response header and footer for each chunk
+    auto chunk = from_i_to_hex(payload.size()) + "\r\n" + payload + "\r\n";
+    if (!write_data(strm, chunk.data(), chunk.size())) { return false; }
+    written += payload.size();
+    if (progress && !progress(written, 0)) {
+      canceled = true;
+      return false;
+    }
+    return true;
+  };
 
   data_sink.write = [&](const char *d, size_t l) -> bool {
     // Only done()/done_with_trailer() end a chunked body. A pass with nothing
@@ -9989,22 +10284,7 @@ write_content_chunked(Stream &strm, const ContentProvider &content_provider,
     // zero-length chunk is the terminator, so it must not be emitted here.
     if (ok && l > 0) {
       offset += l;
-
-      std::string payload;
-      if (compressor.compress(d, l, false,
-                              [&](const char *data, size_t data_len) {
-                                payload.append(data, data_len);
-                                return true;
-                              })) {
-        if (!payload.empty()) {
-          // Emit chunked response header and footer for each chunk
-          auto chunk =
-              from_i_to_hex(payload.size()) + "\r\n" + payload + "\r\n";
-          if (!write_data(strm, chunk.data(), chunk.size())) { ok = false; }
-        }
-      } else {
-        ok = false;
-      }
+      if (!write_chunk(d, l, false)) { ok = false; }
     }
     return ok;
   };
@@ -10016,23 +10296,9 @@ write_content_chunked(Stream &strm, const ContentProvider &content_provider,
 
     data_available = false;
 
-    std::string payload;
-    if (!compressor.compress(nullptr, 0, true,
-                             [&](const char *data, size_t data_len) {
-                               payload.append(data, data_len);
-                               return true;
-                             })) {
+    if (!write_chunk(nullptr, 0, true)) {
       ok = false;
       return;
-    }
-
-    if (!payload.empty()) {
-      // Emit chunked response header and footer for each chunk
-      auto chunk = from_i_to_hex(payload.size()) + "\r\n" + payload + "\r\n";
-      if (!write_data(strm, chunk.data(), chunk.size())) {
-        ok = false;
-        return;
-      }
     }
 
     constexpr const char done_marker[] = "0\r\n";
@@ -10065,11 +10331,8 @@ write_content_chunked(Stream &strm, const ContentProvider &content_provider,
     if (!strm.wait_writable() || !strm.is_peer_alive()) {
       error = Error::Write;
       return false;
-    } else if (!content_provider(offset, 0, data_sink)) {
-      error = Error::Canceled;
-      return false;
-    } else if (!ok) {
-      error = Error::Write;
+    } else if (!content_provider(offset, 0, data_sink) || !ok) {
+      error = content_provider_error(ok, canceled);
       return false;
     }
   }
@@ -10089,7 +10352,7 @@ inline bool write_content_chunked(Stream &strm,
                                   const T &is_shutting_down, U &compressor) {
   auto error = Error::Success;
   return write_content_chunked(strm, content_provider, is_shutting_down,
-                               compressor, error);
+                               compressor, nullptr, error);
 }
 
 template <typename T>
@@ -10105,10 +10368,16 @@ inline bool redirect(T &cli, Request &req, Response &res,
       (req.method != "GET" && req.method != "HEAD")) {
     new_req.method = "GET";
     new_req.body.clear();
-    new_req.headers.clear();
     new_req.content_length_ = 0;
     new_req.content_provider_ = nullptr;
     new_req.is_chunked_content_provider_ = false;
+    // A request changed to GET loses its content headers (RFC 9110 15.4)
+    for (const char *name :
+         {"Content-Length", "Content-Type", "Content-Encoding",
+          "Content-Language", "Content-Location", "Content-Range", "Expect",
+          "Digest", "Content-Digest", "Repr-Digest", "Last-Modified"}) {
+      new_req.headers.erase(name);
+    }
   }
 
   Response new_res;
@@ -11033,13 +11302,18 @@ inline void coalesce_ranges(Ranges &ranges, size_t content_length) {
   ranges = std::move(coalesced);
 }
 
+// Only a 206 response is served as a partial representation, and only it has
+// its `req.ranges` checked by range_error(). Under any other status the Range
+// header is ignored.
+inline bool is_partial_content(const Request &req, const Response &res) {
+  return !req.ranges.empty() && res.status == StatusCode::PartialContent_206;
+}
+
 inline bool range_error(Request &req, Response &res) {
-  if (!req.ranges.empty() && 200 <= res.status && res.status < 300) {
+  if (is_partial_content(req, res)) {
     if (res.body.empty() && res.content_provider_ && res.content_length_ == 0) {
       req.ranges.clear();
-      if (res.status == StatusCode::PartialContent_206) {
-        res.status = StatusCode::OK_200;
-      }
+      res.status = StatusCode::OK_200;
       return false;
     }
 
@@ -11364,6 +11638,13 @@ inline bool is_request_target(const std::string &s) {
   return std::all_of(s.begin(), s.end(), is_field_vchar);
 }
 
+// RFC 9112 §4: reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )
+inline bool is_reason_phrase(const std::string &s) {
+  return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) {
+    return c == '\t' || c == ' ' || is_field_vchar(c);
+  });
+}
+
 // RFC 9110 §7.2: the bytes of uri-host [ ":" port ], i.e. unreserved,
 // sub-delims, "%", ":" and the IP-literal brackets. An empty value is valid.
 inline bool is_host(const std::string &s) {
@@ -11377,6 +11658,29 @@ inline bool is_host(const std::string &s) {
 
 } // namespace fields
 
+// Sets the Content-Length or Transfer-Encoding framing the body a client
+// writes after the head of `req`. Only the library sets them: one from the
+// caller or the default headers could describe some other body.
+inline void set_request_framing_headers(Request &req) {
+  // A request without a body may still say that it has none.
+  auto wants_length = req.has_header("Content-Length");
+  req.headers.erase("Content-Length");
+  req.headers.erase("Transfer-Encoding");
+
+  if (!req.body.empty()) {
+    req.set_header("Content-Length", std::to_string(req.body.size()));
+  } else if (req.content_provider_) {
+    if (req.is_chunked_content_provider_) {
+      req.set_header("Transfer-Encoding", "chunked");
+    } else {
+      req.set_header("Content-Length", std::to_string(req.content_length_));
+    }
+  } else if (wants_length || req.method == "POST" || req.method == "PUT" ||
+             req.method == "PATCH") {
+    req.set_header("Content-Length", "0");
+  }
+}
+
 // Built in memory first, like ClientImpl::write_request, so a rejected header
 // never leaves a partial request on the wire.
 inline bool write_request_head(Stream &strm, Request &req, Error &error) {
@@ -11385,7 +11689,7 @@ inline bool write_request_head(Stream &strm, Request &req, Error &error) {
     error = Error::Write;
     return false;
   }
-  if (!check_and_write_headers(bstrm, req.headers, write_headers, error)) {
+  if (!check_and_write_headers(bstrm, req, write_headers, error)) {
     return false;
   }
   const auto &data = bstrm.get_buffer();
@@ -11519,11 +11823,13 @@ public:
   void set_readable_hint() { readable_hint_ = true; }
 
   // The error from the last read() or write() that failed in the TLS layer,
-  // with code Success if none did
+  // or the first Fatal one, with code Success if none did
   const tls::TlsError &tls_error() const { return tls_error_; }
 
 private:
   bool ensure_readable();
+  bool is_peer_closed() const;
+  void set_tls_error(const tls::TlsError &err) const;
 
   socket_t sock_;
   tls::session_t session_;
@@ -11535,7 +11841,8 @@ private:
   std::chrono::time_point<std::chrono::steady_clock> start_time_;
   std::function<bool()> read_interrupted_;
   bool readable_hint_ = false;
-  tls::TlsError tls_error_;
+  // Recorded by the const peer checks too
+  mutable tls::TlsError tls_error_;
 };
 
 // A TLS stream for WebSocket connections, where the receive path and the
@@ -12479,8 +12786,8 @@ inline const char *status_message(int status) {
   case StatusCode::NetworkAuthenticationRequired_511:
     return "Network Authentication Required";
 
-  default:
   case StatusCode::InternalServerError_500: return "Internal Server Error";
+  default: return "";
   }
 }
 
@@ -12562,7 +12869,8 @@ inline void hosted_at(const std::string &hostname,
 #endif
     return;
   }
-  auto se = detail::scope_exit([&] { freeaddrinfo(result); });
+  auto se =
+      detail::scope_exit([&] { detail::freeaddrinfo_with_timeout(result); });
 
   for (auto rp = result; rp; rp = rp->ai_next) {
     const auto &addr =
@@ -13104,6 +13412,11 @@ inline void clear_content(Response &res) {
   clear_content_provider(res);
 }
 
+inline void replace_status(Response &res, int status) {
+  res.status = status;
+  res.reason.clear();
+}
+
 // The Content-Type of the old content goes with it.
 inline void set_content_type(Response &res, const std::string &content_type) {
   res.headers.erase("Content-Type");
@@ -13123,13 +13436,6 @@ inline void prefer_assigned_body(Response &res) {
 inline bool body_allowed_for_status(int status) {
   return status >= 200 && status != StatusCode::NoContent_204 &&
          status != StatusCode::NotModified_304;
-}
-
-// Only a 206 response is served as a partial representation. range_error()
-// validates `req.ranges` only for a 2xx status, so slicing under any other
-// status would start from an unchecked offset.
-inline bool is_partial_content(const Request &req, const Response &res) {
-  return !req.ranges.empty() && res.status == StatusCode::PartialContent_206;
 }
 
 // Sets the Content-Length or Transfer-Encoding framing the body that
@@ -14129,15 +14435,17 @@ inline bool host_matches_no_proxy(const NormalizedTarget &target,
 }
 
 template <typename T>
-inline bool check_and_write_headers(Stream &strm, Headers &headers,
-                                    T header_writer, Error &error) {
-  for (const auto &h : headers) {
+inline bool check_and_write_headers(Stream &strm, Request &req, T header_writer,
+                                    Error &error) {
+  for (const auto &h : req.headers) {
     if (!detail::fields::is_field_valid(h.first, h.second)) {
       error = Error::InvalidHeaders;
       return false;
     }
   }
-  if (header_writer(strm, headers) <= 0) {
+  // After the check, so that an invalid value is rejected, not replaced
+  set_request_framing_headers(req);
+  if (header_writer(strm, req.headers) <= 0) {
     error = Error::Write;
     return false;
   }
@@ -14198,7 +14506,7 @@ inline bool SSLSocketStream::wait_readable() const {
 
 inline bool SSLSocketStream::wait_writable() const {
   return select_write(sock_, write_timeout_sec_, write_timeout_usec_) > 0 &&
-         !tls::is_peer_closed(session_, sock_);
+         !is_peer_closed();
 }
 
 inline bool SSLSocketStream::ensure_readable() {
@@ -14209,8 +14517,21 @@ inline bool SSLSocketStream::ensure_readable() {
   return wait_readable();
 }
 
-inline bool SSLSocketStream::is_peer_alive() const {
-  return !tls::is_peer_closed(session_, sock_);
+inline bool SSLSocketStream::is_peer_alive() const { return !is_peer_closed(); }
+
+// Once the session has failed, it is not touched again, as Mbed TLS requires
+inline bool SSLSocketStream::is_peer_closed() const {
+  if (tls_error_.code == tls::ErrorCode::Fatal) { return true; }
+  tls::TlsError err;
+  auto closed = tls::is_peer_closed(session_, sock_, err);
+  if (err.code == tls::ErrorCode::Fatal) { set_tls_error(err); }
+  return closed;
+}
+
+// A Fatal error ends the session, so a later failure on it is only a result of
+// that error and, with OpenSSL 4.x, carries no reason of its own
+inline void SSLSocketStream::set_tls_error(const tls::TlsError &err) const {
+  if (tls_error_.code != tls::ErrorCode::Fatal) { tls_error_ = err; }
 }
 
 inline ssize_t SSLSocketStream::read(char *ptr, size_t size) {
@@ -14220,7 +14541,7 @@ inline ssize_t SSLSocketStream::read(char *ptr, size_t size) {
     if (ret == 0 || err.code == tls::ErrorCode::PeerClosed) {
       error_ = Error::ConnectionClosed;
     } else if (ret < 0) {
-      tls_error_ = err;
+      set_tls_error(err);
     }
     return ret;
   } else if (ensure_readable()) {
@@ -14248,7 +14569,7 @@ inline ssize_t SSLSocketStream::read(char *ptr, size_t size) {
         }
       }
       assert(ret < 0);
-      tls_error_ = err;
+      set_tls_error(err);
     } else if (ret == 0 || err.code == tls::ErrorCode::PeerClosed) {
       error_ = Error::ConnectionClosed;
     }
@@ -14284,7 +14605,7 @@ inline ssize_t SSLSocketStream::write(const char *ptr, size_t size) {
         }
       }
       assert(ret < 0);
-      tls_error_ = err;
+      set_tls_error(err);
     }
     return ret;
   }
@@ -14541,9 +14862,7 @@ struct Server::KeepAliveConnection {
       shut_down(graceful);
       detail::drain_and_close_socket(sock);
     } else {
-      // It never got as far as a request, e.g. a failed TLS handshake.
-      detail::shutdown_socket(sock);
-      detail::close_socket(sock);
+      svr.close_unopened(sock);
     }
     sock = INVALID_SOCKET;
   }
@@ -15254,6 +15573,9 @@ inline bool Server::write_response_core(Stream &strm, bool close_connection,
   }
   detail::prefer_assigned_body(res);
 
+  // RFC 9112 6.1: an HTTP/1.0 client does not know the chunked coding.
+  if (req.version == "HTTP/1.0") { res.is_chunked_content_provider_ = false; }
+
   std::string content_type;
   std::string boundary;
   if (need_apply_ranges) { apply_ranges(req, res, content_type, boundary); }
@@ -15298,8 +15620,11 @@ inline bool Server::write_response_core(Stream &strm, bool close_connection,
   }
 
   // Response line and headers
+  if (!detail::fields::is_reason_phrase(res.reason)) { res.reason.clear(); }
   detail::BufferStream bstrm;
-  if (!detail::write_response_line(bstrm, res.status)) { return false; }
+  if (!detail::write_response_line(bstrm, res.status, res.reason)) {
+    return false;
+  }
   if (header_writer_(bstrm, res.headers) <= 0) { return false; }
 
   // Combine a small body with the headers so the whole response leaves in a
@@ -15644,18 +15969,23 @@ inline bool Server::check_if_not_modified(const Request &req, Response &res,
       auto val =
           detail::get_combined_header_value(req.headers, "If-None-Match");
 
-      // NOTE: We use exact string matching here. This works correctly
-      // because our server always generates weak ETags (W/"..."), and
-      // clients typically send back the same ETag they received.
-      // RFC 9110 Section 8.8.3.2 allows weak comparison for
-      // If-None-Match, where W/"x" and "x" would match, but this
-      // simplified implementation requires exact matches.
+      // RFC 9110 Section 13.1.2 requires the weak comparison function
+      // (Section 8.8.3.2) for If-None-Match: the W/ prefix is ignored on
+      // both sides, so "x" matches W/"x".
+      auto opaque_begin = [](const char *b, const char *e) {
+        return (e - b >= 2 && b[0] == 'W' && b[1] == '/') ? b + 2 : b;
+      };
+      auto etag_e = etag.data() + etag.size();
+      auto etag_b = opaque_begin(etag.data(), etag_e);
+
       auto ret = detail::split_find(val.data(), val.data() + val.size(), ',',
                                     [&](const char *b, const char *e) {
-                                      auto seg_len = static_cast<size_t>(e - b);
-                                      return (seg_len == 1 && *b == '*') ||
-                                             (seg_len == etag.size() &&
-                                              std::equal(b, e, etag.begin()));
+                                      if (e - b == 1 && *b == '*') {
+                                        return true;
+                                      }
+                                      b = opaque_begin(b, e);
+                                      return e - b == etag_e - etag_b &&
+                                             std::equal(b, e, etag_b);
                                     });
 
       if (ret) {
@@ -15716,7 +16046,7 @@ Server::create_server_socket(const std::string &host, int port,
   return detail::create_socket(
       host, std::string(), port, address_family_, socket_flags, tcp_nodelay_,
       ipv6_v6only_, std::move(socket_options),
-      [&](socket_t sock, struct addrinfo &ai, bool & /*quit*/) -> bool {
+      [&](socket_t sock, const struct addrinfo &ai) -> bool {
         if (::bind(sock, ai.ai_addr, static_cast<socklen_t>(ai.ai_addrlen))) {
           output_error_log(Error::BindIPAddress, nullptr);
           return false;
@@ -15858,7 +16188,7 @@ inline bool Server::accept_loop(TaskQueue &task_queue) {
 // Call from a catch block. The response is a 500 unless the exception handler
 // sets another status. Returns whether the exception handler ran.
 inline bool Server::handle_exception(Request &req, Response &res) {
-  res.status = StatusCode::InternalServerError_500;
+  detail::replace_status(res, StatusCode::InternalServerError_500);
   if (!exception_handler_) { return false; }
   exception_handler_(req, res, std::current_exception());
   return true;
@@ -15941,7 +16271,7 @@ inline bool Server::routing(Request &req, Response &res, Stream &strm,
         if (content_reader_payload_too_large) {
           // Enforce the limit: override any status the handler may have set
           // and return false so the error path sends a plain 413 response.
-          res.status = StatusCode::PayloadTooLarge_413;
+          detail::replace_status(res, StatusCode::PayloadTooLarge_413);
           detail::clear_content(res);
           return false;
         }
@@ -16584,7 +16914,7 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
       const auto &path = res.file_content_path_;
       auto mm = std::make_shared<detail::mmap>(path.c_str());
       if (!mm->is_open()) {
-        res.status = StatusCode::NotFound_404;
+        detail::replace_status(res, StatusCode::NotFound_404);
         output_error_log(Error::OpenFile, &req);
         file_open_error = true;
       } else {
@@ -16608,7 +16938,7 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
       ret = write_response(strm, close_after_response, req, res);
     } else if (detail::range_error(req, res)) {
       detail::clear_content(res);
-      res.status = StatusCode::RangeNotSatisfiable_416;
+      detail::replace_status(res, StatusCode::RangeNotSatisfiable_416);
       ret = write_response(strm, close_after_response, req, res);
     } else {
       ret = write_response_with_content(strm, close_after_response, req, res);
@@ -16642,6 +16972,16 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
 }
 
 inline bool Server::is_valid() const { return !has_invalid_registration_; }
+
+// Unread data would make the close an RST, which on Windows discards the alert
+// a failed TLS handshake has just sent. A stop does not wait for the peer.
+inline void Server::close_unopened(socket_t sock) const {
+  if (is_stopping()) {
+    detail::drain_and_close_socket(sock, 0);
+  } else {
+    detail::drain_and_close_socket(sock);
+  }
+}
 
 inline bool Server::process_and_close_socket(socket_t sock) {
   std::string remote_addr;
@@ -17105,12 +17445,17 @@ inline bool ClientImpl::send(Request &req, Response &res, Error &error) {
   }
 
   auto ret = send_(req, res, error);
+#ifdef CPPHTTPLIB_SSL_ENABLED
   if (error == Error::SSLPeerCouldBeClosed_) {
     assert(!ret);
-    ret = send_(req, res, error);
+    // A peer that refused the request with a fatal alert would refuse it again
+    if (last_ssl_error_ != static_cast<int>(tls::ErrorCode::Fatal)) {
+      ret = send_(req, res, error);
+    }
     // If still failing with SSLPeerCouldBeClosed_, convert to Read error
     if (error == Error::SSLPeerCouldBeClosed_) { error = Error::Read; }
   }
+#endif
 
   // Also an answer that carries an error, such as a proxy's 407
   if (outermost && error != Error::Success) { output_error_log(error, &req); }
@@ -17248,13 +17593,8 @@ inline void ClientImpl::prepare_default_headers(Request &r, bool for_stream,
     detail::add_default_user_agent_header(r);
   }
 
-  if (!r.body.empty()) {
-    if (!ct.empty() && !r.has_header("Content-Type")) {
-      r.headers.emplace("Content-Type", ct);
-    }
-    if (!r.has_header("Content-Length")) {
-      r.headers.emplace("Content-Length", std::to_string(r.body.size()));
-    }
+  if (!r.body.empty() && !ct.empty() && !r.has_header("Content-Type")) {
+    r.headers.emplace("Content-Type", ct);
   }
 }
 
@@ -17348,7 +17688,7 @@ inline ClientImpl::StreamHandle ClientImpl::open_stream_(Request &req) {
       return handle;
     }
 
-    if (!detail::check_and_write_headers(bstrm, req.headers, header_writer_,
+    if (!detail::check_and_write_headers(bstrm, req, header_writer_,
                                          handle.error)) {
       handle.response.reset();
       return handle;
@@ -17475,7 +17815,14 @@ inline ssize_t ClientImpl::StreamHandle::read_with_decompression(char *buf,
     auto n = detail::read_body_content(stream_, body_reader_, compressed_buf,
                                        sizeof(compressed_buf));
 
-    if (n <= 0) { return n; }
+    if (n <= 0) {
+      if (n == 0 && body_reader_.bytes_read > 0 &&
+          !decompressor_->is_finished() && !body_reader_.has_error()) {
+        body_reader_.last_error = Error::Read;
+        return -1;
+      }
+      return n;
+    }
 
     auto exceeded = false;
     bool decompress_ok = decompressor_->decompress(
@@ -17647,6 +17994,40 @@ inline std::string ClientImpl::proxy_target_prefix() const {
   return "http://" + detail::make_host_and_port_string(host_, port_, false);
 }
 
+// Whether the client answers the Digest challenge in `res` by sending `req`
+// again. Fills `auth` with the challenge's parameters.
+inline bool ClientImpl::answers_auth_challenge(
+    const Request &req, const Response &res,
+    std::map<std::string, std::string> &auth) const {
+#ifdef CPPHTTPLIB_SSL_ENABLED
+  if ((res.status != StatusCode::Unauthorized_401 &&
+       res.status != StatusCode::ProxyAuthenticationRequired_407) ||
+      req.authorization_count_ >= 5) {
+    return false;
+  }
+  auto is_proxy = res.status == StatusCode::ProxyAuthenticationRequired_407;
+
+  // Only retry when the 407 actually came from a proxy hop: plain HTTP
+  // through an enabled proxy. HTTPS via CONNECT tunnels the 407 from the
+  // origin (#2457); direct/bypassed origins have no proxy hop at all.
+  if (is_proxy && !(!is_ssl() && is_proxy_enabled_for_host(host_))) {
+    return false;
+  }
+
+  const auto &username =
+      is_proxy ? proxy_digest_auth_username_ : digest_auth_username_;
+  const auto &password =
+      is_proxy ? proxy_digest_auth_password_ : digest_auth_password_;
+  return !username.empty() && !password.empty() &&
+         detail::parse_www_authenticate(res, auth, is_proxy);
+#else
+  (void)req;
+  (void)res;
+  (void)auth;
+  return false;
+#endif
+}
+
 inline bool ClientImpl::handle_request(Stream &strm, Request &req,
                                        Response &res, bool close_connection,
                                        Error &error) {
@@ -17708,40 +18089,25 @@ inline bool ClientImpl::handle_request(Stream &strm, Request &req,
   }
 
 #ifdef CPPHTTPLIB_SSL_ENABLED
-  if ((res.status == StatusCode::Unauthorized_401 ||
-       res.status == StatusCode::ProxyAuthenticationRequired_407) &&
-      req.authorization_count_ < 5) {
+  std::map<std::string, std::string> auth;
+  if (answers_auth_challenge(req, res, auth)) {
     auto is_proxy = res.status == StatusCode::ProxyAuthenticationRequired_407;
-
-    // Only retry when the 407 actually came from a proxy hop: plain HTTP
-    // through an enabled proxy. HTTPS via CONNECT tunnels the 407 from the
-    // origin (#2457); direct/bypassed origins have no proxy hop at all.
-    if (is_proxy && !(!is_ssl() && is_proxy_enabled_for_host(host_))) {
-      return ret;
-    }
-
     const auto &username =
         is_proxy ? proxy_digest_auth_username_ : digest_auth_username_;
     const auto &password =
         is_proxy ? proxy_digest_auth_password_ : digest_auth_password_;
 
-    if (!username.empty() && !password.empty()) {
-      std::map<std::string, std::string> auth;
-      if (detail::parse_www_authenticate(res, auth, is_proxy)) {
-        Request new_req = req;
-        new_req.authorization_count_ += 1;
-        new_req.headers.erase(is_proxy ? "Proxy-Authorization"
-                                       : "Authorization");
-        new_req.headers.insert(detail::make_digest_authentication_header(
-            req, make_request_target(req), auth, new_req.authorization_count_,
-            detail::random_string(10), username, password, is_proxy));
+    Request new_req = req;
+    new_req.authorization_count_ += 1;
+    new_req.headers.erase(is_proxy ? "Proxy-Authorization" : "Authorization");
+    new_req.headers.insert(detail::make_digest_authentication_header(
+        req, make_request_target(req), auth, new_req.authorization_count_,
+        detail::random_string(10), username, password, is_proxy));
 
-        Response new_res;
+    Response new_res;
 
-        ret = send(new_req, new_res, error);
-        if (ret) { res = std::move(new_res); }
-      }
-    }
+    ret = send(new_req, new_res, error);
+    if (ret) { res = std::move(new_res); }
   }
 #endif
 
@@ -17775,14 +18141,19 @@ inline bool ClientImpl::redirect(Request &req, Response &res, Error &error) {
   auto next_path = std::move(uc.path);
   auto next_query = std::move(uc.query);
 
+  // An absolute URI or a network-path reference ("//host/path") names its
+  // own authority, so a missing port there is the default port of the scheme
+  // (RFC 3986 3.2.3 and 5.2.2), not the port of this client.
+  auto has_authority = !next_scheme.empty() || !next_host.empty();
+  if (next_scheme.empty()) { next_scheme = scheme; }
+
   auto next_port = port_;
   if (!port_str.empty()) {
     if (!detail::parse_port(port_str, next_port)) { return false; }
-  } else if (!next_scheme.empty()) {
+  } else if (has_authority) {
     next_port = next_scheme == "https" ? 443 : 80;
   }
 
-  if (next_scheme.empty()) { next_scheme = scheme; }
   if (next_host.empty()) { next_host = host_; }
   if (next_path.empty()) { next_path = "/"; }
   // An absolute or absolute-path location can have dot segments too.
@@ -17973,9 +18344,10 @@ inline void ClientImpl::setup_redirect_client(ClientType &client) {
   // Each new client should generate its own headers based on its target host
 }
 
-inline bool ClientImpl::write_content_with_provider(Stream &strm,
-                                                    const Request &req,
-                                                    Error &error) const {
+inline bool
+ClientImpl::write_content_with_provider(Stream &strm, const Request &req,
+                                        const detail::BodyProgress &progress,
+                                        Error &error) const {
   auto is_shutting_down = []() { return false; };
 
   if (req.is_chunked_content_provider_) {
@@ -17986,11 +18358,12 @@ inline bool ClientImpl::write_content_with_provider(Stream &strm,
     }
 
     return detail::write_content_chunked(strm, req.content_provider_,
-                                         is_shutting_down, *compressor, error);
+                                         is_shutting_down, *compressor,
+                                         progress, error);
   } else {
     return detail::write_content_with_progress(
         strm, req.content_provider_, 0, req.content_length_, is_shutting_down,
-        req.upload_progress, error);
+        progress, error);
   }
 }
 
@@ -18026,8 +18399,10 @@ inline void ClientImpl::add_credential_headers(Request &req) {
 }
 
 inline bool ClientImpl::write_request(Stream &strm, Request &req,
-                                      bool close_connection, Error &error,
-                                      bool skip_body, bool &rejected_locally) {
+                                      bool close_connection,
+                                      const detail::BodyProgress &progress,
+                                      Error &error, bool skip_body,
+                                      bool &rejected_locally) {
   rejected_locally = false;
 
   // Prepare additional headers
@@ -18042,22 +18417,6 @@ inline bool ClientImpl::write_request(Stream &strm, Request &req,
     ct_for_defaults = "text/plain";
   }
   prepare_default_headers(req, false, ct_for_defaults);
-
-  if (req.body.empty()) {
-    if (req.content_provider_) {
-      if (!req.is_chunked_content_provider_) {
-        if (!req.has_header("Content-Length")) {
-          auto length = std::to_string(req.content_length_);
-          req.set_header("Content-Length", length);
-        }
-      }
-    } else {
-      if (req.method == "POST" || req.method == "PUT" ||
-          req.method == "PATCH") {
-        req.set_header("Content-Length", "0");
-      }
-    }
-  }
 
   add_credential_headers(req);
 
@@ -18084,8 +18443,7 @@ inline bool ClientImpl::write_request(Stream &strm, Request &req,
       rejected_locally = true;
       return false;
     }
-    if (!detail::check_and_write_headers(bstrm, req.headers, header_writer_,
-                                         error)) {
+    if (!detail::check_and_write_headers(bstrm, req, header_writer_, error)) {
       rejected_locally = true;
       return false;
     }
@@ -18146,16 +18504,17 @@ inline bool ClientImpl::write_request(Stream &strm, Request &req,
   // Body
   if (skip_body) { return true; }
 
-  return write_request_body(strm, req, error);
+  return write_request_body(strm, req, progress, error);
 }
 
 inline bool ClientImpl::write_request_body(Stream &strm, Request &req,
+                                           const detail::BodyProgress &progress,
                                            Error &error) {
   if (req.body.empty()) {
-    return write_content_with_provider(strm, req, error);
+    return write_content_with_provider(strm, req, progress, error);
   }
 
-  if (req.upload_progress) {
+  if (progress) {
     auto body_size = req.body.size();
     size_t written = 0;
     auto data = req.body.data();
@@ -18168,7 +18527,7 @@ inline bool ClientImpl::write_request_body(Stream &strm, Request &req,
       }
       written += to_write;
 
-      if (!req.upload_progress(written, body_size)) {
+      if (!progress(written, body_size)) {
         error = Error::Canceled;
         return false;
       }
@@ -18199,15 +18558,11 @@ ClientImpl::send_with_content_provider_and_receiver(
 
   if (enc.second) { req.set_header("Content-Encoding", enc.second); }
 
-  // A compressed or chunked body is framed by the library, not the caller
-  if (enc.second || content_provider_without_length) {
-    req.headers.erase("Content-Length");
-  }
-
   if (enc.first && !content_provider_without_length) {
     auto &compressor = enc.first;
 
-    if (content_provider) {
+    // An empty provider still needs a complete compressed stream.
+    if (content_provider && content_length > 0) {
       auto ok = true;
       auto finished = false;
       size_t offset = 0;
@@ -18275,7 +18630,6 @@ ClientImpl::send_with_content_provider_and_receiver(
       req.content_provider_ = detail::ContentProviderAdapter(
           std::move(content_provider_without_length));
       req.is_chunked_content_provider_ = true;
-      req.set_header("Transfer-Encoding", "chunked");
     } else {
       req.body.assign(body, content_length);
     }
@@ -18298,12 +18652,12 @@ inline Result ClientImpl::send_with_content_provider_and_receiver(
     const char *body, size_t content_length, ContentProvider content_provider,
     ContentProviderWithoutLength content_provider_without_length,
     const std::string &content_type, ContentReceiver content_receiver,
-    UploadProgress progress) {
+    ProgressHandler progress) {
   Request req;
   req.method = method;
   req.headers = headers;
   req.path = path;
-  req.upload_progress = std::move(progress);
+  req.progress_handler = std::move(progress);
   if (max_timeout_msec_ > 0) {
     req.start_time_ = std::chrono::steady_clock::now();
   }
@@ -18358,23 +18712,44 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
   auto expect_100_continue =
       detail::has_header_token(req.headers, "Expect", "100-continue");
 
+  // One Progress for the whole exchange, so the upload numbers stay in place
+  // while the response is read.
+  Progress progress;
+  auto canceled = false;
+  auto report_progress = [&]() {
+    if (req.progress_handler(progress)) { return true; }
+    canceled = true;
+    error = Error::Canceled;
+    return false;
+  };
+
+  detail::BodyProgress upload_progress;
+  if (req.progress_handler) {
+    upload_progress = [&](size_t current, size_t total) {
+      progress.uploaded = current;
+      progress.upload_total = total;
+      return report_progress();
+    };
+  }
+
   // Send request (skip body if using Expect: 100-continue)
   auto rejected_locally = false;
   auto write_request_success =
-      write_request(strm, req, close_connection, error, expect_100_continue,
-                    rejected_locally);
+      write_request(strm, req, close_connection, upload_progress, error,
+                    expect_100_continue, rejected_locally);
 
   // A failed write normally still reads the response below, since the server
   // may have answered early (e.g. 413/414) and closed while the body was being
   // sent. A request rejected before any byte reached the socket gets no such
-  // response, and waiting for one would block until the read timeout.
-  if (rejected_locally) { return false; }
+  // response, and waiting for one would block until the read timeout. Neither
+  // does a request the progress handler canceled while its body was being sent.
+  if (rejected_locally || canceled) { return false; }
 
 #ifdef CPPHTTPLIB_SSL_ENABLED
   if (is_ssl() && !expect_100_continue) {
     auto is_proxy_enabled = is_proxy_enabled_for_host(host_);
     if (!is_proxy_enabled) {
-      if (tls::is_peer_closed(socket_.ssl, socket_.sock)) {
+      if (!strm.is_peer_alive()) {
         error = Error::SSLPeerCouldBeClosed_;
         return false;
       }
@@ -18404,7 +18779,9 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
     if (!status_line_read) {
       // No interim response within the timeout: send the body and handle the
       // response as usual.
-      if (!write_request_body(strm, req, error)) { return false; }
+      if (!write_request_body(strm, req, upload_progress, error)) {
+        return false;
+      }
       expect_100_continue = false; // Switch to normal response handling
     }
   }
@@ -18425,7 +18802,9 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
   if (expect_100_continue) {
     if (res.status == StatusCode::Continue_100) {
       // Server accepted, send the body
-      if (!write_request_body(strm, req, error)) { return false; }
+      if (!write_request_body(strm, req, upload_progress, error)) {
+        return false;
+      }
 
       // Read the actual response
       res.headers.clear();
@@ -18445,9 +18824,9 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
     }
   }
 
-  // Body
-  if ((res.status != StatusCode::NoContent_204) && req.method != "HEAD" &&
-      req.method != "CONNECT") {
+  auto process_body = res.status != StatusCode::NoContent_204 &&
+                      req.method != "HEAD" && req.method != "CONNECT";
+  if (process_body) {
     // Reject ambiguous framing (RFC 9112 §6.3). Unlike a request, a response
     // whose final transfer coding is not chunked is not ambiguous: its body
     // runs until the server closes the connection, so it is not rejected.
@@ -18462,21 +18841,28 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
         socket_should_be_closed_when_request_is_done_ = true;
       }
     }
+  }
 
-    auto redirect = follow_location_ && detail::is_redirect(res);
+  // A redirect or a challenge the client answers itself is not the response
+  // the caller asked for.
+  std::map<std::string, std::string> auth;
+  auto answered_by_client = (follow_location_ && detail::is_redirect(res)) ||
+                            answers_auth_challenge(req, res, auth);
 
-    if (req.response_handler && !redirect) {
-      if (!req.response_handler(res)) {
-        error = Error::Canceled;
-        return false;
-      }
+  if (req.response_handler && !answered_by_client) {
+    if (!req.response_handler(res)) {
+      error = Error::Canceled;
+      return false;
     }
+  }
 
+  // Body
+  if (process_body) {
     auto out =
         req.content_receiver
             ? static_cast<ContentReceiverWithProgress>(
                   [&](const char *buf, size_t n, size_t off, size_t len) {
-                    if (redirect) { return true; }
+                    if (answered_by_client) { return true; }
                     auto ret = req.content_receiver(buf, n, off, len);
                     if (!ret) { error = Error::Canceled; }
                     return ret;
@@ -18494,12 +18880,14 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
                     return true;
                   });
 
-    auto progress = [&](size_t current, size_t total) {
-      if (!req.download_progress || redirect) { return true; }
-      auto ret = req.download_progress(current, total);
-      if (!ret) { error = Error::Canceled; }
-      return ret;
-    };
+    detail::BodyProgress download_progress;
+    if (req.progress_handler && !answered_by_client) {
+      download_progress = [&](size_t current, size_t total) {
+        progress.downloaded = current;
+        progress.download_total = total;
+        return report_progress();
+      };
+    }
 
     if (res.has_header("Content-Length")) {
       if (!req.content_receiver) {
@@ -18526,7 +18914,7 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
                             ? (std::numeric_limits<size_t>::max)()
                             : payload_max_length_;
       if (!detail::read_content(strm, res, max_length, content_status,
-                                std::move(progress), std::move(out),
+                                std::move(download_progress), std::move(out),
                                 decompress_)) {
         if (error != Error::Canceled) {
           // Tell the caller apart from a plain read failure when the body was
@@ -18615,18 +19003,18 @@ inline bool ClientImpl::process_socket(
 inline bool ClientImpl::is_ssl() const { return false; }
 
 inline Result ClientImpl::Get(const std::string &path,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   return Get(path, Headers(), std::move(progress));
 }
 
 inline Result ClientImpl::Get(const std::string &path, const Params &params,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   return Get(path, params, Headers(), std::move(progress));
 }
 
 inline Result ClientImpl::Get(const std::string &path, const Params &params,
                               const Headers &headers,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   if (params.empty()) { return Get(path, headers); }
 
   std::string path_with_query = append_query_params(path, params);
@@ -18634,12 +19022,12 @@ inline Result ClientImpl::Get(const std::string &path, const Params &params,
 }
 
 inline Result ClientImpl::Get(const std::string &path, const Headers &headers,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   Request req;
   req.method = "GET";
   req.path = path;
   req.headers = headers;
-  req.download_progress = std::move(progress);
+  req.progress_handler = std::move(progress);
   if (max_timeout_msec_ > 0) {
     req.start_time_ = std::chrono::steady_clock::now();
   }
@@ -18649,14 +19037,14 @@ inline Result ClientImpl::Get(const std::string &path, const Headers &headers,
 
 inline Result ClientImpl::Get(const std::string &path,
                               ContentReceiver content_receiver,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   return Get(path, Headers(), nullptr, std::move(content_receiver),
              std::move(progress));
 }
 
 inline Result ClientImpl::Get(const std::string &path, const Headers &headers,
                               ContentReceiver content_receiver,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   return Get(path, headers, nullptr, std::move(content_receiver),
              std::move(progress));
 }
@@ -18664,7 +19052,7 @@ inline Result ClientImpl::Get(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Get(const std::string &path,
                               ResponseHandler response_handler,
                               ContentReceiver content_receiver,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   return Get(path, Headers(), std::move(response_handler),
              std::move(content_receiver), std::move(progress));
 }
@@ -18672,7 +19060,7 @@ inline Result ClientImpl::Get(const std::string &path,
 inline Result ClientImpl::Get(const std::string &path, const Headers &headers,
                               ResponseHandler response_handler,
                               ContentReceiver content_receiver,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   Request req;
   req.method = "GET";
   req.path = path;
@@ -18683,7 +19071,7 @@ inline Result ClientImpl::Get(const std::string &path, const Headers &headers,
                          size_t /*offset*/, size_t /*total_length*/) {
         return content_receiver(data, data_length);
       };
-  req.download_progress = std::move(progress);
+  req.progress_handler = std::move(progress);
   if (max_timeout_msec_ > 0) {
     req.start_time_ = std::chrono::steady_clock::now();
   }
@@ -18694,7 +19082,7 @@ inline Result ClientImpl::Get(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Get(const std::string &path, const Params &params,
                               const Headers &headers,
                               ContentReceiver content_receiver,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   return Get(path, params, headers, nullptr, std::move(content_receiver),
              std::move(progress));
 }
@@ -18703,7 +19091,7 @@ inline Result ClientImpl::Get(const std::string &path, const Params &params,
                               const Headers &headers,
                               ResponseHandler response_handler,
                               ContentReceiver content_receiver,
-                              DownloadProgress progress) {
+                              ProgressHandler progress) {
   if (params.empty()) {
     return Get(path, headers, std::move(response_handler),
                std::move(content_receiver), std::move(progress));
@@ -18743,13 +19131,13 @@ inline Result ClientImpl::Post(const std::string &path,
 inline Result ClientImpl::Post(const std::string &path, const char *body,
                                size_t content_length,
                                const std::string &content_type,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return Post(path, Headers(), body, content_length, content_type, progress);
 }
 
 inline Result ClientImpl::Post(const std::string &path, const std::string &body,
                                const std::string &content_type,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return Post(path, Headers(), body, content_type, progress);
 }
 
@@ -18760,7 +19148,7 @@ inline Result ClientImpl::Post(const std::string &path, const Params &params) {
 inline Result ClientImpl::Post(const std::string &path, size_t content_length,
                                ContentProvider content_provider,
                                const std::string &content_type,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return Post(path, Headers(), content_length, std::move(content_provider),
               content_type, progress);
 }
@@ -18769,7 +19157,7 @@ inline Result ClientImpl::Post(const std::string &path, size_t content_length,
                                ContentProvider content_provider,
                                const std::string &content_type,
                                ContentReceiver content_receiver,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return Post(path, Headers(), content_length, std::move(content_provider),
               content_type, std::move(content_receiver), progress);
 }
@@ -18777,7 +19165,7 @@ inline Result ClientImpl::Post(const std::string &path, size_t content_length,
 inline Result ClientImpl::Post(const std::string &path,
                                ContentProviderWithoutLength content_provider,
                                const std::string &content_type,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return Post(path, Headers(), std::move(content_provider), content_type,
               progress);
 }
@@ -18786,7 +19174,7 @@ inline Result ClientImpl::Post(const std::string &path,
                                ContentProviderWithoutLength content_provider,
                                const std::string &content_type,
                                ContentReceiver content_receiver,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return Post(path, Headers(), std::move(content_provider), content_type,
               std::move(content_receiver), progress);
 }
@@ -18799,13 +19187,13 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
 
 inline Result ClientImpl::Post(const std::string &path,
                                const UploadFormDataItems &items,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return Post(path, Headers(), items, progress);
 }
 
 inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                const UploadFormDataItems &items,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   const auto &boundary = detail::make_multipart_data_boundary();
   const auto &content_type =
       detail::serialize_multipart_formdata_get_content_type(boundary);
@@ -18818,7 +19206,7 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                const UploadFormDataItems &items,
                                const std::string &boundary,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   if (!detail::is_multipart_boundary_chars_valid(boundary)) {
     return Result{nullptr, Error::UnsupportedMultipartBoundaryChars};
   }
@@ -18834,7 +19222,7 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                const char *body, size_t content_length,
                                const std::string &content_type,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "POST", path, headers, body, content_length, nullptr, nullptr,
       content_type, nullptr, progress);
@@ -18843,7 +19231,7 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                const std::string &body,
                                const std::string &content_type,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "POST", path, headers, body.data(), body.size(), nullptr, nullptr,
       content_type, nullptr, progress);
@@ -18853,7 +19241,7 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                size_t content_length,
                                ContentProvider content_provider,
                                const std::string &content_type,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "POST", path, headers, nullptr, content_length,
       std::move(content_provider), nullptr, content_type, nullptr, progress);
@@ -18864,7 +19252,7 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                ContentProvider content_provider,
                                const std::string &content_type,
                                ContentReceiver content_receiver,
-                               DownloadProgress progress) {
+                               ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "POST", path, headers, nullptr, content_length,
       std::move(content_provider), nullptr, content_type,
@@ -18874,7 +19262,7 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                ContentProviderWithoutLength content_provider,
                                const std::string &content_type,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "POST", path, headers, nullptr, 0, nullptr, std::move(content_provider),
       content_type, nullptr, progress);
@@ -18884,7 +19272,7 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                ContentProviderWithoutLength content_provider,
                                const std::string &content_type,
                                ContentReceiver content_receiver,
-                               DownloadProgress progress) {
+                               ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "POST", path, headers, nullptr, 0, nullptr, std::move(content_provider),
       content_type, std::move(content_receiver), std::move(progress));
@@ -18893,7 +19281,7 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                const UploadFormDataItems &items,
                                const FormDataProviderItems &provider_items,
-                               UploadProgress progress) {
+                               ProgressHandler progress) {
   const auto &boundary = detail::make_multipart_data_boundary();
   const auto &content_type =
       detail::serialize_multipart_formdata_get_content_type(boundary);
@@ -18907,26 +19295,10 @@ inline Result ClientImpl::Post(const std::string &path, const Headers &headers,
                                const std::string &body,
                                const std::string &content_type,
                                ContentReceiver content_receiver,
-                               DownloadProgress progress) {
-  Request req;
-  req.method = "POST";
-  req.path = path;
-  req.headers = headers;
-  req.body = body;
-  req.content_receiver =
-      [content_receiver](const char *data, size_t data_length,
-                         size_t /*offset*/, size_t /*total_length*/) {
-        return content_receiver(data, data_length);
-      };
-  req.download_progress = std::move(progress);
-
-  if (max_timeout_msec_ > 0) {
-    req.start_time_ = std::chrono::steady_clock::now();
-  }
-
-  if (!content_type.empty()) { req.set_header("Content-Type", content_type); }
-
-  return send_(std::move(req));
+                               ProgressHandler progress) {
+  return send_with_content_provider_and_receiver(
+      "POST", path, headers, body.data(), body.size(), nullptr, nullptr,
+      content_type, std::move(content_receiver), std::move(progress));
 }
 
 inline Result ClientImpl::Put(const std::string &path) {
@@ -18940,13 +19312,13 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers) {
 inline Result ClientImpl::Put(const std::string &path, const char *body,
                               size_t content_length,
                               const std::string &content_type,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return Put(path, Headers(), body, content_length, content_type, progress);
 }
 
 inline Result ClientImpl::Put(const std::string &path, const std::string &body,
                               const std::string &content_type,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return Put(path, Headers(), body, content_type, progress);
 }
 
@@ -18957,7 +19329,7 @@ inline Result ClientImpl::Put(const std::string &path, const Params &params) {
 inline Result ClientImpl::Put(const std::string &path, size_t content_length,
                               ContentProvider content_provider,
                               const std::string &content_type,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return Put(path, Headers(), content_length, std::move(content_provider),
              content_type, progress);
 }
@@ -18966,7 +19338,7 @@ inline Result ClientImpl::Put(const std::string &path, size_t content_length,
                               ContentProvider content_provider,
                               const std::string &content_type,
                               ContentReceiver content_receiver,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return Put(path, Headers(), content_length, std::move(content_provider),
              content_type, std::move(content_receiver), progress);
 }
@@ -18974,7 +19346,7 @@ inline Result ClientImpl::Put(const std::string &path, size_t content_length,
 inline Result ClientImpl::Put(const std::string &path,
                               ContentProviderWithoutLength content_provider,
                               const std::string &content_type,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return Put(path, Headers(), std::move(content_provider), content_type,
              progress);
 }
@@ -18983,7 +19355,7 @@ inline Result ClientImpl::Put(const std::string &path,
                               ContentProviderWithoutLength content_provider,
                               const std::string &content_type,
                               ContentReceiver content_receiver,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return Put(path, Headers(), std::move(content_provider), content_type,
              std::move(content_receiver), progress);
 }
@@ -18996,13 +19368,13 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
 
 inline Result ClientImpl::Put(const std::string &path,
                               const UploadFormDataItems &items,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return Put(path, Headers(), items, progress);
 }
 
 inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               const UploadFormDataItems &items,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   const auto &boundary = detail::make_multipart_data_boundary();
   const auto &content_type =
       detail::serialize_multipart_formdata_get_content_type(boundary);
@@ -19015,7 +19387,7 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               const UploadFormDataItems &items,
                               const std::string &boundary,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   if (!detail::is_multipart_boundary_chars_valid(boundary)) {
     return Result{nullptr, Error::UnsupportedMultipartBoundaryChars};
   }
@@ -19031,7 +19403,7 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               const char *body, size_t content_length,
                               const std::string &content_type,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PUT", path, headers, body, content_length, nullptr, nullptr,
       content_type, nullptr, progress);
@@ -19040,7 +19412,7 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               const std::string &body,
                               const std::string &content_type,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PUT", path, headers, body.data(), body.size(), nullptr, nullptr,
       content_type, nullptr, progress);
@@ -19050,7 +19422,7 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               size_t content_length,
                               ContentProvider content_provider,
                               const std::string &content_type,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PUT", path, headers, nullptr, content_length,
       std::move(content_provider), nullptr, content_type, nullptr, progress);
@@ -19061,7 +19433,7 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               ContentProvider content_provider,
                               const std::string &content_type,
                               ContentReceiver content_receiver,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PUT", path, headers, nullptr, content_length,
       std::move(content_provider), nullptr, content_type,
@@ -19071,7 +19443,7 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               ContentProviderWithoutLength content_provider,
                               const std::string &content_type,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PUT", path, headers, nullptr, 0, nullptr, std::move(content_provider),
       content_type, nullptr, progress);
@@ -19081,7 +19453,7 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               ContentProviderWithoutLength content_provider,
                               const std::string &content_type,
                               ContentReceiver content_receiver,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PUT", path, headers, nullptr, 0, nullptr, std::move(content_provider),
       content_type, std::move(content_receiver), progress);
@@ -19090,7 +19462,7 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               const UploadFormDataItems &items,
                               const FormDataProviderItems &provider_items,
-                              UploadProgress progress) {
+                              ProgressHandler progress) {
   const auto &boundary = detail::make_multipart_data_boundary();
   const auto &content_type =
       detail::serialize_multipart_formdata_get_content_type(boundary);
@@ -19104,26 +19476,10 @@ inline Result ClientImpl::Put(const std::string &path, const Headers &headers,
                               const std::string &body,
                               const std::string &content_type,
                               ContentReceiver content_receiver,
-                              DownloadProgress progress) {
-  Request req;
-  req.method = "PUT";
-  req.path = path;
-  req.headers = headers;
-  req.body = body;
-  req.content_receiver =
-      [content_receiver](const char *data, size_t data_length,
-                         size_t /*offset*/, size_t /*total_length*/) {
-        return content_receiver(data, data_length);
-      };
-  req.download_progress = std::move(progress);
-
-  if (max_timeout_msec_ > 0) {
-    req.start_time_ = std::chrono::steady_clock::now();
-  }
-
-  if (!content_type.empty()) { req.set_header("Content-Type", content_type); }
-
-  return send_(std::move(req));
+                              ProgressHandler progress) {
+  return send_with_content_provider_and_receiver(
+      "PUT", path, headers, body.data(), body.size(), nullptr, nullptr,
+      content_type, std::move(content_receiver), std::move(progress));
 }
 
 inline Result ClientImpl::Patch(const std::string &path) {
@@ -19131,21 +19487,21 @@ inline Result ClientImpl::Patch(const std::string &path) {
 }
 
 inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return Patch(path, headers, nullptr, 0, std::string(), progress);
 }
 
 inline Result ClientImpl::Patch(const std::string &path, const char *body,
                                 size_t content_length,
                                 const std::string &content_type,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return Patch(path, Headers(), body, content_length, content_type, progress);
 }
 
 inline Result ClientImpl::Patch(const std::string &path,
                                 const std::string &body,
                                 const std::string &content_type,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return Patch(path, Headers(), body, content_type, progress);
 }
 
@@ -19156,7 +19512,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Params &params) {
 inline Result ClientImpl::Patch(const std::string &path, size_t content_length,
                                 ContentProvider content_provider,
                                 const std::string &content_type,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return Patch(path, Headers(), content_length, std::move(content_provider),
                content_type, progress);
 }
@@ -19165,7 +19521,7 @@ inline Result ClientImpl::Patch(const std::string &path, size_t content_length,
                                 ContentProvider content_provider,
                                 const std::string &content_type,
                                 ContentReceiver content_receiver,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return Patch(path, Headers(), content_length, std::move(content_provider),
                content_type, std::move(content_receiver), progress);
 }
@@ -19173,7 +19529,7 @@ inline Result ClientImpl::Patch(const std::string &path, size_t content_length,
 inline Result ClientImpl::Patch(const std::string &path,
                                 ContentProviderWithoutLength content_provider,
                                 const std::string &content_type,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return Patch(path, Headers(), std::move(content_provider), content_type,
                progress);
 }
@@ -19182,7 +19538,7 @@ inline Result ClientImpl::Patch(const std::string &path,
                                 ContentProviderWithoutLength content_provider,
                                 const std::string &content_type,
                                 ContentReceiver content_receiver,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return Patch(path, Headers(), std::move(content_provider), content_type,
                std::move(content_receiver), progress);
 }
@@ -19195,13 +19551,13 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
 
 inline Result ClientImpl::Patch(const std::string &path,
                                 const UploadFormDataItems &items,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return Patch(path, Headers(), items, progress);
 }
 
 inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 const UploadFormDataItems &items,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   const auto &boundary = detail::make_multipart_data_boundary();
   const auto &content_type =
       detail::serialize_multipart_formdata_get_content_type(boundary);
@@ -19214,7 +19570,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 const UploadFormDataItems &items,
                                 const std::string &boundary,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   if (!detail::is_multipart_boundary_chars_valid(boundary)) {
     return Result{nullptr, Error::UnsupportedMultipartBoundaryChars};
   }
@@ -19230,7 +19586,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 const char *body, size_t content_length,
                                 const std::string &content_type,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PATCH", path, headers, body, content_length, nullptr, nullptr,
       content_type, nullptr, progress);
@@ -19239,7 +19595,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 const std::string &body,
                                 const std::string &content_type,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PATCH", path, headers, body.data(), body.size(), nullptr, nullptr,
       content_type, nullptr, progress);
@@ -19249,7 +19605,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 size_t content_length,
                                 ContentProvider content_provider,
                                 const std::string &content_type,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PATCH", path, headers, nullptr, content_length,
       std::move(content_provider), nullptr, content_type, nullptr, progress);
@@ -19260,7 +19616,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 ContentProvider content_provider,
                                 const std::string &content_type,
                                 ContentReceiver content_receiver,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PATCH", path, headers, nullptr, content_length,
       std::move(content_provider), nullptr, content_type,
@@ -19270,7 +19626,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 ContentProviderWithoutLength content_provider,
                                 const std::string &content_type,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PATCH", path, headers, nullptr, 0, nullptr, std::move(content_provider),
       content_type, nullptr, progress);
@@ -19280,7 +19636,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 ContentProviderWithoutLength content_provider,
                                 const std::string &content_type,
                                 ContentReceiver content_receiver,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   return send_with_content_provider_and_receiver(
       "PATCH", path, headers, nullptr, 0, nullptr, std::move(content_provider),
       content_type, std::move(content_receiver), progress);
@@ -19289,7 +19645,7 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
 inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 const UploadFormDataItems &items,
                                 const FormDataProviderItems &provider_items,
-                                UploadProgress progress) {
+                                ProgressHandler progress) {
   const auto &boundary = detail::make_multipart_data_boundary();
   const auto &content_type =
       detail::serialize_multipart_formdata_get_content_type(boundary);
@@ -19303,50 +19659,34 @@ inline Result ClientImpl::Patch(const std::string &path, const Headers &headers,
                                 const std::string &body,
                                 const std::string &content_type,
                                 ContentReceiver content_receiver,
-                                DownloadProgress progress) {
-  Request req;
-  req.method = "PATCH";
-  req.path = path;
-  req.headers = headers;
-  req.body = body;
-  req.content_receiver =
-      [content_receiver](const char *data, size_t data_length,
-                         size_t /*offset*/, size_t /*total_length*/) {
-        return content_receiver(data, data_length);
-      };
-  req.download_progress = std::move(progress);
-
-  if (max_timeout_msec_ > 0) {
-    req.start_time_ = std::chrono::steady_clock::now();
-  }
-
-  if (!content_type.empty()) { req.set_header("Content-Type", content_type); }
-
-  return send_(std::move(req));
+                                ProgressHandler progress) {
+  return send_with_content_provider_and_receiver(
+      "PATCH", path, headers, body.data(), body.size(), nullptr, nullptr,
+      content_type, std::move(content_receiver), std::move(progress));
 }
 
 inline Result ClientImpl::Delete(const std::string &path,
-                                 DownloadProgress progress) {
+                                 ProgressHandler progress) {
   return Delete(path, Headers(), std::string(), std::string(), progress);
 }
 
 inline Result ClientImpl::Delete(const std::string &path,
                                  const Headers &headers,
-                                 DownloadProgress progress) {
+                                 ProgressHandler progress) {
   return Delete(path, headers, std::string(), std::string(), progress);
 }
 
 inline Result ClientImpl::Delete(const std::string &path, const char *body,
                                  size_t content_length,
                                  const std::string &content_type,
-                                 DownloadProgress progress) {
+                                 ProgressHandler progress) {
   return Delete(path, Headers(), body, content_length, content_type, progress);
 }
 
 inline Result ClientImpl::Delete(const std::string &path,
                                  const std::string &body,
                                  const std::string &content_type,
-                                 DownloadProgress progress) {
+                                 ProgressHandler progress) {
   return Delete(path, Headers(), body.data(), body.size(), content_type,
                 progress);
 }
@@ -19355,19 +19695,19 @@ inline Result ClientImpl::Delete(const std::string &path,
                                  const Headers &headers,
                                  const std::string &body,
                                  const std::string &content_type,
-                                 DownloadProgress progress) {
+                                 ProgressHandler progress) {
   return Delete(path, headers, body.data(), body.size(), content_type,
                 progress);
 }
 
 inline Result ClientImpl::Delete(const std::string &path, const Params &params,
-                                 DownloadProgress progress) {
+                                 ProgressHandler progress) {
   return Delete(path, Headers(), params, progress);
 }
 
 inline Result ClientImpl::Delete(const std::string &path,
                                  const Headers &headers, const Params &params,
-                                 DownloadProgress progress) {
+                                 ProgressHandler progress) {
   auto query = detail::params_to_query_str(params);
   return Delete(path, headers, query, "application/x-www-form-urlencoded",
                 progress);
@@ -19377,12 +19717,12 @@ inline Result ClientImpl::Delete(const std::string &path,
                                  const Headers &headers, const char *body,
                                  size_t content_length,
                                  const std::string &content_type,
-                                 DownloadProgress progress) {
+                                 ProgressHandler progress) {
   Request req;
   req.method = "DELETE";
   req.headers = headers;
   req.path = path;
-  req.download_progress = std::move(progress);
+  req.progress_handler = std::move(progress);
   if (max_timeout_msec_ > 0) {
     req.start_time_ = std::chrono::steady_clock::now();
   }
@@ -19685,50 +20025,50 @@ inline bool Client::is_valid() const {
   return cli_ != nullptr && cli_->is_valid();
 }
 
-inline Result Client::Get(const std::string &path, DownloadProgress progress) {
+inline Result Client::Get(const std::string &path, ProgressHandler progress) {
   return cli_->Get(path, std::move(progress));
 }
 inline Result Client::Get(const std::string &path, const Headers &headers,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Get(path, headers, std::move(progress));
 }
 inline Result Client::Get(const std::string &path,
                           ContentReceiver content_receiver,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Get(path, std::move(content_receiver), std::move(progress));
 }
 inline Result Client::Get(const std::string &path, const Headers &headers,
                           ContentReceiver content_receiver,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Get(path, headers, std::move(content_receiver),
                    std::move(progress));
 }
 inline Result Client::Get(const std::string &path,
                           ResponseHandler response_handler,
                           ContentReceiver content_receiver,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Get(path, std::move(response_handler),
                    std::move(content_receiver), std::move(progress));
 }
 inline Result Client::Get(const std::string &path, const Headers &headers,
                           ResponseHandler response_handler,
                           ContentReceiver content_receiver,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Get(path, headers, std::move(response_handler),
                    std::move(content_receiver), std::move(progress));
 }
 inline Result Client::Get(const std::string &path, const Params &params,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Get(path, params, std::move(progress));
 }
 inline Result Client::Get(const std::string &path, const Params &params,
-                          const Headers &headers, DownloadProgress progress) {
+                          const Headers &headers, ProgressHandler progress) {
   return cli_->Get(path, params, headers, std::move(progress));
 }
 inline Result Client::Get(const std::string &path, const Params &params,
                           const Headers &headers,
                           ContentReceiver content_receiver,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Get(path, params, headers, std::move(content_receiver),
                    std::move(progress));
 }
@@ -19736,7 +20076,7 @@ inline Result Client::Get(const std::string &path, const Params &params,
                           const Headers &headers,
                           ResponseHandler response_handler,
                           ContentReceiver content_receiver,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Get(path, params, headers, std::move(response_handler),
                    std::move(content_receiver), std::move(progress));
 }
@@ -19753,31 +20093,31 @@ inline Result Client::Post(const std::string &path, const Headers &headers) {
 inline Result Client::Post(const std::string &path, const char *body,
                            size_t content_length,
                            const std::string &content_type,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, body, content_length, content_type, progress);
 }
 inline Result Client::Post(const std::string &path, const Headers &headers,
                            const char *body, size_t content_length,
                            const std::string &content_type,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, body, content_length, content_type,
                     progress);
 }
 inline Result Client::Post(const std::string &path, const std::string &body,
                            const std::string &content_type,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, body, content_type, progress);
 }
 inline Result Client::Post(const std::string &path, const Headers &headers,
                            const std::string &body,
                            const std::string &content_type,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, body, content_type, progress);
 }
 inline Result Client::Post(const std::string &path, size_t content_length,
                            ContentProvider content_provider,
                            const std::string &content_type,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, content_length, std::move(content_provider),
                     content_type, progress);
 }
@@ -19785,21 +20125,21 @@ inline Result Client::Post(const std::string &path, size_t content_length,
                            ContentProvider content_provider,
                            const std::string &content_type,
                            ContentReceiver content_receiver,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, content_length, std::move(content_provider),
                     content_type, std::move(content_receiver), progress);
 }
 inline Result Client::Post(const std::string &path,
                            ContentProviderWithoutLength content_provider,
                            const std::string &content_type,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, std::move(content_provider), content_type, progress);
 }
 inline Result Client::Post(const std::string &path,
                            ContentProviderWithoutLength content_provider,
                            const std::string &content_type,
                            ContentReceiver content_receiver,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, std::move(content_provider), content_type,
                     std::move(content_receiver), progress);
 }
@@ -19807,7 +20147,7 @@ inline Result Client::Post(const std::string &path, const Headers &headers,
                            size_t content_length,
                            ContentProvider content_provider,
                            const std::string &content_type,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, content_length, std::move(content_provider),
                     content_type, progress);
 }
@@ -19816,14 +20156,14 @@ inline Result Client::Post(const std::string &path, const Headers &headers,
                            ContentProvider content_provider,
                            const std::string &content_type,
                            ContentReceiver content_receiver,
-                           DownloadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, content_length, std::move(content_provider),
                     content_type, std::move(content_receiver), progress);
 }
 inline Result Client::Post(const std::string &path, const Headers &headers,
                            ContentProviderWithoutLength content_provider,
                            const std::string &content_type,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, std::move(content_provider), content_type,
                     progress);
 }
@@ -19831,7 +20171,7 @@ inline Result Client::Post(const std::string &path, const Headers &headers,
                            ContentProviderWithoutLength content_provider,
                            const std::string &content_type,
                            ContentReceiver content_receiver,
-                           DownloadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, std::move(content_provider), content_type,
                     std::move(content_receiver), progress);
 }
@@ -19844,31 +20184,31 @@ inline Result Client::Post(const std::string &path, const Headers &headers,
 }
 inline Result Client::Post(const std::string &path,
                            const UploadFormDataItems &items,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, items, progress);
 }
 inline Result Client::Post(const std::string &path, const Headers &headers,
                            const UploadFormDataItems &items,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, items, progress);
 }
 inline Result Client::Post(const std::string &path, const Headers &headers,
                            const UploadFormDataItems &items,
                            const std::string &boundary,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, items, boundary, progress);
 }
 inline Result Client::Post(const std::string &path, const Headers &headers,
                            const UploadFormDataItems &items,
                            const FormDataProviderItems &provider_items,
-                           UploadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, items, provider_items, progress);
 }
 inline Result Client::Post(const std::string &path, const Headers &headers,
                            const std::string &body,
                            const std::string &content_type,
                            ContentReceiver content_receiver,
-                           DownloadProgress progress) {
+                           ProgressHandler progress) {
   return cli_->Post(path, headers, body, content_type,
                     std::move(content_receiver), progress);
 }
@@ -19880,30 +20220,30 @@ inline Result Client::Put(const std::string &path, const Headers &headers) {
 inline Result Client::Put(const std::string &path, const char *body,
                           size_t content_length,
                           const std::string &content_type,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, body, content_length, content_type, progress);
 }
 inline Result Client::Put(const std::string &path, const Headers &headers,
                           const char *body, size_t content_length,
                           const std::string &content_type,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, body, content_length, content_type, progress);
 }
 inline Result Client::Put(const std::string &path, const std::string &body,
                           const std::string &content_type,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, body, content_type, progress);
 }
 inline Result Client::Put(const std::string &path, const Headers &headers,
                           const std::string &body,
                           const std::string &content_type,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, body, content_type, progress);
 }
 inline Result Client::Put(const std::string &path, size_t content_length,
                           ContentProvider content_provider,
                           const std::string &content_type,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, content_length, std::move(content_provider),
                    content_type, progress);
 }
@@ -19911,21 +20251,21 @@ inline Result Client::Put(const std::string &path, size_t content_length,
                           ContentProvider content_provider,
                           const std::string &content_type,
                           ContentReceiver content_receiver,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, content_length, std::move(content_provider),
                    content_type, std::move(content_receiver), progress);
 }
 inline Result Client::Put(const std::string &path,
                           ContentProviderWithoutLength content_provider,
                           const std::string &content_type,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, std::move(content_provider), content_type, progress);
 }
 inline Result Client::Put(const std::string &path,
                           ContentProviderWithoutLength content_provider,
                           const std::string &content_type,
                           ContentReceiver content_receiver,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, std::move(content_provider), content_type,
                    std::move(content_receiver), progress);
 }
@@ -19933,7 +20273,7 @@ inline Result Client::Put(const std::string &path, const Headers &headers,
                           size_t content_length,
                           ContentProvider content_provider,
                           const std::string &content_type,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, content_length, std::move(content_provider),
                    content_type, progress);
 }
@@ -19942,14 +20282,14 @@ inline Result Client::Put(const std::string &path, const Headers &headers,
                           ContentProvider content_provider,
                           const std::string &content_type,
                           ContentReceiver content_receiver,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, content_length, std::move(content_provider),
                    content_type, std::move(content_receiver), progress);
 }
 inline Result Client::Put(const std::string &path, const Headers &headers,
                           ContentProviderWithoutLength content_provider,
                           const std::string &content_type,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, std::move(content_provider), content_type,
                    progress);
 }
@@ -19957,7 +20297,7 @@ inline Result Client::Put(const std::string &path, const Headers &headers,
                           ContentProviderWithoutLength content_provider,
                           const std::string &content_type,
                           ContentReceiver content_receiver,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, std::move(content_provider), content_type,
                    std::move(content_receiver), progress);
 }
@@ -19970,31 +20310,31 @@ inline Result Client::Put(const std::string &path, const Headers &headers,
 }
 inline Result Client::Put(const std::string &path,
                           const UploadFormDataItems &items,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, items, progress);
 }
 inline Result Client::Put(const std::string &path, const Headers &headers,
                           const UploadFormDataItems &items,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, items, progress);
 }
 inline Result Client::Put(const std::string &path, const Headers &headers,
                           const UploadFormDataItems &items,
                           const std::string &boundary,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, items, boundary, progress);
 }
 inline Result Client::Put(const std::string &path, const Headers &headers,
                           const UploadFormDataItems &items,
                           const FormDataProviderItems &provider_items,
-                          UploadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, items, provider_items, progress);
 }
 inline Result Client::Put(const std::string &path, const Headers &headers,
                           const std::string &body,
                           const std::string &content_type,
                           ContentReceiver content_receiver,
-                          DownloadProgress progress) {
+                          ProgressHandler progress) {
   return cli_->Put(path, headers, body, content_type, content_receiver,
                    progress);
 }
@@ -20008,31 +20348,31 @@ inline Result Client::Patch(const std::string &path, const Headers &headers) {
 inline Result Client::Patch(const std::string &path, const char *body,
                             size_t content_length,
                             const std::string &content_type,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, body, content_length, content_type, progress);
 }
 inline Result Client::Patch(const std::string &path, const Headers &headers,
                             const char *body, size_t content_length,
                             const std::string &content_type,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, body, content_length, content_type,
                      progress);
 }
 inline Result Client::Patch(const std::string &path, const std::string &body,
                             const std::string &content_type,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, body, content_type, progress);
 }
 inline Result Client::Patch(const std::string &path, const Headers &headers,
                             const std::string &body,
                             const std::string &content_type,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, body, content_type, progress);
 }
 inline Result Client::Patch(const std::string &path, size_t content_length,
                             ContentProvider content_provider,
                             const std::string &content_type,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, content_length, std::move(content_provider),
                      content_type, progress);
 }
@@ -20040,21 +20380,21 @@ inline Result Client::Patch(const std::string &path, size_t content_length,
                             ContentProvider content_provider,
                             const std::string &content_type,
                             ContentReceiver content_receiver,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, content_length, std::move(content_provider),
                      content_type, std::move(content_receiver), progress);
 }
 inline Result Client::Patch(const std::string &path,
                             ContentProviderWithoutLength content_provider,
                             const std::string &content_type,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, std::move(content_provider), content_type, progress);
 }
 inline Result Client::Patch(const std::string &path,
                             ContentProviderWithoutLength content_provider,
                             const std::string &content_type,
                             ContentReceiver content_receiver,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, std::move(content_provider), content_type,
                      std::move(content_receiver), progress);
 }
@@ -20062,7 +20402,7 @@ inline Result Client::Patch(const std::string &path, const Headers &headers,
                             size_t content_length,
                             ContentProvider content_provider,
                             const std::string &content_type,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, content_length, std::move(content_provider),
                      content_type, progress);
 }
@@ -20071,14 +20411,14 @@ inline Result Client::Patch(const std::string &path, const Headers &headers,
                             ContentProvider content_provider,
                             const std::string &content_type,
                             ContentReceiver content_receiver,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, content_length, std::move(content_provider),
                      content_type, std::move(content_receiver), progress);
 }
 inline Result Client::Patch(const std::string &path, const Headers &headers,
                             ContentProviderWithoutLength content_provider,
                             const std::string &content_type,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, std::move(content_provider), content_type,
                      progress);
 }
@@ -20086,7 +20426,7 @@ inline Result Client::Patch(const std::string &path, const Headers &headers,
                             ContentProviderWithoutLength content_provider,
                             const std::string &content_type,
                             ContentReceiver content_receiver,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, std::move(content_provider), content_type,
                      std::move(content_receiver), progress);
 }
@@ -20099,73 +20439,73 @@ inline Result Client::Patch(const std::string &path, const Headers &headers,
 }
 inline Result Client::Patch(const std::string &path,
                             const UploadFormDataItems &items,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, items, progress);
 }
 inline Result Client::Patch(const std::string &path, const Headers &headers,
                             const UploadFormDataItems &items,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, items, progress);
 }
 inline Result Client::Patch(const std::string &path, const Headers &headers,
                             const UploadFormDataItems &items,
                             const std::string &boundary,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, items, boundary, progress);
 }
 inline Result Client::Patch(const std::string &path, const Headers &headers,
                             const UploadFormDataItems &items,
                             const FormDataProviderItems &provider_items,
-                            UploadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, items, provider_items, progress);
 }
 inline Result Client::Patch(const std::string &path, const Headers &headers,
                             const std::string &body,
                             const std::string &content_type,
                             ContentReceiver content_receiver,
-                            DownloadProgress progress) {
+                            ProgressHandler progress) {
   return cli_->Patch(path, headers, body, content_type, content_receiver,
                      progress);
 }
 
 inline Result Client::Delete(const std::string &path,
-                             DownloadProgress progress) {
+                             ProgressHandler progress) {
   return cli_->Delete(path, progress);
 }
 inline Result Client::Delete(const std::string &path, const Headers &headers,
-                             DownloadProgress progress) {
+                             ProgressHandler progress) {
   return cli_->Delete(path, headers, progress);
 }
 inline Result Client::Delete(const std::string &path, const char *body,
                              size_t content_length,
                              const std::string &content_type,
-                             DownloadProgress progress) {
+                             ProgressHandler progress) {
   return cli_->Delete(path, body, content_length, content_type, progress);
 }
 inline Result Client::Delete(const std::string &path, const Headers &headers,
                              const char *body, size_t content_length,
                              const std::string &content_type,
-                             DownloadProgress progress) {
+                             ProgressHandler progress) {
   return cli_->Delete(path, headers, body, content_length, content_type,
                       progress);
 }
 inline Result Client::Delete(const std::string &path, const std::string &body,
                              const std::string &content_type,
-                             DownloadProgress progress) {
+                             ProgressHandler progress) {
   return cli_->Delete(path, body, content_type, progress);
 }
 inline Result Client::Delete(const std::string &path, const Headers &headers,
                              const std::string &body,
                              const std::string &content_type,
-                             DownloadProgress progress) {
+                             ProgressHandler progress) {
   return cli_->Delete(path, headers, body, content_type, progress);
 }
 inline Result Client::Delete(const std::string &path, const Params &params,
-                             DownloadProgress progress) {
+                             ProgressHandler progress) {
   return cli_->Delete(path, params, progress);
 }
 inline Result Client::Delete(const std::string &path, const Headers &headers,
-                             const Params &params, DownloadProgress progress) {
+                             const Params &params, ProgressHandler progress) {
   return cli_->Delete(path, headers, params, progress);
 }
 
@@ -20498,8 +20838,7 @@ inline tls::session_t SSLServer::start_session(socket_t sock) {
 inline bool SSLServer::process_and_close_socket(socket_t sock) {
   auto session = start_session(sock);
   if (!session) {
-    detail::shutdown_socket(sock);
-    detail::close_socket(sock);
+    close_unopened(sock);
     return false;
   }
 
@@ -21023,6 +21362,11 @@ inline PeerCert get_peer_cert_from_session(const_session_t session) {
   return PeerCert(get_peer_cert(session));
 }
 
+inline bool is_peer_closed(session_t session, socket_t sock) {
+  TlsError err;
+  return is_peer_closed(session, sock, err);
+}
+
 namespace impl {
 
 // set_verify_callback() can replace a callback while handshakes on other
@@ -21479,6 +21823,14 @@ inline STACK_OF(X509_NAME) *
   BIO_free(bio);
 
   return ca_list;
+}
+
+// A fixed buffer would drop the entries that do not fit
+inline std::string x509_name_to_string(const X509_NAME *name) {
+  auto str = X509_NAME_oneline(name, nullptr, 0);
+  if (!str) { return std::string(); }
+  auto se = detail::scope_exit([&] { OPENSSL_free(str); });
+  return std::string(str);
 }
 
 inline void free_verify_callback(void * /*parent*/, void *ptr,
@@ -22002,7 +22354,9 @@ inline void shutdown(session_t session, bool graceful) {
   }
 }
 
-inline bool is_peer_closed(session_t session, socket_t sock) {
+inline bool is_peer_closed(session_t session, socket_t sock, TlsError &err) {
+  err = TlsError();
+  err.code = ErrorCode::Success;
   if (!session) return true;
 
   // Temporarily set socket to non-blocking to avoid blocking on SSL_peek
@@ -22011,11 +22365,18 @@ inline bool is_peer_closed(session_t session, socket_t sock) {
 
   auto ssl = static_cast<SSL *>(session);
   char buf;
+  // A stale entry in the error queue would make a would-block look Fatal
+  ERR_clear_error();
   auto ret = SSL_peek(ssl, &buf, 1);
   if (ret > 0) return false;
 
-  auto err = SSL_get_error(ssl, ret);
-  return err == SSL_ERROR_ZERO_RETURN;
+  auto ssl_err = SSL_get_error(ssl, ret);
+  if (ssl_err == SSL_ERROR_SSL) {
+    err.code = ErrorCode::Fatal;
+    err.backend_code = ERR_get_error();
+    return true;
+  }
+  return ssl_err == SSL_ERROR_ZERO_RETURN;
 }
 
 inline cert_t get_peer_cert(const_session_t session) {
@@ -22097,9 +22458,7 @@ inline std::string get_cert_issuer_name(cert_t cert) {
   auto issuer_name = X509_get_issuer_name(x509);
   if (!issuer_name) return "";
 
-  char buf[256];
-  X509_NAME_oneline(issuer_name, buf, sizeof(buf));
-  return std::string(buf);
+  return impl::x509_name_to_string(issuer_name);
 }
 
 inline bool get_cert_sans(cert_t cert, std::vector<SanEntry> &sans) {
@@ -22335,11 +22694,7 @@ inline std::vector<std::string> get_ca_names(ctx_t ctx) {
       auto x509 = X509_OBJECT_get0_X509(obj);
       if (x509) {
         auto subject = X509_get_subject_name(x509);
-        if (subject) {
-          char buf[512];
-          X509_NAME_oneline(subject, buf, sizeof(buf));
-          names.push_back(buf);
-        }
+        if (subject) { names.push_back(impl::x509_name_to_string(subject)); }
       }
     }
   }
@@ -22520,6 +22875,10 @@ struct MbedTlsSession {
 
   bool is_server = false;
 
+  // Set once a read or write fails with a Fatal error. Mbed TLS forbids using
+  // the context after that, so shutdown() sends no close_notify.
+  bool failed = false;
+
   MbedTlsSession() { mbedtls_ssl_init(&ssl); }
 
   ~MbedTlsSession() { mbedtls_ssl_free(&ssl); }
@@ -22581,6 +22940,15 @@ inline void fill_mbedtls_tls_error(TlsError &err, mbedtls_ssl_context &ssl,
   err.backend_code = err.code == ErrorCode::HostnameMismatch
                          ? static_cast<uint64_t>(verify_flags)
                          : static_cast<uint64_t>(-ret);
+}
+
+// Populates a TlsError from a failed read or write
+inline void fill_mbedtls_io_error(TlsError &err, MbedTlsSession &session,
+                                  int ret) {
+  err.code = map_mbedtls_error(ret, err.sys_errno, 0);
+  err.backend_code = static_cast<uint64_t>(-ret);
+  mbedtls_last_error() = ret;
+  if (err.code == ErrorCode::Fatal) { session.failed = true; }
 }
 
 // A TLS 1.3 NewSessionTicket (signaled by default on Mbed TLS 4.x) is a
@@ -23306,9 +23674,7 @@ inline ssize_t read(session_t session, void *buf, size_t len, TlsError &err) {
   // 0 means EOF without close_notify, which is an error as on OpenSSL
   if (ret == 0) { ret = MBEDTLS_ERR_SSL_CONN_EOF; }
 
-  err.code = impl::map_mbedtls_error(ret, err.sys_errno, 0);
-  err.backend_code = static_cast<uint64_t>(-ret);
-  impl::mbedtls_last_error() = ret;
+  impl::fill_mbedtls_io_error(err, *msession, ret);
   // mbedTLS signals a clean close_notify via a negative error code rather
   // than 0; surface it as a clean EOF the way OpenSSL/wolfSSL do.
   if (err.code == ErrorCode::PeerClosed) { return 0; }
@@ -23339,9 +23705,7 @@ inline ssize_t write(session_t session, const void *buf, size_t len,
     return 0;
   }
 
-  err.code = impl::map_mbedtls_error(ret, err.sys_errno, 0);
-  err.backend_code = static_cast<uint64_t>(-ret);
-  impl::mbedtls_last_error() = ret;
+  impl::fill_mbedtls_io_error(err, *msession, ret);
   return -1;
 }
 
@@ -23357,7 +23721,7 @@ inline void shutdown(session_t session, bool graceful) {
   if (!session) { return; }
   auto msession = static_cast<impl::MbedTlsSession *>(session);
 
-  if (graceful) {
+  if (graceful && !msession->failed) {
     // Try to send close_notify, but don't block forever
     int ret;
     int attempts = 0;
@@ -23372,7 +23736,9 @@ inline void shutdown(session_t session, bool graceful) {
   }
 }
 
-inline bool is_peer_closed(session_t session, socket_t sock) {
+inline bool is_peer_closed(session_t session, socket_t sock, TlsError &err) {
+  err = TlsError();
+  err.code = ErrorCode::Success;
   if (!session || sock == INVALID_SOCKET) { return true; }
   auto msession = static_cast<impl::MbedTlsSession *>(session);
 
@@ -23405,6 +23771,12 @@ inline bool is_peer_closed(session_t session, socket_t sock) {
   }
   if (ret == MBEDTLS_ERR_SSL_WANT_READ) { return false; }
 
+  TlsError probe_err;
+  impl::fill_mbedtls_io_error(probe_err, *msession, ret);
+  if (probe_err.code == ErrorCode::Fatal) {
+    err = probe_err;
+    return true;
+  }
   // If we get a peer close notify or a connection reset, the peer is closed
   return ret == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY ||
          ret == MBEDTLS_ERR_NET_CONN_RESET || ret == 0;
@@ -24060,6 +24432,26 @@ inline void set_wolfssl_password_cb(WOLFSSL_CTX *ctx, const char *password) {
       });
 }
 
+inline std::string asn1_string_to_string(WOLFSSL_ASN1_STRING *str) {
+  auto data = wolfSSL_ASN1_STRING_data(str);
+  auto len = wolfSSL_ASN1_STRING_length(str);
+  if (!data || len <= 0) { return std::string(); }
+  return std::string(reinterpret_cast<const char *>(data),
+                     static_cast<size_t>(len));
+}
+
+// With FP_ECC and HAVE_THREAD_LS, wolfSSL caches curve points per thread, and
+// each thread has to free its cache before it ends (without HAVE_THREAD_LS the
+// threads share one cache). Called wherever wolfSSL may fill the cache.
+inline void free_ecc_cache_at_thread_exit() {
+#if defined(FP_ECC) && defined(HAVE_THREAD_LS)
+  struct CacheReleaser {
+    ~CacheReleaser() { wc_ecc_fp_free(); }
+  };
+  static thread_local CacheReleaser releaser;
+#endif
+}
+
 } // namespace impl
 
 inline ctx_t create_client_context() {
@@ -24222,6 +24614,7 @@ inline bool set_client_cert_pem(ctx_t ctx, const char *cert, const char *key,
                                 const char *password) {
   if (!ctx || !cert || !key) { return false; }
   auto wctx = static_cast<impl::WolfSSLContext *>(ctx);
+  impl::free_ecc_cache_at_thread_exit();
 
   // Load certificate
   int ret = wolfSSL_CTX_use_certificate_buffer(
@@ -24254,6 +24647,7 @@ inline bool set_client_cert_file(ctx_t ctx, const char *cert_path,
                                  const char *key_path, const char *password) {
   if (!ctx || !cert_path || !key_path) { return false; }
   auto wctx = static_cast<impl::WolfSSLContext *>(ctx);
+  impl::free_ecc_cache_at_thread_exit();
 
   // Load certificate file
   int ret =
@@ -24347,6 +24741,7 @@ inline TlsError connect(session_t session) {
   }
 
   auto wsession = static_cast<impl::WolfSSLSession *>(session);
+  impl::free_ecc_cache_at_thread_exit();
   int ret = wolfSSL_connect(wsession->ssl);
 
   if (ret == SSL_SUCCESS) {
@@ -24369,6 +24764,7 @@ inline TlsError accept(session_t session) {
   }
 
   auto wsession = static_cast<impl::WolfSSLSession *>(session);
+  impl::free_ecc_cache_at_thread_exit();
   int ret = wolfSSL_accept(wsession->ssl);
 
   if (ret == SSL_SUCCESS) {
@@ -24396,6 +24792,7 @@ inline bool connect_nonblocking(session_t session, socket_t sock,
   }
 
   auto wsession = static_cast<impl::WolfSSLSession *>(session);
+  impl::free_ecc_cache_at_thread_exit();
 
   // Set socket to non-blocking mode
   detail::set_nonblocking(sock, true);
@@ -24440,6 +24837,7 @@ inline bool accept_nonblocking(session_t session, socket_t sock,
   }
 
   auto wsession = static_cast<impl::WolfSSLSession *>(session);
+  impl::free_ecc_cache_at_thread_exit();
 
   // Set socket to non-blocking mode
   detail::set_nonblocking(sock, true);
@@ -24563,7 +24961,9 @@ inline void shutdown(session_t session, bool graceful) {
   }
 }
 
-inline bool is_peer_closed(session_t session, socket_t sock) {
+inline bool is_peer_closed(session_t session, socket_t sock, TlsError &err) {
+  err = TlsError();
+  err.code = ErrorCode::Success;
   if (!session || sock == INVALID_SOCKET) { return true; }
   auto wsession = static_cast<impl::WolfSSLSession *>(session);
 
@@ -24585,8 +24985,20 @@ inline bool is_peer_closed(session_t session, socket_t sock) {
   int ssl_error = wolfSSL_get_error(wsession->ssl, ret);
   if (ssl_error == SSL_ERROR_WANT_READ) { return false; }
 
-  return ssl_error == SSL_ERROR_ZERO_RETURN || ssl_error == SSL_ERROR_SYSCALL ||
-         ret == 0;
+  if (ssl_error == SSL_ERROR_ZERO_RETURN || ssl_error == SSL_ERROR_SYSCALL ||
+      ret == 0) {
+    return true;
+  }
+
+  auto sys_errno = 0;
+  if (impl::map_wolfssl_error(wsession->ssl, ssl_error, sys_errno) ==
+      ErrorCode::Fatal) {
+    err.code = ErrorCode::Fatal;
+    err.backend_code = static_cast<uint64_t>(ssl_error);
+    impl::wolfssl_last_error() = err.backend_code;
+    return true;
+  }
+  return false;
 }
 
 inline cert_t get_peer_cert(const_session_t session) {
@@ -24634,42 +25046,28 @@ inline bool verify_hostname(cert_t cert, const char *hostname) {
   auto *san_names = static_cast<WOLF_STACK_OF(WOLFSSL_GENERAL_NAME) *>(
       wolfSSL_X509_get_ext_d2i(x509, NID_subject_alt_name, nullptr, nullptr));
 
-  if (san_names) {
-    int san_count = wolfSSL_sk_num(san_names);
-    for (int i = 0; i < san_count; i++) {
-      auto *names =
-          static_cast<WOLFSSL_GENERAL_NAME *>(wolfSSL_sk_value(san_names, i));
-      if (!names) continue;
+  auto matched = false;
+  auto san_count = san_names ? wolfSSL_sk_num(san_names) : 0;
+  for (int i = 0; i < san_count && !matched; i++) {
+    auto *names =
+        static_cast<WOLFSSL_GENERAL_NAME *>(wolfSSL_sk_value(san_names, i));
+    if (!names) continue;
 
-      if (!is_ip && names->type == WOLFSSL_GEN_DNS) {
-        // DNS name
-        unsigned char *dns_name = nullptr;
-        int dns_len = wolfSSL_ASN1_STRING_to_UTF8(&dns_name, names->d.dNSName);
-        if (dns_name && dns_len > 0) {
-          std::string san_name(reinterpret_cast<char *>(dns_name),
-                               static_cast<size_t>(dns_len));
-          XFREE(dns_name, nullptr, DYNAMIC_TYPE_OPENSSL);
-          if (detail::match_hostname(san_name, host_str)) {
-            wolfSSL_sk_free(san_names);
-            return true;
-          }
-        }
-      } else if (is_ip && names->type == WOLFSSL_GEN_IPADD) {
-        // IP address: only an iPAddress SAN of the same family (4 bytes for
-        // IPv4, 16 bytes for IPv6) may authenticate the host.
-        unsigned char *ip_data = wolfSSL_ASN1_STRING_data(names->d.iPAddress);
-        auto san_ip_len = wolfSSL_ASN1_STRING_length(names->d.iPAddress);
-        if (ip_data && san_ip_len == static_cast<int>(ip_len) &&
-            memcmp(ip_data, ip_bytes, ip_len) == 0) {
-          wolfSSL_sk_free(san_names);
-          return true;
-        }
-      }
+    if (!is_ip && names->type == WOLFSSL_GEN_DNS) {
+      auto san_name = impl::asn1_string_to_string(names->d.dNSName);
+      matched = !san_name.empty() && detail::match_hostname(san_name, host_str);
+    } else if (is_ip && names->type == WOLFSSL_GEN_IPADD) {
+      // IP address: only an iPAddress SAN of the same family (4 bytes for
+      // IPv4, 16 bytes for IPv6) may authenticate the host.
+      auto ip_data = wolfSSL_ASN1_STRING_data(names->d.iPAddress);
+      auto san_ip_len = wolfSSL_ASN1_STRING_length(names->d.iPAddress);
+      matched = ip_data && san_ip_len == static_cast<int>(ip_len) &&
+                memcmp(ip_data, ip_bytes, ip_len) == 0;
     }
-    wolfSSL_sk_free(san_names);
   }
+  wolfSSL_GENERAL_NAMES_free(san_names);
 
-  return false;
+  return matched;
 }
 
 inline uint64_t hostname_mismatch_code() {
@@ -24730,17 +25128,10 @@ inline bool get_cert_sans(cert_t cert, std::vector<SanEntry> &sans) {
 
     SanEntry entry;
     switch (name->type) {
-    case WOLFSSL_GEN_DNS: {
+    case WOLFSSL_GEN_DNS:
       entry.type = SanType::DNS;
-      unsigned char *dns_name = nullptr;
-      int dns_len = wolfSSL_ASN1_STRING_to_UTF8(&dns_name, name->d.dNSName);
-      if (dns_name && dns_len > 0) {
-        entry.value = std::string(reinterpret_cast<char *>(dns_name),
-                                  static_cast<size_t>(dns_len));
-        XFREE(dns_name, nullptr, DYNAMIC_TYPE_OPENSSL);
-      }
+      entry.value = impl::asn1_string_to_string(name->d.dNSName);
       break;
-    }
     case WOLFSSL_GEN_IPADD: {
       entry.type = SanType::IP;
       unsigned char *ip_data = wolfSSL_ASN1_STRING_data(name->d.iPAddress);
@@ -24765,35 +25156,19 @@ inline bool get_cert_sans(cert_t cert, std::vector<SanEntry> &sans) {
     }
     case WOLFSSL_GEN_EMAIL:
       entry.type = SanType::EMAIL;
-      {
-        unsigned char *email = nullptr;
-        int email_len = wolfSSL_ASN1_STRING_to_UTF8(&email, name->d.rfc822Name);
-        if (email && email_len > 0) {
-          entry.value = std::string(reinterpret_cast<char *>(email),
-                                    static_cast<size_t>(email_len));
-          XFREE(email, nullptr, DYNAMIC_TYPE_OPENSSL);
-        }
-      }
+      entry.value = impl::asn1_string_to_string(name->d.rfc822Name);
       break;
     case WOLFSSL_GEN_URI:
       entry.type = SanType::URI;
-      {
-        unsigned char *uri = nullptr;
-        int uri_len = wolfSSL_ASN1_STRING_to_UTF8(
-            &uri, name->d.uniformResourceIdentifier);
-        if (uri && uri_len > 0) {
-          entry.value = std::string(reinterpret_cast<char *>(uri),
-                                    static_cast<size_t>(uri_len));
-          XFREE(uri, nullptr, DYNAMIC_TYPE_OPENSSL);
-        }
-      }
+      entry.value =
+          impl::asn1_string_to_string(name->d.uniformResourceIdentifier);
       break;
     default: entry.type = SanType::OTHER; break;
     }
 
     if (!entry.value.empty()) { sans.push_back(std::move(entry)); }
   }
-  wolfSSL_sk_free(san_names);
+  wolfSSL_GENERAL_NAMES_free(san_names);
   return true;
 }
 

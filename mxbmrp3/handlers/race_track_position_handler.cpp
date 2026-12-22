@@ -7,15 +7,22 @@
 #include "../core/plugin_constants.h"
 #include "../core/hud_manager.h"
 #include "../core/spotter_manager.h"
+#include "../core/travel_heading.h"
 
 void Handlers::handleRaceTrackPosition(int iNumVehicles, Unified::TrackPositionData* pasRaceTrackPosition) {
     // Defensive null check and bounds validation
     if (!pasRaceTrackPosition || iNumVehicles <= 0) return;
 
+    PluginData& pluginData = PluginData::getInstance();
+
+    // The display rider's direction of travel, BEFORE anything below reads it:
+    // the Map's rotation, the Radar and the spotter's left/right all turn by it.
+    DisplayHeading::getInstance().update(iNumVehicles, pasRaceTrackPosition,
+                                         pluginData.getDisplayRaceNum());
+
     // Forward rider positions to map HUD (fast path - no processing)
     HudManager::getInstance().updateRiderPositions(iNumVehicles, pasRaceTrackPosition);
 
-    PluginData& pluginData = PluginData::getInstance();
     int sessionTime = pluginData.getSessionTime();
 
     // Track which riders are in this batch (for stale gap detection)

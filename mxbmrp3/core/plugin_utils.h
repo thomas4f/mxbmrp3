@@ -75,8 +75,12 @@ public:
     static void formatLapTime(int lapTimeMs, char* buffer, size_t bufferSize);
 
     // Format time difference/gap as "+/-M:SS.mmm" (or "+/-MM:SS.mmm" for >= 10 minutes)
-    // Compact mode (global setting): drops leading "0:" and uses tenths → "+/-SS.s" or "+/-M:SS.s"
-    static void formatTimeDiff(char* buffer, size_t bufferSize, int diffMs);
+    // Compact mode (global setting): drops leading "0:" for gaps under 1 minute → "+/-SS.mmm"
+    // tenths: the same with the last TIME_DIFF_TENTHS_HIDDEN digits left off (cut, not
+    // rounded, so it is the start of the thousandths form): a live gap, which would
+    // flicker in thousandths. Drawn where those digits would end, it does not move.
+    static void formatTimeDiff(char* buffer, size_t bufferSize, int diffMs, bool tenths = false);
+    static constexpr int TIME_DIFF_TENTHS_HIDDEN = 2;
 
     // Format lap time with tenths of seconds (M:SS.s format) for pitboard display
     // Compact mode (global setting): drops leading "0:" for times under 1 minute → "SS.s"

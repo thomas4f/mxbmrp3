@@ -25,7 +25,7 @@ Hover over any setting for a tooltip explaining what it does.
 
 **Auto-save** (Settings > General) writes your changes when you leave the track. To save sooner, use the **Save** button at the bottom of the menu - it lights up whenever you have unsaved changes.
 
-The settings menu provides global settings that apply to all profiles, followed by per-element tabs for the individual HUDs and widgets. The per-element tabs list the most-used first; the rest open from the **More** row at the bottom:
+The settings menu provides global settings that apply to all profiles, followed by per-element tabs for the individual HUDs and widgets. The per-element tabs list the most-used first, in one list that scrolls (with the mouse wheel or its scrollbar):
 
 | Icon | Tab | Description |
 |:----:|-----|-------------|
@@ -47,7 +47,7 @@ The settings menu provides global settings that apply to all profiles, followed 
 
 Plus a tab for each individual [HUD](huds-widgets-decks.md#huds), one shared **Widgets** tab covering every [widget](huds-widgets-decks.md#widgets), and one shared **Decks** tab covering every [deck](huds-widgets-decks.md#decks).
 
-### Profiles
+### Session profiles
 
 Four separate profiles store complete HUD layout configurations:
 - **Practice** - Practice and warmup sessions
@@ -79,6 +79,7 @@ All of them are in `Documents\PiBoSo\[Game]\mxbmrp3\`, one folder per game.
 | File | Description |
 |------|-------------|
 | `mxbmrp3_settings.ini` | All HUD settings (positions, visibility, options) |
+| `mxbmrp3_my_layout.ini` | Your own layout, kept when you pick a layout preset (Settings > Appearance > Layouts) or Reset Everything, so **My layout** can bring it back. Written only then |
 | `mxbmrp3_tracked_riders.json` | Tracked riders with colors and icons |
 | `mxbmrp3_rumble_profiles.json` | Per-bike rumble effect profiles |
 | `mxbmrp3_stats.json` | Unified stats, personal bests, odometer data, and earned achievements |

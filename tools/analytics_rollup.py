@@ -91,8 +91,17 @@ EVENT_CRASH = "crash"
 # Crash fields lifted out of string_props. Kept in this order in the shard.
 CRASH_FIELDS = ["host", "fault", "code", "av_type", "game_build", "crash_plugin_version"]
 
+# The faulting thread's backtrace (space-separated module+0xoffset frames, the fault
+# first). Kept because the fault alone says where a crash LANDED, not who made the
+# call: a null call, or a fault inside Windows, is only attributable from the frames
+# below it (see analytics_report.py crash_category). An OPTIONAL column: a shard written
+# before it existed has none, and one whose month has no stack at all is written
+# without it, so an old month still re-writes byte-identically. Both read back as
+# "no stack recorded". Not part of SCHEMA for that reason - nothing has to be rebuilt.
+OPTIONAL_CRASH_FIELDS = ["stack"]
+
 _MONTH_COLS = (["event", "hour", "install", "game", "version", "cov", "secs"]
-               + CRASH_FIELDS + ["seq", "n"])
+               + CRASH_FIELDS + OPTIONAL_CRASH_FIELDS + ["seq", "n"])
 
 # Columns that IDENTIFY a digest row. `seq` and `n` describe it instead: seq orders an
 # install's rows inside one hour, n counts the repeats the row stands for.
@@ -163,7 +172,7 @@ def _month_rows(df):
         (n.get("duration_seconds") if e == EVENT_SESSION else None)
         for e, n in zip(keep["event"], keep["_n"])
     ]
-    for field in CRASH_FIELDS:
+    for field in CRASH_FIELDS + OPTIONAL_CRASH_FIELDS:
         keep[field] = [
             (s.get(field) if e == EVENT_CRASH else None)
             for e, s in zip(keep["event"], keep["_s"])
@@ -236,6 +245,8 @@ def write(rollup_dir, df, snap):
         months["_m"] = months["hour"].str.slice(0, 7)
         for month, sub in months.groupby("_m"):
             sub = sub.drop(columns=["_m"])
+            sub = sub.drop(columns=[f for f in OPTIONAL_CRASH_FIELDS
+                                    if not sub[f].fillna("").astype(str).ne("").any()])
             _write_gz(os.path.join(rollup_dir, month + ".csv.gz"),
                       sub.to_csv(index=False))
             counts[month] = {"rows": int(len(sub)), "events": int(sub["n"].sum())}
@@ -300,9 +311,11 @@ def _expand(months):
     secs = pd.to_numeric(df["secs"], errors="coerce")
     df["_n"] = [{"duration_seconds": float(v)} if e == EVENT_SESSION and pd.notna(v) else {}
                 for e, v in zip(df["event"], secs)]
-    crash_cols = [df[f].fillna("").tolist() for f in CRASH_FIELDS]
+    fields = CRASH_FIELDS + OPTIONAL_CRASH_FIELDS
+    crash_cols = [df[f].fillna("").tolist() if f in df.columns else [""] * len(df)
+                  for f in fields]
     df["_s"] = [
-        ({f: vals[i] for f, vals in zip(CRASH_FIELDS, crash_cols) if vals[i] != ""}
+        ({f: vals[i] for f, vals in zip(fields, crash_cols) if vals[i] != ""}
          if e == EVENT_CRASH else {})
         for i, e in enumerate(df["event"])
     ]

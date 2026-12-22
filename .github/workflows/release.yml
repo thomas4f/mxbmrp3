@@ -406,15 +406,18 @@ jobs:
           Write-Host "Symbols archived:"
           $syms | ForEach-Object { Write-Host ("  {0,-24} {1,6:N1} MB" -f $_.Name, ($_.Length/1MB)) }
 
-      # CycloneDX SBOM of the third-party code inside the DLL, generated from
-      # mxbmrp3/vendor/vendored.json (GitHub's dep graph can't see vendored C++).
-      # Shipped libs are scope=required, test-only (doctest) scope=optional.
+      # CycloneDX SBOM of every third-party component the release ships, from
+      # THIRD_PARTY_LICENSES.md + mxbmrp3/vendor/vendored.json (GitHub's dep
+      # graph can't see vendored C++). --msvc-build: this build's CMake tree,
+      # which names the MSVC toolset that just compiled the DLLs, so the
+      # statically linked C/C++ runtime gets its real version (tools/gen_sbom.py).
       - name: Generate SBOM (CycloneDX)
         shell: pwsh
         run: |
           $ver = "${{ steps.ver.outputs.version }}"
           $out = "${{ steps.pkg.outputs.outdir }}"
-          python tools\gen_sbom.py --version $ver --out "$out\mxbmrp3.cdx.json"
+          python tools\gen_sbom.py --version $ver --out "$out\mxbmrp3.cdx.json" `
+            --msvc-build build\msvc
 
       # INTERNAL handoff to the `msi` and `package` jobs, not the user-facing
       # artifact — that one is published by `package`, once the MSI exists. Two
@@ -705,7 +708,7 @@ jobs:
           # Built line-by-line rather than as one triple-quoted literal: YAML
           # block scalars strip the block's own indentation, so a multi-line
           # string here reads differently in the file than Python receives it.
-          # Download buttons, the README's two without its "latest": each
+          # Download buttons, the README's Installer and ZIP as two badges, without its "latest": each
           # links this release's own file, so an older page never hands out a
           # newer build. They sit under the section's intro or tagline (the
           # text before its first `### `) and above Added/Changed/Fixed, so the
@@ -714,15 +717,20 @@ jobs:
           # show up as text there.
           dl = "https://github.com/%s/releases/download/%s/" % (
               os.environ["REPO"], os.environ["TAG"])
-          # The icons are small white SVGs inline in the badge link (the
-          # badge service has no Windows logo), the same as the README's.
+          # The Installer is the README's own pink button
+          # (assets/download-installer.svg), read at the commit being released:
+          # the tag may not exist yet while the release is a draft. The ZIP is
+          # a grey badge-service button; its box icon is a small white SVG
+          # inline in the link. (A private rehearsal's draft can't load the
+          # image: raw files of a private repo need a sign-in.)
+          installer = "https://raw.githubusercontent.com/%s/%s/assets/download-installer.svg" % (
+              os.environ["REPO"], os.environ["SHA"])
           badge = "https://img.shields.io/badge/-Download_%s-%s?style=for-the-badge&logo=data:image/svg%%2Bxml;base64,%s"
-          icon_window = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0zIDNoOC41djguNUgzek0xMi41IDNIMjF2OC41aC04LjV6TTMgMTIuNWg4LjVWMjFIM3pNMTIuNSAxMi41SDIxVjIxaC04LjV6Ii8%2BPC9zdmc%2B"
           icon_box = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik01IDNoMTRsMiA0djE0SDNWN3ptMS4yIDItMSAyaDEzLjZsLTEtMnpNNSA5djEwaDE0Vjl6bTQgMmg2djJIOXoiLz48L3N2Zz4%3D"
-          buttons = " ".join("[![Download %s](%s)](%s%s)" % (alt, badge % (label, colour, icon), dl, name)
-              for alt, label, colour, icon, name in [
-                  ("Installer", "Installer", "0078D4", icon_window, "mxbmrp3-Setup.msi"),
-                  ("ZIP Archive", "ZIP_Archive", "6c757d", icon_box, "mxbmrp3.zip"),
+          buttons = " ".join("[![Download %s](%s)](%s%s)" % (alt, image, dl, name)
+              for alt, image, name in [
+                  ("Installer", installer, "mxbmrp3-Setup.msi"),
+                  ("ZIP Archive", badge % ("ZIP_Archive", "6c757d", icon_box), "mxbmrp3.zip"),
               ])
           parts = re.split(r"^(?=### )", notes, maxsplit=1, flags=re.M)
           head, rest = ("", notes)
@@ -813,7 +821,7 @@ jobs:
 
       - name: Create draft GitHub Release
         if: inputs.release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3  # v3.1.0
         with:
           name: MXBMRP3 ${{ needs.build-release.outputs.tag }}
           tag_name: ${{ needs.build-release.outputs.tag }}

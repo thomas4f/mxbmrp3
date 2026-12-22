@@ -40,6 +40,9 @@
 // same trap. The test build never fetches (update_checker.cpp), so a started
 // check fails at once: IDLE means "never started".
 //
+// The last cases pin the cleanup an update leaves for the next start
+// (DataPack::housekeeping) through the Windows file calls; see their block.
+//
 // Self-contained doctest; see run_tests.sh.
 // ============================================================================
 #include "doctest.h"
@@ -47,6 +50,8 @@
 #include "plugin_host.h"
 #include "ini.h"        // readFile / writeFile (binary)
 #include "zipwrite.h"   // build a stored ZIP in memory
+#include <cstdint>
+#include <cstdio>
 #include <thread>
 #include <string>
 
@@ -69,12 +74,12 @@ HANDLE lockExclusive(const std::string& winPath) {
                        OPEN_EXISTING, 0, nullptr);
 }
 
-// A two-file release: the plugin .dlo (goes to root) + one data file (goes under
-// mxbmrp3_data/). "NEWDLO-v2" is the marker we assert got installed.
+// A two-file release: the plugin .dlo and the data pack, both beside each
+// other. "NEWDLO-v2" is the marker we assert got installed.
 std::string releaseZip() {
     return zipw::build({
-        { DLO,              "NEWDLO-v2" },
-        { "assets/data.bin", "DATA123" },
+        { DLO,                "NEWDLO-v2" },
+        { "mxbmrp3_data.pkz", "NEW-PACK" },
     });
 }
 
@@ -102,7 +107,7 @@ TEST_CASE("updater: install survives a locked/in-use target with rollback + retr
         INFO("err: " << err);
         CHECK(r == 1);
         CHECK(ini::readFile(join(dir, DLO)) == "NEWDLO-v2");                 // new .dlo installed
-        CHECK(ini::readFile(dir + "mxbmrp3_data\\assets\\data.bin") == "DATA123");
+        CHECK(ini::readFile(dir + "mxbmrp3_data.pkz") == "NEW-PACK");
     }
 
     // --- B: locked for the whole attempt — abort, original intact ------------
@@ -119,7 +124,7 @@ TEST_CASE("updater: install survives a locked/in-use target with rollback + retr
 
         CHECK(r == 0);                                                       // install aborted
         CHECK(ini::readFile(join(dir, DLO)) == "ORIG-DLO");                  // original untouched
-        CHECK_FALSE(exists(dir + "mxbmrp3_data\\assets\\data.bin"));         // nothing half-extracted
+        CHECK_FALSE(exists(dir + "mxbmrp3_data.pkz"));                       // nothing half-extracted
     }
 
     // --- C: transient lock released mid-attempt — retry succeeds -------------
@@ -148,10 +153,13 @@ TEST_CASE("updater: install survives a locked/in-use target with rollback + retr
 // LICENSE, THIRD_PARTY_LICENSES.md and README.txt for manual installs. The
 // licence notices travel INSIDE the pack (tools/datapack/pack.py), beside the
 // fonts and art they cover, so an update installs the pack beside the DLO and
-// unpacks none of the loose docs. The old pack and the old loose data folder go
-// to the backup, so a failed update can put both back. Fails if the pack lands
-// inside mxbmrp3_data\ (where the game never looks, as the 1.37 updater put it)
-// or the docs come out loose.
+// unpacks none of the loose docs, nor anything else. The old DLO and pack go to
+// the backup, so a failed update can put both back. The loose data folder stays
+// where it is: since the pack it holds only the player's files, and moving it to
+// the backup (1.37.1 to 1.38) took them out of use until the next update's
+// backup clear deleted them. Fails if the pack lands inside mxbmrp3_data\ (where
+// the game never looks, as the 1.37 updater put it), the docs come out loose, or
+// the player's file moves or changes.
 TEST_CASE("updater: an update installs the data pack beside the DLO") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
@@ -170,6 +178,7 @@ TEST_CASE("updater: an update installs the data pack beside the DLO") {
         { "LICENSE",                 "NEW-LICENSE" },
         { "THIRD_PARTY_LICENSES.md", "NEW-NOTICES" },
         { "README.txt",              "INSTALL-GUIDE" },
+        { "themes/x/theme.ini",      "NOT-INSTALLED" },
     });
     std::string err;
     const int r = host.extractAndInstall(dir.c_str(), zip, err);
@@ -179,12 +188,13 @@ TEST_CASE("updater: an update installs the data pack beside the DLO") {
     CHECK(ini::readFile(join(dir, DLO)) == "NEWDLO-v2");
     CHECK(ini::readFile(dir + "mxbmrp3_data.pkz") == "NEW-PACK");
     CHECK_FALSE(exists(dir + "mxbmrp3_data\\mxbmrp3_data.pkz"));
-    CHECK_FALSE(exists(dir + "mxbmrp3_data\\LICENSE"));
     CHECK_FALSE(exists(dir + "LICENSE"));
     CHECK_FALSE(exists(dir + "THIRD_PARTY_LICENSES.md"));
     CHECK_FALSE(exists(dir + "README.txt"));
     CHECK(ini::readFile(dir + "mxbmrp3_update_backup\\mxbmrp3_data.pkz") == "OLD-PACK");
-    CHECK(ini::readFile(dir + "mxbmrp3_update_backup\\mxbmrp3_data\\LICENSE") == "OLD-LICENSE");
+    CHECK(ini::readFile(dir + "mxbmrp3_data\\LICENSE") == "OLD-LICENSE");      // the player's, in place
+    CHECK_FALSE(exists(dir + "mxbmrp3_update_backup\\mxbmrp3_data"));
+    CHECK_FALSE(exists(dir + "mxbmrp3_data\\themes"));
     host.shutdown();
 }
 
@@ -263,14 +273,11 @@ TEST_CASE("updater: slow steps count 0 to 100 percent before OK") {
     REQUIRE(host.loaded());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\updater\\");
 
-    // Five files of different sizes, so Extract (by bytes) and Install (by file)
-    // both pass through values between 0 and 100.
+    // The two files a release installs, of different sizes, so Extract (by
+    // bytes) and Install (by file) both pass through a value between 0 and 100.
     const std::string zip = zipw::build({
-        { DLO,               std::string(4000, 'D') },
-        { "assets/a.bin",    std::string(1000, 'a') },
-        { "assets/b.bin",    std::string(2000, 'b') },
-        { "assets/c.bin",    std::string(3000, 'c') },
-        { "assets/d.bin",    std::string(500,  'd') },
+        { DLO,                std::string(4000, 'D') },
+        { "mxbmrp3_data.pkz", std::string(3000, 'p') },
     });
     const std::string root = "Z:\\tmp\\mxbmrp3-tests\\updater\\";
     enum { BACKUP = 2, EXTRACT = 3, INSTALL = 4 };  // UpdateDownloader::Step
@@ -372,4 +379,107 @@ TEST_CASE("startup update check: switched off, a launch does not check") {
     CHECK(host.updateStatus() == kIdle);
     host.shutdown();
     removeSettingsFile();
+}
+
+// ---------------------------------------------------------------------------
+// THE CLEANUP AFTER AN UPDATE (DataPack::housekeeping): the loose copies of
+// files an earlier version shipped, which would override the new pack forever.
+// test_data_pack.cpp pins the rule natively, through the std::filesystem
+// branch; the shipped build runs FindFirstFileA / DeleteFileA /
+// RemoveDirectoryA / MoveFileExA instead, which only Wine reaches. Two things
+// exist only there: a case-insensitive file system, so a Documents copy named
+// in other case still marks a file the player's; and the misplaced-pack move,
+// which works on the game folder's relative paths. A linked data folder is
+// still unpinned here: Wine 9 makes no directory links (see the backup-link case).
+namespace {
+
+const char* kPackRoot = "Z:\\tmp\\mxbmrp3-tests\\datapack\\";
+
+// CRC-32 << 32 | Adler-32, as DataPack::fingerprint and tools/datapack/pack.py
+uint64_t packFingerprint(const std::string& b) {
+    uint32_t a = 1, s = 0;
+    for (unsigned char c : b) {
+        a = (a + c) % 65521u;
+        s = (s + a) % 65521u;
+    }
+    return (static_cast<uint64_t>(zipw::crc32(b)) << 32) | ((s << 16) | a);
+}
+
+std::string historyLine(const std::string& bytes, const char* path) {
+    char line[256];
+    snprintf(line, sizeof(line), "%llu %016llx %s\n", static_cast<unsigned long long>(bytes.size()),
+             static_cast<unsigned long long>(packFingerprint(bytes)), path);
+    return line;
+}
+
+// Writes a file, making its folders (Windows path, '\' separated)
+void putFile(const std::string& path, const std::string& text) {
+    for (size_t i = 3; i < path.size(); ++i) {
+        if (path[i] == '\\') mkdirW(path.substr(0, i));
+    }
+    REQUIRE(ini::writeFile(path, text));
+}
+
+}  // namespace
+
+TEST_CASE("update cleanup: the Windows file calls remove exactly the loose files a release shipped") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    const std::string root = std::string(kPackRoot) + "sweep\\";
+    const std::string loose = root + "mxbmrp3_data\\";
+    const std::string user = root + "user";
+    const std::string pack = root + "mxbmrp3_data.pkz";
+
+    const std::string oldArt = "old shipped art";
+    const std::string lfText = "line one\nline two\n";
+    std::string history;
+    history += historyLine(oldArt, "textures/a.tga");
+    history += historyLine(oldArt, "textures/b.tga");
+    history += historyLine(oldArt, "textures/c.tga");
+    history += historyLine(lfText, "themes/x/theme.ini");
+    putFile(pack, zipw::build({ { "mxbmrp3_data/textures/a.tga", "new shipped art" },
+                                { "mxbmrp3_data/shipped_history.txt", history } }));
+    putFile(loose + "textures\\a.tga", oldArt);                // an old release's copy: goes
+    putFile(loose + "textures\\b.tga", "edited by player");    // shipped path, other bytes: stays
+    putFile(loose + "textures\\c.tga", oldArt);                // ours, but synced from Documents: stays
+    putFile(user + "\\Textures\\C.TGA", oldArt);               // ...named in other case there
+    putFile(loose + "textures\\mine.tga", oldArt);             // bytes we shipped, path we never did: stays
+    putFile(loose + "themes\\x\\theme.ini", "line one\r\nline two\r\n");   // a Windows build's CRLF copy: goes
+    putFile(loose + "install_prefs.ini", "survey=1");          // Setup's old prefs spot: goes
+
+    const int removed = host.dataPackHousekeeping(pack, loose.substr(0, loose.size() - 1), user);
+    REQUIRE_MESSAGE(removed != -1, "MXBMRP3_Test_DataPackHousekeeping not exported (test build?)");
+    CHECK(removed == 3);
+    CHECK_FALSE(exists(loose + "textures\\a.tga"));
+    CHECK(ini::readFile(loose + "textures\\b.tga") == "edited by player");
+    CHECK(exists(loose + "textures\\c.tga"));
+    CHECK(exists(loose + "textures\\mine.tga"));
+    CHECK_FALSE(exists(loose + "themes"));                     // emptied folders go too
+    CHECK_FALSE(exists(loose + "install_prefs.ini"));
+    CHECK(host.dataPackHousekeeping(pack, loose.substr(0, loose.size() - 1), user) == 0);   // nothing left to do
+
+    host.dataPackRestore();
+    host.shutdown();
+}
+
+TEST_CASE("update cleanup: a pack the old updater put inside the data folder moves up beside it") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    // The move works on the game folder's relative paths, so run it from a
+    // stand-in game folder.
+    const std::string game = std::string(kPackRoot) + "game\\";
+    putFile(game + "plugins\\mxbmrp3_data\\mxbmrp3_data.pkz", "NEW-PACK");
+    putFile(game + "plugins\\mxbmrp3_data.pkz", "OLD-PACK");
+    char cwd[MAX_PATH] = {0};
+    REQUIRE(GetCurrentDirectoryA(MAX_PATH, cwd) > 0);
+    REQUIRE(SetCurrentDirectoryA(game.c_str()));
+
+    const int r = host.dataPackHousekeeping(game + "none.pkz", game + "none", "");
+    SetCurrentDirectoryA(cwd);
+    REQUIRE_MESSAGE(r != -1, "MXBMRP3_Test_DataPackHousekeeping not exported (test build?)");
+    CHECK(ini::readFile(game + "plugins\\mxbmrp3_data.pkz") == "NEW-PACK");   // replaces the old one
+    CHECK_FALSE(exists(game + "plugins\\mxbmrp3_data\\mxbmrp3_data.pkz"));
+
+    host.dataPackRestore();
+    host.shutdown();
 }

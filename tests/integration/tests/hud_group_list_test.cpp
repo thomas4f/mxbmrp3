@@ -353,11 +353,11 @@ TEST_CASE("decks tab: a deck row's Scale sizes that deck alone") {
 
 // Each deck leans its own way (his pick, 30 Nov: a Shape per deck, Upright,
 // Lean / and Lean \, in place of one Slanted switch for the set), so decks
-// either side of the screen can lean toward its middle. Under Theme None
-// every deck stands Upright (his pick, 2 Dec), so there the Shape column is
-// greyed out, the Style card's shared Shape too: no Shape box takes a click.
+// either side of the screen can lean toward its middle. Under Theme None too
+// (plain, his pick 19 Dec; it stood every deck Upright and greyed the Shapes
+// before), so the Shapes take clicks there as in a theme.
 // Fails if a deck row's Shape moves any deck but its own, stops being saved by
-// name, or takes a click under None.
+// name, or stops taking a click under None.
 TEST_CASE("decks tab: a deck row's Shape leans that deck alone") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\decks_tab_shape\\";
     const char* const themed = "[Settings]\nversion=11\n[Display]\npanelTheme=cabinet-dark\n";
@@ -373,7 +373,7 @@ TEST_CASE("decks tab: a deck row's Shape leans that deck alone") {
             REQUIRE(r >= 0);   // hook present
             if (r == 0) break;   // past the tab's last control
             if ((id.size() > 12 && id.compare(id.size() - 12, 12, "|decks.shape") == 0) ||
-                id.find("decks.shared_shape") != std::string::npos || id.find("decks.shape_none") != std::string::npos)
+                id.find("decks.shared_shape") != std::string::npos)
                 ++shapes;
             if (id == "decks.standings|decks.shape") found = i;
             host.draw();
@@ -385,12 +385,10 @@ TEST_CASE("decks tab: a deck row's Shape leans that deck alone") {
         PluginHost host(dllPath());
         openDecksTab(host, (save + "none\\").c_str());   // Theme None, the default
         int shapes = -1;
-        CHECK(shapeControl(host, shapes) < 0);
-        CHECK(shapes == 0);
-        // ...and the Style card's, greyed too, says why on hover
+        CHECK(shapeControl(host, shapes) >= 0);
+        CHECK(shapes > 1);
         float x = 0.0f, y = 0.0f;
-        CHECK(host.settingsRegionCenter("decks.shape_none", &x, &y));
-        CHECK_FALSE(host.settingsRegionCenter("decks.shared_shape", &x, &y));
+        CHECK(host.settingsRegionCenter("decks.shared_shape", &x, &y));
         host.shutdown();
     }
     int index = -1;
@@ -402,7 +400,6 @@ TEST_CASE("decks tab: a deck row's Shape leans that deck alone") {
         index = shapeControl(host, shapes);
         CHECK(shapes > 1);
         float x = 0.0f, y = 0.0f;
-        CHECK_FALSE(host.settingsRegionCenter("decks.shape_none", &x, &y));
         CHECK(host.settingsRegionCenter("decks.shared_shape", &x, &y));
         host.shutdown();
     }
@@ -473,7 +470,9 @@ TEST_CASE("decks tab: the Style card's Shape redraws every deck that follows it"
     const int speed = width("speed_deck"), fuel = width("fuel_deck");
     REQUIRE(speed > 0);
     std::string id;
-    REQUIRE(host.perturbControl(index, /*alternate=*/false, id) == 1);   // off Lean /
+    // The entry before Lean / (Upright): the one after, Lean \, is its mirror and
+    // the same width.
+    REQUIRE(host.perturbControl(index, /*alternate=*/true, id) == 1);
     host.draw();
     CHECK(width("speed_deck") != speed);   // both redrawn that frame
     CHECK(width("fuel_deck") != fuel);
@@ -589,9 +588,12 @@ TEST_CASE("decks tab: a dropdown on a scrolled row opens at its row") {
     host.forceActiveSurface(0);
     float rx = 0.0f, ry = 0.0f;
     REQUIRE(host.settingsRegionCenter("decks.race", &rx, &ry));
-    double shapeX = -1.0;   // the row's Shape value, in the column the Carousel's box heads
+    // The row's Shape value, in the column the Carousel's left box (Auto) heads.
+    float ax = 0.0f, ay = 0.0f, aw = 0.0f;
+    REQUIRE(host.settingsDropdownSpan("decks.carousel_auto", &ax, &ay, &aw));
+    double shapeX = -1.0;
     for (const auto& r : host.hudStringRows("settings_hud")) {
-        if (std::fabs(r.y + lh * 0.5 - ry) < lh * 0.3 && std::fabs(r.x - x0) < w * 0.5 &&
+        if (std::fabs(r.y + lh * 0.5 - ry) < lh * 0.3 && std::fabs(r.x - ax) < aw * 0.5 &&
             r.text.rfind("Default", 0) == 0) shapeX = r.x;
     }
     REQUIRE(shapeX >= 0.0);
@@ -602,7 +604,7 @@ TEST_CASE("decks tab: a dropdown on a scrolled row opens at its row") {
         }
         return n;
     };
-    host.clickAt(static_cast<float>(shapeX) + w * 0.3f, ry);
+    host.clickAt(static_cast<float>(shapeX) + aw * 0.3f, ry);
     host.draw();
     REQUIRE(entries() == 3);
     constexpr int NOTCH = 120;   // WHEEL_DELTA

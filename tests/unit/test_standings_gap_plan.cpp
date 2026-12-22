@@ -616,3 +616,47 @@ TEST_CASE("player reference, not live: the gap held at the last timing point out
     r.isFinished = true;
     CHECK(planGap(t, r).value == 4200 - 5000);
 }
+
+// --- the freeze on an exact gap ---------------------------------------------
+
+// A live gap ticks between timing points; when an exact one comes in (the
+// game's gap to the leader, or the gap held at a pair's timing point from the
+// player) the row shows that one for General's Freeze, then goes live again.
+TEST_CASE("a frozen row shows the exact gap, in the official style, instead of the live one") {
+    // Leader reference: the game's own gap
+    Row r = runningRow();
+    r.frozen = true;
+    Plan p = planGap(raceTable(), r);
+    CHECK(p.kind == Kind::TimeDiff);
+    CHECK(p.value == 4200);   // not the live 3900
+    CHECK(p.style == Style::OFFICIAL);
+
+    // Player reference: the gap held at the pair's last timing point
+    Table t = raceTable();
+    t.reference = Reference::PLAYER;
+    t.playerOfficialGap = 5000;
+    r.heldValid = true;
+    r.heldGap = -812;
+    p = planGap(t, r);
+    CHECK(p.kind == Kind::TimeDiff);
+    CHECK(p.value == -812);
+    CHECK(p.style == Style::OFFICIAL);
+
+    // Thawed, live again
+    r.frozen = false;
+    p = planGap(t, r);
+    CHECK(p.value == r.liveGap);
+    CHECK(p.style == Style::LIVE);
+}
+
+TEST_CASE("the freeze changes nothing a lap apart or once finished") {
+    Row r = runningRow();
+    r.frozen = true;
+    r.gapLaps = 1;
+    CHECK(planGap(raceTable(), r).kind == Kind::LapDiff);
+    r.gapLaps = 0;
+    r.isFinished = true;
+    const Plan p = planGap(raceTable(), r);
+    CHECK(p.value == 4200);
+    CHECK(p.style == Style::OFFICIAL);
+}

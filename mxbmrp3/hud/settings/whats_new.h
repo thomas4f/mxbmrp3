@@ -93,9 +93,13 @@ int firstTabWithNews();
 // Any live marker on this tab -- drives the sidebar's "New" tag.
 bool tabHasLive(int tabId);
 
-// The same news on a tab too long-named to carry the tag (Stream Chat,
-// Achievements): the sidebar bands its ROW instead, the way a marked row in a
-// tab is banded. Cleared like a row band (hovering the tab) and like the tag
+// Whether the tab's name, as translated now, leaves room for the tag on its
+// sidebar row (SettingsHud::sidebarRowFitsTag).
+bool tabCanTag(int tabId);
+
+// The same news on a tab whose name leaves no room for the tag (none of the
+// shipped packs today; a long name in a future one): the sidebar bands its ROW instead,
+// the way a marked row in a tab is banded. Cleared like a row band (hovering the tab) and like the tag
 // (opening it) -- both go through dismissTab.
 bool tabHighlightsRow(int tabId);
 

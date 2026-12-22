@@ -99,7 +99,7 @@ enforcement. A `--self-test` flag, where a script has one, is its own gate.
 - `check_session_hook.sh` - the SessionStart hook's own behaviour across eight configurations
 - `tools/check_vendored_manifest.py` - vendored.json vs the vendored sources
 - `check_scorecard.sh` - OpenSSF Scorecard's offline checks (token permissions, hash pins, dangerous workflows, binaries) each at 10; the full score, API checks included, is published weekly from the public mirror by [`scorecard.yml`](.github/workflows/scorecard.yml) (README badge)
-- `tools/gen_sbom.py --check` (`sbom`) - every THIRD_PARTY_LICENSES.md entry carries the **License:** and **Ships in:** lines the release SBOM is built from, and every vendored dep has an entry
+- `tools/gen_sbom.py --check` (`sbom`) - every THIRD_PARTY_LICENSES.md entry carries the **License:** and **Ships in:** lines the release SBOM is built from, every vendored dep has an entry, and the WiX version pin the SBOM reads is still found
 - `tools/check_docs.py` - path references in the .md files **and** in first-party source comments, plus the rest of its docstring's list
 
 Two more gates round out the analysis side: **`python-lint`** (`ruff check .`
@@ -316,6 +316,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_pb_trace_store.cpp` - the persisted PB tables (`core/pb_trace_store.h`): round-trip with holes, malformed input refused alone, fastest lap per key, clear.
 - `test_live_gap_engine.cpp` - the live gap core (`core/live_gap_engine.h`): steady gaps, one slot, a rider ahead, the line, staleness, what a trail forgets.
 - `test_marker_label.cpp` - the rider-marker label core (`hud/marker_label.h`) behind Map, Radar and Gap Bar.
+- `test_track_marker_layout.cpp` - the Map's marker pieces (`hud/track_marker_layout.h`): chequered start/finish, S1/S2/HS labels, and which labels give way when markers crowd.
 - `test_settings_serde.cpp` - the enum<->string pairs in `core/settings_serde.h` + `core/settings_serde_hud.h`: every enum setting's on-disk form.
 - `test_director_scoring.cpp` - the auto-director's story-score formulas (`core/director_scoring.h`).
 - `test_director_detect.cpp` - the overtake/drop edge detectors (`core/director_detect.h`).
@@ -340,12 +341,14 @@ game API is an integration test instead. The authoritative TU list is
 - `test_achievement_feeds.cpp` - the rules of Slalom, Leapfrog, Grounded/Flat Out, Feather Touch and the race-finish rows.
 - `test_peak_marker.cpp` - the shared "max marker" state machine (`hud/peak_marker.h`).
 - `test_slip_angle.cpp` - the slip angle's sign and gates (`core/slip_angle.h`).
+- `test_travel_heading.cpp` - Map/Radar/spotter heading follows travel, not yaw, through whips (`core/travel_heading.h`).
 - `test_deck_meter.cpp` - which deck meter block is lit, hot or in the zone (`hud/deck_meter.h`); Combo chips keep newest.
 - `test_deck_coach.cpp`, `test_deck_score.cpp` - the decks' rules (`hud/deck_coach.h`, `deck_score.h`).
 - `test_wheelie_arc.cpp` - the shared wheelie rule and the Wheelie widget's protractor arithmetic.
 - `test_standings_gap_plan.cpp` - the standings gap-column decision (`hud/standings_gap_plan.h`): value, style and tint per cell.
 - `test_standings_live_order.cpp` - Standings' live order: pass hold, stale riders.
 - `test_thread_detach_grace.cpp` - the spin-then-detach teardown policy (`core/thread_detach_grace.h`).
+- `test_first_send_gate.cpp` - the first web request is made by one thread alone (`core/first_send_gate.h`).
 - `test_text_wrap.cpp` - the settings tooltip box's greedy word wrap (`hud/settings/text_wrap.h`).
 - `test_spotter_phrase.cpp` - the spotter's phrase composition (`core/spotter_phrase.h`): number words asserted against `tests/fixtures/spotter_number_words.txt`, the SAME fixture `spottergen-selftest` asserts, so C++ wording and the baked `num_*.wav` pass together
 - `test_spotter_hazard.cpp` - the spotter's proximity/hazard cue state machine (`core/spotter_hazard.h`).
@@ -360,6 +363,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_rider_stance.cpp` - `Adapter::readRiderStance`: a short payload or unknown value is -1, not seated.
 - `test_install_prefs.cpp` - Setup's analytics opt-out and language handover (`core/install_prefs.h`).
 - `test_data_pack.cpp` - `core/data_pack.h`: loose beats packed; cleanup removes only shipped bytes.
+- `test_web_path.cpp` - `core/http_server_internal.h`: Windows device names (superscript COM/LPT too) never served.
 - `test_pack_ini_path.cpp` - the pack-ini resolution rule (`core/pack_ini_path.h`) with the filesystem replaced by a set of paths.
 - `test_pack_types.cpp` - censuses `AssetManager::PACK_TYPES` (the one table both user-asset copies walk) against the shipped `mxbmrp3_data/`.
 - `test_spotter_pack_census.cpp` - walks the SHIPPED pack (`mxbmrp3_data/spotters/default/spotter.ini`) against the two published namespaces, in both directions.
@@ -503,6 +507,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `theme_override_test.cpp` | **a per-HUD panel-theme override clears when absent**, and a set one survives a save/load round trip |
 | `reset_test.cpp` | **Reset All scope** (#212/#214): per-profile HUD settings revert to factory default, global sections (Rumble/Hotkeys) untouched |
 | `reset_tab_test.cpp` | **every tab's Reset** returns everything that tab can change to factory |
+| `preset_test.cpp` | **layout presets**: a pick lays the preset over factory, never touches the player's own choices, keeps their layout as My layout and restores it exactly; one dropped into Documents joins on Reload; every shipped preset applies as itself |
 | `settings_control_persist_test.cpp` | **Every settings control is saved**: changed alone, it must change the INI and survive a reload |
 | `reset_profile_test.cpp` | per-profile **operations** on the profile-diff (`[HudName:Profile]`): active-profile / per-HUD reset scope, copy-to-all, and switch-profile persistence |
 | `autoswitch_test.cpp` | **auto-by-session profile switch** follows the session type, and only while armed |
@@ -518,7 +523,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `hud_group_list_test.cpp` | **Widgets, Decks lists**: every row reachable |
 | `i18n_test.cpp` | a language pack from Documents translates the drawn rows |
 | `i18n_limits_test.cpp` | each settings label's **room**, measured; Pseudo fits every tab |
-| `ui_icons_off_test.cpp` | **UI icons off** draws text |
+| `missing_icons_test.cpp` | a **missing icon** draws nothing, but the strip's Settings `=` / `x` |
 | `settings_heavy_steps_test.cpp` | **heavy settings steps run once**: no held repeat; Spotter lists read per open |
 | `hidden_input_test.cpp` | a HUD the frame is not drawing **takes no input**. |
 | `hud_stack_test.cpp` | The last HUD dragged draws **on top**, under the menu; saved. |
@@ -536,7 +541,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `fmx_test.cpp` | **FMX trick detection + scoring** through the real RunTelemetry path |
 | `records_parse_test.cpp` | records provider (MXB-only): the **real parse path**, the fetch worker and **shutdown mid-fetch** |
 | `version_test.cpp` | update-checker version ordering, and the load-time **API handshake** export names |
-| `updater_test.cpp` | update install pipeline (backup→extract→verify→**rollback**) + **locked-file retry**: aborts intact when the target is held, recovers a transient lock |
+| `updater_test.cpp` | update install pipeline (backup→extract→verify→**rollback**) + **locked-file retry**: aborts intact when the target is held, recovers a transient lock; the loose-file cleanup through the Windows file calls |
 | `settings_migration_test.cpp` | a version-mismatched INI (missing / `=4` / `=99` version line) keeps the user's HUD settings instead of silently wiping them |
 | `settings_tab_test.cpp` | the settings menu **remembers its open tab** by name; an unknown name is ignored |
 | `settings_sections_test.cpp` | every section `captureToCache()` produces is **serialized** to the INI - belt-and-suspenders guard on the per-HUD serializer registry |
@@ -579,7 +584,9 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `box_terms_test.cpp` | **every air term reaches an UNTHEMED panel**. |
 | `ui_scale_test.cpp` | **UI scale**: drawn = own Scale x UI scale, the INI keeps own, positions untouched. |
 | `center_stack_theme_test.cpp` | **the centre stack's stored-offset contract** (center_stack.h), themed and unthemed. |
-| `settings_layout_test.cpp` | **the settings panel's click-region surface as behaviour** (emission order, arrow pairs, tooltip rows). |
+| `thread_refusal_test.cpp` | a thread the system **refuses turns its own feature off**: Startup still completes (welcome, update check failed), later starts fail soft |
+| `platform_caps_test.cpp` | a feature this machine **cannot run greys its settings rows** (N/A), back with the facility; Performance drops Memory without figures |
+| `settings_layout_test.cpp` | **the settings panel's click-region surface as behaviour** (emission order, control regions, tooltip rows). |
 | `standings_layout_test.cpp` | **the plate number's two placement paths** (full rebuild, drag fast path) agree, and both are right |
 | `standings_show_mode_test.cpp` | Standings Show mode: each mode's crossings and hold |
 | `settings_button_theme_test.cpp` | **every settings-footer button is a themed button** (nine quads, not one). |
@@ -594,7 +601,8 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `pack_by_name_test.cpp` | **every pack type names and stores itself the same way**. |
 | `theme_icons_test.cpp` | **Theme icon overrides follow the selected theme.** |
 | `xinput_thread_test.cpp` | XInput **I/O thread**: the rumble send policy and 8-bit quantization, asserted on what `setVibration()` posts |
-| `settings_click_test.cpp` | the settings-menu **click path** through the real `handleClick` (`MXBMRP3_Test_SettingsClickStepped`): `SteppedControl` clamp + hold-repeat acceleration |
+| `settings_click_test.cpp` | the settings-menu **click path**: a slider's press-and-release (`MXBMRP3_Test_SettingsStepSlider`) on its grid and clamps, a dropdown's open-and-pick (`MXBMRP3_Test_SettingsPickDropdown`) wrapping |
+| `settings_dropdown_sweep_test.cpp` | **every entry of every dropdown** on every listed tab, picked through the real menu (open the list, click the entry); survives a pick that rebuilds the menu under its own click (the preset crash, #1016) |
 | `rumble_effect_test.cpp` | rumble **effect math** through the real RunTelemetry path, incl. per-bike profile JSON and its malformed fallback |
 | `plugin_thread_test.cpp` | the **`[Advanced] pluginThread=1` worker** gives the same standings as the sync path |
 | `plugin_thread_golden_test.cpp` | threaded twin of `replay_golden_test`: the **identical** golden result with the worker on |

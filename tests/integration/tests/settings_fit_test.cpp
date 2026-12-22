@@ -207,9 +207,9 @@ TEST_CASE("a padded theme grows the panel rather than overflowing it") {
 // (SettingsHud::m_measuringTallest), so opening them changes neither the height
 // nor the fit.
 //
-// The caret's x comes from the Rumble section's two cells: Enabled (left column)
-// and When crashed (right column), each region exactly its 29-character cell with
-// 3 between, so their centres are 32 characters apart.
+// The caret's x comes from the Rumble section's boxes: Enabled (first column) and
+// When crashed (second), each region its 28-character cell less the closing
+// arrow's trail (0.4), with 3 between, so their centres are 31 characters apart.
 TEST_CASE("Rumble's Bumps and Lockup groups open inside the panel") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
@@ -222,8 +222,8 @@ TEST_CASE("Rumble's Bumps and Lockup groups open inside the panel") {
     float lx = 0.0f, ly = 0.0f, rx = 0.0f, ry = 0.0f;
     REQUIRE(host.settingsRegionCenter("rumble.enabled", &lx, &ly));
     REQUIRE(host.settingsRegionCenter("rumble.crashed", &rx, &ry));
-    const float cw = (rx - lx) / 32.0f;
-    const float caretX = lx - 14.5f * cw + 0.75f * cw;
+    const float cw = (rx - lx) / 31.0f;
+    const float caretX = lx - 13.8f * cw + 0.75f * cw;
 
     const auto before = host.hudScreenEdges(PluginHost::HUD_SETTINGS);
     CHECK(host.settingsOverflowRows() <= 0.0);

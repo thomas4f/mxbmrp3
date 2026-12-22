@@ -12,6 +12,8 @@
 //     tilted adds little).
 //   - ADAPTIVE RANGE (Map > Adaptive range): Follow's window doubles at speed,
 //     eased in over Motion's clock, and comes back to Range when slow.
+//   - HEADING: Rotate map and the Radar's forward follow the direction of
+//     travel, not the chassis yaw, so a whip does not swing them.
 // Self-contained doctest; see run_tests.sh / TESTING.md.
 // ============================================================================
 #include "doctest.h"
@@ -177,4 +179,40 @@ TEST_CASE("map views: the zoomed map fades at its edge, the tilted map narrows w
     }
 
     host.shutdown();
+}
+
+// ROTATE MAP turns by the direction of TRAVEL, and so does the Radar's
+// forward. By the chassis yaw a whip (the bike turned 90 deg in the air, the
+// path still straight) swung the whole map and every Radar dot with it.
+// core/travel_heading.h holds the heading itself (tests/unit); this pins that
+// the Map and the Radar actually read it, which the unit suite cannot see.
+TEST_CASE("map views: Rotate map and the Radar follow travel, not the bike's angle") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.startup("Z:\\tmp\\mxbmrp3-tests\\map_heading\\") >= 0);
+
+    typedef float (*PFN_F)();
+    auto Rotate   = host.sym<PFN_I>("MXBMRP3_Test_MapSetRotate");
+    auto MapAngle = host.sym<PFN_F>("MXBMRP3_Test_MapRotationAngle");
+    auto RadarDeg = host.sym<PFN_F>("MXBMRP3_Test_RadarHeading");
+    REQUIRE_MESSAGE((Rotate && MapAngle && RadarDeg), "test hooks not exported (test build?)");
+
+    host.eventInit("ViewTrack", "Alice");
+    host.raceEvent("ViewTrack");
+    host.session(1, /*numLaps=*/10, /*lengthMs=*/0);
+    host.addEntry(1, "Alice");
+    host.addEntry(2, "Bob");
+    host.trackCenterline(circleTrack(), { 1.0f, 400.0f, 1200.0f, 0.0f });
+    Rotate(1);
+
+    // Alice rides 10 m north facing north, then whips: yaw 90, path still north.
+    for (int i = 0; i <= 40; ++i) {
+        const float z = 0.25f * static_cast<float>(i);
+        host.raceTrackPosition({
+            { .num = 1, .trackPos = 0.0f, .posX = 0.0f, .posZ = z, .yaw = (i == 40) ? 90.0f : 0.0f },
+            { .num = 2, .trackPos = 0.60f, .posX = 30.0f, .posZ = 0.0f },
+        });
+    }
+    CHECK(std::fabs(MapAngle()) < 1.0f);
+    CHECK(std::fabs(RadarDeg()) < 1.0f);
 }

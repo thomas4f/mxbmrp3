@@ -113,6 +113,33 @@ export default [
     },
 
     {
+        // The browser build (wasm/README.md). pre.js runs INSIDE the Emscripten
+        // module (--pre-js), so the runtime's own names are its globals; the
+        // bundle and the tape generator arrive as page scripts loaded first.
+        files: ["wasm/pre.js"],
+        languageOptions: {
+            ecmaVersion: 2022, sourceType: "script",
+            globals: { Module: "writable", FS: "readonly", HEAPU8: "readonly",
+                       addRunDependency: "readonly", removeRunDependency: "readonly",
+                       MXB_BUNDLE_B64: "readonly", MXB_TAPES_B64: "readonly", createTapegen: "readonly",
+                       atob: "readonly", Blob: "readonly", Response: "readonly",
+                       DecompressionStream: "readonly", TextDecoder: "readonly",
+                       ImageData: "readonly", Uint8ClampedArray: "readonly", console: "readonly",
+                       IDBFS: "readonly", setInterval: "readonly", setTimeout: "readonly", addEventListener: "readonly",
+                       document: "readonly" },
+        },
+    },
+    {
+        // Its smoke test: a node ES module (wasm/smoke.sh runs it).
+        files: ["wasm/**/*.mjs"],
+        languageOptions: {
+            ecmaVersion: 2022, sourceType: "module",
+            globals: { console: "readonly", process: "readonly", setTimeout: "readonly",
+                       globalThis: "readonly", Module: "readonly" },
+        },
+    },
+
+    {
         // The Playwright suite: modern CommonJS, linted at full strength. Its
         // in-page evaluate() callbacks reference browser and overlay globals, so
         // no-undef is off here for the same reason as above.

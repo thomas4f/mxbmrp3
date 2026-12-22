@@ -38,9 +38,9 @@
 //
 // Build-gated controls: Discord and Analytics are compiled out of
 // MXBMRP3_TEST_BUILD (see game_config.h), and Steam's runtime is absent under
-// Wine so its row renders DISABLED (label + arrows muted, no click regions) —
+// Wine so its row renders DISABLED (label + box muted, no click regions) —
 // which is itself the interesting case, since `enabled=false` is the path that
-// must emit the tooltip row but no arrows.
+// must emit the tooltip row but no control region.
 // ============================================================================
 #include "doctest.h"
 #include "integration_main.h"
@@ -204,7 +204,16 @@ int countTooltipRows(const std::vector<std::string>& regions, const char* toolti
 // SPEED_UNIT_TOGGLE, FUEL_UNIT_TOGGLE and TEMP_UNIT_TOGGLE then left the enum
 // (the unit rows are shared dropdown descriptors, with System): three fewer
 // types, and every ordinal from 34 up dropped by three -- a pure renumbering.
-constexpr int kClickRegionTypeCount = 112;
+//
+// Every bespoke on/off type (the *_TOGGLE family, CHECKBOX, HUD_TOGGLE,
+// TITLE_TOGGLE, MASTER_TOGGLE...) then left the enum: an on/off is a two-state
+// CycleControl on CYCLE_UP now. 71 fewer types, every ordinal renumbered. The
+// dead RESET_BUTTON (kept only so no ordinal moved) went with them: 72 fewer.
+//
+// The arrows went (a choice is a dropdown, a number a slider): STEPPED_UP/DOWN,
+// CYCLE_DOWN, PROFILE_CYCLE_UP/DOWN and WEB_SERVER_PORT_DOWN/UP left, the port
+// became one WEB_SERVER_PORT_EDIT and CYCLE_UP became TOGGLE: 40 -> 34.
+constexpr int kClickRegionTypeCount = 34;
 
 }  // namespace
 
@@ -215,6 +224,7 @@ TEST_CASE("settings General tab: click regions survive the layout-helper convers
     // is in the sequence (the test build otherwise fixes the clock in June).
     host.setLocalTime(2026, 12, 5, 12);
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout\\");
+    host.setPlatformCap(PluginHost::PlatformCap::OpenGl, 1);   // as the golden case below
     // MARKERS RESET FIRST. The sidebar draws a "New" tag per tagged tab, so the
     // string count below depends on how many are undismissed -- and dismissals
     // persist to the INI, which survives between runs of this test. Without this
@@ -235,14 +245,15 @@ TEST_CASE("settings General tab: click regions survive the layout-helper convers
 
     // Every converted control keeps exactly ONE row-wide tooltip region. A
     // conversion that forgets to pass tooltipId silently loses the row's hover
-    // help; one that passes it twice double-registers the hover target.
-    CHECK(countTooltipRows(regions, "general.pb_scope") == 1);
-    // Controller is a list now: its arrows and dropdown box carry the id too, so
-    // count the ROW region alone (the type PB Scope's single region has).
+    // help; one that passes it twice double-registers the hover target. A
+    // dropdown's box carries the id too, so count the ROW region alone (the
+    // first region with the id is the row's, emitted before its field).
+    CHECK(countTooltipRows(regions, "general.pb_scope") == 2);   // the row and its box
     const auto pbRow = std::find_if(regions.begin(), regions.end(),
         [](const std::string& r) { return r.find(":general.pb_scope") != std::string::npos; });
     REQUIRE(pbRow != regions.end());
     const std::string rowType = pbRow->substr(0, pbRow->find(':'));
+    CHECK(std::count(regions.begin(), regions.end(), rowType + ":general.pb_scope") == 1);
     CHECK(std::count(regions.begin(), regions.end(), rowType + ":general.controller") == 1);
     // The Profile/Everything reset pair: their tooltips existed but the pair
     // helper took no id, so neither was ever shown.
@@ -273,6 +284,9 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     // is in the sequence (the test build otherwise fixes the clock in June).
     host.setLocalTime(2026, 12, 5, 12);
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout2\\");
+    // The game draws with GL, so Direct GL is a live row; this harness has not
+    // loaded opengl32, which would grey it (platform_caps_test).
+    host.setPlatformCap(PluginHost::PlatformCap::OpenGl, 1);
 
     host.showSettings(true);
     host.setActiveTab("General");
@@ -454,20 +468,52 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     // RUMBLE_HUD_TOGGLE left ClickRegion::Type (nothing emitted or handled it):
     // typecount 113 -> 112, every ordinal from 58 up one lower; every label and
     // `strings` unchanged -- a pure renumbering.
+    // ONE ON/OFF PATH: every on/off (the sidebar boxes, Auto-save and its
+    // neighbours, the status cyclers) steps a CycleControl descriptor through
+    // CYCLE_UP, so 71 bespoke toggle types left the enum, and the dead
+    // RESET_BUTTON with them: typecount 112 -> 40 and every ordinal renumbered. A box row now emits its row tooltip and ONE
+    // CYCLE_UP region carrying the row's id ("20:general.auto_save;2:general.
+    // auto_save") where it had two unnamed toggle regions; strings 131 -> 105
+    // because a box draws no "< On >" text and an empty box no stand-in glyph.
+    // Preferences opens with its boxes (beginToggles): Auto-save, Grid snap and
+    // Screen clamp moved ahead of PB scope, the same six regions, nothing else.
+    // A HUD's sidebar box now names "common.visible" (its hover shows the
+    // Visible row's description): those 2:- became 2:common.visible, nothing else.
+    // Integrations opens with its plain on/offs as boxes: Now playing moved
+    // ahead of Steam (greyed here: no WinRT in the test build, so no region),
+    // and its "< N/A >" text went with the stepper: strings 105 -> 102.
+    // NO ARROWS: a choice is a dropdown (TOOLTIP_ROW + DROPDOWN carrying the row's
+    // id), a number a slider, the status switches (Direct GL, Web server) tick
+    // boxes, the web port a typed field (WEB_SERVER_PORT_EDIT) and the sidebar's
+    // profile picker a dropdown ("28:-" after Updates). STEPPED_*, CYCLE_DOWN,
+    // PROFILE_CYCLE_* and the port's pair left the enum, CYCLE_UP became TOGGLE:
+    // typecount 40 -> 34, every ordinal renumbered; strings 102 -> 80 without the
+    // "<" and ">" glyphs.
+    // ONE SCROLLING SESSION LIST: the More row ("7:more") is gone and its tabs
+    // are rows of the list after Pitboard, as far as the view reaches here
+    // (Radar, Ideal Lap, Session, Performance, each with its box); the list's
+    // scrollbar adds its three SCROLL_BAR regions ("32:-" x3) after the last
+    // row drawn. strings 80 -> 82: the four rows' labels, less More's name and
+    // count.
+    // LIVE UPDATES IS A BOX: it joins Preferences' boxes after Screen clamp
+    // ("14:general.live_updates;0:general.live_updates", its dropdown gone), and
+    // the choices below run Gap reference, Freeze, PB scope, Direct GL. The web
+    // port and the overlay link share a row, the link unlabelled: strings
+    // 82 -> 80 (the list's value and "Live overlay").
     static const char* kGolden =
-        "49:general;49:appearance;49:hotkeys;49:riders;51:-;49:rumble;57:-;49:helmet;69:-;49:director;10:-;49"
-        ":stream_chat;70:-;49:spotter;85:-;49:achievements;37:-;49:updates;44:-;45:-;48:-;49:widgets;48:-;49:"
-        "decks;10:-;49:dash;10:-;49:map;10:-;49:notices;10:-;49:standings;10:-;49:friends;10:-;49:timing;10:-"
-        ";49:lap_log;10:-;49:gap_bar;10:-;49:records;10:-;49:pitboard;49:more;64:general.pb_scope;31:-;31:-;6"
-        "4:general.reference;4:general.reference;3:general.reference;104:general.reference;64:general.freeze;"
-        "2:general.freeze;1:general.freeze;103:general.freeze;64:general.live_updates;4:general.live_updates;"
-        "3:general.live_updates;104:general.live_updates;64:general.auto_save;38:-;38:-;64:general.grid_snap;"
-        "32:-;32:-;64:general.screen_clamp;33:-;33:-;64:general.direct_gl;97:-;97:-;64:general.controller;4:g"
-        "eneral.controller;3:general.controller;104:general.controller;64:general.steam_friends;64:general.no"
-        "w_playing;64:general.web_server;41:-;41:-;64:general.web_port;42:-;43:-;64:general.auto_switch;46:-;"
-        "46:-;64:general.copy_profile;4:general.copy_profile;3:general.copy_profile;104:general.copy_profile;"
-        "8:general.reset_profile;9:general.reset_all;50:-;6:-;63:-;108:find.field;111:brapped.open;typecount="
-        "112;strings=131";
+        "7:general;7:appearance;7:hotkeys;7:riders;0:-;7:rumble;0:-;7:helmet;0:-;7:director;0:common.visible;"
+        "7:stream_chat;0:-;7:spotter;0:-;7:achievements;0:-;7:updates;28:-;0:-;7:widgets;0:-;7:decks;0:common"
+        ".visible;7:dash;0:common.visible;7:map;0:common.visible;7:notices;0:common.visible;7:standings;0:com"
+        "mon.visible;7:friends;0:common.visible;7:timing;0:common.visible;7:lap_log;0:common.visible;7:gap_ba"
+        "r;0:common.visible;7:records;0:common.visible;7:pitboard;0:common.visible;7:radar;0:common.visible;7"
+        ":ideal_lap;0:common.visible;7:session;0:common.visible;7:performance;32:-;32:-;32:-;14:general.auto_"
+        "save;0:general.auto_save;14:general.grid_snap;0:general.grid_snap;14:general.screen_clamp;0:general."
+        "screen_clamp;14:general.live_updates;0:general.live_updates;14:general.reference;28:general.referenc"
+        "e;14:general.freeze;27:general.freeze;14:general.pb_scope;28:general.pb_scope;14:general.direct_gl;0"
+        ":general.direct_gl;14:general.controller;28:general.controller;14:general.now_playing;14:general.ste"
+        "am_friends;14:general.web_server;0:general.web_server;6:general.web_port;14:general.web_port;14:gene"
+        "ral.auto_switch;0:general.auto_switch;14:general.copy_profile;28:general.copy_profile;3:general.rese"
+        "t_profile;4:general.reset_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=34;strings=80";
 
     MESSAGE("General tab signature: " << sig);
     CHECK(sig == kGolden);
@@ -481,14 +527,15 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
 }
 
 // A row whose setting is moot is DISABLED, not drawn with an "Off" value: no
-// arrows, and the same grey label and value every tab uses. The Helmet tab's
-// Tint opacity and Tint color passed enabled=true with the "Off" styling while
-// the visor was off, so they kept a white label and pink arrows that changed a
-// setting with no effect - the one tab whose greyed-out rows looked different.
-// The tint rows are the last two on the tab, so their regions (two arrows each,
-// plus Tint opacity's slider and Tint color's dropdown box) are the only ones the
-// visor mode can add or remove.
-TEST_CASE("settings Helmet tab: the tint rows lose their arrows while the visor is off") {
+// field to click, and the same grey label and value every tab uses. The Helmet
+// tab's Tint opacity and Tint color passed enabled=true with the "Off" styling
+// while the visor was off, so they kept a white label and live controls that
+// changed a setting with no effect - the one tab whose greyed-out rows looked
+// different.
+// The tint rows are the last two on the tab, so their fields (Tint opacity's
+// slider and Tint color's dropdown box) are the only regions the visor mode can
+// add or remove.
+TEST_CASE("settings Helmet tab: the tint rows lose their fields while the visor is off") {
     const char* saveWin = "Z:\\tmp\\mxbmrp3-tests\\settings_layout_helmet\\";
     auto tokens = [](const std::string& sig) {
         return static_cast<int>(std::count(sig.begin(), sig.end(), ';'));
@@ -516,18 +563,18 @@ TEST_CASE("settings Helmet tab: the tint rows lose their arrows while the visor 
     const std::string goggles = helmetSig(1);
     REQUIRE(!off.empty());
     REQUIRE(!goggles.empty());
-    // Two rows, three regions each.
-    CHECK_MESSAGE(tokens(goggles) - tokens(off) == 6,
-                  "visor off should drop exactly the tint rows' six regions");
+    // Two rows, one field each.
+    CHECK_MESSAGE(tokens(goggles) - tokens(off) == 2,
+                  "visor off should drop exactly the tint rows' two fields");
 }
 
-// A "MORE" GROUP IS ONE SIDEBAR ROW THAT OPENS A PAGE (renderTabMore). The
-// per-element section ends in a More group (s_tabRegistry); its tabs are never
-// sidebar rows, whichever tab is open, so the sidebar's height no longer depends
-// on what is open. The global section has none: every global tab is a row. A tab
-// region is "53:<tooltip id>" and a More page row "69:<tab id>", so where a tab
-// is listed reads straight off the signature.
-TEST_CASE("settings sidebar: the More row opens a page of its tabs") {
+// THE SESSION CARD'S TABS ARE ONE SCROLLING LIST (buildSessionList): every
+// per-element tab is a row of it, most-used first, and the rows the view cannot
+// show are not drawn (so hold no region) until the list is scrolled to them.
+// Opening a tab by any other route -- here setActiveTab, as Find and the menu's
+// opening on news do -- scrolls its row into view. A tab region is
+// "7:<tooltip id>", so what the sidebar lists reads straight off the signature.
+TEST_CASE("settings sidebar: the Session tabs are one scrolling list") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_groups\\");
@@ -536,80 +583,90 @@ TEST_CASE("settings sidebar: the More row opens a page of its tabs") {
     auto has = [](const std::string& sig, const char* token) {
         return sig.find(std::string(token) + ";") != std::string::npos;
     };
-    auto count = [](const std::string& sig, const char* token) {
-        int n = 0;
-        for (size_t at = sig.find(token); at != std::string::npos; at = sig.find(token, at + 1)) ++n;
-        return n;
-    };
+    constexpr int kSidebar = 7;   // ScrollView::SIDEBAR
 
     host.setActiveTab("Map");
     host.draw();
     const std::string top = host.regionSignature();
     REQUIRE(!top.empty());
-    CHECK(has(top, "49:map"));            // the most-used tabs: always listed
-    CHECK(has(top, "49:general"));
-    CHECK(has(top, "49:riders"));         // ...and every global tab
-    CHECK(has(top, "49:spotter"));
-    CHECK(count(top, "49:more;") == 1);   // one More, the per-element section's
-    CHECK_FALSE(has(top, "49:radar"));    // ...and none of its tabs
+    CHECK(has(top, "7:map"));             // the most-used tabs, at the top
+    CHECK(has(top, "7:widgets"));
+    CHECK(has(top, "7:general"));         // ...and every global tab
+    CHECK(has(top, "7:spotter"));
+    CHECK_FALSE(has(top, "7:more"));      // no More row, and no More page
+    CHECK_FALSE(has(top, "7:session_charts"));   // the last: below the view
+    REQUIRE(host.settingsScroll(kSidebar).maxRest > 0.0f);
+    // The bar takes the Session rows' last cell: a Session tab's name area ends
+    // a cell short of a Global one's, which start at the same x, so no name runs
+    // under the bar.
+    {
+        float gx = 0, gy = 0, gw = 0, sx = 0, sy = 0, sw = 0;
+        REQUIRE(host.settingsTabSpan("general", &gx, &gy, &gw));
+        REQUIRE(host.settingsTabSpan("map", &sx, &sy, &sw));
+        CHECK(sx == doctest::Approx(gx));
+        CHECK(sw < gw - 0.5f * (gw / 16.0f));   // a Global row: 16 label cells
+    }
 
-    // Opened by any route, a More tab still isn't a sidebar row.
+    // Scrolled to the end, the last tab is a row and the first is not.
+    host.stepScroll(kSidebar, 100);
+    host.draw();
+    const std::string end = host.regionSignature();
+    CHECK(has(end, "7:session_charts"));
+    CHECK_FALSE(has(end, "7:widgets"));
+    CHECK(has(end, "7:general"));         // the Global card does not scroll
+
+    // Back at the top, opening a tab low in the list brings its row into view.
+    host.stepScroll(kSidebar, -100);
+    host.draw();
+    REQUIRE_FALSE(has(host.regionSignature(), "7:telemetry"));
     host.setActiveTab("Telemetry");
     host.draw();
-    CHECK_FALSE(has(host.regionSignature(), "49:telemetry"));
-
-    // The More row opens the page of its tabs.
-    float mx = 0.0f, my = 0.0f;
-    REQUIRE(host.settingsRegionCenter("more", &mx, &my));
-    host.clickAt(mx, my);
     host.draw();
-    CHECK(host.activeTab() == "More");
-    const std::string page = host.regionSignature();
-    CHECK(has(page, "64:radar"));
-    CHECK(has(page, "64:telemetry"));
-    CHECK(has(page, "64:session_charts"));
-    CHECK_FALSE(has(page, "64:riders"));
-    CHECK(count(page, "49:more;") == 1);   // the sidebar is the same height
-
-    // A row's name opens its tab...
-    float tx = 0.0f, ty = 0.0f;
-    REQUIRE(host.settingsRegionCenter("telemetry", &tx, &ty));
-    host.clickAt(tx, ty);
+    CHECK(has(host.regionSignature(), "7:telemetry"));
+    // ...and the list then stays where it is put: scrolled away, it is not
+    // pulled back while the tab stays open.
+    host.stepScroll(kSidebar, -100);
     host.draw();
-    CHECK(host.activeTab() == "Telemetry");
-    // ...which gains the Back button under its content: a TAB region like the
-    // sidebar row, the same click. A tab outside More has none (see Map above).
-    CHECK(count(host.regionSignature(), "49:more;") == 1);
-    CHECK(count(host.regionSignature(), "49:more.back;") == 1);
-
-    host.clickAbout();
     host.draw();
-    CHECK_FALSE(has(host.regionSignature(), "64:radar"));
+    CHECK_FALSE(has(host.regionSignature(), "7:telemetry"));
+    host.shutdown();
 }
 
-// A More page row's icon switches its HUD, as a sidebar icon does, and the name
-// beside it opens the tab. The icon fills the row's first 4 characters
-// (settings_tab_more.cpp); the character width and the label column come from the
-// Appearance tab's two colour cells, as in the test below -- every tab shares the
-// font and the label column.
+// THE MENU OPENS WITH THE OPEN TAB IN VIEW: reopened on a tab at the foot of the
+// list (the menu opens on the first tab with news, wherever it sits), the row
+// is there to be seen.
+TEST_CASE("settings sidebar: reopening the menu shows the open tab's row") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_reveal\\");
+    host.showSettings(true);
+    host.setActiveTab("Charts");
+    host.draw();
+    host.stepScroll(7, -100);   // scrolled away from it
+    host.draw();
+    host.showSettings(false);
+    host.showSettings(true);
+    host.draw();
+    host.draw();
+    CHECK(host.regionSignature().find("7:session_charts;") != std::string::npos);
+    host.shutdown();
+}
+
 // The settings menu draws IDENTITY icons only: the flat hud-* copies. The
 // status/marker set carries a baked 2px outline for contrast over the track
 // (assets/icons/README.md), so one of those among the sidebar's flat glyphs
-// reads as a single heavy, outlined icon -- the More row's "layer-group" and
-// the Find box's "magnifying-glass" did exactly that. The harness stages no
-// icons, so all four names are injected as theme overrides at sprite indices
-// nothing else uses, and the drawn quads say which ones the menu reached for.
-TEST_CASE("settings sidebar: More and Find draw the flat identity icons") {
+// reads as a single heavy, outlined icon -- the Find box's "magnifying-glass"
+// did exactly that. The harness stages no icons, so both names are injected as
+// theme overrides at sprite indices nothing else uses, and the drawn quads say
+// which one the menu reached for.
+TEST_CASE("settings: the Find box draws the flat identity icon") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     REQUIRE(host.hasIconTheming());
     REQUIRE(host.hasQuadSprite());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_flat_icons\\");
     host.installTheme("tflat", 1.0f, 1.0f, /*titleBand=*/1, /*card=*/1);
-    constexpr int kMoreFlat = 900011, kMoreOutlined = 900012;
     constexpr int kFindFlat = 900013, kFindOutlined = 900014;
-    REQUIRE(host.setThemeIcon("hud-more", kMoreFlat, 1));
-    REQUIRE(host.setThemeIcon("layer-group", kMoreOutlined, 1));
     REQUIRE(host.setThemeIcon("hud-find", kFindFlat, 1));
     REQUIRE(host.setThemeIcon("magnifying-glass", kFindOutlined, 1));
     host.showSettings(true);
@@ -623,8 +680,6 @@ TEST_CASE("settings sidebar: More and Find draw the flat identity icons") {
         }
         return false;
     };
-    CHECK_MESSAGE(drawn(kMoreFlat), "the More row should draw hud-more");
-    CHECK_MESSAGE(!drawn(kMoreOutlined), "the More row drew the outlined layer-group");
     CHECK_MESSAGE(drawn(kFindFlat), "the Find box should draw hud-find");
     CHECK_MESSAGE(!drawn(kFindOutlined), "the Find box drew the outlined magnifying-glass");
 
@@ -632,49 +687,80 @@ TEST_CASE("settings sidebar: More and Find draw the flat identity icons") {
     host.clearTheme();
 }
 
-TEST_CASE("settings More page: a row's icon switches its HUD") {
+// TICK BOXES LIGHT ON HOVER EVERYWHERE. Hover takes the first region under the
+// pointer, and a row's tooltip region is pushed first and spans the row, so a
+// box inside such a row never saw the hover: the Widgets and Decks tables'
+// Visible/Title boxes never lit at all, while every other box in the menu
+// (addToggleControl, the sidebar) does. The fix: a table cell lights from the
+// control under the row region (SettingsHud::m_hoveredControlIndex), keeping
+// the row's band and text.
+namespace {
+std::vector<unsigned long> settingsInks(PluginHost& host) {
+    std::vector<unsigned long> out;
+    const size_t n = host.hudQuadRects("settings_hud").size();
+    for (size_t i = 0; i < n; ++i) out.push_back(host.quadColor("settings_hud", static_cast<int>(i)));
+    return out;
+}
+bool settingsShows(PluginHost& host, const char* needle) {
+    for (const auto& r : host.hudStringRows("settings_hud"))
+        if (r.text.find(needle) != std::string::npos) return true;
+    return false;
+}
+void hoverAt(PluginHost& host, float x, float y) {
+    host.injectMouse(true, x, y, 0);
+    host.draw();
+    host.draw();
+}
+}  // namespace
+
+TEST_CASE("settings Widgets table: hovering the Visible box lights it, the row keeps its band and text") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_more_toggle\\");
+    REQUIRE(host.hasInjectedMouse());
+    REQUIRE(host.hasInkHooks());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_widgets_hover\\");
     host.showSettings(true);
-    host.setActiveTab("Appearance");
+    host.setActiveTab("Widgets");
     host.draw();
-    float lx = 0.0f, ly = 0.0f, rx = 0.0f, ry = 0.0f;
-    REQUIRE(host.settingsRegionCenter("appearance.color_primary", &lx, &ly));
-    REQUIRE(host.settingsRegionCenter("appearance.color_accent", &rx, &ry));
-    const float cw = (rx - lx) / 30.5f;
-    const float labelX = lx - 15.25f * cw;
-
-    host.setActiveTab("More");   // Profile's: no More row clicked yet
-    host.draw();
-    REQUIRE(host.hudVisible("radar_hud") == 0);
     float x = 0.0f, y = 0.0f;
-    REQUIRE(host.settingsRegionCenter("radar", &x, &y));
-    host.clickAt(labelX + 2.0f * cw, y);    // its icon
-    CHECK(host.hudVisible("radar_hud") == 1);
-    CHECK(host.activeTab() == "More");      // the icon doesn't open the tab
-    host.draw();
-    host.clickAt(labelX + 2.0f * cw, y);
-    CHECK(host.hudVisible("radar_hud") == 0);
-    host.draw();
-    host.clickAt(labelX + 8.0f * cw, y);    // its name
-    CHECK(host.activeTab() == "Radar");
-    CHECK(host.hudVisible("radar_hud") == 0);
+    REQUIRE(host.settingsRegionCenter("widgets.speed", &x, &y));
+
+    // The row's name sits at its left edge; hovering it lights the band only.
+    double nameX = -1.0;
+    for (const auto& r : host.hudStringRows("settings_hud")) {
+        if (r.text == "Speed") { nameX = r.x; break; }
+    }
+    REQUIRE(nameX >= 0.0);
+    hoverAt(host, static_cast<float>(nameX) + 0.002f, y);
+    const std::vector<unsigned long> overName = settingsInks(host);
+    const size_t quads = overName.size();
+
+    // Across the row, somewhere a box lights: a quad changes colour, none is
+    // added or lost (the band stays the row's, the same width throughout).
+    int lit = 0;
+    for (float px = static_cast<float>(nameX) + 0.004f; px < x + (x - static_cast<float>(nameX)); px += 0.003f) {
+        hoverAt(host, px, y);
+        const std::vector<unsigned long> inks = settingsInks(host);
+        if (inks.size() != quads) continue;   // a cell's dropdown or slider draws its own hover
+        if (inks != overName) ++lit;
+    }
+    CHECK(lit > 0);
+
+    host.injectMouse(false);
     host.shutdown();
 }
 
 // THE APPEARANCE TAB'S COLOURS ARE TWO COLUMNS OF FIVE, side by side
 // (SettingsLayoutContext::beginColumns). Pins what a two-column row can get wrong
 // and a one-column one cannot: the pairs sharing a row, the cells emitted in slot
-// order (left column, then right), and each cell's arrows reaching its OWN slot -- a
-// payload stamped onto the wrong regions, or a right cell whose arrows sit under
-// the left cell's tooltip region, still renders perfectly.
+// order (left column, then right), and each cell's dropdown sitting in its own
+// cell and picking its OWN slot -- a payload stamped onto the wrong regions, or a
+// right cell whose box sits under the left cell's tooltip region, still renders
+// perfectly.
 //
-// The arrow positions are derived from the two cells' tooltip-region centres: the
-// regions meet mid-gap, so both are (cell + gap/2) = 30.5 characters wide and their
-// centres are that far apart, which gives the character width without a hook. A
-// cell is 29 characters, the next starts 32 in, and a cell's "<" starts 12
-// characters into it and its " >" 27.
+// The cell bounds are derived from the two cells' tooltip-region centres: they
+// are 32 characters apart (a cell of 29 and a gap of 3), which gives the
+// character width without a hook.
 TEST_CASE("settings Appearance tab: the colours are two columns of five") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
@@ -719,32 +805,64 @@ TEST_CASE("settings Appearance tab: the colours are two columns of five") {
         prev = at;
     }
 
-    // Each cell's arrows cycle its own slot. ColorSlot ordinals: PRIMARY 0,
-    // POSITIVE 5, NEGATIVE 8, ACCENT 9.
-    // Each cell's region is its own 29 characters, 32 apart (a 3-character gap).
+    // Each cell's dropdown sits in its own cell and picks its own slot.
+    // ColorSlot ordinals: PRIMARY 0, BACKGROUND 4, POSITIVE 5, NEGATIVE 8, ACCENT 9.
     const float cw = (rx[0] - lx[0]) / 32.0f;
     const float leftCellX = lx[0] - 14.5f * cw;
     const float rightCellX = leftCellX + 32.0f * cw;
+    auto inCell = [&](const char* slot, float cellX) {
+        const std::string id = std::string("appearance.color_") + slot;
+        float x0 = 0.0f, y = 0.0f, w = 0.0f;
+        REQUIRE(host.settingsDropdownSpan(id.c_str(), &x0, &y, &w));
+        CHECK_MESSAGE(x0 >= cellX - 0.01f * cw, slot);
+        CHECK_MESSAGE(x0 + w <= cellX + 29.0f * cw + 0.01f * cw, slot);
+    };
+    inCell("background", leftCellX);
+    inCell("accent", rightCellX);
+    inCell("negative", rightCellX);
+    // The dropdowns' places in the tab's list (pickDropdown counts content
+    // dropdowns in layout order): a slot's box is the second region carrying its
+    // id, after the row's tooltip.
+    auto dropdownIndex = [&](const char* slot) {
+        const std::string want = std::string("appearance.color_") + slot;
+        std::string boxType;   // the type of the id's second region
+        int seen = 0;
+        for (const std::string& r : regions) {
+            const size_t colon = r.find(':');
+            if (r.substr(colon + 1) == want && ++seen == 2) { boxType = r.substr(0, colon); break; }
+        }
+        REQUIRE(!boxType.empty());
+        int n = 0;
+        for (const std::string& r : regions) {
+            const size_t colon = r.find(':');
+            if (r.substr(0, colon) != boxType || r.substr(colon + 1) == "-") continue;   // "-": the sidebar's profile box
+            if (r.substr(colon + 1) == want) return n;
+            ++n;
+        }
+        return -1;
+    };
     REQUIRE(host.colorOverridden(9) == 0);
-    host.clickAt(rightCellX + 12.5f * cw, ry[0]);     // Accent's "<"
+    REQUIRE(host.pickDropdown(dropdownIndex("accent"), /*up=*/true));
     CHECK(host.colorOverridden(9) == 1);
     CHECK(host.colorOverridden(0) == 0);
     REQUIRE(host.colorOverridden(5) == 0);
-    host.clickAt(leftCellX + 28.5f * cw, ly[4]);      // Background's ">"
+    host.draw();
+    REQUIRE(host.pickDropdown(dropdownIndex("background"), /*up=*/true));
     CHECK(host.colorOverridden(4) == 1);
     CHECK(host.colorOverridden(8) == 0);              // not Negative, its row-mate
-    host.clickAt(rightCellX + 28.5f * cw, ry[4]);     // Negative's ">"
+    host.draw();
+    REQUIRE(host.pickDropdown(dropdownIndex("negative"), /*up=*/true));
     CHECK(host.colorOverridden(8) == 1);
     CHECK(host.colorOverridden(5) == 0);
     host.shutdown();
 }
 
-// EVERY HUD TAB OPENS WITH ITS APPEARANCE BLOCK IN TWO COLUMNS
-// (addStandardHudControls through beginColumns): Visible, Title and Theme down
-// the left, Opacity and Scale down the right, emitted in that order. A run that
-// forgot to rewind would put Opacity under Theme; one that never advanced would
+// EVERY HUD TAB OPENS WITH ITS APPEARANCE BLOCK: the boxes on one row
+// (beginToggles: Visible, Title), then two columns (beginColumns): Theme and
+// Opacity down the left, Scale on the right, emitted in that order. A run that
+// forgot to rewind would put Scale under Opacity; one that never advanced would
 // stack every cell on one row.
-TEST_CASE("settings HUD tab: the Appearance block is two columns") {
+TEST_CASE("settings HUD tab: the Appearance block is boxes, then two columns") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_block\\");
@@ -754,26 +872,31 @@ TEST_CASE("settings HUD tab: the Appearance block is two columns") {
 
     float vx = 0.0f, vy = 0.0f, tx = 0.0f, ty = 0.0f, hx = 0.0f, hy = 0.0f;
     float ox = 0.0f, oy = 0.0f, sx = 0.0f, sy = 0.0f;
-    REQUIRE(host.settingsRegionCenter("common.visible", &vx, &vy));
-    REQUIRE(host.settingsRegionCenter("common.title", &tx, &ty));
+    // The boxes by their labels: "common.visible" also names the sidebar's
+    // boxes, which are built first.
+    for (const auto& r : host.hudStringRows("settings_hud")) {
+        if (r.text == "Visible") { vx = static_cast<float>(r.x); vy = static_cast<float>(r.y); }
+        if (r.text == "Title") { tx = static_cast<float>(r.x); ty = static_cast<float>(r.y); }
+    }
+    REQUIRE(vx > 0.0f);
+    REQUIRE(tx > 0.0f);
     // Theme when themes are installed, Texture otherwise (none are staged here).
     REQUIRE((host.settingsRegionCenter("common.theme", &hx, &hy) ||
              host.settingsRegionCenter("common.texture", &hx, &hy)));
     REQUIRE(host.settingsRegionCenter("common.opacity", &ox, &oy));
     REQUIRE(host.settingsRegionCenter("common.scale", &sx, &sy));
-    CHECK(vx == doctest::Approx(tx));
-    CHECK(vx == doctest::Approx(hx));
-    CHECK(ty > vy);
-    CHECK(hy > ty);
-    CHECK(ox > vx);                           // the right column...
-    CHECK(oy == doctest::Approx(vy));         // ...from the block's top
-    CHECK(sy == doctest::Approx(ty));
-    CHECK(sx == doctest::Approx(ox));
+    CHECK(ty == doctest::Approx(vy));         // the boxes share a row...
+    CHECK(tx > vx);                           // ...side by side
+    CHECK(hy > vy);                           // the choices below them
+    CHECK(oy > hy);                           // Opacity under Theme...
+    CHECK(ox == doctest::Approx(hx));
+    CHECK(sy == doctest::Approx(hy));         // ...Scale beside Theme
+    CHECK(sx > hx);
 
     // The next section starts under the taller column, not under the last cell.
     float rx = 0.0f, ry = 0.0f;
     REQUIRE(host.settingsRegionCenter("standings.rows", &rx, &ry));
-    CHECK(ry > hy);
+    CHECK(ry > oy);
     host.shutdown();
 }
 
@@ -808,6 +931,7 @@ TEST_CASE("settings slider: press and drag set the value, clamped at the ends") 
     REQUIRE(w > 0.0f);
     host.leftDragAt(x0 + w * 0.1f, y, x0 + w * 0.5f, y);
     host.draw();
+    INFO("opacity reads " << valueOn(y, x0, w));
     CHECK(valueOn(y, x0, w).rfind("50%", 0) == 0);
 
     host.leftDragAt(x0 + w * 0.5f, y, x0 - w, y);   // past the left end
@@ -820,11 +944,55 @@ TEST_CASE("settings slider: press and drag set the value, clamped at the ends") 
     INFO("scale reads " << valueOn(y, x0, w));
     CHECK(valueOn(y, x0, w).rfind("300%", 0) == 0);
 
-    // A wrapping stepper (a duration that runs round to Off) has no ends, so no track.
+    // Every number is a slider, a duration that once wrapped round to Off too:
+    // Off is its left end.
     host.setActiveTab("Notices");
     host.draw();
     float nx = 0.0f, ny = 0.0f, nw = 0.0f;
-    CHECK_FALSE(host.settingsSliderSpan("notices.duration", &nx, &ny, &nw));
+    CHECK(host.settingsSliderSpan("notices.duration", &nx, &ny, &nw));
+    host.shutdown();
+}
+
+// A held drag sets the value step by step; the settings were marked for save
+// only on the release. Closing the menu with the button still down left the new
+// value in memory and unsaved (review of #1009): the end of a drag that set a
+// value marks it, however the drag ends.
+TEST_CASE("settings slider: a drag the menu closes on is still saved") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasInjectedMouse());
+    REQUIRE(host.hasMarkDirty());
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\settings_layout_slider_close\\";
+    CreateDirectoryA("Z:\\tmp\\mxbmrp3-tests", nullptr);
+    CreateDirectoryA(save.c_str(), nullptr);
+    host.startup(save.c_str());
+    // One open and close first: a first close marks settings dirty on its own
+    // (What's New dismisses the tab's markers), which would pass this case
+    // without the fix.
+    host.showSettings(true);
+    host.setActiveTab("Map");
+    host.draw();
+    host.showSettings(false);
+    host.draw();
+    host.showSettings(true);
+    host.setActiveTab("Map");
+    host.draw();
+    REQUIRE(host.save());
+    REQUIRE_FALSE(host.isDirty());
+    host.showSettings(false);   // the close alone marks nothing now
+    host.draw();
+    REQUIRE_FALSE(host.isDirty());
+    host.showSettings(true);
+    host.draw();
+
+    float x0 = 0.0f, y = 0.0f, w = 0.0f;
+    REQUIRE(host.settingsSliderSpan("common.opacity", &x0, &y, &w));
+    host.injectMouse(true, x0 + w * 0.1f, y, 0); host.draw();
+    host.injectMouse(true, x0 + w * 0.1f, y, 1); host.draw();
+    host.injectMouse(true, x0 + w * 0.5f, y, 1); host.draw();
+    host.showSettings(false);                       // closed with the button held
+    host.draw();
+    CHECK(host.isDirty());
     host.shutdown();
 }
 
@@ -1317,35 +1485,6 @@ TEST_CASE("settings dropdown: a tracked rider's colour and icon dropdowns") {
     host.shutdown();
 }
 
-// A tab opened from a More page carries its Back button UNDER ITS CONTENT, where
-// Updates puts Check Now, not in the footer: above the footer's About button, and
-// one click takes the player back to the page.
-TEST_CASE("settings More tabs: Back sits under the content and returns to the page") {
-    PluginHost host(dllPath());
-    REQUIRE(host.loaded());
-    host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_back\\");
-    REQUIRE(host.hasAboutRect());
-    host.showSettings(true);
-    host.setActiveTab("Stats");
-    host.draw();
-
-    float bx = 0.0f, by = 0.0f;
-    REQUIRE(host.settingsRegionCenter("more.back", &bx, &by));
-    int l = 0, t = 0, r = 0, b = 0;
-    REQUIRE(host.aboutButtonRect(l, t, r, b));
-    CHECK(by * 1e6f < static_cast<float>(t));   // in the content, above the footer row
-
-    host.clickAt(bx, by);
-    CHECK(host.activeTab() == "More");
-
-    // A sidebar tab has none.
-    host.setActiveTab("Map");
-    host.draw();
-    float x = 0.0f, y = 0.0f;
-    CHECK_FALSE(host.settingsRegionCenter("more.back", &x, &y));
-    host.shutdown();
-}
-
 // Every HUD's toggle has a row on the Hotkeys tab -- they used to be INI-only
 // past the first nine for want of height -- Delta Trace's new one included.
 TEST_CASE("settings Hotkeys: every HUD toggle has a row") {
@@ -1355,7 +1494,7 @@ TEST_CASE("settings Hotkeys: every HUD toggle has a row") {
     host.showSettings(true);
     host.setActiveTab("Hotkeys");
     host.draw();
-    // In the sidebar's order (its tabs, the More page's, then the global ones),
+    // In the sidebar's order (the Session tabs, then the global ones),
     // which is also the README's: read down the left column, then the right.
     static const char* const kRows[] = {
         "hotkeys.settings", "hotkeys.map", "hotkeys.notices", "hotkeys.standings",
@@ -1391,7 +1530,7 @@ TEST_CASE("settings Appearance: every Display cell has its own place in the grid
     static const char* const kCells[] = {
         "appearance.speed_unit", "appearance.fuel_unit", "appearance.temp_unit",
         "appearance.clock_format", "appearance.compact_times", "appearance.drop_shadow",
-        "appearance.hud_icons", "appearance.motion", "appearance.glow",
+        "appearance.motion", "appearance.glow",
         "appearance.messages", "appearance.ui_scale" };
     std::vector<std::pair<float, float>> centres;
     for (const char* id : kCells) {

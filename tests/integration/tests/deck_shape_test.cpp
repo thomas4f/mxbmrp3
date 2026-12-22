@@ -391,7 +391,7 @@ TEST_CASE("decks: a theme without the mirrored pictures stands Lean back Upright
 // full lean by where its name sits: the Upright's place on the box. Off the
 // edge, the full lean; a deck between the edge's two lines keeps the shape it
 // came with. The Standings deck (row strips, no frame ends) keeps the full
-// lean; under Theme None every deck stands Upright (its own case). Fails if the edge stops counting, the
+// lean. Fails if the edge stops counting, the
 // end falls outside the bounds, or a deck flips at the edge.
 TEST_CASE("decks: Auto at a screen edge stands the outer end upright and leans only the inner one") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_shape_edge\\";
@@ -896,17 +896,17 @@ TEST_CASE("decks: a deck standing at the right edge draws its left end from the 
     }
 }
 
-// THEME NONE NEVER LEANS (his pick, 2 Dec): its Upright is a flat fill, its
-// leans would be Cabinet Dark's painted pictures -- the plain look mixed with
-// a theme's. Every deck stands Upright under None, whatever its Shape, and
-// keeps the Shape for the theme picked next. Fails if a Shape leans under
-// None again, or the Shape is lost on the way.
-TEST_CASE("decks: under Theme None every Shape stands Upright, and is kept") {
+// THEME NONE LEANS PLAIN (his pick, 19 Dec; it stood every deck Upright
+// before): a Shape leans the deck under None as in a theme, but drawn as its
+// flat fills alone -- none of the outlines of the Cabinet Dark layout it
+// borrows (the slanted frame over the fill, the tab and stamp frames over
+// their plates), each of which is a second quad on its box's own rect. Fails
+// if None stops leaning, or an outline comes back.
+TEST_CASE("decks: under Theme None a Shape leans the deck, plain") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_shape_none\\";
-    const std::string iniPath = save + "mxbmrp3\\mxbmrp3_settings.ini";
     stageCabinet(save);
-    struct Look { size_t quads = 0; int textured = 0; PluginHost::ScreenEdges e; double title = -1.0; };
-    const auto drawn = [&](const char* theme, const char* shape, float x, float y, bool keep = false) {
+    struct Look { std::vector<PluginHost::QuadRect> quads; PluginHost::ScreenEdges e; };
+    const auto drawn = [&](const char* theme, const char* shape, float x, float y) {
         INFO(theme << " " << shape << " at " << x << "," << y);
         PluginHost host(dllPath());
         REQUIRE(host.loaded());
@@ -917,40 +917,29 @@ TEST_CASE("decks: under Theme None every Shape stands Upright, and is kept") {
         openRace(host);
         host.draw();
         Look l;
-        l.quads = host.hudQuadRects("race_deck").size();
-        l.textured = texturedQuads(host, "race_deck");
+        l.quads = host.hudQuadRects("race_deck");
         l.e = host.hudScreenEdges("race_deck");
-        const auto rows = host.hudStringRows("race_deck");
-        if (!rows.empty()) l.title = rows.front().x - l.e.l * 1e-6;
-        if (keep) REQUIRE(host.save());
         host.shutdown();
         return l;
     };
-    // In from the edge and at it, top left and bottom right
-    const std::pair<float, float> places[] = { { 0.0f, 0.05f }, { 0.2f, 0.05f }, { 0.6f, 0.6f } };
-    for (const auto& p : places) {
-        const Look upright = drawn("None", "upright", p.first, p.second);
-        REQUIRE(upright.quads > 0);
-        for (const char* shape : { "lean", "lean-back", "auto" }) {
-            const Look l = drawn("None", shape, p.first, p.second);
-            INFO(shape);
-            CHECK(l.quads == upright.quads);
-            CHECK(l.textured == upright.textured);
-            CHECK(l.e.l == upright.e.l);
-            CHECK(l.e.r == upright.e.r);
-            CHECK(l.title == doctest::Approx(upright.title).epsilon(0.0001));
-        }
+    // Two quads on one rect: a box and the outline drawn over it
+    const auto outlines = [](const std::vector<PluginHost::QuadRect>& q) {
+        int n = 0;
+        for (size_t i = 0; i < q.size(); ++i)
+            for (size_t j = i + 1; j < q.size(); ++j)
+                if (q[i].l == q[j].l && q[i].t == q[j].t && q[i].r == q[j].r && q[i].b == q[j].b) ++n;
+        return n;
+    };
+    const Look upright = drawn("None", "upright", 0.2f, 0.05f);
+    REQUIRE_FALSE(upright.quads.empty());
+    for (const char* shape : { "lean", "lean-back" }) {
+        INFO(shape);
+        const Look l = drawn("None", shape, 0.2f, 0.05f);
+        CHECK(l.e.r - l.e.l != upright.e.r - upright.e.l);   // it leans
+        CHECK(outlines(l.quads) == 0);
+        // ...where the borrowed theme itself draws them
+        CHECK(outlines(drawn("cabinet-dark", shape, 0.2f, 0.05f).quads) > 0);
     }
-    // The Shape is kept, and leans again under a theme
-    drawn("None", "lean", 0.2f, 0.05f, true);
-    const ini::Map saved = ini::parse(ini::readFile(iniPath));
-    auto it = saved.find({ "RaceDeck:Race", "shape" });
-    if (it == saved.end()) it = saved.find({ "RaceDeck", "shape" });
-    REQUIRE(it != saved.end());
-    CHECK(it->second == "lean");
-    const Look themedUp = drawn("cabinet-dark", "upright", 0.2f, 0.05f);
-    const Look themedLean = drawn("cabinet-dark", "lean", 0.2f, 0.05f);
-    CHECK(themedLean.e.r - themedLean.e.l != themedUp.e.r - themedUp.e.l);
 }
 
 // One colour setting, one part, in every theme and shape (his call, 9 Dec):

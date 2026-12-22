@@ -41,30 +41,29 @@ constexpr float ACTIVE_ICON_SCALE = 1.35f;
 constexpr float INACTIVE_ICON_OPACITY = 0.5f;
 
 // Indexed by DashHud::Page.
-// The name is the one the page's row has in Settings > Dash > Pages; `mark` is
-// the strip's text stand-in for the icon with Appearance > UI icons off;
-// `title` the panel's caption while the page is up.
+// The name is the one the page's row has in Settings > Dash > Pages; `title`
+// the panel's caption while the page is up.
 struct PageInfo {
-    const char* key; const char* enabledKey; const char* icon; const char* name; const char* mark; const char* title;
+    const char* key; const char* enabledKey; const char* icon; const char* name; const char* title;
 };
 constexpr PageInfo kPages[static_cast<int>(DashHud::Page::COUNT)] = {
-    { "standings", "page_standings", "hud-standings", N_("Standings"), "ST", N_("Dash: Standings") },
-    { "timing",  "page_timing",  "hud-timing",    N_("Timing"), "TI", N_("Dash: Timing") },
-    { "laps",    "page_laps",    "hud-laplog",    N_("Laps"), "LA", N_("Dash: Laps") },
-    { "time",    "page_time",    "hud-clock",     N_("Time"), "CL", N_("Dash: Time") },
-    { "fuel",    "page_fuel",    "hud-fuel",      N_("Fuel"), "FU", N_("Dash: Fuel") },
-    { "gapbar",  "page_gapbar",  "hud-gapbar",    N_("Gap Bar"), "GB", N_("Dash: Gap Bar") },
-    { "flatmap", "page_flatmap", "hud-flatmap",   N_("Flat Map"), "FM", N_("Dash: Flat Map") },
-    { "ideal",   "page_ideal",   "hud-ideallap",  N_("Ideal"), "ID", N_("Dash: Ideal") },
-    { "rpm",     "page_rpm",     "hud-gauge",     N_("RPM"), "RP", N_("Dash: RPM") },
-    { "deltatrace", "page_deltatrace", "hud-deltatrace", N_("Delta Trace"), "DT", N_("Dash: Delta Trace") },
-    { "gapchart", "page_gapchart", "hud-sessioncharts", N_("Gap Chart"), "GC", N_("Dash: Gap Chart") },
-    { "session", "page_session", "hud-session", N_("Session"), "SE", N_("Dash: Session") },
-    { "telemetry", "page_telemetry", "hud-telemetry", N_("Telemetry"), "TE", N_("Dash: Telemetry") },
-    { "eventlog", "page_eventlog", "hud-eventlog", N_("Event Log"), "EL", N_("Dash: Event Log") },
-    { "nowplaying", "page_nowplaying", "hud-nowplaying", N_("Now Playing"), "NP", N_("Dash: Now Playing") },
+    { "standings", "page_standings", "hud-standings", N_("Standings"), N_("Dash: Standings") },
+    { "timing",  "page_timing",  "hud-timing",    N_("Timing"), N_("Dash: Timing") },
+    { "laps",    "page_laps",    "hud-laplog",    N_("Laps"), N_("Dash: Laps") },
+    { "time",    "page_time",    "hud-clock",     N_("Time"), N_("Dash: Time") },
+    { "fuel",    "page_fuel",    "hud-fuel",      N_("Fuel"), N_("Dash: Fuel") },
+    { "gapbar",  "page_gapbar",  "hud-gapbar",    N_("Gap Bar"), N_("Dash: Gap Bar") },
+    { "flatmap", "page_flatmap", "hud-flatmap",   N_("Flat Map"), N_("Dash: Flat Map") },
+    { "ideal",   "page_ideal",   "hud-ideallap",  N_("Ideal"), N_("Dash: Ideal") },
+    { "rpm",     "page_rpm",     "hud-gauge",     N_("RPM"), N_("Dash: RPM") },
+    { "deltatrace", "page_deltatrace", "hud-deltatrace", N_("Delta Trace"), N_("Dash: Delta Trace") },
+    { "gapchart", "page_gapchart", "hud-sessioncharts", N_("Gap Chart"), N_("Dash: Gap Chart") },
+    { "session", "page_session", "hud-session", N_("Session"), N_("Dash: Session") },
+    { "telemetry", "page_telemetry", "hud-telemetry", N_("Telemetry"), N_("Dash: Telemetry") },
+    { "eventlog", "page_eventlog", "hud-eventlog", N_("Event Log"), N_("Dash: Event Log") },
+    { "nowplaying", "page_nowplaying", "hud-nowplaying", N_("Now Playing"), N_("Dash: Now Playing") },
     // Not in the cycle: only up while a notice holds the card.
-    { "notices", nullptr,        "hud-notices",   N_("Notices"), "NO", N_("Dash: Notices") },
+    { "notices", nullptr,        "hud-notices",   N_("Notices"), N_("Dash: Notices") },
 };
 // A page's name or title as shown, cached per language. The panel is planned for
 // the widest title in the language shown, so stepping never changes its width.
@@ -134,8 +133,8 @@ DashHud::DashHud() {
                     6 + Unified::MAX_SPLITS + LapDeltaProfile::POINTS * 3);
     // The two pages of a crossfade, the Flat map (a label per marker, with the
     // Gap Bar's labels on) beside Ideal (label, time and gap, three rows) the
-    // most; their two names; and the strip's marks with UI icons off.
-    m_strings.reserve(GapBarHud::MAX_MARKERS + 9 + 2 + static_cast<int>(Page::COUNT));
+    // most; and their two names.
+    m_strings.reserve(GapBarHud::MAX_MARKERS + 9 + 2);
     resetToDefaults();
     rebuildRenderData();
 }
@@ -561,7 +560,7 @@ void DashHud::rebuildRenderData() {
     }
 
     // === THE STRIP: one icon per page, in its own section, the page showing larger ===
-    drawStrip(StripFrame{ stripPlace, stripX, stripY, stripW, stripH, iconSize, sideIcon, sidePitch }, dim);
+    drawStrip(StripFrame{ stripPlace, stripX, stripY, stripW, stripH, iconSize, sideIcon, sidePitch });
 
     m_shownNote = pageReferenceNote(m_page);
     addPlanTitleNote(p, dim, m_shownNote);
@@ -849,7 +848,7 @@ void DashHud::drawRpmPage(const PageArea& area, const ScaledDimensions& dim) {
 }
 
 // The page strip, one icon per page in its own section, the page showing larger.
-void DashHud::drawStrip(const StripFrame& f, const ScaledDimensions& dim) {
+void DashHud::drawStrip(const StripFrame& f) {
     const StripPlace stripPlace = f.place;
     const bool stripSide = stripPlace == StripPlace::LEFT || stripPlace == StripPlace::RIGHT;
     const float stripX = f.x, stripY = f.y, stripW = f.w, stripH = f.h;
@@ -864,8 +863,6 @@ void DashHud::drawStrip(const StripFrame& f, const ScaledDimensions& dim) {
             m_iconSpriteGen = assets.themeGeneration();
             for (int i = 0; i < pages; ++i) m_iconSprite[i] = assets.getIconSpriteIndex(kPages[i].icon);
         }
-        // Appearance > UI icons off: each page's mark instead, as every UI icon.
-        const bool useIcons = UiConfig::getInstance().getTitleIcons();
         // Across a row strip, down a column one (an icon's height apart there).
         const float baseSize = stripSide ? sideIcon : iconSize;
         const float pitch = stripSide ? sidePitch : iconSize / UI_ASPECT_RATIO * ICON_PITCH;
@@ -914,17 +911,13 @@ void DashHud::drawStrip(const StripFrame& f, const ScaledDimensions& dim) {
             const size_t iconQuad = m_quads.size(), iconString = m_strings.size();
             const float share = INACTIVE_ICON_OPACITY + (1.0f - INACTIVE_ICON_OPACITY) * focus;
             const unsigned long ink = Motion::scaleAlpha(focus >= 0.5f ? primary : muted, seam * share);
-            if (useIcons && m_iconSprite[i] > 0) {
-                // Drop shadow on, it takes one like the title icon; marks are
-                // strings and take the strings' own.
+            // An icons folder without this one draws nothing here (a 0 sprite
+            // is a filled square): the broken-install warning says so instead
+            // (HudManager::buildInstallWarning).
+            if (m_iconSprite[i] > 0) {
+                // Drop shadow on, it takes one like the title icon.
                 addIcon(x, y, m_iconSprite[i], ink, size);
                 shadowLastIcon();
-            } else {
-                // Two letters in the icon's place, grown with it: UI icons off,
-                // or an icons folder without this one (a 0 sprite is a filled square).
-                const float textSize = dim.fontSizeSmall * size / iconSize;
-                addString(kPages[i].mark, x, inkCenteredY(y - stripH * 0.5f, stripH, textSize),
-                          Justify::CENTER, getFont(FontCategory::STRONG), ink, textSize);
             }
             m_clip.edge(m_quads, m_strings, iconQuad, m_quads.size(), iconString, m_strings.size(), icon, strip,
                         rule);

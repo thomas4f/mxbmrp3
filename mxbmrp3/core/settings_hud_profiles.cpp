@@ -10,6 +10,7 @@
 #include "stats_manager.h"
 #include "../hud/settings/whats_new.h"
 #include "settings_keys.h"
+#include "settings_ini_lines.h"
 #include "settings_serde.h"
 #include "settings_hud_registry.h"
 #include "atomic_file_writer.h"
@@ -393,55 +394,26 @@ void SettingsManager::replayGlobalDefaults(HudManager& hudManager, const std::ve
     // Replay the captured default INI through the same applier loadSettings() uses, so the
     // reset path covers every global setting that save/load cover, automatically.
     std::istringstream stream(m_globalDefaultsIni);
-    std::string line;
     std::string section;
-    while (std::getline(stream, line)) {
-        size_t start = line.find_first_not_of(" \t\r\n");
-        if (start == std::string::npos) continue;
-        size_t end = line.find_last_not_of(" \t\r\n");
-        line = line.substr(start, end - start + 1);
-        if (line.empty() || line[0] == '#') continue;
-
-        if (line.front() == '[' && line.back() == ']') {
-            section = line.substr(1, line.length() - 2);
-            continue;
-        }
-
-        // Skip lines outside the requested sections (null filter = apply everything).
-        if (sectionFilter &&
-            std::find(sectionFilter->begin(), sectionFilter->end(), section) == sectionFilter->end()) {
-            continue;
-        }
-
-        size_t equals = line.find('=');
-        if (equals == std::string::npos) continue;
-        std::string key = line.substr(0, equals);
-        std::string value = line.substr(equals + 1);
-
-        // Strip inline comments (everything after ';') -- except where the value
-        // IS a folder name the user chose, in which case a `;` is data. See
-        // Settings::isFolderNameValue for the bug that costs (a permanently
-        // destroyed theme/pack choice) and why the test is on the KEY.
-        size_t commentPos = Settings::isFolderNameValue(key)
-                          ? std::string::npos : value.find(';');
-        if (commentPos != std::string::npos) {
-            value.resize(commentPos);
-            size_t valueEnd = value.find_last_not_of(" \t");
-            value = (valueEnd != std::string::npos) ? value.substr(0, valueEnd + 1) : std::string();
-        }
-
-        if (keyFilter) {
-            bool listed = false;
-            for (const GlobalKeyRef& k : *keyFilter) {
-                if (section == k.section && key == k.key) { listed = true; break; }
+    Settings::forEachIniLine(stream,
+        [&](const std::string& name) { section = name; },
+        [&](const std::string& key, const std::string& value) {
+            // Skip lines outside the requested sections (null filter = apply everything).
+            if (sectionFilter &&
+                std::find(sectionFilter->begin(), sectionFilter->end(), section) == sectionFilter->end()) {
+                return;
             }
-            // Exclusions: the listed keys are the ones to skip. Include-list: the
-            // listed keys are the only ones to apply.
-            if (keysAreExclusions == listed) continue;
-        }
-
-        applyGlobalLine(section, key, value, hudManager);
-    }
+            if (keyFilter) {
+                bool listed = false;
+                for (const GlobalKeyRef& k : *keyFilter) {
+                    if (section == k.section && key == k.key) { listed = true; break; }
+                }
+                // Exclusions: the listed keys are the ones to skip. Include-list: the
+                // listed keys are the only ones to apply.
+                if (keysAreExclusions == listed) return;
+            }
+            applyGlobalLine(section, key, value, hudManager);
+        });
 
     m_developerMode = developerMode;
     WhatsNew::deserialize(whatsNewSeen);
@@ -449,6 +421,10 @@ void SettingsManager::replayGlobalDefaults(HudManager& hudManager, const std::ve
 }
 
 void SettingsManager::resetGlobalsToFactoryDefaults(HudManager& hudManager) {
+    // Reset Everything runs this half first, while the live layout is still the
+    // player's: keep it as My layout, as a layout pick does. A reset the player
+    // armed and confirmed still goes ahead if the copy cannot be written.
+    if (!keepOwnLayout(hudManager)) DEBUG_WARN("Reset: the current layout could not be kept as My layout");
     replayGlobalDefaults(hudManager, nullptr);
     DEBUG_INFO("Reset global settings to factory defaults");
 }

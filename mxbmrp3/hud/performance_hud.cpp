@@ -12,12 +12,18 @@
 #include "../core/plugin_thread.h"
 #include "../core/color_config.h"
 #include "../diagnostics/memory_watch.h"
+#include "../core/platform_caps.h"
 #include "../diagnostics/system_info.h"
 #include <cstring>
 #include <cstdio>
 #include <cmath>
 
 using namespace PluginConstants;
+
+bool PerformanceHud::showsMemory() const {
+    return (m_enabledElements & ELEM_MEMORY) != 0 &&
+           PlatformCaps::has(PlatformCaps::Cap::ProcessMemory);
+}
 
 PerformanceHud::PerformanceHud() : m_historyIndex(0), m_fpsMin(0.0f), m_fpsMax(0.0f), m_fpsAvg(0.0f),
     m_pluginTimeMsMin(0.0f), m_pluginTimeMsMax(0.0f), m_pluginTimeMsAvg(0.0f),
@@ -173,7 +179,7 @@ void PerformanceHud::rebuildRenderData() {
     // When both FPS and plugin time are enabled, sections stack vertically with a gap
     bool hasFps = (m_enabledElements & ELEM_FPS) != 0;
     bool hasCpu = (m_enabledElements & ELEM_CPU) != 0;
-    bool hasMemory = (m_enabledElements & ELEM_MEMORY) != 0;
+    bool hasMemory = showsMemory();
     if (hasMemory) pollMemory();
 
     float fpsSectionH = 0.0f;
@@ -196,14 +202,17 @@ void PerformanceHud::rebuildRenderData() {
     // the seam between them the sum of the facing [content] margins — the
     // engine's rule, replacing the beginContentSection/sectionGapY dance.
     float subHeadH = dims.lineHeightNormal;
-    const char* title = PluginThread::getInstance().enabled()
-        ? TR("Performance (threaded)") : TR("Performance");
+    const char* title = TR("Performance");
+    // In plugin-thread mode the plugin-time figure is the WORKER's build time, not the
+    // game-thread cost (which is ~0). The caption note flags it, so a >100% frame-budget
+    // reading reads as "off-thread build exceeds a frame", not "the game is stalled".
+    const char* threadNote = PluginThread::getInstance().enabled() ? TR("Threaded") : nullptr;
     PanelWant want;
     want.contentW = PluginUtils::calculateMonospaceTextWidth(widthChars, dims.fontSize);
     if (hasFps) want.sectionH.push_back(subHeadH + fpsSectionH);
     if (hasCpu) want.sectionH.push_back(subHeadH + cpuSectionH);
     if (hasMemory) want.sectionH.push_back(subHeadH + memSectionH);
-    want.captionW = planTitleWidth(dims, title, TitleTier::Large);
+    want.captionW = planTitleWidth(dims, title, TitleTier::Large) + planTitleNoteWidth(dims, threadNote);
     want.tier = TitleTier::Large;
     PanelPlan& plan = planPanel(dims, want);
     float backgroundWidth = plan.width();
@@ -214,9 +223,6 @@ void PerformanceHud::rebuildRenderData() {
     float contentStartX = plan.contentX();
     float currentY = plan.contentY(0);
 
-    // Title. In plugin-thread mode the plugin-time figure is the WORKER's build time, not the
-    // game-thread cost (which is ~0) — flag it so a >100% frame-budget reading reads as
-    // "off-thread build exceeds a frame", not "the game is stalled".
     addPlanTitle(plan, title,
                  this->getColor(ColorSlot::PRIMARY));
 
@@ -279,6 +285,9 @@ void PerformanceHud::rebuildRenderData() {
         currentY += subHeadH;
         drawMemorySection(layout, want.contentW, currentY, dims);
     }
+
+    // Last, as addPlanTitleNote asks: no string index before it shifts.
+    addPlanTitleNote(plan, dims, threadNote);
 
     // Nothing to close: the plan sized and drew every section card up front.
 }

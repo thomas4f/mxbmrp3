@@ -46,7 +46,6 @@
 #include "../../core/plugin_constants.h"
 #include "../../core/plugin_utils.h"
 #include "../../core/stats_manager.h"
-#include "../../core/ui_config.h"
 #include "../../game/game_config.h"
 #if GAME_HAS_ANALYTICS
 #include "../../core/analytics_manager.h"
@@ -67,10 +66,6 @@ using Achievements::ENTRIES_PER_PAGE;   // the list's height in rows
 }  // namespace
 
 bool SettingsHud::handleClickTabAchievements(const ClickRegion& region) {
-    // ACHIEVEMENTS_TOASTS_TOGGLE is deliberately NOT here: the tab list carries
-    // that same toggle as its row checkbox, and a tab-scoped handler only runs
-    // while its own tab is open -- so it lives in dispatchRegion's common switch
-    // (settings_hud_input.cpp), like the spotter's.
     switch (region.type) {
         // ARM, then PERFORM -- the Reset buttons' two-step (settings_tab_general),
         // and for a stronger reason: this one is not undoable by anything, not
@@ -111,38 +106,38 @@ bool SettingsHud::handleClickTabAchievements(const ClickRegion& region) {
     }
 }
 
-// NOLINTNEXTLINE(readability-function-size,readability-function-cognitive-complexity): predates the cap; split it, never grow it
-BaseHud* SettingsHud::renderTabAchievements(SettingsLayoutContext& ctx) {
-    ctx.addTabTooltip("achievements");
+static_assert(sizeof(SettingsHud::AchievementEntryGeom::badgeSprite) / sizeof(int) == Achievements::TIER_COUNT + 1,
+              "one badge sprite per tier, and 0 for none");
 
+// The Toasts section: the card's own rows.
+void SettingsHud::renderAchievementToasts(SettingsLayoutContext& ctx) {
     AchievementManager& ach = AchievementManager::getInstance();
     AchievementWidget* widget = HudManager::getInstance().getAchievementWidget();
-    ColorConfig& colors = ColorConfig::getInstance();
     const bool toastsOn = ach.isToastsEnabled();
-    const float cw = PluginUtils::calculateMonospaceTextWidth(1, ctx.fontSize);
-    const float rowRight = ctx.labelX + ctx.rowSpanWidth();
-
     char buf[64];
 
-    // === TOASTS: the card's own rows ===
     // Built from the standard row helpers, at the control column with the standard
-    // value width, so the arrows line up with every other tab's Appearance rows.
+    // value width, so the fields line up with every other tab's Appearance rows.
     ctx.addSectionHeading(TR("Toasts"));
 
-    // Every row but Visible greys out with the toasts off: live arrows under an
+    // Every row but Visible greys out with the toasts off: live controls under an
     // Off switch read as a control that does nothing.
 
-    // Two columns (beginColumns), like every HUD tab's Appearance block.
-    ctx.beginColumns(2, widget ? 6 : 2);
+    // The boxes, then two columns (beginColumns), like every HUD tab's
+    // Appearance block.
+    ctx.beginToggles(widget ? 2 : 1);
 
-    // Visible: the toast master (common handler, shared with the tab-list checkbox).
-    ctx.addToggleControl(TR("Visible"), toastsOn,
-        SettingsHud::ClickRegion::ACHIEVEMENTS_TOASTS_TOGGLE, nullptr, nullptr, 0, true,
-        "achievements.toasts");
+    // Visible: the toast master, the tab list's own switch (tabToggleControl).
+    ctx.addToggleControl(TR("Visible"),
+        ctx.parent->tabToggleControl(TAB_ACHIEVEMENTS, nullptr),
+        true, "achievements.toasts");
 
     if (widget) {
-        ctx.addToggleControl(TR("Title"), widget->getShowTitle(),
-            SettingsHud::ClickRegion::TITLE_TOGGLE, widget, nullptr, 0, toastsOn, "common.title");
+        ctx.addToggleControl(TR("Title"), SettingsHud::hudTitleToggle(widget), toastsOn, "common.title");
+    }
+    ctx.endColumns();
+    ctx.beginColumns(2, widget ? 4 : 1);
+    if (widget) {
 
         // Texture or Theme: the rule addStandardHudControls applies -- a HUD with
         // texture variants cycles them, everything else cycles its panel theme
@@ -175,105 +170,174 @@ BaseHud* SettingsHud::renderTabAchievements(SettingsLayoutContext& ctx) {
     // Duration: the manager's own value, a data-driven stepped control.
     snprintf(buf, sizeof(buf), "%ds", ach.getToastDurationMs() / 1000);
     ctx.addSteppedControl(TR("Duration"), buf,
-        SettingsHud::SteppedControl::clampInt(
+        SettingsHud::SteppedControl::intRange(
             ach.toastDurationMsPtr(), AchievementManager::TOAST_DURATION_STEP_MS,
             AchievementManager::MIN_TOAST_DURATION_MS, AchievementManager::MAX_TOAST_DURATION_MS,
             widget),
-        nullptr, toastsOn, false, "achievements.toast_duration", /*tooltipOnArrows=*/false);
+        nullptr, toastsOn, false, "achievements.toast_duration");
     ctx.endColumns();
+}
 
-    // === ENTRY GEOMETRY, shared by the summary block and the list ===
-    const bool useIcons = UiConfig::getInstance().getTitleIcons();
-    const AssetManager& assets = AssetManager::getInstance();
+SettingsHud::AchievementEntryGeom SettingsHud::achievementEntryGeom(const SettingsLayoutContext& ctx) {
+    AchievementEntryGeom g;
+    g.cw = PluginUtils::calculateMonospaceTextWidth(1, ctx.fontSize);
+    g.rowRight = ctx.labelX + ctx.rowSpanWidth();
     // The tile behind a marker: the badge textures (textures/badge_N.tga, one
     // per tier and a step fancier each -- greyscale, so the metal tints them),
     // or a flat quad when a tier's texture is missing. Looked up once per
     // rebuild, not per row. A locked row takes the plainest; an earned one-shot
     // the richest, since "earned" is its top.
-    int badgeSprite[Achievements::TIER_COUNT + 1] = {};
-    if (useIcons) {
-        for (int t = 1; t <= Achievements::TIER_COUNT; ++t) badgeSprite[t] = assets.getSpriteIndex("badge", t);
-    }
+    const AssetManager& assets = AssetManager::getInstance();
+    for (int t = 1; t <= Achievements::TIER_COUNT; ++t) g.badgeSprite[t] = assets.getSpriteIndex("badge", t);
     // The band's breathing room: a sliver off each end so two entries' bands
     // read as two, not one tall one.
-    const float bandGap = ctx.lineHeightNormal * 0.1f;
-    const float entryH = ctx.lineHeightNormal * 2.0f - 2.0f * bandGap;
+    g.bandGap = ctx.lineHeightNormal * 0.1f;
+    g.entryH = ctx.lineHeightNormal * 2.0f - 2.0f * g.bandGap;
     // The icon sits on a TILE in the tier's metal, square on screen and as tall
     // as the entry, and the band starts to its right: the tile says the tier at
-    // a glance, the band says how far to the next. Without icons the tile is
-    // gone and the band starts at labelX like every other row.
-    const float tileW = useIcons ? entryH / UI_ASPECT_RATIO : 0.0f;
-    const float bandX = ctx.labelX + tileW + (useIcons ? cw * 0.5f : 0.0f);
-    const float textX = bandX + cw * 0.5f;
+    // a glance, the band says how far to the next.
+    g.tileW = g.entryH / UI_ASPECT_RATIO;
+    g.bandX = ctx.labelX + g.tileW + g.cw * 0.5f;
+    g.textX = g.bandX + g.cw * 0.5f;
+    return g;
+}
 
-    // One two-row entry on a band: [icon] title ..... tag / task ..... numbers.
-    // `tagStrong` draws the tag in the STRONG face (an earned tier); a locked
-    // row's "Locked" and the summary's percentage stay in the normal face, so
-    // only metal is bold. The task is cut to the room the numbers leave (a net:
-    // the unit gate holds every shipped row under Achievements::TAB_ROW_CHARS,
-    // so only a count grown far past Platinum ever reaches it).
-    // WHO is carrying a per-track or per-bike maximum row is part of the TITLE
-    // STRING -- "Local Hero (Southwick)" -- not a second string positioned after
-    // it. Two strings meant measuring the title in character cells to place the
-    // name, and the title is drawn in the STRONG face while the name was drawn in
-    // the normal one: two faces with different advance widths, so the gap between
-    // them was right in one font and wrong in every other. One string cannot
-    // drift from itself.
-    auto addEntry = [&](int sprite, int badge, unsigned long tileColor, const char* title,
-                        const char* tag, unsigned long tagColor, bool tagStrong,
-                        float fraction, unsigned long fillColor,
-                        const char* task, const char* numbers) {
-        const float top = ctx.currentY + bandGap;
-        ctx.addProgressBand(bandX, top, rowRight - bandX, entryH, fraction, fillColor);
-        if (sprite > 0) {
-            // The glyph in the tile's own hue, lifted off it in luma the way the gap
-            // bar's and the notices' captions are lifted off their slabs
-            // (legibleOnFill): tone on tone, never the same tone.
-            //
-            // NO TILE UNDER AN UNEARNED ROW (badge 0). It used to take a flat muted
-            // square where the metal art goes, so a fresh page was a column of grey
-            // boxes with the earned rows competing against them. The BAND stays --
-            // that is what marks the entry's extent, and it is the same band on
-            // every row - but the tile arrives with the tier it is there to show.
-            // With nothing under it the glyph has nothing to lift off, so it is
-            // drawn in the hue itself: muted, which is a locked row's colour.
-            const float tileCx = ctx.labelX + tileW * 0.5f;
-            const float tileCy = ctx.currentY + ctx.lineHeightNormal;
-            if (badge > 0) ctx.parent->addIcon(tileCx, tileCy, badge, tileColor, entryH);
-            ctx.parent->addIcon(tileCx, tileCy, sprite,
-                                badge > 0 ? ctx.parent->legibleOnFill(tileColor, tileColor) : tileColor,
-                                entryH * 0.72f);
-        }
-        // Cut to whatever the tag leaves, like the task line below: a title that
-        // has picked up a long track name becomes "Local Hero (Southw..." rather
-        // than running under the tier tag.
-        const int titleRoom = static_cast<int>((rowRight - textX) / cw)
-                            - (tag[0] ? static_cast<int>(std::strlen(tag)) + 1 : 0);
-        char titleCut[96];
-        if (static_cast<int>(std::strlen(title)) > titleRoom && titleRoom > 3) {
-            snprintf(titleCut, sizeof(titleCut), "%.*s...", titleRoom - 3, title);
-            title = titleCut;
-        }
-        ctx.parent->addString(title, textX, ctx.currentY, Justify::LEFT,
-            Fonts::getStrong(), colors.getPrimary(), ctx.fontSize);
-        ctx.parent->addString(tag, rowRight, ctx.currentY, Justify::RIGHT,
-            tagStrong ? Fonts::getStrong() : Fonts::getNormal(), tagColor, ctx.fontSize);
-        ctx.nextLine();
-        const int numbersChars = numbers[0] ? static_cast<int>(std::strlen(numbers)) + 1 : 0;
-        const int room = static_cast<int>((rowRight - textX) / cw) - numbersChars;
-        char cut[64];
-        if (static_cast<int>(std::strlen(task)) > room && room > 3) {
-            snprintf(cut, sizeof(cut), "%.*s...", room - 3, task);
-            task = cut;
-        }
-        ctx.parent->addString(task, textX, ctx.currentY, Justify::LEFT,
+// One two-row entry on a band: [icon] title ..... tag / task ..... numbers.
+// `tagStrong` draws the tag in the STRONG face (an earned tier); a locked
+// row's "Locked" and the summary's percentage stay in the normal face, so
+// only metal is bold. The task is cut to the room the numbers leave (a net:
+// the unit gate holds every shipped row under Achievements::TAB_ROW_CHARS,
+// so only a count grown far past Platinum ever reaches it).
+// WHO is carrying a per-track or per-bike maximum row is part of the TITLE
+// STRING -- "Local Hero (Southwick)" -- not a second string positioned after
+// it. Two strings meant measuring the title in character cells to place the
+// name, and the title is drawn in the STRONG face while the name was drawn in
+// the normal one: two faces with different advance widths, so the gap between
+// them was right in one font and wrong in every other. One string cannot
+// drift from itself.
+void SettingsHud::addAchievementEntry(SettingsLayoutContext& ctx, const AchievementEntryGeom& g, int sprite,
+                                      int badge, unsigned long tileColor, const char* title, const char* tag,
+                                      unsigned long tagColor, bool tagStrong, float fraction,
+                                      unsigned long fillColor, const char* task, const char* numbers) {
+    ColorConfig& colors = ColorConfig::getInstance();
+    const float top = ctx.currentY + g.bandGap;
+    ctx.addProgressBand(g.bandX, top, g.rowRight - g.bandX, g.entryH, fraction, fillColor);
+    if (sprite > 0) {
+        // The glyph in the tile's own hue, lifted off it in luma the way the gap
+        // bar's and the notices' captions are lifted off their slabs
+        // (legibleOnFill): tone on tone, never the same tone.
+        //
+        // NO TILE UNDER AN UNEARNED ROW (badge 0). It used to take a flat muted
+        // square where the metal art goes, so a fresh page was a column of grey
+        // boxes with the earned rows competing against them. The BAND stays --
+        // that is what marks the entry's extent, and it is the same band on
+        // every row - but the tile arrives with the tier it is there to show.
+        // With nothing under it the glyph has nothing to lift off, so it is
+        // drawn in the hue itself: muted, which is a locked row's colour.
+        const float tileCx = ctx.labelX + g.tileW * 0.5f;
+        const float tileCy = ctx.currentY + ctx.lineHeightNormal;
+        if (badge > 0) ctx.parent->addIcon(tileCx, tileCy, badge, tileColor, g.entryH);
+        ctx.parent->addIcon(tileCx, tileCy, sprite,
+                            badge > 0 ? ctx.parent->legibleOnFill(tileColor, tileColor) : tileColor,
+                            g.entryH * 0.72f);
+    }
+    // Cut to whatever the tag leaves, like the task line below: a title that
+    // has picked up a long track name becomes "Local Hero (Southw..." rather
+    // than running under the tier tag.
+    const int titleRoom = static_cast<int>((g.rowRight - g.textX) / g.cw)
+                        - (tag[0] ? static_cast<int>(std::strlen(tag)) + 1 : 0);
+    char titleCut[96];
+    if (static_cast<int>(std::strlen(title)) > titleRoom && titleRoom > 3) {
+        snprintf(titleCut, sizeof(titleCut), "%.*s...", titleRoom - 3, title);
+        title = titleCut;
+    }
+    ctx.parent->addString(title, g.textX, ctx.currentY, Justify::LEFT,
+        Fonts::getStrong(), colors.getPrimary(), ctx.fontSize);
+    ctx.parent->addString(tag, g.rowRight, ctx.currentY, Justify::RIGHT,
+        tagStrong ? Fonts::getStrong() : Fonts::getNormal(), tagColor, ctx.fontSize);
+    ctx.nextLine();
+    const int numbersChars = numbers[0] ? static_cast<int>(std::strlen(numbers)) + 1 : 0;
+    const int room = static_cast<int>((g.rowRight - g.textX) / g.cw) - numbersChars;
+    char cut[64];
+    if (static_cast<int>(std::strlen(task)) > room && room > 3) {
+        snprintf(cut, sizeof(cut), "%.*s...", room - 3, task);
+        task = cut;
+    }
+    ctx.parent->addString(task, g.textX, ctx.currentY, Justify::LEFT,
+        Fonts::getNormal(), colors.getSecondary(), ctx.fontSize);
+    if (numbers[0]) {
+        ctx.parent->addString(numbers, g.rowRight, ctx.currentY, Justify::RIGHT,
             Fonts::getNormal(), colors.getSecondary(), ctx.fontSize);
-        if (numbers[0]) {
-            ctx.parent->addString(numbers, rowRight, ctx.currentY, Justify::RIGHT,
-                Fonts::getNormal(), colors.getSecondary(), ctx.fontSize);
-        }
-        ctx.nextLine();
-    };
+    }
+    ctx.nextLine();
+}
+
+// One catalogue row as an entry.
+void SettingsHud::addAchievementRow(SettingsLayoutContext& ctx, const AchievementEntryGeom& g,
+                                    const Achievements::Entry& e, int tier, double value) {
+    ColorConfig& colors = ColorConfig::getInstance();
+    const bool earnedRow = tier > 0;
+    // A SWEEP row is coloured by the metal it MEASURES, not by what it has
+    // earned - all four carry the same glyph, and the bronze/silver/gold/
+    // platinum tint is the only thing telling them apart. Colouring them by
+    // their own tier would paint all four the same muted grey until one hit
+    // 100%, which is every day for everybody.
+    const int sweepMetal = Achievements::completionMetal(e);
+    // A one-shot has no metal: earned in the accent, like the summary.
+    const unsigned long metal = sweepMetal > 0
+        ? PodiumColors::tierColor(sweepMetal, colors.getMuted())
+        : (Achievements::isOneShot(e)
+            ? (earnedRow ? colors.getAccent() : colors.getMuted())
+            : PodiumColors::tierColor(tier, colors.getMuted()));
+
+    char buf[64];
+    Achievements::formatProgress(e, value, buf, sizeof(buf));
+    // Who is carrying a per-track / per-bike maximum row, folded into the
+    // title; "" for the rest, which then reads as the bare title.
+    char leader[64];
+    AchievementManager::getInstance().leaderFor(e, leader, sizeof(leader));
+    char rowTitle[96];
+    if (leader[0]) snprintf(rowTitle, sizeof(rowTitle), "%s (%s)", I18n::trCached(e.title), leader);
+    else           snprintf(rowTitle, sizeof(rowTitle), "%s", I18n::trCached(e.title));
+    // The task: the next tier's sentence, or the top tier's once complete.
+    char task[64];
+    Achievements::formatDescription(e, std::min(tier + 1, e.tierCount), task, sizeof(task));
+    // A complete row's band takes its metal; every other band is the accent,
+    // so the column reads as one instrument with the finished ones lit.
+    // Index 0 is NO badge, and that is what an unearned row gets -- a Sweep
+    // row included. The metal art is what says a tier has been taken; drawn
+    // before it is, it says the opposite of the "Locked" beside it. The four
+    // Sweeps still read apart while locked because their GLYPH takes the
+    // metal they measure (tileColor below), which is the thing that had to
+    // be true: colouring them by their own tier would paint all four the
+    // same muted grey until one hit 100%.
+    const int badgeTier = !earnedRow ? 0
+        : (sweepMetal > 0 ? sweepMetal
+                          : (Achievements::isOneShot(e) ? Achievements::TIER_COUNT : tier));
+    // THE TAG IS MUTED UNTIL SOMETHING IS EARNED, Sweep rows included. Their
+    // metal is forced (it is the metal they MEASURE, not one they hold), and
+    // that was reaching the tag too -- so "Locked" was written in bronze on
+    // the Bronze Sweep and in gold on the Gold Sweep while every other locked
+    // row's read muted. The metal still reaches the GLYPH, which is what
+    // keeps the four apart.
+    addAchievementEntry(ctx, g, e.icon ? AssetManager::getInstance().getIconSpriteIndex(e.icon) : 0,
+                        g.badgeSprite[badgeTier],
+                        (sweepMetal > 0 || earnedRow) ? metal : colors.getMuted(),
+                        rowTitle, I18n::trCached(Achievements::tierLabel(e, tier)),
+                        earnedRow ? metal : colors.getMuted(), earnedRow,
+                        Achievements::progressFraction(e, value),
+                        tier >= e.tierCount ? metal : colors.getAccent(), task, buf);
+}
+
+BaseHud* SettingsHud::renderTabAchievements(SettingsLayoutContext& ctx) {
+    ctx.addTabTooltip("achievements");
+
+    AchievementManager& ach = AchievementManager::getInstance();
+    ColorConfig& colors = ColorConfig::getInstance();
+    char buf[64];
+
+    renderAchievementToasts(ctx);
+    const AchievementEntryGeom geom = achievementEntryGeom(ctx);
 
     // THE LIST'S ROWS, gathered before anything is drawn. Short vectors per
     // rebuild: the panel rebuilds on a click, the 1 Hz tick or a scroll, never
@@ -331,67 +395,12 @@ BaseHud* SettingsHud::renderTabAchievements(SettingsLayoutContext& ctx) {
         if (bonus > 0) snprintf(pctText, sizeof(pctText), "%d%% (+%d)", pct, bonus);
         else           snprintf(pctText, sizeof(pctText), "%d%%", pct);
         snprintf(buf, sizeof(buf), "%d / %d", earned, total);
-        addEntry(useIcons ? assets.getIconSpriteIndex("award") : 0, badgeSprite[1], colors.getAccent(),
-                 TR("Unlocked"), pctText, colors.getSecondary(), /*tagStrong=*/false,
-                 total > 0 ? std::min(1.0f, static_cast<float>(earned) / static_cast<float>(total)) : 0.0f,
-                 colors.getAccent(), TR("Achievements earned, at any tier"), buf);
+        addAchievementEntry(ctx, geom, AssetManager::getInstance().getIconSpriteIndex("award"),
+                            geom.badgeSprite[1], colors.getAccent(),
+                            TR("Unlocked"), pctText, colors.getSecondary(), /*tagStrong=*/false,
+                            total > 0 ? std::min(1.0f, static_cast<float>(earned) / static_cast<float>(total)) : 0.0f,
+                            colors.getAccent(), TR("Achievements earned, at any tier"), buf);
     }
-
-
-
-    // One catalogue row as an entry.
-    auto addRow = [&](const AchievementManager::Row& r) {
-        const Achievements::Entry& e = *r.entry;
-        const bool earnedRow = r.tier > 0;
-        // A SWEEP row is coloured by the metal it MEASURES, not by what it has
-        // earned - all four carry the same glyph, and the bronze/silver/gold/
-        // platinum tint is the only thing telling them apart. Colouring them by
-        // their own tier would paint all four the same muted grey until one hit
-        // 100%, which is every day for everybody.
-        const int sweepMetal = Achievements::completionMetal(e);
-        // A one-shot has no metal: earned in the accent, like the summary.
-        const unsigned long metal = sweepMetal > 0
-            ? PodiumColors::tierColor(sweepMetal, colors.getMuted())
-            : (Achievements::isOneShot(e)
-                ? (earnedRow ? colors.getAccent() : colors.getMuted())
-                : PodiumColors::tierColor(r.tier, colors.getMuted()));
-
-        Achievements::formatProgress(e, r.value, buf, sizeof(buf));
-        // Who is carrying a per-track / per-bike maximum row, folded into the
-        // title; "" for the rest, which then reads as the bare title.
-        char leader[64];
-        ach.leaderFor(e, leader, sizeof(leader));
-        char rowTitle[96];
-        if (leader[0]) snprintf(rowTitle, sizeof(rowTitle), "%s (%s)", I18n::trCached(e.title), leader);
-        else           snprintf(rowTitle, sizeof(rowTitle), "%s", I18n::trCached(e.title));
-        // The task: the next tier's sentence, or the top tier's once complete.
-        char task[64];
-        Achievements::formatDescription(e, std::min(r.tier + 1, e.tierCount), task, sizeof(task));
-        // A complete row's band takes its metal; every other band is the accent,
-        // so the column reads as one instrument with the finished ones lit.
-        // Index 0 is NO badge, and that is what an unearned row gets -- a Sweep
-        // row included. The metal art is what says a tier has been taken; drawn
-        // before it is, it says the opposite of the "Locked" beside it. The four
-        // Sweeps still read apart while locked because their GLYPH takes the
-        // metal they measure (tileColor below), which is the thing that had to
-        // be true: colouring them by their own tier would paint all four the
-        // same muted grey until one hit 100%.
-        const int badgeTier = !earnedRow ? 0
-            : (sweepMetal > 0 ? sweepMetal
-                              : (Achievements::isOneShot(e) ? Achievements::TIER_COUNT : r.tier));
-        // THE TAG IS MUTED UNTIL SOMETHING IS EARNED, Sweep rows included. Their
-        // metal is forced (it is the metal they MEASURE, not one they hold), and
-        // that was reaching the tag too -- so "Locked" was written in bronze on
-        // the Bronze Sweep and in gold on the Gold Sweep while every other locked
-        // row's read muted. The metal still reaches the GLYPH, which is what
-        // keeps the four apart.
-        addEntry(useIcons && e.icon ? assets.getIconSpriteIndex(e.icon) : 0, badgeSprite[badgeTier],
-                 (sweepMetal > 0 || earnedRow) ? metal : colors.getMuted(),
-                 rowTitle, I18n::trCached(Achievements::tierLabel(e, r.tier)),
-                 earnedRow ? metal : colors.getMuted(), earnedRow,
-                 Achievements::progressFraction(e, r.value),
-                 r.tier >= e.tierCount ? metal : colors.getAccent(), task, buf);
-    };
 
     // === THE LIST: every group in a card of its own, scrolling as one ===
     // As tall as a page of the old pager was with its heading and buttons
@@ -430,7 +439,7 @@ BaseHud* SettingsHud::renderTabAchievements(SettingsLayoutContext& ctx) {
             }
             first = false;
             if (!drawn) continue;
-            addRow(r);
+            addAchievementRow(ctx, geom, *r.entry, r.tier, r.value);
         }
 
         // THE TRADE: under the four Sweep rows, at the foot of the Completion

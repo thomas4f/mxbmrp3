@@ -33,8 +33,10 @@
 #include "doctest.h"
 #include "integration_main.h"
 #include "plugin_host.h"
+#include <windows.h>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -282,10 +284,25 @@ TEST_CASE("right-only [content]/[title] margins: content keeps its own box") {
 TEST_CASE("right-only [content] margin: a horizontal Toggles strip's icons keep their group's card") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
-    host.startup("Z:\\tmp\\mxbmrp3-tests\\card_anchor_strip\\");
+    // Every shipped icon, which the harness does not ship (a missing one draws
+    // nothing), from a discovery tree of this case's own for the length of
+    // Startup -- dash_test's startDash says why not the save dir.
+    {
+        const std::filesystem::path tree = "Z:\\tmp\\mxbmrp3-tests\\card_anchor_strip_tree";
+        const std::filesystem::path icons = tree / "plugins" / "mxbmrp3_data" / "icons";
+        std::filesystem::create_directories(icons);
+        for (const auto& e : std::filesystem::directory_iterator(MXB_REPO_DATA_DIR "/icons")) {
+            if (e.path().extension() != ".tga") continue;
+            REQUIRE(CopyFileA(e.path().string().c_str(), (icons / e.path().filename()).string().c_str(),
+                              FALSE) != 0);
+        }
+        const std::filesystem::path prev = std::filesystem::current_path();
+        std::filesystem::current_path(tree);
+        host.startup("Z:\\tmp\\mxbmrp3-tests\\card_anchor_strip\\");
+        std::filesystem::current_path(prev);   // integration_main's sentinel is CWD-relative
+    }
     REQUIRE(host.hasThemeGeometry());
     REQUIRE(host.hasQuadRects());
-    REQUIRE(host.hasStringRows());
     REQUIRE_MESSAGE((host.hasInjectedMouse() && host.hasToggleStripShape()), "build without the hooks");
     host.installTheme("anchor", /*inset=*/1.0f, /*cardBorder=*/1.0f,
                       /*titleBand=*/1, /*card=*/1);
@@ -308,7 +325,6 @@ TEST_CASE("right-only [content] margin: a horizontal Toggles strip's icons keep 
     };
     const std::vector<PluginHost::QuadRect> cards0 = cards();
     const std::vector<PluginHost::QuadRect> quads0 = host.hudQuadRects(hud);
-    const std::vector<PluginHost::StringRow> strings0 = host.hudStringRows(hud);
     REQUIRE(cards0.size() == 3);               // the controls, Global, Profile
 
     REQUIRE(host.setThemeContentMargin(0.0f, 8.0f, 0.0f, 0.0f));
@@ -335,22 +351,6 @@ TEST_CASE("right-only [content] margin: a horizontal Toggles strip's icons keep 
             ++inside;
             CHECK(std::fabs((quads1[q].l - cards1[c].l) - (a.l - k.l)) < EPS);
             CHECK(std::fabs((quads1[q].t - cards1[c].t) - (a.t - k.t)) < EPS);
-            break;
-        }
-    }
-    // Without the icons folder (this harness's tree) each icon is its two
-    // letters, centred on the same spot: the same rule, read off the strings.
-    const std::vector<PluginHost::StringRow>& rows0 = strings0;
-    const std::vector<PluginHost::StringRow> rows1 = host.hudStringRows(hud);
-    REQUIRE(rows1.size() == rows0.size());
-    for (size_t r = 0; r < rows0.size(); ++r) {
-        for (size_t c = 0; c < cards0.size(); ++c) {
-            const PluginHost::QuadRect& k = cards0[c];
-            if (rows0[r].x < k.l || rows0[r].x > k.r) continue;
-            INFO("string '" << rows0[r].text << "' in card " << c);
-            ++inside;
-            CHECK(std::fabs((rows1[r].x - cards1[c].l) - (rows0[r].x - k.l)) < EPS);
-            CHECK(std::fabs((rows1[r].y - cards1[c].t) - (rows0[r].y - k.t)) < EPS);
             break;
         }
     }

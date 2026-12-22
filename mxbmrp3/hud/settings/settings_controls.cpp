@@ -46,6 +46,7 @@ bool SettingsHud::handleControlPress(int regionIndex, float cursorX) {
     }
     if (!region || region->type != ClickRegion::SLIDER) return false;
     m_sliderDrag.index = region->steppedIndex;
+    m_sliderDrag.changed = false;
     // Regions are in build space; the cursor is on screen, where a dragged panel
     // sits at its offset (isPointInRect applies the same).
     float trackX = region->x, trackY = region->y;
@@ -58,22 +59,24 @@ bool SettingsHud::handleControlPress(int regionIndex, float cursorX) {
 
 // While the button is held, the value follows the cursor along the track it was
 // grabbed on, past either end too (clamped). Release ends the drag and saves
-// once, as a held stepper does.
+// once.
 void SettingsHud::updateSliderDrag(float cursorX, bool pressed) {
     if (m_sliderDrag.index < 0) return;
     if (!pressed) {
-        endSliderDrag();
-        markSettingsDirty();
+        endSliderDrag();   // marks the settings for save when the drag set a value
         return;
     }
     if (m_sliderDrag.index >= static_cast<int>(m_sliders.size()) || m_sliderDrag.trackW <= 0.0f) {
         endSliderDrag();   // with the track lost (zero width), a deferred value still lands
         return;
     }
-    const SliderControl& control = m_sliders[m_sliderDrag.index];
+    const SliderControl control = m_sliders[m_sliderDrag.index];   // a copy: see handleControlRegion
     if (control.valid && !control.valid()) {
-        // The target changed under the open menu (SteppedControl::valid).
+        // The target changed under the open menu (SteppedControl::valid). Steps
+        // already set are kept, so they are saved like a release's.
         m_sliderDrag.index = -1;
+        if (m_sliderDrag.changed) markSettingsDirty();
+        m_sliderDrag.changed = false;
         setDataDirty();
         return;
     }
@@ -81,6 +84,7 @@ void SettingsHud::updateSliderDrag(float cursorX, bool pressed) {
     const float value = control.valueAt((cursorX - m_sliderDrag.trackX) / m_sliderDrag.trackW);
     if (std::fabs(value - control.get()) < 1e-6f) return;   // same step: nothing to rebuild
     control.set(value);
+    m_sliderDrag.changed = true;
     // A deferring slider's postStep waits for the value to land (endSliderDrag).
     if (control.postStep && !control.onRelease) control.postStep();
     if (control.dirtyHud) control.dirtyHud->setDataDirty();
@@ -88,18 +92,26 @@ void SettingsHud::updateSliderDrag(float cursorX, bool pressed) {
 }
 
 // The drag is over (released, or the panel closing under it): a slider that
-// defers its value (SteppedControl::dragSet) applies it now.
+// defers its value (SteppedControl::dragSet) applies it now, and a drag that set
+// a value is marked for save however it ended (the menu closing mid-drag once
+// left a plain slider's new value unsaved).
 void SettingsHud::endSliderDrag() {
     const int index = m_sliderDrag.index;
+    const bool changed = m_sliderDrag.changed;
     m_sliderDrag.index = -1;
-    if (index < 0 || index >= static_cast<int>(m_sliders.size())) return;
-    const SliderControl& control = m_sliders[index];
-    if (!control.onRelease) return;
-    control.onRelease();
-    if (control.postStep) control.postStep();
-    if (control.dirtyHud) control.dirtyHud->setDataDirty();
-    setDataDirty();
-    markSettingsDirty();
+    m_sliderDrag.changed = false;
+    bool applied = false;
+    if (index >= 0 && index < static_cast<int>(m_sliders.size())) {
+        const SliderControl control = m_sliders[index];   // a copy: see handleControlRegion
+        if (control.onRelease) {
+            control.onRelease();
+            if (control.postStep) control.postStep();
+            if (control.dirtyHud) control.dirtyHud->setDataDirty();
+            setDataDirty();
+            applied = true;
+        }
+    }
+    if (changed || applied) markSettingsDirty();
 }
 
 // Released over a dropdown's box (open or close its list) or one of its entries
@@ -119,7 +131,12 @@ void SettingsHud::handleControlRegion(const ClickRegion& region) {
         DEBUG_WARN_F("Dropdown entry with invalid descriptor index: %d", region.cycleIndex);
         return;
     }
-    const CycleControl& control = m_cycleControls[region.cycleIndex];
+    // A COPY, not a reference: a pick can rebuild the menu before set() returns
+    // (a layout preset re-applies every HUD and the menu with them), which
+    // clears m_cycleControls and frees the descriptor that is still running,
+    // with everything its set() captured. Picking Aiden's layout read its id
+    // from that freed list and crashed the game (preset_test, the menu case).
+    const CycleControl control = m_cycleControls[region.cycleIndex];
     const int entry = static_cast<int>(region.flagBit);
     if (!control.set || entry < 0 || entry >= control.count) return;
     control.set(entry);
@@ -171,139 +188,24 @@ void SettingsHud::buildDropdownPopup(float panelLeft, float panelTop, float pane
     }
 }
 
-// The shared stepper and cycle handlers (STEPPED_* / CYCLE_* regions), beside
-// the slider and dropdown that set the same descriptors directly.
-// Shared handler for STEPPED_UP/STEPPED_DOWN: apply the registered descriptor's
-// step (with the usual hold-to-repeat acceleration) and mark the target HUD +
-// this menu dirty - the exact archetype the per-control enum pairs used to
-// hand-roll. Only calls setDataDirty (never rebuildRenderData) so the region
-// reference and descriptor vector stay valid for the caller.
-void SettingsHud::applySteppedControl(const ClickRegion& region, bool increase) {
-    if (region.steppedIndex < 0 ||
-        region.steppedIndex >= static_cast<int>(m_steppedControls.size())) {
-        DEBUG_WARN_F("Stepped region with invalid descriptor index: %d", region.steppedIndex);
-        return;
-    }
-    const SteppedControl& control = m_steppedControls[region.steppedIndex];
-    if (control.valid && !control.valid()) {
-        // The state this descriptor bound to at layout time is no longer the
-        // active target (e.g. the per-bike rumble profile changed under an open
-        // menu - the pointers would edit the PREVIOUS bike's profile). Swallow
-        // the click and mark the layout dirty so the next frame rebuilds the
-        // controls against the right target.
-        DEBUG_INFO("Stepped control target changed since layout; click ignored");
-        setDataDirty();
-        return;
-    }
-    switch (control.kind) {
-        case SteppedControl::Kind::WRAP_INT:
-            if (control.intValue) {
-                *control.intValue = applyAcceleratedWrap(
-                    *control.intValue, control.step, control.lo, control.hi, increase);
-            }
-            break;
-        case SteppedControl::Kind::CLAMP_INT:
-            if (control.intValue) {
-                *control.intValue = applyAcceleratedClamp(
-                    *control.intValue, control.step, control.lo, control.hi, increase);
-            }
-            break;
-        case SteppedControl::Kind::FIXED_INT:
-            if (control.intValue) {
-                // Fixed integer step with deliberately NO hold acceleration (matches
-                // the old plain ++/-- count handlers), clamped to [lo, hi].
-                int next = *control.intValue + (increase ? control.step : -control.step);
-                if (next < control.lo) next = control.lo;
-                if (next > control.hi) next = control.hi;
-                *control.intValue = next;
-            }
-            break;
-        case SteppedControl::Kind::STEP_FLOAT:
-            if (control.floatValue) {
-                float next = applyAcceleratedStep(*control.floatValue, control.fstep, increase);
-                // Clamp toward the pressed direction only (matches the old
-                // per-control handlers, which bounded UP at max and DOWN at min).
-                if (increase) { if (next > control.fhi) next = control.fhi; }
-                else          { if (next < control.flo) next = control.flo; }
-                *control.floatValue = next;
-            }
-            break;
-        case SteppedControl::Kind::PERCENT_FLOAT:
-            if (control.floatValue) {
-                // Verbatim rumble-strength semantics (the old adjustEffectStrength):
-                // accelerated 1% step, clamp, THEN round to hundredths. Deliberately
-                // not STEP_FLOAT - its snap-to-accelerated-grid would change the
-                // value sequences under hold acceleration.
-                float step = control.fstep * getHoldStepMultiplier();
-                float value = *control.floatValue;
-                if (increase) {
-                    value = std::round(std::min(value + step, control.fhi) * 100.0f) / 100.0f;
-                } else {
-                    value = std::round(std::max(value - step, control.flo) * 100.0f) / 100.0f;
-                }
-                *control.floatValue = value;
-            }
-            break;
-        case SteppedControl::Kind::ACCESSOR:
-            if (control.get && control.set && control.fstep > 0.0f) {
-                float next = control.get() + (increase ? 1.0f : -1.0f) * control.fstep *
-                    static_cast<float>(getHoldStepMultiplier());
-                next = std::clamp(next, control.flo, control.fhi);
-                control.set(std::clamp(std::round(next / control.fstep) * control.fstep,
-                                       control.flo, control.fhi));
-            }
-            break;
-        case SteppedControl::Kind::FIXED_FLOAT:
-            if (control.floatValue) {
-                // Fixed step with deliberately NO hold acceleration (matches the old
-                // rumble Min/Max input steppers). The lower bound can be linked to a
-                // live value (a rumble effect's Max input clamps at its current Min).
-                if (increase) {
-                    *control.floatValue = std::min(*control.floatValue + control.fstep, control.fhi);
-                } else {
-                    float lo = control.loLink ? *control.loLink : control.flo;
-                    *control.floatValue = std::max(*control.floatValue - control.fstep, lo);
-                }
-            }
-            break;
-    }
-    if (control.postStep) control.postStep();
-    if (control.dirtyHud) control.dirtyHud->setDataDirty();
-    setDataDirty();
-}
-
-// Shared handler for CYCLE_UP/CYCLE_DOWN: step the registered descriptor's
-// 0-based state index forward/backward mod count and mark the target HUD +
-// this menu dirty - the archetype the per-control enum pairs (label/color/mode
-// cycles) used to hand-roll. Deliberately NO hold acceleration: a held cycle
-// repeats at the base cadence with step 1, exactly like the old handlers
-// (which ignored the hold tier). Only calls setDataDirty (never
+// A TOGGLE region: flip the registered on/off (a two-state CycleControl) and
+// mark the target HUD + this menu dirty. Only calls setDataDirty (never
 // rebuildRenderData) so the region reference and descriptor vector stay valid
 // for the caller.
-void SettingsHud::applyCycleControl(const ClickRegion& region, bool forward) {
+void SettingsHud::applyToggleControl(const ClickRegion& region) {
     if (region.cycleIndex < 0 ||
         region.cycleIndex >= static_cast<int>(m_cycleControls.size())) {
-        DEBUG_WARN_F("Cycle region with invalid descriptor index: %d", region.cycleIndex);
+        DEBUG_WARN_F("Toggle region with invalid descriptor index: %d", region.cycleIndex);
         return;
     }
-    const CycleControl& control = m_cycleControls[region.cycleIndex];
-    if (control.step) {
-        control.step(forward);
-    } else if (control.get && control.set && control.count > 0) {
-        const int current = control.get();
-        const int next = forward ? (current + 1) % control.count
-                                 : (current + control.count - 1) % control.count;
-        control.set(next);
-    }
-    if (control.postStep) control.postStep();
-    if (control.dirtyHud) control.dirtyHud->setDataDirty();
+    stepCycle(m_cycleControls[region.cycleIndex], true);
     setDataDirty();
 }
 
 // ============================================================================
 // The lists a row picks from. Each maps the list's 0-based position to the
-// stored value and back, so the arrows step it (applyCycleControl) and the
-// dropdown sets it (handleControlRegion) through the same descriptor.
+// stored value and back, so the dropdown sets it (handleControlRegion) through
+// the descriptor.
 // ============================================================================
 
 // A cycle over a list of stored VALUES (variant numbers, shape indices): the
@@ -353,7 +255,7 @@ SettingsHud::CycleControl paletteCycle(std::function<unsigned long()> get,
 
 SettingsHud::CycleControl iconCycle(std::function<int()> get, std::function<void(int)> set,
                                     BaseHud* dirtyHud, bool allowOff, const char* zeroIcon) {
-    // The order the arrows step: Off (when allowed), then every icon but the HUD
+    // The list's order: Off (when allowed), then every icon but the HUD
     // identity ones -- stepShapeIndexSkippingHud's own walk, so the two agree.
     const AssetManager& assets = AssetManager::getInstance();
     const int iconCount = static_cast<int>(assets.getIconCount());
@@ -459,22 +361,38 @@ SettingsHud::CycleControl SettingsHud::packCycle(BaseHud* hud) {
     } else if (auto* speedo = dynamic_cast<SpeedoWidget*>(hud)) {
         c = packListCycle(assets.getGauges(), speedo, &SpeedoWidget::setGaugesPack, false);
     }
-    c.repeat = false;   // a pack step loads its art
     return c;
 }
 
-// One step of a descriptor, as its arrows take it (wrapping).
-void SettingsHud::stepCycle(const CycleControl& c, bool forward) {
+// One step of a descriptor, wrapping: what a tick box's click takes.
+void SettingsHud::stepCycle(CycleControl c, bool forward) {
     if (!c.get || !c.set || c.count <= 0) return;
     c.set(((c.get() + (forward ? 1 : -1)) % c.count + c.count) % c.count);
     if (c.postStep) c.postStep();
     if (c.dirtyHud) c.dirtyHud->setDataDirty();
 }
 
-void SettingsHud::cycleGamepadPack(bool forward) {
-    stepCycle(packCycle(&HudManager::getInstance().getGamepadWidget()), forward);
+// ============================================================================
+// On/offs: a two-state CycleControl (state 1 = on). One click flips it through
+// applyToggleControl.
+// ============================================================================
+SettingsHud::CycleControl SettingsHud::CycleControl::onOff(std::function<bool()> isOn,
+                                                           std::function<void(bool)> setOn,
+                                                           BaseHud* dirtyHud) {
+    CycleControl c;
+    c.count = 2;
+    c.get = [isOn = std::move(isOn)]() { return isOn() ? 1 : 0; };
+    c.set = [setOn = std::move(setOn)](int state) { setOn(state == 1); };
+    c.dirtyHud = dirtyHud;
+    return c;
 }
 
-void SettingsHud::cyclePitboardPack(bool forward) {
-    stepCycle(packCycle(&HudManager::getInstance().getPitboardHud()), forward);
+SettingsHud::CycleControl SettingsHud::CycleControl::boolMember(bool* flag, BaseHud* dirtyHud) {
+    return onOff([flag]() { return *flag; }, [flag](bool on) { *flag = on; }, dirtyHud);
+}
+
+// A MASK of one or more bits, switched together: on only while all of them are.
+SettingsHud::CycleControl SettingsHud::CycleControl::bits(uint32_t* field, uint32_t mask, BaseHud* dirtyHud) {
+    return onOff([field, mask]() { return (*field & mask) == mask; },
+                 [field, mask](bool on) { if (on) *field |= mask; else *field &= ~mask; }, dirtyHud);
 }

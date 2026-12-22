@@ -152,7 +152,7 @@ BaseHud* SettingsHud::renderTabRiders(SettingsLayoutContext& ctx) {
             // On an outside page (settings_outline.h): "#12 Name", ticked while tracked.
             char shown[48];
             snprintf(shown, sizeof(shown), "#%d %s", player->raceNum, player->name);
-            const int item = outline.row(shown, isTracked ? TR("On") : TR("Off"), nullptr, true, region, region);
+            const int item = outline.row(shown, isTracked ? TR("On") : TR("Off"), nullptr, true, region);
             if (item >= 0) {
                 outline.items[static_cast<size_t>(item)].idBase = std::string("player.") + player->name;
                 outline.toggle(item, isTracked);

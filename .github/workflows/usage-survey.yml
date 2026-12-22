@@ -100,9 +100,10 @@ jobs:
           cache-dependency-path: tools/requirements-survey.txt
 
       # pandas + pyarrow + markdown-it-py only (the last renders the Pages copy,
-      # index.html): their own hash lock, whose versions come from
-      # tools/requirements.in. The rest of that file is for the icon, font and
-      # minidump tools and is not needed to build a report.
+      # index.html): their own hash lock, whose pins live in
+      # tools/requirements-survey.in (tools/requirements.in pulls it in with
+      # -r). The rest of that file is for the icon, font and minidump tools and
+      # is not needed to build a report.
       - name: Install report dependencies
         run: python3 -m pip install --disable-pip-version-check --require-hashes -r tools/requirements-survey.txt
 

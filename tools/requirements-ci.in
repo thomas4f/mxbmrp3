@@ -5,4 +5,4 @@
 #   - gcovr: the coverage gate (tests/coverage.sh).
 #   - ruff:  the Python lint gate; a new release can add findings on its own.
 gcovr==8.9
-ruff==0.17.7
+ruff==0.17.8

@@ -55,6 +55,39 @@ constexpr int LAP_TIME_CELLS = 9;          // "1:23.456" and the space before it
 // STATUS_ICON_HALF_RATIO), the icon centred one cell in.
 constexpr float STATUS_CELLS = 3.0f;
 constexpr float STATUS_ICON_HALF_RATIO = 0.30f;
+
+// The plan's gap as text, as the Standings HUD's gap column (formatEntryGap):
+// a live time gap in tenths (returns true then). *placeholder is set for the
+// "-" a row shows with no gap to give, drawn muted.
+bool formatPlanGap(StandingsGap::Kind kind, bool live, int value, int state, char* out, size_t size,
+                   bool* placeholder) {
+    *placeholder = false;
+    switch (kind) {
+        case StandingsGap::Kind::TimeDiff:
+            PluginUtils::formatTimeDiff(out, size, value, live);
+            return live;
+        case StandingsGap::Kind::LapDiff:
+            snprintf(out, size, "%+dL", value);
+            break;
+        case StandingsGap::Kind::LapTime:
+            PluginUtils::formatLapTime(value, out, size);
+            break;
+        case StandingsGap::Kind::StateAbbr:
+            snprintf(out, size, "%s", PluginUtils::getRiderStateAbbreviation(state));
+            break;
+        case StandingsGap::Kind::Label:   // the leader's row against the leader (the self row shows its best lap)
+            snprintf(out, size, "%s", TR("Leader"));
+            break;
+        case StandingsGap::Kind::Empty:
+            out[0] = '\0';
+            break;
+        default:   // Placeholder
+            snprintf(out, size, "%s", Placeholders::GENERIC);
+            *placeholder = true;
+            break;
+    }
+    return false;
+}
 }  // namespace
 
 void DashHud::drawStandings(float rowLeft, float right, float contentY, const ScaledDimensions& dim) {
@@ -193,38 +226,24 @@ void DashHud::drawStandings(float rowLeft, float right, float contentY, const Sc
         // column (formatEntryGap and renderRiderRow): the side tint first,
         // else tertiary for a label, secondary for a live gap.
         char gapText[16];
+        bool placeholder = false;
+        const auto style = static_cast<StandingsGap::Style>(n.gapStyle);
+        // A live gap: in tenths, ending where its thousandths would (formatTimeDiff)
+        const bool live = style == StandingsGap::Style::LIVE;
+        const bool tenths = formatPlanGap(static_cast<StandingsGap::Kind>(n.gapKind), live, n.gapValue, n.state,
+                                          gapText, sizeof(gapText), &placeholder);
         unsigned long gapColor = primary;
-        if (n.gapStyle == static_cast<uint8_t>(StandingsGap::Style::LABEL)) gapColor = getColor(ColorSlot::TERTIARY);
-        else if (n.gapStyle == static_cast<uint8_t>(StandingsGap::Style::LIVE)) gapColor = secondary;
-        switch (static_cast<StandingsGap::Kind>(n.gapKind)) {
-            case StandingsGap::Kind::TimeDiff:
-                PluginUtils::formatTimeDiff(gapText, sizeof(gapText), n.gapValue);
-                break;
-            case StandingsGap::Kind::LapDiff:
-                snprintf(gapText, sizeof(gapText), "%+dL", n.gapValue);
-                break;
-            case StandingsGap::Kind::LapTime:
-                PluginUtils::formatLapTime(n.gapValue, gapText, sizeof(gapText));
-                break;
-            case StandingsGap::Kind::StateAbbr:
-                snprintf(gapText, sizeof(gapText), "%s", PluginUtils::getRiderStateAbbreviation(n.state));
-                break;
-            case StandingsGap::Kind::Label:   // the leader's row against the leader (the self row shows its best lap)
-                snprintf(gapText, sizeof(gapText), "%s", TR("Leader"));
-                break;
-            case StandingsGap::Kind::Empty:
-                gapText[0] = '\0';
-                break;
-            default:   // Placeholder
-                snprintf(gapText, sizeof(gapText), "%s", Placeholders::GENERIC);
-                gapColor = muted;
-                break;
-        }
+        if (placeholder) gapColor = muted;
+        else if (style == StandingsGap::Style::LABEL) gapColor = getColor(ColorSlot::TERTIARY);
+        else if (live) gapColor = secondary;
         const auto side = static_cast<StandingsGap::Tint>(n.gapTint);
         if (side == StandingsGap::Tint::Ahead) gapColor = getColor(ColorSlot::NEGATIVE);
         else if (side == StandingsGap::Tint::Behind) gapColor = getColor(ColorSlot::POSITIVE);
         if (out) gapColor = muted;
-        if (gapText[0]) addString(gapText, right, y, Justify::RIGHT, digits, gapColor, dim.fontSize);
+        const float gapRight = tenths ? right - AssetManager::getInstance().textWidth(digits, "0", dim.fontSize) *
+                                                    static_cast<float>(PluginUtils::TIME_DIFF_TENTHS_HIDDEN)
+                                      : right;
+        if (gapText[0]) addString(gapText, gapRight, y, Justify::RIGHT, digits, gapColor, dim.fontSize);
         // A time penalty, while the Standings HUD's penalty column is on: in its
         // amber, right before the gap, the name cut to make room on that row.
         int rowNameChars = nameChars;
@@ -694,7 +713,7 @@ void DashHud::addMessage(Startup message, float centerX, float width, float y, c
         }
         return;
     }
-    char name[32];   // es "ACTUALIZACIÓN DISPONIBLE" is 24 bytes; the card fits it to width
+    char name[32];   // "MXBMRP3 1.37.10" or a pack's "UPDATED TO"/"WELCOME"; the card fits it to width
     char line[64];
     SystemMessages::formatStartup(message, name, sizeof(name), line, sizeof(line));
     // Cut to the card, never wrapped, should a theme's padding leave it narrower.

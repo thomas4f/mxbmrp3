@@ -199,10 +199,6 @@ public:
     static void setSharedShape(int choice);
     static int sharedShape() { return s_shape; }
     DeckLayout::Shape drawnShape() const;
-    // THEME NONE NEVER LEANS (his call, 2 Dec): its Upright is a flat fill,
-    // its leans Cabinet Dark's painted pictures, a mix; every deck stands
-    // Upright, its Shape kept for the theme picked next. False then.
-    bool themeLeans() const;
     // AUTO AT A SCREEN EDGE (his call, 2 Dec): a leaning deck whose outer end
     // is at the window's left or right edge stands that end upright and leans
     // only the inner one -- | / and | \ on the left, \ | and / | on the right
@@ -277,6 +273,10 @@ private:
         // Progress") whole; a layout's `fit` cuts what is wider
         char text[DeckLayout::FIELD_COUNT][48];
         uint8_t tone[DeckLayout::FIELD_COUNT];
+        // Figures a string leaves off its end but keeps the room of, so the
+        // ones shown stay put when the full value comes back (a live gap in
+        // tenths: DeckFormat::formatDeltaTenths)
+        uint8_t ghost[DeckLayout::FIELD_COUNT];
         // The pill field's words, oldest first, each its own tone
         // (TONE_NORMAL: the field's), and how far each stands above its
         // place at rest in a stack, in pills (0 the newest's place; between
@@ -291,6 +291,7 @@ private:
         // after a skip in the places (-1 none)
         char rowText[DeckLayout::MAX_ROWS][DeckLayout::ROW_FIELD_COUNT][32];
         uint8_t rowTone[DeckLayout::MAX_ROWS][DeckLayout::ROW_FIELD_COUNT];
+        uint8_t rowGhost[DeckLayout::MAX_ROWS][DeckLayout::ROW_FIELD_COUNT];
         int rowCount = 0;
         int rowBreakAt = -1;
         // Standings: rows each row still has to slide to its place (+ below,
@@ -364,7 +365,7 @@ private:
     // *laps says how many, signed the same way). In a race, the Standings
     // HUD's own rule (StandingsGap::planGap, measured from the player), so its
     // Live updates and the deck's gaps never disagree.
-    int gapToPlayer(int p, int* laps) const;
+    int gapToPlayer(int p, int* laps, bool* live = nullptr) const;
     // The order the places are in: the Standings HUD's running order, live
     // with Live updates on Both, as the Position widget and Dash read it
     static const std::vector<int>& runningOrder();

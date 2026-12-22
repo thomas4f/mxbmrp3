@@ -7,6 +7,7 @@
 #include "system_messages.h"
 #include "hotkey_manager.h"
 #include "i18n.h"
+#include "plugin_constants.h"
 #include "update_checker.h"
 
 #include <cstdio>
@@ -28,9 +29,13 @@ bool SystemMessages::interrupts(Startup s) {
 void SystemMessages::formatStartup(Startup s, char* name, size_t nameCap, char* line, size_t lineCap) {
     switch (s) {
         case Startup::Update:
-            snprintf(name, nameCap, "%s", TR("UPDATE AVAILABLE"));
-            snprintf(line, lineCap, TR("Click here to get %s"),
+            // The plugin's name and the release in the large caption, so the
+            // message is never taken for the game's own update (or a stray
+            // link in a server); the name needs no translation, so it fits
+            // every pack. Plain words under it, no urgency.
+            snprintf(name, nameCap, "%s %s", PluginConstants::PLUGIN_DISPLAY_NAME,
                      UpdateChecker::getInstance().getLatestVersion().c_str());
+            snprintf(line, lineCap, "%s", TR("Click here to update the plugin"));
             break;
         case Startup::Updated:
             // One fixed line: the news itself is the "New" markers in the menu.

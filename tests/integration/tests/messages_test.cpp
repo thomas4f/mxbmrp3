@@ -46,7 +46,12 @@
 //      with the defaults the session started on: it stays as it is, the
 //      first Draw says so, and the welcome does not come back for it. (The
 //      copy-aside branch shares the stats file's tested shape; Wine has no
-//      way to make a file copyable but not openable.)
+//      way to make a file copyable but not openable.) An INI that opens with
+//      no section in it, the empty or zero-filled file a power loss right
+//      after a save leaves, is copied aside word for word before the fresh
+//      one replaces it, and the first Draw says so: a player's PC lost power
+//      during an update and his settings came back as defaults, with nothing
+//      kept to show what had been there.
 //
 // Self-contained doctest; see run_tests.sh.
 // ============================================================================
@@ -59,7 +64,9 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <ctime>
 #include <string>
+#include <vector>
 
 static const char* kSaveWin = "Z:\\tmp\\mxbmrp3-tests\\messages\\";
 static const std::string kIniPath = "Z:\\tmp\\mxbmrp3-tests\\messages\\mxbmrp3\\mxbmrp3_settings.ini";
@@ -198,8 +205,11 @@ TEST_CASE("messages: the Decks hotkey flips the Decks master and toasts the way 
     host.draw();
     host.draw();
     CHECK(host.messageShowing() == "Decks hidden");
-    // ...and the card opens the Decks tab (SettingsHud::TAB_DECKS = 35), not Widgets.
-    CHECK(host.lastMessage().rfind("Decks hidden|Press F2 to show them again|eye-slash|35|", 0) == 0);
+    // ...and the card opens the Decks tab, not Widgets.
+    REQUIRE(host.tabIndexForName("Decks") >= 0);
+    const std::string opens = "Decks hidden|Press F2 to show them again|eye-slash|"
+        + std::to_string(host.tabIndexForName("Decks")) + "|";
+    CHECK(host.lastMessage().rfind(opens, 0) == 0);
     REQUIRE(host.save());
     CHECK(ini::readFile(kIniPath).find("decksEnabled=0") != std::string::npos);
 
@@ -395,8 +405,10 @@ TEST_CASE("messages: a Dash step answers the message; an update for this launch 
         int onCard = -1;
         REQUIRE(host.startupMessage(&onCard) == MSG_UPDATE);
         CHECK(onCard == MSG_UPDATE);
-        CHECK(dashSays(host, "UPDATE AVAILABLE"));
-        CHECK(dashSays(host, "Click here to get 9.9.9"));
+        // The plugin named in the large caption, never "UPDATE AVAILABLE" alone,
+        // which players took for the game's own update; both lines whole
+        CHECK(dashSays(host, "MXBMRP3 9.9.9"));
+        CHECK(dashSays(host, "Click here to update the plugin"));
 
         REQUIRE(host.injectHotkey("dash_next"));
         host.draw();
@@ -569,7 +581,7 @@ TEST_CASE("messages: a Dash switched off shows for the startup messages") {
         host.updateSetAvailable("9.9.9");
         host.draw();
         CHECK(host.dashBorrowed() == 1);
-        CHECK(dashSays(host, "UPDATE AVAILABLE"));
+        CHECK(dashSays(host, "MXBMRP3 9.9.9"));
         // The message alone: no page strip (its icons start past the last quad).
         CHECK(host.dashFirstIcon() == static_cast<int>(host.hudQuadRects("dash_hud").size()));
         CHECK(host.hudVisible("dash_hud") == 0);   // its own switch untouched
@@ -882,6 +894,80 @@ TEST_CASE("messages: a settings file that cannot be opened is left as it is, and
     }
     if (held != INVALID_HANDLE_VALUE) CloseHandle(held);
     CHECK(ini::readFile(kIniPath) == mine);
+}
+
+TEST_CASE("messages: an empty or zero-filled settings file is copied aside before anything overwrites it") {
+    const std::string zeroFilled(4096, '\0');
+    for (const std::string& damaged : {std::string(), zeroFilled}) {
+        CAPTURE(damaged.size());
+        cleanSaveDir();
+        REQUIRE(ini::writeFile(kIniPath, damaged));
+        {
+            PluginHost host(dllPath());
+            REQUIRE(host.loaded());
+            startQuiet(host);
+            onTrack(host);
+            const unsigned int before = host.messagesPosted();
+            host.draw();
+            CHECK(host.messagesPosted() >= before + 1);
+            CHECK(host.lastMessage().rfind("Settings file unreadable|Started fresh. A copy is kept in the mxbmrp3 folder|"
+                                           "triangle-exclamation|-1|1", 0) == 0);
+            REQUIRE(host.save());                  // the fresh file replaces the damaged one
+            host.shutdown();
+        }
+        CHECK(ini::readFile(kIniPath).find("[Settings]") != std::string::npos);
+        // The copy holds the old bytes, word for word.
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA("Z:\\tmp\\mxbmrp3-tests\\messages\\mxbmrp3\\mxbmrp3_settings_unreadable_*.ini", &fd);
+        REQUIRE(h != INVALID_HANDLE_VALUE);
+        std::string copy;
+        int copies = 0;
+        do {
+            copy = std::string("Z:\\tmp\\mxbmrp3-tests\\messages\\mxbmrp3\\") + fd.cFileName;
+            ++copies;
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+        CHECK(copies == 1);
+        CHECK(ini::readFile(copy) == damaged);
+        DeleteFileA(copy.c_str());
+    }
+}
+
+// Two unreadable loads inside one second (a Reload Config right after the first)
+// once found the second copy's name taken; the copy failed and every save of the
+// session was refused. An earlier copy under the same name is now kept and the
+// new one gets a numbered name. Copies are seeded for this second and the next
+// two, so the case holds whichever second the plugin reads.
+TEST_CASE("messages: an unreadable settings file copied twice in one second keeps both copies, and saves") {
+    cleanSaveDir();
+    REQUIRE(ini::writeFile(kIniPath, std::string()));
+    const std::string dir = "Z:\\tmp\\mxbmrp3-tests\\messages\\mxbmrp3\\";
+    std::vector<std::string> earlier;
+    const time_t now = time(nullptr);
+    for (int dt = 0; dt <= 2; ++dt) {
+        const time_t t = now + dt;
+        struct tm tmv;
+        localtime_s(&tmv, &t);
+        char stamp[20];
+        strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &tmv);
+        earlier.push_back(dir + "mxbmrp3_settings_unreadable_" + stamp + ".ini");
+        REQUIRE(ini::writeFile(earlier.back(), "earlier"));
+    }
+    {
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        startQuiet(host);
+        REQUIRE(host.save());
+        host.shutdown();
+    }
+    CHECK(ini::readFile(kIniPath).find("[Settings]") != std::string::npos);
+    for (const std::string& e : earlier) CHECK(ini::readFile(e) == "earlier");
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA((dir + "mxbmrp3_settings_unreadable_*_2.ini").c_str(), &fd);
+    REQUIRE(h != INVALID_HANDLE_VALUE);
+    FindClose(h);
+    for (const std::string& e : earlier) DeleteFileA(e.c_str());
+    DeleteFileA((dir + fd.cFileName).c_str());
 }
 
 TEST_CASE("messages: a web overlay whose port is taken says so at the first Draw") {

@@ -29,3 +29,5 @@
 
 #define MXB_USER_DIR_NAME "mxbmrp3"
 #define MXB_DATA_DIR_NAME "mxbmrp3_data"
+// Beside the DLO: where an in-plugin update moves the version it replaces.
+#define MXB_UPDATE_BACKUP_DIR_NAME "mxbmrp3_update_backup"
