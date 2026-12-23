@@ -476,20 +476,64 @@ void DashHud::drawEvents(float left, float right, float contentY, const ScaledDi
     }
 }
 
+int DashHud::sessionRowCount() const {
+    const SessionView& v = m_shownSessionInfo;
+    return ((v.rows & SessionHud::ROW_TRACK) ? 1 : 0) + ((v.rows & SessionHud::ROW_FORMAT) ? 1 : 0) +
+           ((v.rows & SessionHud::ROW_WEATHER) && v.conditions >= 0 ? 1 : 0) +
+           ((v.rows & SessionHud::ROW_BIKE) ? 1 : 0) + ((v.rows & SessionHud::ROW_SETUP) ? 1 : 0);
+}
+
+int DashHud::sessionRowsPerTurn() const {
+    return (m_shownSessionInfo.rows & SessionHud::ROW_SERVER) ? 2 : 3;
+}
+
+void DashHud::followSessionTurns(bool& changed) {
+    // Integer compares only, once a frame on the page (TURNS, dash_hud.h).
+    if (m_page != Page::SESSION) {
+        m_sessionTurnAtUs = -1;
+        return;
+    }
+    const long long now = DigitRoll::nowUs();
+    const int perTurn = sessionRowsPerTurn();
+    const int turns = (sessionRowCount() + perTurn - 1) / perTurn;
+    if (m_sessionTurnAtUs < 0 || turns <= 1) {
+        // A visit opening, or the rows fitting again: the first turn, held.
+        if (m_sessionTurnIndex != 0) changed = true;
+        m_sessionTurnIndex = 0;
+        m_sessionTurn.stopFade();
+        m_sessionTurnAtUs = now;
+        return;
+    }
+    // Fewer turns than before (a row switched off on a later turn): back to
+    // the first, never an empty turn.
+    if (m_sessionTurnIndex >= turns) {
+        m_sessionTurnIndex = 0;
+        m_sessionTurn.stopFade();
+        m_sessionTurnAtUs = now;
+        changed = true;
+    }
+    // Not while the page itself is stepping in: one fade at a time.
+    if (!m_flip.fading() && now - m_sessionTurnAtUs >= SESSION_TURN_US) {
+        const int next = (m_sessionTurnIndex + 1) % turns;
+        m_sessionTurn.go(m_sessionTurnIndex, next);
+        m_sessionTurnIndex = next;
+        m_sessionTurnAtUs = now;
+        changed = true;
+    }
+    changed = m_sessionTurn.tick() || changed;
+}
+
 void DashHud::drawSessionInfo(float left, float right, float contentY, const ScaledDimensions& dim) {
     // The Session HUD's rows (its Rows and icons) in its order: the server as
-    // the heading, then the track, the format and the weather, each with its
-    // icon. The card holds three: with all four on, the weather gives way.
+    // the heading, then the track, the format, the weather, the bike and the
+    // setup, each with its icon. More than the card holds take turns under
+    // the heading (TURNS, dash_hud.h).
     readSessionInfo(m_shownSessionInfo);
     const SessionView& v = m_shownSessionInfo;
     const SessionData& session = PluginData::getInstance().getSessionData();
-    bool server = (v.rows & SessionHud::ROW_SERVER) != 0;
-    bool track = (v.rows & SessionHud::ROW_TRACK) != 0;
-    bool format = (v.rows & SessionHud::ROW_FORMAT) != 0;
-    bool weather = (v.rows & SessionHud::ROW_WEATHER) != 0 && v.conditions >= 0;
-    if (server && track && format && weather) weather = false;
-    const int shown = (server ? 1 : 0) + (track ? 1 : 0) + (format ? 1 : 0) + (weather ? 1 : 0);
-    if (shown == 0) return;
+    const bool server = (v.rows & SessionHud::ROW_SERVER) != 0;
+    const int count = sessionRowCount();
+    if (!server && count == 0) return;
 
     const float charW = PluginUtils::calculateMonospaceTextWidth(1, dim.fontSize);
     // The row icon and the text after it, as on the Session HUD.
@@ -501,22 +545,14 @@ void DashHud::drawSessionInfo(float left, float right, float contentY, const Sca
     const unsigned long muted = getColor(ColorSlot::MUTED);
     const int normal = getFont(FontCategory::NORMAL);
     const AssetManager& assets = AssetManager::getInstance();
+    const int perTurn = sessionRowsPerTurn();
+    const bool turning = count > perTurn;
 
-    // Fewer rows than the card holds sit in its middle.
-    float y = contentY + dim.lineHeightNormal * static_cast<float>(3 - shown) * 0.5f;
+    // Fewer rows than the card holds sit in its middle; turning rows fill it
+    // from the top, so a short last turn stays where the others began.
+    const int shown = (server ? 1 : 0) + std::min(count, perTurn);
+    float y = contentY + (turning ? 0.0f : dim.lineHeightNormal * static_cast<float>(3 - shown) * 0.5f);
     char text[128];
-    auto row = [&](const char* icon, unsigned long color) {
-        if (v.icons) {
-            const int sprite = assets.getIconSpriteIndex(icon);
-            if (sprite > 0) {
-                addIcon(left + iconSize * 0.5f / UI_ASPECT_RATIO, y + dim.fontSize * 0.5f, sprite, primary, iconSize);
-                shadowLastIcon();
-            }
-        }
-        PluginUtils::fitTextInPlace(text, strlen(text), chars);
-        addString(text, textX, y, Justify::LEFT, normal, color, dim.fontSize);
-        y += dim.lineHeightNormal;
-    };
     if (server) {
         snprintf(text, sizeof(text), "%s",
                  PluginUtils::shownServerLabel(v.serverType, session.serverName, v.multiRider ? 2 : 1));
@@ -524,19 +560,72 @@ void DashHud::drawSessionInfo(float left, float right, float contentY, const Sca
         addSectionHeading(text, left, y, dim);
         y += sectionHeadingRowHeight(dim);
     }
-    if (track) {
-        const bool has = v.trackName[0] != '\0';
-        snprintf(text, sizeof(text), "%s", has ? v.trackName : Placeholders::GENERIC);
-        row(SessionHud::TRACK_ICON, has ? primary : muted);
+    const float rowsY = y;
+
+    // Row i under the heading, in the Session HUD's order.
+    auto rowText = [&](int i, const char*& icon, unsigned long& color) {
+        int k = -1;
+        if ((v.rows & SessionHud::ROW_TRACK) && ++k == i) {
+            const bool has = v.trackName[0] != '\0';
+            snprintf(text, sizeof(text), "%s", has ? v.trackName : Placeholders::GENERIC);
+            icon = SessionHud::TRACK_ICON;
+            color = has ? primary : muted;
+        } else if ((v.rows & SessionHud::ROW_FORMAT) && ++k == i) {
+            const bool real = SessionHud::formatLine(text, sizeof(text));
+            icon = SessionHud::FORMAT_ICON;
+            color = real ? primary : muted;
+        } else if ((v.rows & SessionHud::ROW_WEATHER) && v.conditions >= 0 && ++k == i) {
+            SessionHud::weatherLine(text, sizeof(text));
+            icon = SessionHud::WEATHER_ICON;
+            color = primary;
+        } else if ((v.rows & SessionHud::ROW_BIKE) && ++k == i) {
+            const SessionHud::RowText r = SessionHud::bikeRow();
+            snprintf(text, sizeof(text), "%s", r.text);
+            icon = SessionHud::BIKE_ICON;
+            color = getColor(r.color);
+        } else if ((v.rows & SessionHud::ROW_SETUP) && ++k == i) {
+            const SessionHud::RowText r = SessionHud::setupRow();
+            snprintf(text, sizeof(text), "%s", r.text);
+            icon = SessionHud::SETUP_ICON;
+            color = getColor(r.color);
+        }
+    };
+    // One turn's rows, its strings and icons taking the turn's alpha after
+    // they are laid out, as the page loop does for a page.
+    auto drawTurn = [&](int turn, float alpha) {
+        const size_t firstString = m_strings.size();
+        const size_t firstQuad = m_quads.size();
+        y = rowsY;
+        for (int i = turn * perTurn; i < count && i < (turn + 1) * perTurn; ++i) {
+            const char* icon = nullptr;
+            unsigned long color = primary;
+            rowText(i, icon, color);
+            if (v.icons) {
+                const int sprite = assets.getIconSpriteIndex(icon);
+                if (sprite > 0) {
+                    addIcon(left + iconSize * 0.5f / UI_ASPECT_RATIO, y + dim.fontSize * 0.5f, sprite, primary,
+                            iconSize);
+                    shadowLastIcon();
+                }
+            }
+            PluginUtils::fitTextInPlace(text, strlen(text), chars);
+            addString(text, textX, y, Justify::LEFT, normal, color, dim.fontSize);
+            y += dim.lineHeightNormal;
+        }
+        if (alpha >= 1.0f) return;
+        for (size_t i = firstString; i < m_strings.size(); ++i)
+            m_strings[i].m_ulColor = Motion::scaleAlpha(m_strings[i].m_ulColor, alpha);
+        for (size_t i = firstQuad; i < m_quads.size(); ++i)
+            m_quads[i].m_ulColor = Motion::scaleAlpha(m_quads[i].m_ulColor, alpha);
+    };
+    if (!turning) {
+        drawTurn(0, 1.0f);
+        return;
     }
-    if (format) {
-        const bool real = SessionHud::formatLine(text, sizeof(text));
-        row(SessionHud::FORMAT_ICON, real ? primary : muted);
-    }
-    if (weather) {
-        SessionHud::weatherLine(text, sizeof(text));
-        row(SessionHud::WEATHER_ICON, primary);
-    }
+    const float outAlpha = m_sessionTurn.outAlpha();
+    if (m_sessionTurn.fading() && outAlpha > 0.0f && m_sessionTurn.from != m_sessionTurnIndex)
+        drawTurn(m_sessionTurn.from, outAlpha);
+    drawTurn(m_sessionTurnIndex, m_sessionTurn.inAlpha());
 }
 
 void DashHud::drawFlatMap(float left, float width, float boxY, float boxH, const ScaledDimensions& dim) {

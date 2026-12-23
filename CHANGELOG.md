@@ -28,7 +28,8 @@ updates too.
 - **Bike and Setup rows** in the Session HUD (Settings > Session): the
   bike of the rider you watch, and the setup you are on - Default in the
   warning colour, N/A while you watch someone else (thanks McStovepipe,
-  #1085).
+  #1085). The Dash's Session page shows them too: when more rows are on
+  than its card holds, they take turns every five seconds (#1096).
 
 ### Changed
 - Layouts now set Live updates too: thomas4f's turns it on, the others

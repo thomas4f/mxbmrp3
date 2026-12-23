@@ -434,9 +434,9 @@ private:
         }
     };
     static EventsView readEvents();
-    // The Session page: the Session HUD's rows (its Rows and icons), up to the
-    // card's three. What its text is made of, as last drawn; update() compares
-    // it with the live values in place (sessionInfoChanged).
+    // The Session page: the Session HUD's rows (its Rows and icons). What its
+    // text is made of, as last drawn; update() compares it with the live values
+    // in place (sessionInfoChanged).
     struct SessionView {
         int state = -1, length = -1, numLaps = -1, session = -1, eventType = -1, serverType = -1,
             conditions = -1;
@@ -446,9 +446,24 @@ private:
         int units = 0;
         char server[100] = {};
         char trackName[100] = {};
+        char bike[100] = {};    // SessionHud::bikeRow's text, as drawn
+        char setup[100] = {};   // SessionHud::setupRow's
     };
     static void readSessionInfo(SessionView& out);
     bool sessionInfoChanged() const;
+    // TURNS. The card holds three rows, the server heading one of them. With
+    // more rows on than it holds, the rows under the heading take turns, as
+    // many at a time as fit, each turn held SESSION_TURN_US and crossfaded into
+    // the next by the page step's own fade (PageFlip: Motion's length, a cut
+    // with Motion off); the heading stays. Fewer rows never turn. Each visit
+    // to the page opens on the first turn.
+    static constexpr long long SESSION_TURN_US = 5000000;
+    int sessionRowCount() const;          // m_shownSessionInfo's rows under the heading
+    int sessionRowsPerTurn() const;       // how many of them the card holds at once
+    void followSessionTurns(bool& changed);
+    PageFlip m_sessionTurn;               // its pages are the turns; .from = the turn fading out
+    int m_sessionTurnIndex = 0;           // the turn showing
+    long long m_sessionTurnAtUs = -1;     // DigitRoll::nowUs when it came in; -1 = off the page
     // The Delta Trace page: the Delta Trace HUD's chart (its reference and
     // Peaks), drawn by the same DeltaTracePlot, without its axis labels.
     DeltaTracePlot m_deltaPlot;

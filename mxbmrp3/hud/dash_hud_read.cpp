@@ -394,7 +394,9 @@ bool DashHud::sessionInfoChanged() const {
            v.multiRider != (pd.getRaceEntries().size() > 1) || v.icons != hud.m_bShowIcons ||
            v.rows != hud.m_enabledRows ||
            v.units != static_cast<int>(UiConfig::getInstance().getTemperatureUnit()) ||
-           strcmp(v.server, s.serverName) != 0 || strcmp(v.trackName, s.trackName) != 0;
+           strcmp(v.server, s.serverName) != 0 || strcmp(v.trackName, s.trackName) != 0 ||
+           ((v.rows & SessionHud::ROW_BIKE) && strcmp(v.bike, SessionHud::bikeRow().text) != 0) ||
+           ((v.rows & SessionHud::ROW_SETUP) && strcmp(v.setup, SessionHud::setupRow().text) != 0);
 }
 
 void DashHud::readSessionInfo(SessionView& out) {
@@ -417,4 +419,6 @@ void DashHud::readSessionInfo(SessionView& out) {
     out.units = static_cast<int>(UiConfig::getInstance().getTemperatureUnit());
     snprintf(out.server, sizeof(out.server), "%s", s.serverName);
     snprintf(out.trackName, sizeof(out.trackName), "%s", s.trackName);
+    snprintf(out.bike, sizeof(out.bike), "%s", SessionHud::bikeRow().text);
+    snprintf(out.setup, sizeof(out.setup), "%s", SessionHud::setupRow().text);
 }

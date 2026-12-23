@@ -70,6 +70,7 @@
 //      DeltaTracePlot): point for point the line the HUD draws.
 //  33. The Event Log page shows the Event Log's newest events.
 //  34. The Session page shows the Session HUD's rows, as that HUD writes them.
+//      More than the card holds take turns under the heading, crossfaded.
 //  35. On by default with Dash - / Dash + on Page Up / Page Down, and until the
 //      first step ever the card says so; not again after.
 //  36. The Flat map page: the riders along the card as the Gap Bar's markers
@@ -2305,8 +2306,10 @@ TEST_CASE("dash: the Event Log page shows the player's PB rows, under the Event 
 TEST_CASE("dash: the Session page shows the Session HUD's rows") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
+    // Weather off and Bike and Setup off: the heading and two rows, which fit.
     startWithIni(host, "Z:\\tmp\\mxbmrp3-tests\\dash_session\\",
-                 "[DashHud]\nvisible=1\npage=session\nnotice_takeover=0\n");
+                 "[DashHud]\nvisible=1\npage=session\nnotice_takeover=0\n"
+                 "[SessionHud]\nrow_bike=0\nrow_setup=0\n");
     REQUIRE(host.setHudVisible("session_widget", true));
     host.eventInit("TestTrack", "Alice");
     host.raceEvent("TestTrack");
@@ -2327,6 +2330,120 @@ TEST_CASE("dash: the Session page shows the Session HUD's rows") {
     }
     CHECK(matched == 3);
     CHECK(shows(host, "dash_hud", "TestTrack"));
+
+    // Rows that fit never take turns (the next case): still there a minute on.
+    if (host.hasMotion()) {
+        host.setMotionNowUs(1000000000ll);
+        host.draw();
+        host.setMotionNowUs(1000000000ll + 60000000ll);
+        host.draw();
+        host.draw();
+        CHECK(shows(host, "dash_hud", "TestTrack"));
+    }
+    host.shutdown();
+}
+
+TEST_CASE("dash: Session rows past the card's three take turns under the heading") {
+    // The pick (23 Dec): with more rows on than the card holds, the rows under
+    // the server heading take turns, two at a time, every SESSION_TURN_US, by
+    // the page step's crossfade; the heading stays, and rows that fit never
+    // turn. Before it, Bike and Setup (on by default since 1.38.1) never
+    // showed on the Dash at all.
+    constexpr long long T0 = 1000000000ll;   // Motion's clock, in microseconds
+    constexpr long long TURN = 5000000;      // DashHud::SESSION_TURN_US
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasMotion());
+    startWithIni(host, "Z:\\tmp\\mxbmrp3-tests\\dash_session_turns\\",
+                 "[DashHud]\nvisible=1\npage=session\nnotice_takeover=0\n[Messages]\ndashTried=1\n");
+    host.setMotionNowUs(T0);
+    host.setMotion(/*Normal: 240 ms*/ 2);
+    host.eventInit("TestTrack", "Alice", 1600.0f, 2, "Test 450");
+    host.raceEvent("TestTrack");
+    host.session(1, /*numLaps=*/10, /*lengthMs=*/0);
+    host.addEntry(10, "Alice", "Test 450");
+    auto at = [&](long long us) { host.setMotionNowUs(us); host.draw(); };
+    at(T0);
+    at(T0);
+    REQUIRE(host.dashPage() == 11);   // Session
+    // A row's alpha by its text, or -1 when it is not drawn.
+    auto alpha = [&](const char* text) {
+        const auto rows = host.hudStringRows("dash_hud");
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].text == text)
+                return static_cast<int>(host.stringColor("dash_hud", static_cast<int>(i)) >> 24);
+        return -1;
+    };
+
+    // The first turn: the heading, the track and the format.
+    CHECK(shows(host, "dash_hud", "Testing"));
+    CHECK(alpha("TestTrack") == 0xFF);
+    CHECK(alpha("Test 450") == -1);
+
+    // Held until the turn is up.
+    at(T0 + TURN - 100000);
+    CHECK(alpha("TestTrack") == 0xFF);
+    CHECK(alpha("Test 450") == -1);
+
+    // Then crossfaded: both turns up, neither at full, the heading whole.
+    at(T0 + TURN);
+    at(T0 + TURN + 120000);
+    const int out = alpha("TestTrack"), in = alpha("Test 450");
+    CHECK(out > 0x10);
+    CHECK(out < 0xF0);
+    CHECK(in > 0x10);
+    CHECK(in < 0xF0);
+    CHECK(alpha("Testing") == 0xFF);
+
+    // Over: the bike and the setup ("-" until the first pit exit).
+    at(T0 + TURN + 300000);
+    CHECK(alpha("TestTrack") == -1);
+    CHECK(alpha("Test 450") == 0xFF);
+    CHECK(alpha("-") == 0xFF);
+
+    // Either changing while it shows redraws it: the setup reported at the
+    // pit exit, then another rider watched (his bike; no setup is reported
+    // for anyone but you).
+    host.runInit(1, 0, ":Husk f");
+    at(T0 + TURN + 400000);
+    CHECK(alpha("Husk f") == 0xFF);
+    host.addEntry(22, "Bob", "KTM 450 SX-F");
+    host.addEntry(7, "Cara", "Yamaha YZ450F");
+    const std::vector<std::pair<int, std::string>> grid = { { 10, "Alice" }, { 22, "Bob" }, { 7, "Cara" } };
+    host.spectateVehicles(grid, /*curSelection=*/1);
+    at(T0 + TURN + 500000);
+    CHECK(alpha("KTM 450 SX-F") == 0xFF);
+    CHECK(alpha("Test 450") == -1);
+    CHECK(alpha("N/A") == 0xFF);
+    // Only the bike changes here (both read N/A for the setup).
+    host.spectateVehicles(grid, /*curSelection=*/2);
+    at(T0 + TURN + 550000);
+    CHECK(alpha("Yamaha YZ450F") == 0xFF);
+    CHECK(alpha("KTM 450 SX-F") == -1);
+    host.spectateVehicles(grid, /*curSelection=*/0);
+    at(T0 + TURN + 600000);
+    CHECK(alpha("Test 450") == 0xFF);
+
+    // And round again to the first.
+    at(T0 + 2 * TURN + 300000);
+    at(T0 + 2 * TURN + 600000);
+    CHECK(alpha("TestTrack") == 0xFF);
+    CHECK(alpha("Test 450") == -1);
+
+    // A visit opens on the first turn: on the second, step away and back.
+    at(T0 + 3 * TURN + 300000);
+    at(T0 + 3 * TURN + 600000);
+    REQUIRE(alpha("Test 450") == 0xFF);
+    REQUIRE(host.injectHotkey("dash_next"));
+    at(T0 + 3 * TURN + 700000);
+    at(T0 + 3 * TURN + 1000000);
+    REQUIRE(host.injectHotkey("dash_prev"));
+    at(T0 + 3 * TURN + 1100000);
+    at(T0 + 3 * TURN + 2500000);   // past the page's name (held, then faded)
+    at(T0 + 3 * TURN + 2600000);
+    REQUIRE(host.dashPage() == 11);
+    CHECK(alpha("TestTrack") == 0xFF);
+    CHECK(alpha("Test 450") == -1);
     host.shutdown();
 }
 

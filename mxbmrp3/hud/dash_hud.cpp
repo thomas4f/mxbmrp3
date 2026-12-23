@@ -317,6 +317,7 @@ void DashHud::update() {
     } else if (m_page == Page::SESSION) {
         changed = changed || sessionInfoChanged();
     }
+    followSessionTurns(changed);
     // A fade or a page name fading redraws every frame until it ends (PageFlip),
     // the strip's slide with the fade
     changed = m_flip.tick() || changed;
