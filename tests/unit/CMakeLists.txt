@@ -84,6 +84,7 @@ set(MXB_UNIT_SOURCES
     test_battle_groups.cpp
     test_lap_timer.cpp
     test_delta_color.cpp
+    test_setup_name.cpp
     test_split_crossing.cpp
     test_pb_gap_tracker.cpp
     test_field_lap_traces.cpp

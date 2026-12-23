@@ -9,6 +9,7 @@
 #include "../core/input_manager.h"
 #include "../core/hud_manager.h"
 #include "../core/stats_manager.h"
+#include "../core/setup_name.h"
 #include "../core/settings_manager.h"
 #include "../hud/benchmark_widget.h"
 #include "../diagnostics/logger.h"
@@ -25,9 +26,8 @@ void Handlers::handleRunInit(Unified::SessionData* psSessionData) {
     PluginData::getInstance().setTrackTemperature(psSessionData->trackTemperature);
     PluginData::getInstance().setSetupFileName(psSessionData->setupFileName);
 
-    // Warn if using default setup (empty or "Default")
-    if (psSessionData->setupFileName[0] == '\0' ||
-        strcmp(psSessionData->setupFileName, "Default") == 0) {
+    // Warn if using the stock setup (the game sends it empty)
+    if (SetupName::isStock(psSessionData->setupFileName)) {
         PluginData::getInstance().notifyDefaultSetup();
     }
 

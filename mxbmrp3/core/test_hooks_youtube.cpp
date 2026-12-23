@@ -20,6 +20,7 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 extern "C" {
 
@@ -28,6 +29,11 @@ extern "C" {
 // queued messages on its next update.
 __declspec(dllexport) int MXBMRP3_Test_YouTubeInjectPoll(const char* body) {
     return body ? YouTubeChatManager::getInstance().testInjectPoll(body) : -1;
+}
+
+// The same, as if read from `videoId`'s chat (a channel live more than once).
+__declspec(dllexport) int MXBMRP3_Test_YouTubeInjectPollFrom(const char* videoId, const char* body) {
+    return (body && videoId) ? YouTubeChatManager::getInstance().testInjectPoll(body, videoId) : -1;
 }
 
 // Force the reported status (-1 = real). While forced, no worker is started.
@@ -41,6 +47,30 @@ __declspec(dllexport) void MXBMRP3_Test_YouTubeSimulateConnected() {
     mgr.testForceStatus(static_cast<int>(YouTubeChatManager::Status::CONNECTED));
     mgr.setChannel("@testchan");
     mgr.setEnabled(true);
+}
+
+// Connected (as MXBMRP3_Test_YouTubeSimulateConnected) with `count` streams live
+// (1..4), as the worker would list them for the Stream Chat tab's "Live now"
+// row; `only` >= 0 shows just that one's chat, as picking it there would.
+__declspec(dllexport) void MXBMRP3_Test_YouTubeSimulateLive(int count, int only) {
+    static const char* const titles[] = { "Supercross Public Races", "Supercross Public Races (Portrait)",
+                                          "Practice", "Q&A" };
+    static const char* const ids[] = { "testLive001", "testLive002", "testLive003", "testLive004" };
+    YouTubeChatManager& mgr = YouTubeChatManager::getInstance();
+    mgr.testForceStatus(static_cast<int>(YouTubeChatManager::Status::CONNECTED));
+    mgr.setChannel("@testchan");
+    mgr.setEnabled(true);
+    std::vector<YouTubeChatManager::LiveStream> live;
+    for (int i = 0; i < count && i < 4; ++i) live.push_back({ ids[i], titles[i] });
+    mgr.testSetLiveStreams(live);
+    mgr.tick();
+    if (only >= 0 && only < count && only < 4) mgr.setOnlyStream(ids[only]);
+}
+
+// The video whose chat alone is shown ("" = every stream's), into a caller buffer.
+__declspec(dllexport) void MXBMRP3_Test_YouTubeOnlyStream(char* out, int cap) {
+    if (!out || cap <= 0) return;
+    snprintf(out, static_cast<size_t>(cap), "%s", YouTubeChatManager::getInstance().getOnlyStream().c_str());
 }
 
 // Set the channel as the Stream Chat tab would (normalized there). With a forced

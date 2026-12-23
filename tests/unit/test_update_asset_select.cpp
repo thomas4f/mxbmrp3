@@ -32,6 +32,21 @@ TEST_CASE("update asset select: picks the release zip, never the symbols bundle"
     CHECK(real[idx] == "mxbmrp3.zip");   // NOT the symbols zip at index 1
 }
 
+TEST_CASE("update asset select: the .7z symbols on a current release are never picked") {
+    // The symbols ride on the release as .7z (release.yml); the updater must
+    // still take mxbmrp3.zip, wherever the .7z sorts.
+    const std::vector<std::string> real = {
+        "mxbmrp3-Setup.msi",
+        "mxbmrp3-build.sigstore.json",
+        "mxbmrp3-installer.sigstore.json",
+        "mxbmrp3-symbols-v1.38.1.90.7z",
+        "mxbmrp3.cdx.json",
+        "mxbmrp3.zip",
+    };
+    CHECK(UpdateChecker::selectAssetIndex(real) == 5);
+    CHECK(UpdateChecker::selectAssetIndex({"mxbmrp3-symbols-v1.38.1.90.7z"}) == -1);
+}
+
 TEST_CASE("update asset select: still works when only the release zip is present") {
     // The emergency fix (symbols detached) and older releases: one .zip only.
     CHECK(UpdateChecker::selectAssetIndex({"mxbmrp3-Setup.exe", "mxbmrp3.zip", "mxbmrp3.cdx.json"}) == 1);

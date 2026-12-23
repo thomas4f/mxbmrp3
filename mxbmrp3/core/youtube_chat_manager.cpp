@@ -78,6 +78,9 @@ void YouTubeChatManager::setChannel(const std::string& input) {
         ++m_generation;
         // The previous channel's lines must not linger under the new name.
         m_queue.clear();
+        m_live.clear();
+        m_only.clear();
+        m_liveVersion.fetch_add(1, std::memory_order_release);
         Chat::Event clear;
         clear.kind = Chat::EventKind::ClearAll;
         clear.platform = Chat::Platform::YouTube;
@@ -98,6 +101,10 @@ void YouTubeChatManager::setEnabled(bool enabled) {
         MutexLock lock(m_mutex);
         m_wanted = enabled;
         ++m_generation;
+        // A session cut short by this cannot publish its end (stale generation).
+        m_live.clear();
+        m_only.clear();
+        m_liveVersion.fetch_add(1, std::memory_order_release);
     }
     DEBUG_INFO_F("YouTubeChat: %s", enabled ? "enabled" : "disabled");
     if (!enabled) cancelActive();
@@ -106,6 +113,40 @@ void YouTubeChatManager::setEnabled(bool enabled) {
 
 void YouTubeChatManager::tick() {
     if (m_enabledGame && !m_channelGame.empty()) ensureWorker();
+    const uint32_t version = m_liveVersion.load(std::memory_order_acquire);
+    if (version != m_liveSeen) {
+        MutexLock lock(m_mutex);
+        m_liveGame = m_live;
+        m_onlyGame = m_only;
+        m_liveSeen = version;
+    }
+}
+
+void YouTubeChatManager::setOnlyStream(const std::string& videoId) {
+    if (videoId == m_onlyGame) return;
+    m_onlyGame = videoId;
+    MutexLock lock(m_mutex);
+    m_only = videoId;
+    m_liveVersion.fetch_add(1, std::memory_order_release);
+}
+
+void YouTubeChatManager::publishStreams(const YouTubeChat::ChatStreams* chats, uint32_t generation) {
+    std::vector<LiveStream> live;
+    if (chats) {
+        for (const YouTubeChat::ChatStream& s : chats->streams) live.push_back({ s.videoId, s.title });
+    }
+    MutexLock lock(m_mutex);
+    if (generation != m_generation) return;  // a stale session's list
+    setLiveLocked(std::move(live));
+}
+
+void YouTubeChatManager::setLiveLocked(std::vector<LiveStream>&& live) {
+    m_live = std::move(live);
+    // The chosen stream ended (or the session did): every stream shows again.
+    bool chosenLive = false;
+    for (const LiveStream& l : m_live) chosenLive = chosenLive || l.videoId == m_only;
+    if (!chosenLive) m_only.clear();
+    m_liveVersion.fetch_add(1, std::memory_order_release);
 }
 
 void YouTubeChatManager::ensureWorker() {
@@ -167,11 +208,15 @@ bool YouTubeChatManager::drain(std::vector<Chat::Event>& out) {
     return true;
 }
 
-void YouTubeChatManager::pushEvents(std::vector<Chat::Event>&& events, uint32_t generation) {
+void YouTubeChatManager::pushEvents(std::vector<Chat::Event>&& events, uint32_t generation,
+                                    const std::string& videoId) {
     if (events.empty()) return;
     MutexLock lock(m_mutex);
     // A response read after a channel switch belongs to the old channel.
     if (generation != m_generation) return;
+    // The streamer picked one stream: the others' chats are still read (their
+    // continuations stay valid for when every stream shows again), not shown.
+    if (!m_only.empty() && !videoId.empty() && videoId != m_only) return;
     for (auto& ev : events) {
         if (m_queue.size() >= MAX_QUEUED_EVENTS) m_queue.pop_front();
         ev.arrival = Chat::nextArrival();
@@ -180,15 +225,15 @@ void YouTubeChatManager::pushEvents(std::vector<Chat::Event>&& events, uint32_t 
     m_hasPending.store(true, std::memory_order_release);
 }
 
-int YouTubeChatManager::handlePoll(const std::string& body, uint32_t generation,
+int YouTubeChatManager::handlePoll(const std::string& body, uint32_t generation, const std::string& videoId,
                                    std::string& continuation, int& delayMs) {
     YouTubeChat::PollInfo poll = YouTubeChat::parseChatResponse(body);
     if (poll.result == YouTubeChat::PollResult::Ok) {
         continuation = std::move(poll.continuation);
         delayMs = poll.delayMs;
-        pushEvents(std::move(poll.events), generation);
+        pushEvents(std::move(poll.events), generation, videoId);
     } else if (poll.result == YouTubeChat::PollResult::Ended) {
-        pushEvents(std::move(poll.events), generation);  // the last lines before the chat closed
+        pushEvents(std::move(poll.events), generation, videoId);  // the last lines before the chat closed
     } else if (poll.result == YouTubeChat::PollResult::Unrecognized) {
         m_status.store(static_cast<uint8_t>(Status::UNAVAILABLE));
     }
@@ -196,7 +241,7 @@ int YouTubeChatManager::handlePoll(const std::string& body, uint32_t generation,
 }
 
 #ifdef MXBMRP3_TEST_BUILD
-int YouTubeChatManager::testInjectPoll(const std::string& body) {
+int YouTubeChatManager::testInjectPoll(const std::string& body, const std::string& videoId) {
     uint32_t generation;
     {
         MutexLock lock(m_mutex);
@@ -204,7 +249,7 @@ int YouTubeChatManager::testInjectPoll(const std::string& body) {
     }
     std::string continuation;
     int delayMs = 0;
-    const int result = handlePoll(body, generation, continuation, delayMs);
+    const int result = handlePoll(body, generation, videoId, continuation, delayMs);
     // A forced status stands in for the worker's: a poll the worker would have
     // turned into UNAVAILABLE does the same to it, so the panel's message is
     // testable without letting a worker (and a network request) start.
@@ -212,6 +257,11 @@ int YouTubeChatManager::testInjectPoll(const std::string& body) {
         m_testStatus.store(static_cast<int>(Status::UNAVAILABLE));
     }
     return result;
+}
+
+void YouTubeChatManager::testSetLiveStreams(const std::vector<LiveStream>& streams) {
+    MutexLock lock(m_mutex);
+    setLiveLocked(std::vector<LiveStream>(streams));
 }
 #endif
 
@@ -286,32 +336,25 @@ void YouTubeChatManager::workerMain() {
     m_workerFinished.store(true, std::memory_order_release);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity): predates the cap; split it, never grow it
-YouTubeChat::SessionEnd YouTubeChatManager::runSession(const std::string& channel, uint32_t generation,
-                                                       bool& connected) {
-    const WinHttpHandle hSession(WinHttpOpen(USER_AGENT, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
-    if (!hSession) {
-        DEBUG_WARN_F("YouTubeChat: WinHttpOpen failed (%lu)", GetLastError());
-        return YouTubeChat::SessionEnd::NetworkError;
-    }
-    WinHttpSetTimeouts(hSession.get(), REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS,
-                       REQUEST_TIMEOUT_MS);
-    const WinHttpHandle hConnect(WinHttpConnect(hSession.get(), YOUTUBE_HOST, INTERNET_DEFAULT_HTTPS_PORT, 0));
-    if (!hConnect) {
-        DEBUG_WARN_F("YouTubeChat: WinHttpConnect failed (%lu)", GetLastError());
-        return YouTubeChat::SessionEnd::NetworkError;
-    }
-
-    // One request, start to finish. False on a network failure or cancellation;
-    // `status` is the HTTP status otherwise.
+// One attempt's connection and its one request at a time. Nested, so it can
+// publish the request it is blocked in (m_hActive) for cancelActive().
+struct YouTubeChatManager::SessionIo {
+    YouTubeChatManager& mgr;
+    HINTERNET hConnect;
+    uint32_t generation;
     std::string response;
     DWORD lastError = 0;  // the failing WinHTTP call's own code, read before anything else runs
-    auto request = [&](const wchar_t* method, const std::string& path, const std::wstring& headers,
-                       const std::string& body, DWORD& status) -> bool {
+
+    SessionIo(YouTubeChatManager& manager, HINTERNET connect, uint32_t gen)
+        : mgr(manager), hConnect(connect), generation(gen) {}
+
+    // One request, start to finish. False on a network failure or
+    // cancellation; `status` is the HTTP status otherwise.
+    bool request(const wchar_t* method, const std::string& path, const std::wstring& headers,
+                 const std::string& body, DWORD& status) {
         response.clear();
         status = 0;
-        HINTERNET hRequest = WinHttpOpenRequest(hConnect.get(), method, widen(path).c_str(), nullptr,
+        HINTERNET hRequest = WinHttpOpenRequest(hConnect, method, widen(path).c_str(), nullptr,
                                                 WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                                 WINHTTP_FLAG_SECURE);
         if (!hRequest) {
@@ -319,20 +362,20 @@ YouTubeChat::SessionEnd YouTubeChatManager::runSession(const std::string& channe
             return false;
         }
         {
-            MutexLock lock(m_mutex);
-            if (!m_run.load() || generation != m_generation) {
+            MutexLock lock(mgr.m_mutex);
+            if (!mgr.m_run.load() || generation != mgr.m_generation) {
                 WinHttpCloseHandle(hRequest);
                 return false;
             }
-            m_hActive = hRequest;
+            mgr.m_hActive = hRequest;
         }
         // A canceller may already have closed it (see TwitchChatManager for the
         // handle-value reuse caveat, which applies here the same way). Runs on
         // a throw too (winhttp_guard.h).
         const ScopeExit releaseRequest([&]() {
-            MutexLock lock(m_mutex);
-            if (m_hActive == hRequest) {
-                m_hActive = nullptr;
+            MutexLock lock(mgr.m_mutex);
+            if (mgr.m_hActive == hRequest) {
+                mgr.m_hActive = nullptr;
                 WinHttpCloseHandle(hRequest);
             }
         });
@@ -359,132 +402,235 @@ YouTubeChat::SessionEnd YouTubeChatManager::runSession(const std::string& channe
             }
         }
         return ok;
-    };
-
-    YouTubeChat::SessionEnd end = YouTubeChat::SessionEnd::NetworkError;
-    DWORD status = 0;
-    const std::string pagePath = YouTubeChat::livePagePath(channel);
-    if (!request(L"GET", pagePath, PAGE_HEADERS, std::string(), status)) {
-        end = stillCurrent(generation) ? YouTubeChat::SessionEnd::NetworkError : YouTubeChat::SessionEnd::Reconfigured;
-        if (end == YouTubeChat::SessionEnd::NetworkError) DEBUG_INFO_F("YouTubeChat: live page request failed (%lu)", lastError);
-    } else if (status == 404) {
-        DEBUG_INFO("YouTubeChat: live page not found");
-        end = YouTubeChat::SessionEnd::NotFound;
-    } else if (status != 200) {
-        DEBUG_INFO_F("YouTubeChat: live page returned HTTP %lu", status);
-        end = YouTubeChat::SessionEnd::NetworkError;  // 429 / 5xx: back off and retry
-    } else {
-        const YouTubeChat::PageInfo page = YouTubeChat::parseLivePage(response);
-        response.clear();
-        response.shrink_to_fit();  // the page is ~1 MB; polls are a few KB
-        switch (page.result) {
-        case YouTubeChat::PageResult::NotLive:
-            DEBUG_INFO("YouTubeChat: the channel is not live");
-            end = YouTubeChat::SessionEnd::NotLive;
-            break;
-        case YouTubeChat::PageResult::NotFound:
-            DEBUG_INFO("YouTubeChat: the channel was not found");
-            end = YouTubeChat::SessionEnd::NotFound;
-            break;
-        case YouTubeChat::PageResult::Unrecognized:
-            DEBUG_WARN_F("YouTubeChat: the live page is not in a known format (%zu bytes)", response.size());
-            end = YouTubeChat::SessionEnd::Unrecognized;
-            break;
-        case YouTubeChat::PageResult::Live: {
-            DEBUG_INFO("YouTubeChat: the channel is live, reading chat");
-            // The first poll's continuation comes from the chat page (the watch
-            // page's own draws HTTP 400; see parseLivePage).
-            std::string clientVersion = page.clientVersion;
-            std::string visitorData = page.visitorData;
-            const std::string chatPath = YouTubeChat::chatPagePath(page.videoId);
-            if (!request(L"GET", chatPath, PAGE_HEADERS, std::string(), status)) {
-                end = stillCurrent(generation) ? YouTubeChat::SessionEnd::NetworkError : YouTubeChat::SessionEnd::Reconfigured;
-                if (end == YouTubeChat::SessionEnd::NetworkError) DEBUG_INFO_F("YouTubeChat: chat page request failed (%lu)", lastError);
-                break;
-            }
-            if (status != 200) {
-                DEBUG_INFO_F("YouTubeChat: chat page returned HTTP %lu", status);
-                end = YouTubeChat::SessionEnd::NetworkError;
-                break;
-            }
-            YouTubeChat::ChatPageInfo chatPage = YouTubeChat::parseChatPage(response);
-            if (chatPage.continuation.empty() && chatPage.noChat) {
-                // The stream ended between the two pages (or its chat went off):
-                // the same as a chat that ended, so twice in a row reads "not
-                // live" -- never Unavailable, which is for a format we cannot read.
-                DEBUG_INFO("YouTubeChat: the chat page has no live chat (stream ended?)");
-                end = YouTubeChat::SessionEnd::Ended;
-                break;
-            }
-            if (chatPage.continuation.empty()) {
-                // A live stream with chat whose chat page has no continuation:
-                // YouTube moved the page, which no retry will fix.
-                DEBUG_WARN_F("YouTubeChat: the chat page is not in a known format: %s",
-                             YouTubeChat::logShape(response).c_str());
-                end = YouTubeChat::SessionEnd::Unrecognized;
-                break;
-            }
-            std::string continuation = std::move(chatPage.continuation);
-            if (!chatPage.clientVersion.empty()) clientVersion = std::move(chatPage.clientVersion);
-            if (!chatPage.visitorData.empty()) visitorData = std::move(chatPage.visitorData);
-            response.clear();
-            response.shrink_to_fit();
-            const std::wstring pollHeaders =
-                L"Content-Type: application/json\r\n"
-                L"Origin: https://www.youtube.com\r\n"
-                L"X-YouTube-Client-Name: 1\r\n"
-                L"X-YouTube-Client-Version: " + widen(clientVersion) + L"\r\n" + PAGE_HEADERS;
-            connected = false;
-            for (;;) {
-                const std::string body = YouTubeChat::buildPollBody(continuation, clientVersion, visitorData);
-                if (!request(L"POST", "/youtubei/v1/live_chat/get_live_chat?prettyPrint=false",
-                             pollHeaders, body, status)) {
-                    end = stillCurrent(generation) ? YouTubeChat::SessionEnd::NetworkError : YouTubeChat::SessionEnd::Reconfigured;
-                    break;
-                }
-                if (status == 404 || status == 403) {  // chat gone (stream deleted / made private)
-                    end = YouTubeChat::SessionEnd::Ended;
-                    break;
-                }
-                if (status != 200) {
-                    // The body names the refused field; the request summary is
-                    // what to compare it against (visitor data itself stays out).
-                    DEBUG_INFO_F("YouTubeChat: get_live_chat returned HTTP %lu: %s", status,
-                                 YouTubeChat::logShape(response).c_str());
-                    DEBUG_INFO_F("YouTubeChat: request had clientVersion %s, continuation %zu chars, visitorData %s",
-                                 clientVersion.c_str(), continuation.size(),
-                                 visitorData.empty() ? "absent" : "present");
-                    end = YouTubeChat::SessionEnd::NetworkError;
-                    break;
-                }
-                int delayMs = YouTubeChat::DEFAULT_POLL_DELAY_MS;
-                const auto result = static_cast<YouTubeChat::PollResult>(
-                    handlePoll(response, generation, continuation, delayMs));
-                if (result == YouTubeChat::PollResult::Unrecognized) {
-                    DEBUG_WARN_F("YouTubeChat: get_live_chat response is not in a known format: %s",
-                                 YouTubeChat::logShape(response).c_str());
-                    end = YouTubeChat::SessionEnd::Unrecognized;
-                    break;
-                }
-                if (result == YouTubeChat::PollResult::Ended) {
-                    DEBUG_INFO("YouTubeChat: the chat ended");
-                    end = YouTubeChat::SessionEnd::Ended;
-                    break;
-                }
-                if (!connected) {
-                    connected = true;
-                    m_status.store(static_cast<uint8_t>(Status::CONNECTED));
-                    DEBUG_INFO_F("YouTubeChat: connected (continuation %zu chars)", continuation.size());
-                }
-                if (!waitFor(delayMs, generation)) {
-                    end = YouTubeChat::SessionEnd::Reconfigured;
-                    break;
-                }
-            }
-            break;
-        }
-        }
     }
 
+    // What a failed request means: the network, or a config change cancelling it.
+    YouTubeChat::SessionEnd failure() {
+        return mgr.stillCurrent(generation) ? YouTubeChat::SessionEnd::NetworkError
+                                            : YouTubeChat::SessionEnd::Reconfigured;
+    }
+
+    void dropResponse() {
+        response.clear();
+        response.shrink_to_fit();  // pages are ~1 MB; polls are a few KB
+    }
+};
+
+YouTubeChat::SessionEnd YouTubeChatManager::runSession(const std::string& channel, uint32_t generation,
+                                                       bool& connected) {
+    const WinHttpHandle hSession(WinHttpOpen(USER_AGENT, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+    if (!hSession) {
+        DEBUG_WARN_F("YouTubeChat: WinHttpOpen failed (%lu)", GetLastError());
+        return YouTubeChat::SessionEnd::NetworkError;
+    }
+    WinHttpSetTimeouts(hSession.get(), REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS,
+                       REQUEST_TIMEOUT_MS);
+    const WinHttpHandle hConnect(WinHttpConnect(hSession.get(), YOUTUBE_HOST, INTERNET_DEFAULT_HTTPS_PORT, 0));
+    if (!hConnect) {
+        DEBUG_WARN_F("YouTubeChat: WinHttpConnect failed (%lu)", GetLastError());
+        return YouTubeChat::SessionEnd::NetworkError;
+    }
+    SessionIo io(*this, hConnect.get(), generation);
+
+    DWORD status = 0;
+    if (!io.request(L"GET", YouTubeChat::livePagePath(channel), PAGE_HEADERS, std::string(), status)) {
+        const YouTubeChat::SessionEnd end = io.failure();
+        if (end == YouTubeChat::SessionEnd::NetworkError) DEBUG_INFO_F("YouTubeChat: live page request failed (%lu)", io.lastError);
+        return end;
+    }
+    if (status == 404) {
+        DEBUG_INFO("YouTubeChat: live page not found");
+        return YouTubeChat::SessionEnd::NotFound;
+    }
+    if (status != 200) {
+        DEBUG_INFO_F("YouTubeChat: live page returned HTTP %lu", status);
+        return YouTubeChat::SessionEnd::NetworkError;  // 429 / 5xx: back off and retry
+    }
+    const YouTubeChat::PageInfo page = YouTubeChat::parseLivePage(io.response);
+    const size_t pageBytes = io.response.size();
+    io.dropResponse();
+    switch (page.result) {
+    case YouTubeChat::PageResult::NotLive:
+        DEBUG_INFO("YouTubeChat: the channel is not live");
+        return YouTubeChat::SessionEnd::NotLive;
+    case YouTubeChat::PageResult::NotFound:
+        DEBUG_INFO("YouTubeChat: the channel was not found");
+        return YouTubeChat::SessionEnd::NotFound;
+    case YouTubeChat::PageResult::Unrecognized:
+        DEBUG_WARN_F("YouTubeChat: the live page is not in a known format (%zu bytes)", pageBytes);
+        return YouTubeChat::SessionEnd::Unrecognized;
+    case YouTubeChat::PageResult::Live:
+    default:
+        break;
+    }
+    DEBUG_INFO("YouTubeChat: the channel is live, reading chat");
+
+    YouTubeChat::ChatStreams chats;
+    YouTubeChat::ChatStream first;
+    first.videoId = page.videoId;
+    first.title = page.title;
+    first.clientVersion = page.clientVersion;
+    first.visitorData = page.visitorData;
+    YouTubeChat::SessionEnd why = YouTubeChat::SessionEnd::Ended;
+    if (!openChat(io, first, why)) return why;
+    chats.add(std::move(first));
+    addListedStreams(io, channel, chats, page.clientVersion, page.visitorData);
+    publishStreams(&chats, generation);
+    const YouTubeChat::SessionEnd end = pollChats(io, channel, chats, connected);
+    publishStreams(nullptr, generation);
     return end;
+}
+
+// The first poll's continuation comes from the chat page (the watch page's own
+// draws HTTP 400; see parseLivePage). True with `stream`'s continuation set
+// (and the session the chat page names); false with `why` it could not.
+bool YouTubeChatManager::openChat(SessionIo& io, YouTubeChat::ChatStream& stream, YouTubeChat::SessionEnd& why) {
+    DWORD status = 0;
+    if (!io.request(L"GET", YouTubeChat::chatPagePath(stream.videoId), PAGE_HEADERS, std::string(), status)) {
+        why = io.failure();
+        if (why == YouTubeChat::SessionEnd::NetworkError) DEBUG_INFO_F("YouTubeChat: chat page request failed (%lu)", io.lastError);
+        return false;
+    }
+    if (status != 200) {
+        DEBUG_INFO_F("YouTubeChat: chat page returned HTTP %lu", status);
+        why = YouTubeChat::SessionEnd::NetworkError;
+        return false;
+    }
+    YouTubeChat::ChatPageInfo chatPage = YouTubeChat::parseChatPage(io.response);
+    if (chatPage.continuation.empty() && chatPage.noChat) {
+        // The stream ended between the two pages (or its chat went off): the
+        // same as a chat that ended, so twice in a row reads "not live" --
+        // never Unavailable, which is for a format we cannot read.
+        DEBUG_INFO("YouTubeChat: the chat page has no live chat (stream ended?)");
+        io.dropResponse();
+        why = YouTubeChat::SessionEnd::Ended;
+        return false;
+    }
+    if (chatPage.continuation.empty()) {
+        // A live stream with chat whose chat page has no continuation: YouTube
+        // moved the page, which no retry will fix.
+        DEBUG_WARN_F("YouTubeChat: the chat page is not in a known format: %s",
+                     YouTubeChat::logShape(io.response).c_str());
+        io.dropResponse();
+        why = YouTubeChat::SessionEnd::Unrecognized;
+        return false;
+    }
+    io.dropResponse();
+    stream.continuation = std::move(chatPage.continuation);
+    if (!chatPage.clientVersion.empty()) stream.clientVersion = std::move(chatPage.clientVersion);
+    if (!chatPage.visitorData.empty()) stream.visitorData = std::move(chatPage.visitorData);
+    return true;
+}
+
+// Open the chat of every OTHER stream the Live tab lists as live now. Best
+// effort: whatever fails here leaves the chats already open as they are.
+void YouTubeChatManager::addListedStreams(SessionIo& io, const std::string& channel,
+                                          YouTubeChat::ChatStreams& chats, const std::string& clientVersion,
+                                          const std::string& visitorData) {
+    if (chats.full()) return;
+    DWORD status = 0;
+    if (!io.request(L"GET", YouTubeChat::streamsPagePath(channel), PAGE_HEADERS, std::string(), status) ||
+        status != 200) {
+        DEBUG_INFO_F("YouTubeChat: Live tab not read (HTTP %lu)", status);
+        return;
+    }
+    const std::vector<YouTubeChat::LiveVideo> videos = YouTubeChat::parseLiveVideos(io.response);
+    io.dropResponse();
+    for (const YouTubeChat::LiveVideo& v : videos) {
+        const std::string& id = v.id;
+        if (chats.full()) break;
+        if (chats.known(id)) {
+            // The /live stream's own title, if its page had none.
+            for (YouTubeChat::ChatStream& open : chats.streams) {
+                if (open.videoId == id && open.title.empty()) open.title = v.title;
+            }
+            continue;
+        }
+        YouTubeChat::ChatStream s;
+        s.videoId = id;
+        s.title = v.title;
+        s.clientVersion = clientVersion;
+        s.visitorData = visitorData;
+        YouTubeChat::SessionEnd why = YouTubeChat::SessionEnd::Ended;
+        if (openChat(io, s, why)) {
+            chats.add(std::move(s));
+            DEBUG_INFO_F("YouTubeChat: another live stream on the channel, reading %zu chats", chats.streams.size());
+        } else {
+            chats.skip(id);
+        }
+    }
+}
+
+// Poll every open chat at the pace YouTube asks for each, and look at the Live
+// tab again now and then for a stream started later. Ends when every chat has
+// ended, or on the first failure (the session then starts over, as before).
+YouTubeChat::SessionEnd YouTubeChatManager::pollChats(SessionIo& io, const std::string& channel,
+                                                      YouTubeChat::ChatStreams& chats, bool& connected) {
+    connected = false;
+    long long rescanAtMs = nowMs() + static_cast<long long>(YouTubeChat::STREAMS_RESCAN_S) * 1000;
+    while (!chats.streams.empty()) {
+        const size_t i = chats.nextDue();
+        const long long dueMs = chats.streams[i].dueMs;
+        if (!chats.full() && rescanAtMs <= dueMs) {
+            if (!waitFor(rescanAtMs - nowMs(), io.generation)) return YouTubeChat::SessionEnd::Reconfigured;
+            // Copies: adding a stream may move the ones already open.
+            const std::string clientVersion = chats.streams[i].clientVersion;
+            const std::string visitorData = chats.streams[i].visitorData;
+            addListedStreams(io, channel, chats, clientVersion, visitorData);
+            publishStreams(&chats, io.generation);
+            rescanAtMs = nowMs() + static_cast<long long>(YouTubeChat::STREAMS_RESCAN_S) * 1000;
+            continue;
+        }
+        if (!waitFor(dueMs - nowMs(), io.generation)) return YouTubeChat::SessionEnd::Reconfigured;
+
+        YouTubeChat::ChatStream& s = chats.streams[i];
+        const std::wstring pollHeaders =
+            L"Content-Type: application/json\r\n"
+            L"Origin: https://www.youtube.com\r\n"
+            L"X-YouTube-Client-Name: 1\r\n"
+            L"X-YouTube-Client-Version: " + widen(s.clientVersion) + L"\r\n" + PAGE_HEADERS;
+        const std::string body = YouTubeChat::buildPollBody(s.continuation, s.clientVersion, s.visitorData);
+        DWORD status = 0;
+        if (!io.request(L"POST", "/youtubei/v1/live_chat/get_live_chat?prettyPrint=false", pollHeaders, body,
+                        status)) {
+            return io.failure();
+        }
+        if (status == 404 || status == 403) {  // chat gone (stream deleted / made private)
+            chats.end(i);
+            publishStreams(&chats, io.generation);
+            continue;
+        }
+        if (status != 200) {
+            // The body names the refused field; the request summary is what to
+            // compare it against (visitor data itself stays out).
+            DEBUG_INFO_F("YouTubeChat: get_live_chat returned HTTP %lu: %s", status,
+                         YouTubeChat::logShape(io.response).c_str());
+            DEBUG_INFO_F("YouTubeChat: request had clientVersion %s, continuation %zu chars, visitorData %s",
+                         s.clientVersion.c_str(), s.continuation.size(), s.visitorData.empty() ? "absent" : "present");
+            return YouTubeChat::SessionEnd::NetworkError;
+        }
+        int delayMs = YouTubeChat::DEFAULT_POLL_DELAY_MS;
+        const auto result = static_cast<YouTubeChat::PollResult>(
+            handlePoll(io.response, io.generation, s.videoId, s.continuation, delayMs));
+        if (result == YouTubeChat::PollResult::Unrecognized) {
+            DEBUG_WARN_F("YouTubeChat: get_live_chat response is not in a known format: %s",
+                         YouTubeChat::logShape(io.response).c_str());
+            return YouTubeChat::SessionEnd::Unrecognized;
+        }
+        if (result == YouTubeChat::PollResult::Ended) {
+            DEBUG_INFO("YouTubeChat: a chat ended");
+            chats.end(i);
+            publishStreams(&chats, io.generation);
+            continue;
+        }
+        if (!connected) {
+            connected = true;
+            m_status.store(static_cast<uint8_t>(Status::CONNECTED));
+            DEBUG_INFO_F("YouTubeChat: connected (continuation %zu chars)", s.continuation.size());
+        }
+        s.dueMs = nowMs() + delayMs;
+    }
+    DEBUG_INFO("YouTubeChat: the chat ended");
+    return YouTubeChat::SessionEnd::Ended;
 }

@@ -4,7 +4,7 @@
 - **Session info** - turn on the **Session** HUD (Settings > Session) to show the server name, track, and session format on screen for your viewers.
 - **Pitboard and Gamepad** - both have [fully customizable textures](modding.md#custom-textures), and the Gamepad widget shows your live controller inputs.
 - **Discord** (Settings > General, MX Bikes only) - Rich Presence shows your current session and track in your Discord profile.
-- **Stream chat in game** (Settings > Stream Chat) - your Twitch and YouTube chat together on screen. Enter your Twitch channel and/or YouTube `@handle`, press Enter, and switch each **Status** on. Read-only, no login.
+- **Stream chat in game** (Settings > Stream Chat) - your Twitch and YouTube chat together on screen. Enter your Twitch channel and/or YouTube `@handle`, press Enter, and switch each **Status** on. Read-only, no login. It connects by itself once you go live, and when you stream twice at once on YouTube (a normal and a Portrait stream), it shows both chats (**Live now** can show just one).
 - **Broadcast overlay** - for a browser/OBS overlay with standings and battles, see [Web Overlay](features.md#web-overlay).
 - **Just the HUD over your game** - set **Companion bg** (Settings > Appearance > Companion window) to **Green**, **Blue** or **Magenta** and key it out in OBS, see [Second-monitor HUD](features.md#second-monitor-hud-companion-window).
 

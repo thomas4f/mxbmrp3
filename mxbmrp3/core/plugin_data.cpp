@@ -203,7 +203,11 @@ void PluginData::setTrackTemperature(float trackTemperature) {
 }
 
 void PluginData::setSetupFileName(const char* setupFileName) {
-    if (setStringValue(m_sessionData.setupFileName, sizeof(m_sessionData.setupFileName), setupFileName)) {
+    // The first report counts as a change even when it is empty: the stock
+    // setup arrives empty, and it must read "Default" from then on, not "-".
+    const bool firstReport = !m_sessionData.setupKnown;
+    m_sessionData.setupKnown = true;
+    if (setStringValue(m_sessionData.setupFileName, sizeof(m_sessionData.setupFileName), setupFileName) || firstReport) {
         notifyHudManager(DataChangeType::SessionData);
     }
 }

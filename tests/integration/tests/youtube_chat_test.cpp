@@ -24,6 +24,9 @@
 //      global; a roles mask with YouTube's roles switched off loads as saved
 //      (Stream Chat is unreleased, so no older mask needs migrating).
 //   7. Every YouTube role shows its own icon.
+//   8. A channel live twice at once shows both chats; picking one stream on
+//      the Stream Chat tab's "Live now" row hides the other's lines, and the
+//      pick clears when that stream ends or the channel changes.
 //
 // Headless runs stay offline: every case that switches YouTube on forces its
 // status first, which keeps the worker from ever starting.
@@ -484,5 +487,104 @@ TEST_CASE("youtube chat: every YouTube role shows its own icon") {
     CHECK(host.chatBadgeSprite(TWITCH, 2) == host.iconSpriteForName("shield"));
     // Twitch-only roles have no YouTube icon.
     CHECK(host.chatBadgeSprite(YOUTUBE, 4) == 0);  // VIP
+    host.shutdown();
+}
+
+TEST_CASE("youtube chat: two live streams show both chats until one is picked") {
+    prepareIni(defaults);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup(kSaveWin);
+    REQUIRE(host.hasYouTubeHooks());
+    host.youtubeSimulateLive(2, -1);
+    chatOnly(host);
+
+    // Both streams' chats, merged (the default: nothing to pick).
+    CHECK(host.youtubeOnlyStream().empty());
+    REQUIRE(host.youtubeInjectPollFrom("testLive001", ytPoll({
+        ytMessage("m1", "@Main", "UCmain000000000000000000a", "from the main stream") }).c_str()) == 0);
+    REQUIRE(host.youtubeInjectPollFrom("testLive002", ytPoll({
+        ytMessage("p1", "@Phone", "UCphone00000000000000000a", "from the portrait stream") }).c_str()) == 0);
+    host.draw();
+    REQUIRE(host.chatRowCount() == 2);
+    CHECK(host.chatRow(0) == "@Main:|from the main stream");
+    CHECK(host.chatRow(1) == "@Phone:|from the portrait stream");
+
+    // Only the portrait stream: the main chat is still read, not shown.
+    host.youtubeSimulateLive(2, 1);
+    CHECK(host.youtubeOnlyStream() == "testLive002");
+    host.youtubeInjectPollFrom("testLive001", ytPoll({
+        ytMessage("m2", "@Main", "UCmain000000000000000000a", "hidden") }).c_str());
+    host.youtubeInjectPollFrom("testLive002", ytPoll({
+        ytMessage("p2", "@Phone", "UCphone00000000000000000a", "shown") }).c_str());
+    host.draw();
+    REQUIRE(host.chatRowCount() >= 1);
+    CHECK(host.chatRow(host.chatRowCount() - 1) == "@Phone:|shown");
+    for (int i = 0; i < host.chatRowCount(); ++i) CHECK(host.chatRow(i) != "@Main:|hidden");
+
+    // The picked stream ends (only the main one is left live): every chat
+    // shows again, so the next broadcast needs nothing from the streamer.
+    host.youtubeSimulateLive(1, -1);
+    host.draw();
+    CHECK(host.youtubeOnlyStream().empty());
+
+    // A new channel is a new streamer: their streams and no pick carried over.
+    host.youtubeSimulateLive(2, 1);
+    REQUIRE(host.youtubeOnlyStream() == "testLive002");
+    host.youtubeSetChannel("@another_channel");
+    host.draw();   // the game thread's copy follows on its next tick
+    CHECK(host.youtubeOnlyStream().empty());
+    host.youtubeSimulateLive(2, -1);
+    host.youtubeInjectPollFrom("testLive001", ytPoll({
+        ytMessage("m3", "@Main", "UCmain000000000000000000a", "after the switch") }).c_str());
+    host.draw();
+    REQUIRE(host.chatRowCount() >= 1);
+    CHECK(host.chatRow(host.chatRowCount() - 1) == "@Main:|after the switch");
+    host.shutdown();
+}
+
+// The Stream Chat tab while connected with two streams: "Live now" takes the
+// note's place, reads All streams, and picking a stream THROUGH its dropdown
+// is what sets the filter (the case above sets it through a hook).
+TEST_CASE("youtube chat: Live now row names the streams and picks one by click") {
+    prepareIni(defaults);
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup(kSaveWin);
+    REQUIRE(host.hasYouTubeHooks());
+    REQUIRE_MESSAGE(host.hasInjectedMouse(), "build without the mouse stand-in");
+    host.youtubeSimulateConnected();
+    host.youtubeSimulateLive(2, -1);
+    host.showSettings(true);
+    host.setActiveTab("Stream Chat");
+    host.draw();
+    host.draw();
+    const auto shown = [&](const char* text) {
+        int n = 0;
+        for (const auto& r : host.hudStringRows("settings_hud")) {
+            if (r.text.find(text) != std::string::npos) ++n;
+        }
+        return n;
+    };
+    float x0 = 0.0f, y = 0.0f, w = 0.0f;
+    REQUIRE(host.settingsDropdownSpan("youtube.live_now", &x0, &y, &w));
+    CHECK(shown("All streams") == 1);
+    CHECK(shown("YouTube chat is unofficial") == 0);   // the row took its place
+
+    host.clickAt(x0 + w * 0.5f, y);   // open
+    host.draw();
+    float px = -1.0f, py = -1.0f;
+    for (const auto& r : host.hudStringRows("settings_hud")) {
+        if (r.y > y && r.text.find("(Portrait)") != std::string::npos) {
+            px = static_cast<float>(r.x); py = static_cast<float>(r.y);
+        }
+    }
+    REQUIRE(py > y);   // the list is open and lists the Portrait stream
+    host.clickAt(px + 0.005f, py + 0.005f);
+    host.draw();
+    CHECK(host.youtubeOnlyStream() == "testLive002");
+    CHECK(shown("All streams") == 0);   // the box now names the pick
+    CHECK(shown("(Portrait)") == 1);
+    host.injectMouse(false);
     host.shutdown();
 }

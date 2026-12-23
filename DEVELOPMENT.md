@@ -369,9 +369,11 @@ install stays as long as players may have one.
   ([`tools/gen_sbom.py`](tools/gen_sbom.py)) with the workflow, so local and CI
   output match.
 
-**Debug symbols** (`mxbmrp3-symbols-vX.Y.Z.zip`, `.pdb` + linker `.map` for all
-three games) are archived with every release - keep them; they're what resolve a
-crash dashboard's `mxbmrp3.dlo+0xNNNN` offset to a function months later.
+**Debug symbols** (`mxbmrp3-symbols-vX.Y.Z.B.7z`, `.pdb` + linker `.map` for all
+three games) are attached to every Release, where they never expire; they're what
+resolve a crash dashboard's `mxbmrp3.dlo+0xNNNN` offset to a function months later.
+A `.7z`, not a `.zip`: plugins up to 1.27.3 update from the first `.zip` on a
+release, and the release workflow fails on a second one.
 
 ### Publishing to the public mirror
 

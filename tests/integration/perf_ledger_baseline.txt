@@ -61,30 +61,30 @@ defaults cb.RunStop.alloc_bytes 90747
 defaults cb.RunTelemetry.calls 29600
 defaults cb.RunTelemetry.allocs 0
 defaults cb.RunTelemetry.alloc_bytes 0
-defaults heap.net_live_bytes 886440
+defaults heap.net_live_bytes 887432
 defaults http.snapshot_builds 0
 defaults frame_hash 78e9cdd2d8a24c46
 all tape_hash c8d45a81a9be1bf0
 all replay.frames 35519
 all replay.quads 71645485
 all replay.quads_max 3225
-all replay.strings 65728915
-all replay.strings_max 1954
-all replay.glyphs 282040097
+all replay.strings 65870991
+all replay.strings_max 1958
+all replay.glyphs 283176705
 all replay.sprite_switches 4686867
-all replay.engine_us_per_frame 3504.4
+all replay.engine_us_per_frame 3510.1
 all replay.draw_allocs 196877
-all replay.draw_alloc_bytes 92455765
+all replay.draw_alloc_bytes 92474117
 all replay.draw_alloc_frames 2825
 all replay.draw_allocs_max 618
 all idle.frames 1201
 all idle.quads 1939654
 all idle.quads_max 1635
-all idle.strings 2280486
-all idle.strings_max 1905
-all idle.glyphs 11600158
+all idle.strings 2285290
+all idle.strings_max 1909
+all idle.glyphs 11638590
 all idle.sprite_switches 154627
-all idle.engine_us_per_frame 3404.5
+all idle.engine_us_per_frame 3410.1
 all idle.draw_allocs 674
 all idle.draw_alloc_bytes 81870
 all idle.draw_alloc_frames 11
@@ -122,9 +122,9 @@ all cb.RunStop.alloc_bytes 90747
 all cb.RunTelemetry.calls 29600
 all cb.RunTelemetry.allocs 22384
 all cb.RunTelemetry.alloc_bytes 12730498
-all heap.net_live_bytes 3234806
+all heap.net_live_bytes 3236294
 all http.snapshot_builds 2160
-all frame_hash 681d4b9b821e1ecf
+all frame_hash 41f515b996ffcf4b
 all HUD helmet_overlay rebuilds=37322 quads=0 strings=0
 all HUD impact_vignette rebuilds=0 quads=0 strings=0
 all HUD standings_hud rebuilds=10138 quads=150 strings=452
@@ -146,7 +146,7 @@ all HUD stream_chat_hud rebuilds=1 quads=41 strings=3
 all HUD lap_widget rebuilds=10021 quads=18 strings=2
 all HUD position_widget rebuilds=9981 quads=18 strings=2
 all HUD time_widget rebuilds=287 quads=18 strings=2
-all HUD session_widget rebuilds=287 quads=41 strings=4
+all HUD session_widget rebuilds=287 quads=41 strings=6
 all HUD speed_widget rebuilds=37321 quads=9 strings=3
 all HUD gear_widget rebuilds=37321 quads=9 strings=2
 all HUD crash_widget rebuilds=37322 quads=36 strings=3

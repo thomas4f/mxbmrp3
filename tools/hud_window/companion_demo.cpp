@@ -1038,6 +1038,15 @@ int main(int argc, char** argv) {
             if (s == "tab" && a + 1 < argc) tab = argv[a + 1];
             if (s == "scroll" && a + 1 < argc) notches = std::atoi(argv[a + 1]);
             if (s == "glide" && a + 1 < argc) glideMs = std::atoi(argv[a + 1]);
+            // "ytlive N [only K]": YouTube connected with N streams live, for
+            // the Stream Chat tab's "Live now" row (K: just that one's chat).
+            if (s == "ytlive" && a + 1 < argc) {
+                int only = -1;
+                if (a + 3 < argc && std::string(argv[a + 2]) == "only") only = std::atoi(argv[a + 3]);
+                if (auto live = host.sym<void (*)(int, int)>("MXBMRP3_Test_YouTubeSimulateLive")) {
+                    live(std::atoi(argv[a + 1]), only);
+                }
+            }
             // "notes": a release out, with long notes, for the Updates tab.
             if (s == "notes") host.updateSetAvailable("9.9.9");
             // "underdog": Underdog and Above Your Weight earned the real way -

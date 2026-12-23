@@ -213,9 +213,10 @@ void DeckHud::gatherTiming() {
         PluginUtils::formatLapTime(m_timing.heldTime, buf, sizeof(buf));
         setText(CURRENT, buf);
     } else if (finishMs >= 0) {
-        // In hundredths: a race's minutes take two figures, and thousandths
-        // then overflow the cell
-        formatLapHundredths(buf, sizeof(buf), finishMs, pd.isShortTimeFormat());
+        // In thousandths, as LAST and BEST beside it. Too long for the cell
+        // (a race of 100 minutes, a wide custom font), the cut takes the last
+        // figure, which leaves the time in hundredths, cut as the game cuts
+        PluginUtils::formatLapTime(finishMs, buf, sizeof(buf));
         setText(CURRENT, buf);
     } else if (elapsed >= 0) {
         PluginUtils::formatLapTimeTenths(elapsed, buf, sizeof(buf));

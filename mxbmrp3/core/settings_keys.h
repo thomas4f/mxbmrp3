@@ -271,6 +271,8 @@ namespace Settings {
             constexpr const char* FORMAT = "row_format";
             constexpr const char* SERVER = "row_server";
             constexpr const char* WEATHER = "row_weather";
+            constexpr const char* BIKE = "row_bike";
+            constexpr const char* SETUP = "row_setup";
         }
 
         // SessionHud settings

@@ -432,8 +432,8 @@ msgid "Also rarer than most lists the next two."
 msgstr "Çoğundan nadir olanlar sonraki ikisini gösterir."
 
 msgctxt "tooltip"
-msgid "Also show message text in the chatter's name color."
-msgstr "Mesaj yazısını da sohbet edenin isim renginde göster."
+msgid "Also show message text in the chatter's name color. Off uses your primary color."
+msgstr "Mesaj yazısını da sohbet edenin isim renginde göster. Kapalı birincil rengini kullanır."
 
 msgid "Always"
 msgstr "Her zaman"
@@ -4436,8 +4436,8 @@ msgid "Session info"
 msgstr "Seans bilgisi"
 
 msgctxt "tooltip"
-msgid "Session information including track, server details, player count, and password display."
-msgstr "Pist, sunucu bilgisi, oyuncu sayısı ve şifre gösterimi dahil seans bilgileri."
+msgid "Session information: server, track, format, weather, bike and setup."
+msgstr "Seans bilgileri: sunucu, pist, format, hava, motor ve ayar."
 
 msgctxt "tooltip"
 msgid "Session shows the session timer value. Clock shows your local time."
@@ -4493,6 +4493,9 @@ msgstr "Ayarlar yeniden yüklendi"
 msgctxt "tooltip"
 msgid "Settings whose name, tab or description holds every word you typed. Click one to open it."
 msgstr "Adı, sekmesi veya açıklaması yazdığın her sözcüğü içeren ayarlar. Açmak için birine tıkla."
+
+msgid "Setup"
+msgstr "Ayar"
 
 #. max 21 characters
 msgid "Setup, every setting"
@@ -4816,6 +4819,10 @@ msgid "Show the big time row at the top (current/frozen split or lap time)."
 msgstr "Üstte büyük zaman satırını göster (geçerli/donmuş ara veya tur süresi)."
 
 msgctxt "tooltip"
+msgid "Show the bike of the rider you are watching."
+msgstr "İzlediğin sürücünün motorunu göster."
+
+msgctxt "tooltip"
 msgid "Show the dashed reference line (the trace's reference pace)."
 msgstr "Kesikli referans çizgisini göster (izin referans temposu)."
 
@@ -4866,6 +4873,10 @@ msgstr "Piste varsayılan motor ayarıyla girince uyarı göster."
 msgctxt "tooltip"
 msgid "Show warning when riding in the wrong direction."
 msgstr "Ters yönde sürerken uyarı göster."
+
+msgctxt "tooltip"
+msgid "Show your bike setup. The stock setup shows as Default in the warning colour."
+msgstr "Motor ayarını göster. Varsayılan ayar, uyarı renginde Varsayılan olarak görünür."
 
 msgctxt "tooltip"
 msgid "Show your fastest individual sector times (S1, S2, S3)."
@@ -6873,3 +6884,16 @@ msgstr "%s (özel)"
 msgctxt "tooltip"
 msgid "A whole layout in one pick: HUDs, places and look. Your own layout is kept as My layout."
 msgstr "Tek seçimle tüm düzen: HUD'lar, konumlar ve görünüm. Kendi düzenin Benim düzenim olarak saklanır."
+
+msgid "Live now"
+msgstr "Şu an canlı"
+
+msgid "All streams"
+msgstr "Tüm yayınlar"
+
+msgid "Untitled"
+msgstr "Başlıksız"
+
+msgctxt "tooltip"
+msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
+msgstr "Şu an canlı yayınların, tüm sohbetler gösterilir. Yalnızca birinin sohbeti için onu seç; bitene dek sürer."

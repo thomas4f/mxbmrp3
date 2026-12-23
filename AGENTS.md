@@ -425,6 +425,9 @@ The shipped `.fnt` files are GENERATED from the `.ttf` in `mxbmrp3_data/web/font
 ### Branch Naming
 - Work on the `claude/...` branch the session assigns; one branch and one PR per piece of work.
 
+### Workflow Artifacts
+- **Every `upload-artifact` step sets `retention-days`**, temporary test workflows on branches included (3 is enough there): the 90-day default filled the 0.5 GB Actions storage. Only the symbols keep 90, so never lower the repo-wide setting. **Convention**.
+
 ### Version Management
 - **Never hand-create or hand-edit git tags, and never hand-edit the 4th version component.** `mxbmrp3/resource.h` is the **single source of truth** - edit only `VER_MAJOR/MINOR/PATCH` there for a release. Both release workflows auto-create the `vX.Y.Z` tag from it, with no tag-push trigger either side, so a tag cannot drift from the version (DEVELOPMENT.md → Releases); `cmake/stamp_version.cmake` stamps `VER_BUILD` from the git commit count before every build, monotonic across the repo. Those three files each document their own half. The rule that spans them is at `PLUGIN_VERSION` in `plugin_constants.h`: **don't move `#include "../resource.h"` into that header** (or make `PLUGIN_VERSION` a `constexpr` there) - it would make every build-number bump recompile **every** TU.
 

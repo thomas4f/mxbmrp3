@@ -35,9 +35,16 @@ TEST_CASE("what's-new markers show, dismiss per rule, and persist") {
     PluginHost host(dllPath());
     REQUIRE(host.loaded());
     // 1.38's Layouts row is CONDITIONAL too: the Appearance tab draws it only
-    // with a layout installed besides Default. Layouts are packs read from the
-    // CWD-relative discovery tree (wiped per run), so one staged file is enough.
-    std::filesystem::create_directories("plugins/mxbmrp3_data/presets/whatsnew");
+    // with a layout installed besides My layout. Layouts are packs read from the
+    // CWD-relative discovery tree, so one staged file is enough -- and it goes
+    // again when the case ends, or preset_test, run after this in the same
+    // process tree, would list it among its own.
+    const char* kPresetDir = "plugins/mxbmrp3_data/presets/whatsnew";
+    std::filesystem::create_directories(kPresetDir);
+    struct RemoveDir {
+        const char* dir;
+        ~RemoveDir() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
+    } removePreset{kPresetDir};
     REQUIRE(ini::writeFile("plugins\\mxbmrp3_data\\presets\\whatsnew\\preset.ini",
                            "[Settings]\nversion=13\n\n[pack]\nname=Whats New\n"));
     host.startup(saveWin);

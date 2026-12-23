@@ -666,6 +666,8 @@ namespace Settings {
         saveBitAsKey(settings, FORMAT, rows, SessionHud::ROW_FORMAT);
         saveBitAsKey(settings, SERVER, rows, SessionHud::ROW_SERVER);
         saveBitAsKey(settings, WEATHER, rows, SessionHud::ROW_WEATHER);
+        saveBitAsKey(settings, BIKE, rows, SessionHud::ROW_BIKE);
+        saveBitAsKey(settings, SETUP, rows, SessionHud::ROW_SETUP);
     }
 
     // SessionHud: load rows from named keys. Persistence is by NAME (row_weather),
@@ -678,6 +680,8 @@ namespace Settings {
         loadBitFromKey(settings, FORMAT, rows, SessionHud::ROW_FORMAT);
         loadBitFromKey(settings, SERVER, rows, SessionHud::ROW_SERVER);
         loadBitFromKey(settings, WEATHER, rows, SessionHud::ROW_WEATHER);
+        loadBitFromKey(settings, BIKE, rows, SessionHud::ROW_BIKE);
+        loadBitFromKey(settings, SETUP, rows, SessionHud::ROW_SETUP);
     }
 
     // LeanWidget: save rows as named keys

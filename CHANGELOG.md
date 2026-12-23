@@ -18,6 +18,32 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.38.1] - 2026-12-23
+
+The Session HUD shows the bike and the setup you are on, Stream Chat
+reads every YouTube stream you have live at once, and layouts set Live
+updates too.
+
+### Added
+- **Bike and Setup rows** in the Session HUD (Settings > Session): the
+  bike of the rider you watch, and the setup you are on - Default in the
+  warning colour, N/A while you watch someone else (thanks McStovepipe,
+  #1085).
+
+### Changed
+- Layouts now set Live updates too: thomas4f's turns it on, the others
+  turn it off, as their riders have it (Settings > General).
+- The Timing deck's finish time now shows thousandths, like LAST and BEST
+  beside it (thanks SB3, #1090).
+- Stream Chat reads every YouTube stream you have live at once, such as a
+  normal and a Portrait one, and shows their chats together. **Live now**
+  (Settings > Stream Chat) names them and can show just one until it ends
+  (thanks Aiden, #1091, #1093).
+
+### Fixed
+- Stream Chat no longer says a YouTube channel does not exist when an @
+  is typed before a pasted link (#1091).
+
 ## [1.38.0] - 2026-12-22
 
 Ready-made layouts from Aiden, Lynds, Smoksta and thomas4f, a settings

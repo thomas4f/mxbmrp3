@@ -530,6 +530,9 @@ public:
         m_ytStatus = sym<int(*)()>("MXBMRP3_Test_YouTubeStatus");
         m_ytSetChannel = sym<void(*)(const char*)>("MXBMRP3_Test_YouTubeSetChannel");
         m_ytChannel = sym<void(*)(char*,int)>("MXBMRP3_Test_YouTubeChannel");
+        m_ytInjectPollFrom = sym<int(*)(const char*, const char*)>("MXBMRP3_Test_YouTubeInjectPollFrom");
+        m_ytSimLive = sym<void(*)(int, int)>("MXBMRP3_Test_YouTubeSimulateLive");
+        m_ytOnly = sym<void(*)(char*,int)>("MXBMRP3_Test_YouTubeOnlyStream");
         m_chatBadge = sym<int(*)(int,int)>("MXBMRP3_Test_ChatBadgeSprite");
         m_chatPlatformSprite = sym<int(*)(int)>("MXBMRP3_Test_ChatPlatformSprite");
         m_chatRowSprites = sym<int(*)(int,int*,int*)>("MXBMRP3_Test_ChatRowSprites");
@@ -1077,10 +1080,13 @@ public:
     // conditions: the game sends the weather here too (SPluginsBikeSession_t),
     // and the run handler stores it over the RaceSession value, so a test that
     // wants rain says so on both.
-    void runInit(int session, int conditions = 0) {
+    // setupFile: the raw setup file name, as the game sends it (":Husk f" for
+    // a saved setup, "" for the stock one).
+    void runInit(int session, int conditions = 0, const char* setupFile = "") {
         SPluginsBikeSession_t s{};
         s.m_iSession = session;
         s.m_iConditions = conditions;
+        setStr(s.m_szSetupFileName, setupFile);
         if (m_runInit) m_runInit(&s, (int)sizeof(s));
     }
     void runDeinit() { if (m_runDeinit) m_runDeinit(); }
@@ -2867,6 +2873,18 @@ public:
     bool hasYouTubeHooks() const { return m_ytInjectPoll && m_chatRowSprites; }
     // Returns the PollResult: 0 ok, 1 ended, 2 unrecognized; -1 = no hook.
     int youtubeInjectPoll(const char* body) { return m_ytInjectPoll ? m_ytInjectPoll(body) : -1; }
+    // A poll from one of several live streams' chats (MXBMRP3_Test_YouTubeSimulateLive's
+    // videos are "testLive001".."testLive004").
+    int youtubeInjectPollFrom(const char* videoId, const char* body) {
+        return m_ytInjectPollFrom ? m_ytInjectPollFrom(videoId, body) : -1;
+    }
+    // Connected with `count` streams live; `only` >= 0 shows just that one's chat.
+    void youtubeSimulateLive(int count, int only) { if (m_ytSimLive) m_ytSimLive(count, only); }
+    std::string youtubeOnlyStream() {
+        char buf[32] = {};
+        if (m_ytOnly) m_ytOnly(buf, static_cast<int>(sizeof(buf)));
+        return buf;
+    }
     // YouTubeChatManager::Status: 0 off, 1 connecting, 2 connected, 3 not live,
     // 4 not found, 5 retrying, 6 unavailable (-1 = the real one).
     void youtubeForceStatus(int status) { if (m_ytForceStatus) m_ytForceStatus(status); }
@@ -4558,6 +4576,9 @@ private:
     int         (*m_ytStatus)() = nullptr;
     void        (*m_ytSetChannel)(const char*) = nullptr;
     void        (*m_ytChannel)(char*, int) = nullptr;
+    int         (*m_ytInjectPollFrom)(const char*, const char*) = nullptr;
+    void        (*m_ytSimLive)(int, int) = nullptr;
+    void        (*m_ytOnly)(char*, int) = nullptr;
     int         (*m_chatBadge)(int, int) = nullptr;
     int         (*m_chatPlatformSprite)(int) = nullptr;
     int         (*m_chatRowSprites)(int, int*, int*) = nullptr;

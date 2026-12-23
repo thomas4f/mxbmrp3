@@ -500,6 +500,8 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     // the choices below run Gap reference, Freeze, PB scope, Direct GL. The web
     // port and the overlay link share a row, the link unlabelled: strings
     // 82 -> 80 (the list's value and "Live overlay").
+    // 1.38.1's Session rows are marked new, so the Session row in the list
+    // carries a "New" tag: strings 80 -> 81.
     static const char* kGolden =
         "7:general;7:appearance;7:hotkeys;7:riders;0:-;7:rumble;0:-;7:helmet;0:-;7:director;0:common.visible;"
         "7:stream_chat;0:-;7:spotter;0:-;7:achievements;0:-;7:updates;28:-;0:-;7:widgets;0:-;7:decks;0:common"
@@ -513,7 +515,7 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
         ":general.direct_gl;14:general.controller;28:general.controller;14:general.now_playing;14:general.ste"
         "am_friends;14:general.web_server;0:general.web_server;6:general.web_port;14:general.web_port;14:gene"
         "ral.auto_switch;0:general.auto_switch;14:general.copy_profile;28:general.copy_profile;3:general.rese"
-        "t_profile;4:general.reset_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=34;strings=80";
+        "t_profile;4:general.reset_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=34;strings=81";
 
     MESSAGE("General tab signature: " << sig);
     CHECK(sig == kGolden);

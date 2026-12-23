@@ -6626,7 +6626,7 @@ TEST_CASE("decks: the Timing deck shows the race time once through the flag, and
     host.drawWithState(0);
     auto rows = host.hudStringRows("timing_deck");
     CHECK_MESSAGE(has(rows, "FINISHED"), joined(rows));
-    CHECK_MESSAGE(has(rows, "7:30.00"), "the race time, in hundredths: " << joined(rows));
+    CHECK_MESSAGE(has(rows, "7:30.000"), "the race time, in thousandths: " << joined(rows));
     CHECK_MESSAGE(!has(rows, "CURRENT"), joined(rows));
     // The lap timer runs on over the cool-down lap: nothing it does reaches the deck
     const int rebuilds = host.hudRebuildCount("timing_deck");
@@ -6676,6 +6676,49 @@ TEST_CASE("decks: past the flag the Race deck, the Lap widget and the Timing HUD
 // a beat after the line, the sim paused): nothing ticks then, so only the
 // finish itself in the deck's key shows it. And with the hold on, the line's
 // own lap time holds first, under CURRENT, as the Timing HUD holds it.
+// The finish time in thousandths, as LAST and BEST beside it (SB3's ask, 23
+// Dec), in the monospaced Carbon, the widest digits the shipped themes draw:
+// a 12-minute race fits whole (it lost its last figure in the cell's old
+// 13.125), and a 100-minute one, too long for any room, drops to hundredths
+// through its cut: the cut drops the last figure at the time's own size,
+// which leaves it in hundredths, so both times draw at one size. Fails if the
+// cell narrows again (the 12-minute time loses its last figure) or a cut
+// starts to shrink.
+TEST_CASE("decks: the Timing deck's finish shows thousandths, hundredths only past its room") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_timing_finish_digits\\";
+    stageStyles(save);
+    stageFonts(save);
+    const SyncedFontsCleanup fontsGo;
+    struct Case { int lapMs; const char* shown; };
+    int fullSize = 0;   // the 12-minute time's, whole in its room
+    for (const Case c : { Case{ 150913, "12:34.565" }, Case{ 1200000, "100:00.00" } }) {
+        INFO("laps of " << c.lapMs << " ms");
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        REQUIRE(host.hasStringSize());
+        host.writeSettingsFile(save.c_str(), "[Settings]\nversion=11\n" UPRIGHT_DECKS "[TimingDeck]\nvisible=1\n"
+                                             "[General]\ndefaultFreeze=0\n" + deckIni("carbon"));
+        startDecks(host, save.c_str());
+        openRace(host);
+        for (int lap = 0; lap < 5; ++lap) host.raceLap(RACE, PLAYER, lap, c.lapMs);
+        host.classify(RACE, 5 * c.lapMs, {
+            { .num = 22, .best = c.lapMs, .laps = 5, .gap = 0 },
+            { .num = PLAYER, .best = c.lapMs, .laps = 5, .gap = 1500 },
+        });
+        host.drawWithState(0);
+        host.drawWithState(0);
+        const auto rows = host.hudStringRows("timing_deck");
+        CHECK_MESSAGE(has(rows, "FINISHED"), joined(rows));
+        int size = 0;
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].text == c.shown) size = host.stringSize("timing_deck", static_cast<int>(i));
+        CHECK_MESSAGE(size > 0, joined(rows));
+        if (fullSize == 0) fullSize = size;
+        else CHECK_MESSAGE(size == fullSize, "the cut time draws at " << size << ", the whole one at " << fullSize);
+        host.shutdown();
+    }
+}
+
 TEST_CASE("decks: the Timing deck shows a finish that lands with the timer stopped, after the line's hold") {
     const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_timing_finish_late\\";
     stageCabinet(save);
@@ -6727,6 +6770,6 @@ TEST_CASE("decks: the Timing deck shows a finish that lands with the timer stopp
     again.drawWithState(0);
     rows = again.hudStringRows("timing_deck");
     CHECK_MESSAGE(has(rows, "FINISHED"), joined(rows));
-    CHECK_MESSAGE(has(rows, "7:30.00"), joined(rows));
+    CHECK_MESSAGE(has(rows, "7:30.000"), joined(rows));
     again.shutdown();
 }

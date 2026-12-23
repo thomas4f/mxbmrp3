@@ -308,6 +308,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_battle_groups.cpp` - battle-group partitioning (`core/battle_groups.h`) behind the director and the overlay battle panel.
 - `test_lap_timer.cpp` - the display rider's live lap-timer state machine (`core/lap_timer.h`).
 - `test_delta_color.cpp` - the one colour rule for a time delta (`deltaColorSlot`): ahead, behind, exactly even.
+- `test_setup_name.cpp` - the setup name as shown (`SetupName`): the game's leading colon dropped, the empty stock setup read as Default.
 - `test_split_crossing.cpp` - `timeToCrossing` (GP Bikes' third split too), `HoldTimer`, `SplitLearner`.
 - `test_pb_gap_tracker.cpp` - the live gap-to-PB engine (`core/pb_gap_tracker.h`).
 - `test_field_lap_traces.cpp` - per-rider lap traces and the server best (`core/field_lap_traces.h`): line order, keep checks, faster only, erase.
@@ -473,6 +474,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `livegaps_test.cpp` | the overlay live-gap contract: `liveGapMs`/`liveGapValid` per rider, always emitted |
 | `overlay_snapshot_test.cpp` | the **whole** `/api/state` shape: every key path and JSON type of `tests/fixtures/overlay_snapshot.json`. |
 | `session_format_test.cpp` | race-**format** clock and the **finish-before-timer** overtime states |
+| `session_setup_row_test.cpp` | Session HUD **Bike/Setup** rows: "-" before the first pit exit, stock setup as Default, colon dropped, N/A while spectating |
 | `timing_reference_test.cpp` | Timing HUD via the `MXBMRP3_Test_Timing*` hooks: progressive reference selection, pit-exit reset, INVALID on a cut lap, grid-start timing, panel height |
 | `spectate_test.cpp` | the camera/spectate chip follows the spectated rider through `SpectateVehicles` |
 | `spectate_cameras_test.cpp` | `SpectateCameras` **wiring**: a director camera request is consumed once; a manual camera pauses the director |

@@ -18,6 +18,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 using namespace YouTubeChat;
 
@@ -62,6 +63,17 @@ TEST_CASE("youtube chat: channel input is reduced to a handle or channel id") {
     CHECK(normalizeChannel(" \t@@SomeRider\r\n") == "@SomeRider");
     CHECK(normalizeChannel("https://www.youtube.com/@@SomeRider") == "@SomeRider");
 
+    // The field shows an '@', so "@" typed and then the link pasted arrives as
+    // "@https://...". That read as a channel called "@https" ("not found").
+    CHECK(normalizeChannel("@https://www.youtube.com/@SomeRider") == "@SomeRider");
+    CHECK(normalizeChannel("@@HTTPS://youtube.com/@SomeRider/live") == "@SomeRider");
+    CHECK(normalizeChannel("@www.youtube.com/@SomeRider") == "@SomeRider");
+    CHECK(normalizeChannel("@youtube.com/channel/UCabcdefghijklmnopqrstuv") == "UCabcdefghijklmnopqrstuv");
+    CHECK(normalizeChannel("@youtu.be/abcDEF12345") == "");
+    // A handle that merely starts with letters a host does stays a handle.
+    CHECK(normalizeChannel("@m.rider") == "@m.rider");
+    CHECK(normalizeChannel("@httpsRider") == "@httpsRider");
+
     // Nothing usable: empty, too short, a channel URL with no id.
     CHECK(normalizeChannel("") == "");
     CHECK(normalizeChannel("@ab") == "");
@@ -89,6 +101,98 @@ TEST_CASE("youtube chat: each stored form has its live page") {
     CHECK(livePagePath("@SomeRider") == "/@SomeRider/live");
     CHECK(livePagePath("UCabcdefghijklmnopqrstuv") == "/channel/UCabcdefghijklmnopqrstuv/live");
     CHECK(livePagePath("") == "");
+}
+
+TEST_CASE("youtube chat: each stored form has its Live tab") {
+    CHECK(streamsPagePath("@SomeRider") == "/@SomeRider/streams");
+    CHECK(streamsPagePath("UCabcdefghijklmnopqrstuv") == "/channel/UCabcdefghijklmnopqrstuv/streams");
+    CHECK(streamsPagePath("") == "");
+}
+
+TEST_CASE("youtube chat: the Live tab names every stream live now, and nothing else") {
+    // A channel live twice at once (a normal and a Portrait stream), in both
+    // the current lockup shape and the older videoRenderer one. Past and
+    // upcoming streams are not live; a video listed twice counts once.
+    const std::vector<LiveVideo> live = parseLiveVideos(fixture("streams_page.html"));
+    REQUIRE(live.size() == 3);
+    CHECK(live[0].id == "portrait001");
+    CHECK(live[0].title == "Race night {live} (Portrait)");
+    CHECK(live[1].id == "mainLive002");
+    CHECK(live[1].title == "Race night");
+    CHECK(live[2].id == "legacyLive4");
+    CHECK(live[2].title == "Practice");  // a videoRenderer's title runs, joined
+
+    // A page with nothing live, or one this build does not know, adds no
+    // stream: the /live stream is then read alone, as it always was.
+    CHECK(parseLiveVideos(fixture("not_live_page.html")).empty());
+    CHECK(parseLiveVideos(fixture("changed_page.html")).empty());
+    CHECK(parseLiveVideos("").empty());
+    CHECK(parseLiveVideos("var ytInitialData = {\"x\":[{\"lockupViewModel\":{\"contentId\":\"short\"}}]};").empty());
+}
+
+TEST_CASE("youtube chat: the Live tab is capped at MAX_LIVE_STREAMS") {
+    std::string html = "var ytInitialData = {\"items\":[";
+    for (int i = 0; i < 9; ++i) {
+        if (i) html += ',';
+        html += "{\"videoRenderer\":{\"videoId\":\"liveVideo0" + std::to_string(i) +
+                "\",\"badges\":[{\"metadataBadgeRenderer\":{\"style\":\"BADGE_STYLE_TYPE_LIVE_NOW\"}}]}}";
+    }
+    html += "]};";
+    const std::vector<LiveVideo> live = parseLiveVideos(html);
+    REQUIRE(live.size() == MAX_LIVE_STREAMS);
+    CHECK(live[0].id == "liveVideo00");
+}
+
+TEST_CASE("youtube chat: a stream's settings label keeps the end of a long title") {
+    // Two titles that differ only at the end stay told apart when cut.
+    CHECK(streamLabel("Race night", 20) == "Race night");
+    CHECK(streamLabel("2027 SX Tracks Public Races (Portrait)", 20) == "...Races (Portrait)");
+    CHECK(streamLabel("2027 SX Tracks Public Races", 20) == "...Public Races");
+    // Emoji the font cannot draw go; the letters it can stay.
+    CHECK(streamLabel("\xF0\x9F\x94\xB4LIVE\xF0\x9F\x94\xB4 Race", 20) == "LIVE Race");
+    CHECK(streamLabel("Caf\xC3\xA9", 20) == "Caf\xE9");
+    CHECK(streamLabel("", 20) == "");
+}
+
+TEST_CASE("youtube chat: open chats are polled earliest first, and an ended one is not reopened") {
+    ChatStreams chats;
+    ChatStream a;
+    a.videoId = "mainLive002";
+    a.dueMs = 5000;
+    chats.add(std::move(a));
+    ChatStream b;
+    b.videoId = "portrait001";
+    b.dueMs = 2000;
+    chats.add(std::move(b));
+    ChatStream again;
+    again.videoId = "mainLive002";
+    chats.add(std::move(again));  // the /live stream listed on the Live tab too
+    REQUIRE(chats.streams.size() == 2);
+    CHECK(chats.streams[chats.nextDue()].videoId == "portrait001");
+
+    chats.end(chats.nextDue());
+    REQUIRE(chats.streams.size() == 1);
+    CHECK(chats.streams[0].videoId == "mainLive002");
+    // The Live tab can still list a stream that just ended: it stays closed.
+    CHECK(chats.known("portrait001"));
+    ChatStream back;
+    back.videoId = "portrait001";
+    chats.add(std::move(back));
+    CHECK(chats.streams.size() == 1);
+
+    // A listed stream whose chat would not open is not tried again either.
+    chats.skip("membersOnly");
+    CHECK(chats.known("membersOnly"));
+    CHECK_FALSE(chats.known("liveVideo00"));
+
+    // At most MAX_LIVE_STREAMS chats at once.
+    for (int i = 0; i < 8; ++i) {
+        ChatStream s;
+        s.videoId = "liveVideo0" + std::to_string(i);
+        chats.add(std::move(s));
+    }
+    CHECK(chats.streams.size() == MAX_LIVE_STREAMS);
+    CHECK(chats.full());
 }
 
 TEST_CASE("youtube chat: a live page gives the video, the all-messages chat and the client") {

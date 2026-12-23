@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 
 #include "../diagnostics/logger.h"
 #include "../diagnostics/timer.h"
@@ -14,18 +15,9 @@
 #include "../core/color_config.h"
 #include "../core/asset_manager.h"
 #include "../core/ui_config.h"
+#include "../core/setup_name.h"
 
 using namespace PluginConstants;
-
-namespace {
-    // Max visible characters before the cut (PluginUtils::fitText, no ellipsis)
-    constexpr int MAX_DISPLAY_CHARS = 25;
-    // The Format row ("Session (Format), State") is cut to the panel instead: the
-    // panel's cells less the row's icon (0.8 font-height / aspect, ~1.6 cells) and
-    // its gap. English fits whole (worst real line 38); a pack's sighting-lap line
-    // can run to 55 ("Carrera 2 (15:00 + 10 vueltas), Vuelta de Reconocimiento").
-    constexpr int FORMAT_MAX_CHARS = WidgetDimensions::SESSION_WIDTH - 3;
-}
 
 SessionHud::SessionHud()
     : m_cachedSessionState(-1)
@@ -55,7 +47,10 @@ SessionHud::SessionHud()
 }
 
 bool SessionHud::handlesDataType(DataChangeType dataType) const {
-    return dataType == DataChangeType::SessionData;
+    // RaceEntries + SpectateTarget for the Bike/Setup rows: the shown rider's
+    // bike, and whether the setup is yours to show. Both are rare.
+    return dataType == DataChangeType::SessionData || dataType == DataChangeType::RaceEntries ||
+           dataType == DataChangeType::SpectateTarget;
 }
 
 void SessionHud::calculateIconQuadCorners(float x, float y, float fontSize, float corners[4][2]) const {
@@ -81,8 +76,10 @@ float SessionHud::calculateContentHeight(const ScaledDimensions& dim) const {
     float formatHeight = (m_enabledRows & ROW_FORMAT) ? dim.lineHeightNormal : 0.0f;
     float trackHeight = (m_enabledRows & ROW_TRACK) ? dim.lineHeightNormal : 0.0f;
     float weatherHeight = ((m_enabledRows & ROW_WEATHER) && sessionData.conditions >= 0) ? dim.lineHeightNormal : 0.0f;
+    float bikeHeight = (m_enabledRows & ROW_BIKE) ? dim.lineHeightNormal : 0.0f;
+    float setupHeight = (m_enabledRows & ROW_SETUP) ? dim.lineHeightNormal : 0.0f;
 
-    return serverHeight + formatHeight + trackHeight + weatherHeight;
+    return serverHeight + formatHeight + trackHeight + weatherHeight + bikeHeight + setupHeight;
 }
 
 void SessionHud::update() {
@@ -244,6 +241,16 @@ void SessionHud::rebuildLayout() {
         }
         currentY += dim.lineHeightNormal;
     }
+
+    // Bike, then Setup (with icons) - last, in this order
+    for (uint32_t row : { static_cast<uint32_t>(ROW_BIKE), static_cast<uint32_t>(ROW_SETUP) }) {
+        if (!(m_enabledRows & row)) continue;
+        repositionIconQuad(iconQuadIndex++, contentStartX, currentY);
+        if (positionString(stringIndex, contentStartX + textOffset, currentY)) {
+            stringIndex++;
+        }
+        currentY += dim.lineHeightNormal;
+    }
 }
 
 void SessionHud::rebuildRenderData() {
@@ -293,6 +300,8 @@ void SessionHud::rebuildRenderData() {
     int iconFormat = m_bShowIcons ? assetMgr.getIconSpriteIndex(FORMAT_ICON) : 0;      // Time/format
     int iconTrack = m_bShowIcons ? assetMgr.getIconSpriteIndex(TRACK_ICON) : 0;    // Track location
     int iconWeather = m_bShowIcons ? assetMgr.getIconSpriteIndex(WEATHER_ICON) : 0;  // Weather/temperature
+    int iconBike = m_bShowIcons ? assetMgr.getIconSpriteIndex(BIKE_ICON) : 0;
+    int iconSetup = m_bShowIcons ? assetMgr.getIconSpriteIndex(SETUP_ICON) : 0;
 
     // Use full opacity for text and icons
     unsigned long textColor = this->getColor(ColorSlot::PRIMARY);
@@ -316,6 +325,21 @@ void SessionHud::rebuildRenderData() {
         quad.m_ulColor = iconColor;
         m_quads.push_back(quad);
         shadowLastIcon();
+    };
+
+    // Every row is cut where the panel ends, by the drawn width of its own text
+    // in its own font (AssetManager::fitChars), not by a character count: a
+    // count is a different width in every face -- 41 cells of a monospace
+    // font, about 54 letters of a proportional one, 25 capital Ws of Open Sans
+    // -- so no single number keeps every row to the same edge. Plain cut, no
+    // ellipsis (PluginUtils::fitText's rule). Icon rows have the room after
+    // their icon; the server headline, which has none, the whole row.
+    const int rowFont = this->getFont(FontCategory::NORMAL);
+    const float rowRoom = plan.contentRight() - (contentStartX + textOffset);
+    char fitBuffer[128];
+    auto cutToRoom = [&](const char* text, int font, float room) -> const char* {
+        snprintf(fitBuffer, sizeof(fitBuffer), "%.*s", std::max(assetMgr.fitChars(font, text, room, dim.fontSize), 0), text);
+        return fitBuffer;
     };
 
     // "Session" -- the HUD's OWN name, which is what a title is for. With the title
@@ -347,8 +371,8 @@ void SessionHud::rebuildRenderData() {
         // BaseHud::addSectionHeading. At an h1's size the server name reads as the
         // caption; at normal size it reads as what it is, the heading of the block
         // below it, and the ordinary character budget fits.
-        std::string serverFit = PluginUtils::fitText(serverText, MAX_DISPLAY_CHARS);
-        addSectionHeading(serverFit.c_str(), contentStartX, currentY, dim);
+        addSectionHeading(cutToRoom(serverText, this->getFont(FontCategory::TITLE), plan.contentW()),
+                          contentStartX, currentY, dim);
         currentY += serverHeight;
     }
 
@@ -361,11 +385,9 @@ void SessionHud::rebuildRenderData() {
         addIconQuad(contentStartX, currentY, iconTrack);
         const bool hasTrack = sessionData.trackName[0] != '\0';
         const char* trackName = hasTrack ? sessionData.trackName : Placeholders::GENERIC;
-        // Shared truncation (plain cut, no ellipsis).
-        std::string trackFit = PluginUtils::fitText(trackName, MAX_DISPLAY_CHARS);
         // Placeholder MUTED, as in every other panel.
-        addString(trackFit.c_str(), contentStartX + textOffset, currentY, Justify::LEFT,
-            this->getFont(FontCategory::NORMAL),
+        addString(cutToRoom(trackName, rowFont, rowRoom), contentStartX + textOffset, currentY, Justify::LEFT,
+            rowFont,
             hasTrack ? textColor : this->getColor(ColorSlot::MUTED), dim.fontSize);
         currentY += trackHeight;
     }
@@ -375,10 +397,9 @@ void SessionHud::rebuildRenderData() {
         addIconQuad(contentStartX, currentY, iconFormat);
         char combinedBuffer[128];
         const bool formatIsPlaceholder = !formatLine(combinedBuffer, sizeof(combinedBuffer));
-        PluginUtils::fitTextInPlace(combinedBuffer, strlen(combinedBuffer), FORMAT_MAX_CHARS);
         // Placeholder MUTED when the line is nothing but the placeholder state.
-        addString(combinedBuffer, contentStartX + textOffset, currentY, Justify::LEFT,
-            this->getFont(FontCategory::NORMAL),
+        addString(cutToRoom(combinedBuffer, rowFont, rowRoom), contentStartX + textOffset, currentY, Justify::LEFT,
+            rowFont,
             formatIsPlaceholder ? this->getColor(ColorSlot::MUTED) : textColor, dim.fontSize);
         currentY += formatHeight;
     }
@@ -390,13 +411,51 @@ void SessionHud::rebuildRenderData() {
         char weatherBuffer[64];
         weatherLine(weatherBuffer, sizeof(weatherBuffer));
 
-        addString(weatherBuffer, contentStartX + textOffset, currentY, Justify::LEFT,
-            this->getFont(FontCategory::NORMAL), textColor, dim.fontSize);
+        addString(cutToRoom(weatherBuffer, rowFont, rowRoom), contentStartX + textOffset, currentY, Justify::LEFT,
+            rowFont, textColor, dim.fontSize);
         currentY += dim.lineHeightNormal;
     }
 
+    // Bike, then Setup
+    auto addNameRow = [&](int icon, const RowText& row) {
+        addIconQuad(contentStartX, currentY, icon);
+        addString(cutToRoom(row.text, rowFont, rowRoom), contentStartX + textOffset, currentY, Justify::LEFT,
+            rowFont, this->getColor(row.color), dim.fontSize);
+        currentY += dim.lineHeightNormal;
+    };
+    if (m_enabledRows & ROW_BIKE) addNameRow(iconBike, bikeRow());
+    if (m_enabledRows & ROW_SETUP) addNameRow(iconSetup, setupRow());
+
     // Set bounds for drag detection
     setBounds(startX, startY, startX + backgroundWidth, startY + backgroundHeight);
+}
+
+SessionHud::RowText SessionHud::bikeRow() {
+    const PluginData& pd = PluginData::getInstance();
+    const int shown = pd.getDisplayRaceNum();
+    if (shown <= 0) return { Placeholders::GENERIC, ColorSlot::MUTED };
+    // Yours from the event (known before the first pit exit); anyone else's
+    // from their race entry.
+    const char* bike = nullptr;
+    if (shown == pd.getPlayerRaceNum()) {
+        bike = pd.getSessionData().bikeName;
+    } else if (const RaceEntryData* entry = pd.getRaceEntry(shown)) {
+        bike = entry->bikeName;
+    }
+    if (!bike || bike[0] == '\0') return { Placeholders::GENERIC, ColorSlot::MUTED };
+    return { bike, ColorSlot::PRIMARY };
+}
+
+SessionHud::RowText SessionHud::setupRow() {
+    const PluginData& pd = PluginData::getInstance();
+    const SessionData& sd = pd.getSessionData();
+    const int shown = pd.getDisplayRaceNum();
+    // Another rider shown: the game never reports their setup, so it is
+    // structurally unavailable, not merely missing.
+    if (shown > 0 && shown != pd.getPlayerRaceNum()) return { Placeholders::NOT_AVAILABLE, ColorSlot::MUTED };
+    if (!sd.setupKnown) return { Placeholders::GENERIC, ColorSlot::MUTED };
+    if (SetupName::isStock(sd.setupFileName)) return { TR("Default"), ColorSlot::WARNING };
+    return { SetupName::shown(sd.setupFileName), ColorSlot::PRIMARY };
 }
 
 // Session + Format + State on one line: "Session (Format), State" - the Steam

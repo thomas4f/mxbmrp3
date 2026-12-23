@@ -427,8 +427,8 @@ msgid "Also rarer than most lists the next two."
 msgstr "Också ovanligare än de flesta visar de två nästa."
 
 msgctxt "tooltip"
-msgid "Also show message text in the chatter's name color."
-msgstr "Visa även meddelandetexten i avsändarens namnfärg."
+msgid "Also show message text in the chatter's name color. Off uses your primary color."
+msgstr "Visa även meddelandetexten i avsändarens namnfärg. Av använder din primära färg."
 
 msgid "Always"
 msgstr "Alltid"
@@ -4431,8 +4431,8 @@ msgid "Session info"
 msgstr "Sessionsinfo"
 
 msgctxt "tooltip"
-msgid "Session information including track, server details, player count, and password display."
-msgstr "Sessionsinformation: bana, serverdetaljer, antal spelare och lösenord."
+msgid "Session information: server, track, format, weather, bike and setup."
+msgstr "Sessionsinformation: server, bana, format, väder, hoj och setup."
 
 msgctxt "tooltip"
 msgid "Session shows the session timer value. Clock shows your local time."
@@ -4488,6 +4488,9 @@ msgstr "Inställningar omladdade"
 msgctxt "tooltip"
 msgid "Settings whose name, tab or description holds every word you typed. Click one to open it."
 msgstr "Inställningar vars namn, flik eller beskrivning innehåller alla ord du skrev. Klicka på en för att öppna den."
+
+msgid "Setup"
+msgstr "Setup"
 
 #. max 21 characters
 msgid "Setup, every setting"
@@ -4811,6 +4814,10 @@ msgid "Show the big time row at the top (current/frozen split or lap time)."
 msgstr "Visa den stora tidsraden överst (aktuell/fryst mellan- eller varvtid)."
 
 msgctxt "tooltip"
+msgid "Show the bike of the rider you are watching."
+msgstr "Visa hojen för föraren du tittar på."
+
+msgctxt "tooltip"
 msgid "Show the dashed reference line (the trace's reference pace)."
 msgstr "Visa den streckade referenslinjen (spårets referenstempo)."
 
@@ -4861,6 +4868,10 @@ msgstr "Visa varning när du kör ut på banan med hojens standardinställning."
 msgctxt "tooltip"
 msgid "Show warning when riding in the wrong direction."
 msgstr "Visa varning när du kör åt fel håll."
+
+msgctxt "tooltip"
+msgid "Show your bike setup. The stock setup shows as Default in the warning colour."
+msgstr "Visa din hojsetup. Standardsetupen visas som Standard i varningsfärgen."
 
 msgctxt "tooltip"
 msgid "Show your fastest individual sector times (S1, S2, S3)."
@@ -6868,3 +6879,16 @@ msgstr "%s (anpassad)"
 msgctxt "tooltip"
 msgid "A whole layout in one pick: HUDs, places and look. Your own layout is kept as My layout."
 msgstr "En hel layout med ett val: HUD:ar, placering och utseende. Din egen layout sparas som Min layout."
+
+msgid "Live now"
+msgstr "Live nu"
+
+msgid "All streams"
+msgstr "Alla sändningar"
+
+msgid "Untitled"
+msgstr "Namnlös"
+
+msgctxt "tooltip"
+msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
+msgstr "Sändningar du har live nu, alla chattar visas. Välj en för att bara visa dess chatt tills den slutar."

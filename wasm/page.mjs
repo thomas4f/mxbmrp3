@@ -97,7 +97,7 @@ try {
     // The demo notice stays up after loading and says it is separate from the
     // game. On an upright phone it sits
     // in the black under the picture, clear of the HUDs.
-    check(await shown(p, '#demo') && /installed plugin/.test(await p.textContent('#demo')),
+    check(await shown(p, '#demo') && /reaches the game\./.test(await p.textContent('#demo')),
       `${who}: the demo notice is not shown`);
     if (!dev) {
       // A mouse moved off the picture onto the notice takes the plugin's

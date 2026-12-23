@@ -396,6 +396,8 @@ void SettingsHud::update() {
         if (twitch != m_cachedTwitchStatus) { m_cachedTwitchStatus = twitch; setDataDirty(); }
         const int youtube = static_cast<int>(YouTubeChatManager::getInstance().getStatus());
         if (youtube != m_cachedYouTubeStatus) { m_cachedYouTubeStatus = youtube; setDataDirty(); }
+        const uint32_t live = YouTubeChatManager::getInstance().getLiveVersion();
+        if (live != m_cachedYouTubeLive) { m_cachedYouTubeLive = live; setDataDirty(); }
     }
 
     // Spotter tab: the installed voices are read on the spotter's worker and

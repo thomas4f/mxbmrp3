@@ -14,6 +14,7 @@ Everything the parser does not read is trimmed away.
 |------|--------------------|
 | `live_page.html` | `/@handle/live` while live. It carries `ytcfg`, `ytInitialPlayerResponse` (`isLive: true`) and `ytInitialData` with the chat continuations. A title with braces and escaped quotes tests the brace matching. |
 | `chat_page.html` | `/live_chat?is_popout=1&v=ID`, the chat frame's page. It carries the continuation the first poll sends, with `visitorData` only in the `responseContext` and no `VISITOR_DATA`. |
+| `streams_page.html` | `/@handle/streams`, the Live tab, while the channel runs two streams at once (a normal and a Portrait one). Its shape follows the real page in December 2026 (`lockupViewModel` with a `THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE` badge), plus an older `videoRenderer` live item, a past and an upcoming stream, and one stream listed twice. |
 | `not_live_page.html` | `/@handle/live` for a channel that is not live: a channel page with no video. |
 | `upcoming_page.html` | A scheduled stream's watch page: a video that is not live yet. |
 | `home_page.html` | What an unknown handle can redirect to: YouTube's home feed (`FEwhat_to_watch`). |

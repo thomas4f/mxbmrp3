@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 using namespace PluginConstants;
 
@@ -60,6 +61,46 @@ bool SettingsHud::handleClickTabStreamChat(const ClickRegion& region) {
     setDataDirty();
     return true;
 }
+
+namespace {
+// "Live now": the streams the YouTube channel has live, every one's chat shown
+// by default. With two or more, the dropdown can show just one (with one, it
+// only names it); that choice is
+// never saved and clears when the stream ends, so a new broadcast always shows
+// every chat without the streamer doing anything.
+void addLiveStreamsRow(SettingsLayoutContext& ctx, const std::vector<YouTubeChatManager::LiveStream>& live,
+                       const std::string& only) {
+    const size_t room = static_cast<size_t>(std::max(4, ctx.valueChars()));
+    std::vector<std::string> ids;
+    std::vector<std::string> names;
+    const bool several = live.size() > 1;
+    if (several) {
+        ids.emplace_back();
+        names.emplace_back(TR("All streams"));
+    }
+    for (const auto& s : live) {
+        ids.push_back(s.videoId);
+        std::string label = YouTubeChat::streamLabel(s.title, room);
+        names.push_back(label.empty() ? std::string(TR("Untitled")) : std::move(label));
+    }
+    int current = 0;
+    for (size_t i = 0; i < ids.size(); ++i) {
+        if (!ids[i].empty() && ids[i] == only) current = static_cast<int>(i);
+    }
+    SettingsHud::CycleControl control;
+    control.count = static_cast<int>(ids.size());
+    control.get = [current]() { return current; };
+    control.set = [ids](int i) {
+        if (i >= 0 && static_cast<size_t>(i) < ids.size()) YouTubeChatManager::getInstance().setOnlyStream(ids[static_cast<size_t>(i)]);
+    };
+    control.nameOf = [names](int i) {
+        return (i >= 0 && static_cast<size_t>(i) < names.size()) ? names[static_cast<size_t>(i)] : std::string();
+    };
+    // One stream is still a live row, not a greyed one: it names what is being read.
+    ctx.addCycleControl(TR("Live now"), names[static_cast<size_t>(current)].c_str(), control, nullptr, true,
+        false, "youtube.live_now");
+}
+}  // namespace
 
 // NOLINTNEXTLINE(readability-function-size): predates the 250-line cap; split it, never grow it
 BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
@@ -244,7 +285,8 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
         // the unofficial-support note.
         const bool twitchOn = twitch.isEnabled();
         const bool youtubeOn = youtube.isEnabled();
-        const char* note = TR("Note: YouTube chat is unofficial.");
+        const char* const unofficial = TR("Note: YouTube chat is unofficial.");
+        const char* note = unofficial;
         if (editingTwitch) {
             note = TR("Type or Ctrl+V a name or URL. Enter saves, ESC cancels.");
         } else if (editingYouTube) {
@@ -266,7 +308,15 @@ BaseHud* SettingsHud::renderTabStreamChat(SettingsLayoutContext& ctx) {
         } else if (youtubeOn && youtubeStatus == YouTubeChatManager::Status::NOT_LIVE) {
             note = TR("YouTube: not live right now - checking every minute.");
         }
-        ctx.addNote(note);
+        // Connected with nothing to fix: the streams being read take the note's
+        // place (the tab is at its height limit, see CHANNELS above).
+        const auto& live = youtube.getLiveStreams();
+        if (note == unofficial && youtubeOn && online && !live.empty() &&
+            youtubeStatus == YouTubeChatManager::Status::CONNECTED) {
+            addLiveStreamsRow(ctx, live, youtube.getOnlyStream());
+        } else {
+            ctx.addNote(note);
+        }
     }
 
     // === LAYOUT === (the Event Log's controls, same wording)

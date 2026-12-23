@@ -91,7 +91,7 @@ struct SessionData {
     int conditions;
     float airTemperature;
     float trackTemperature;     // Celsius (-1 = not available, e.g., MX Bikes)
-    char setupFileName[100];
+    char setupFileName[100];  // raw, as the game sends it: read it through SetupName (setup_name.h)
 
     // Overtime tracking for time+laps races
     bool overtimeStarted;   // True when sessionTime goes negative
@@ -106,12 +106,16 @@ struct SessionData {
     // Non-race session expiry tracking (practice/warmup/qualifying)
     bool sessionTimeExpired; // True when sessionTime goes negative in non-race sessions
 
+    // A RunInit has reported the setup: an empty setupFileName is then the
+    // stock setup, not "not reported yet" (the Session HUD's "-").
+    bool setupKnown;
+
     SessionData() : trackLength(0.0f), eventType(2), serverType(-1),
         shiftRPM(13500), limiterRPM(14000), maxRPM(0), steerLock(30.0f),
         engineOptTemperature(85.0f), engineTempAlarmLow(60.0f), engineTempAlarmHigh(110.0f),
         session(-1), sessionSeries(0), sessionGeneration(0), sessionState(-1), sessionLength(-1), sessionNumLaps(-1),
         conditions(-1), airTemperature(-1.0f), trackTemperature(-1.0f), overtimeStarted(false), finishLap(-1), finishLapConfirmed(false), lastSessionTime(0), leaderFinishTime(-1),
-        raceOverClock(0), sessionTimeExpired(false) {
+        raceOverClock(0), sessionTimeExpired(false), setupKnown(false) {
         riderName[0] = '\0';
         bikeName[0] = '\0';
         category[0] = '\0';
@@ -150,6 +154,7 @@ struct SessionData {
         airTemperature = -1.0f;
         trackTemperature = -1.0f;
         setupFileName[0] = '\0';
+        setupKnown = false;
         overtimeStarted = false;
         finishLap = -1;
         finishLapConfirmed = false;

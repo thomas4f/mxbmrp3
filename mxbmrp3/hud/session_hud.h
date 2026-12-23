@@ -1,6 +1,6 @@
 // ============================================================================
 // hud/session_hud.h
-// Session HUD - displays session info (server, track, format, weather)
+// Session HUD - displays session info (server, track, format, weather, bike, setup)
 // ============================================================================
 #pragma once
 
@@ -21,8 +21,10 @@ public:
         ROW_FORMAT   = 1 << 2,  // Format + Session state (e.g., "10:00 + 2 Laps, In Progress")
         ROW_SERVER   = 1 << 3,  // Server name / "Testing" / "Unknown" (headline row)
         ROW_WEATHER  = 1 << 4,  // Weather conditions + temperatures (e.g., "Sunny, 24 / 32 C" for air/track)
+        ROW_BIKE     = 1 << 5,  // The shown rider's bike (kart on KRP)
+        ROW_SETUP    = 1 << 6,  // Your bike setup ("Default" in the warning colour)
 
-        ROW_DEFAULT = ROW_TRACK | ROW_FORMAT | ROW_SERVER  // Server, Track, Format (weather disabled)
+        ROW_DEFAULT = ROW_TRACK | ROW_FORMAT | ROW_SERVER | ROW_BIKE | ROW_SETUP  // all but weather
     };
 
     SessionHud();
@@ -44,6 +46,17 @@ public:
     static constexpr const char* TRACK_ICON = "location-dot";
     static constexpr const char* FORMAT_ICON = "clock";
     static constexpr const char* WEATHER_ICON = "temperature-low";
+    static constexpr const char* BIKE_ICON = "motorcycle";
+    static constexpr const char* SETUP_ICON = "wrench";  // the default-setup notice's icon too
+
+    // The Bike and Setup rows' text and colour. Bike follows the shown rider
+    // (the spectated one too); Setup is only ever YOURS -- the game reports no
+    // one else's -- so it reads N/A while another rider is shown, "-" until
+    // the game has reported it (first pit exit) and "Default" in the warning
+    // colour for the stock setup.
+    struct RowText { const char* text; ColorSlot color; };
+    static RowText bikeRow();
+    static RowText setupRow();
 
     // Public for settings access
     uint32_t m_enabledRows = ROW_DEFAULT;

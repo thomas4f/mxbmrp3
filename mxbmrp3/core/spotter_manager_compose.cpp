@@ -15,6 +15,7 @@
 #include "spotter_mix.h"
 #include "spotter_manager_internal.h"
 #include "stats_manager.h"
+#include "setup_name.h"
 #include "../diagnostics/logger.h"
 
 #include <algorithm>
@@ -208,30 +209,12 @@ void SpotterManager::fillStandingVars(SpotterVars::Vars& v, int pos, const Stand
         fill(v.sessionRemaining, SpotterPhrase::lapsWords(toGo));
     }
 
-    // The setup you are on. The game reports a stock setup as "Default" and an
-    // unnamed one as empty, which mean the same thing to a rider — so empty is
-    // normalised rather than left blank, otherwise the one case worth warning
-    // about is the one that says nothing.
-    if (sd.setupFileName[0] != '\0') {
-        // The game hands this over as a raw setup FILE name, and it arrives
-        // prefixed: a real session logged ":Husk f". The part before the colon
-        // is empty here and is not the setup's name in any case, so only the
-        // human half is spoken. Conservative on purpose — a LEADING colon is
-        // the artefact, so a setup genuinely called "Husk: fast" keeps its
-        // name, and nothing is stripped from a name without one.
-        const char* name = sd.setupFileName;
-        if (*name == ':') {
-            ++name;
-            while (*name == ' ') ++name;
-        }
-        // A name that was ONLY the prefix falls through to "Default" below,
-        // same as an empty one: both mean "not a setup I chose".
-        if (*name != '\0') fill(v.setupName, name);
-    }
-    // The game reports a stock setup as "Default" and an unnamed one as empty,
-    // which mean the same thing to a rider — so empty is normalised rather
-    // than left blank, otherwise the one case worth warning about is the one
-    // that says nothing.
+    // The setup you are on, as the Session HUD shows it (SetupName: the
+    // game's leading colon dropped). The stock setup arrives empty, which
+    // means "Default" to a rider -- so it is spoken as that rather than left
+    // blank, otherwise the one case worth warning about is the one that says
+    // nothing.
+    if (!SetupName::isStock(sd.setupFileName)) fill(v.setupName, SetupName::shown(sd.setupFileName));
     fill(v.setupName, "Default");
 }
 

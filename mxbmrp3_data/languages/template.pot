@@ -385,6 +385,9 @@ msgstr ""
 msgid "All HUDs hidden"
 msgstr ""
 
+msgid "All streams"
+msgstr ""
+
 #. max 26 characters
 msgid "All-time"
 msgstr ""
@@ -408,7 +411,7 @@ msgid "Also rarer than most lists the next two."
 msgstr ""
 
 msgctxt "tooltip"
-msgid "Also show message text in the chatter's name color."
+msgid "Also show message text in the chatter's name color. Off uses your primary color."
 msgstr ""
 
 msgid "Always"
@@ -656,7 +659,7 @@ msgstr ""
 msgid "Biggest drop: %1"
 msgstr ""
 
-#. max 60 characters
+#. max 26 characters
 msgid "Bike"
 msgstr ""
 
@@ -2913,6 +2916,9 @@ msgstr ""
 msgid "Live gap row"
 msgstr ""
 
+msgid "Live now"
+msgstr ""
+
 msgid "Live overlay"
 msgstr ""
 
@@ -4677,7 +4683,7 @@ msgid "Session info"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "Session information including track, server details, player count, and password display."
+msgid "Session information: server, track, format, weather, bike and setup."
 msgstr ""
 
 #. max 19 characters
@@ -4737,6 +4743,10 @@ msgstr ""
 
 msgctxt "tooltip"
 msgid "Settings whose name, tab or description holds every word you typed. Click one to open it."
+msgstr ""
+
+#. max 26 characters
+msgid "Setup"
 msgstr ""
 
 #. max 21 characters
@@ -5076,6 +5086,10 @@ msgid "Show the big time row at the top (current/frozen split or lap time)."
 msgstr ""
 
 msgctxt "tooltip"
+msgid "Show the bike of the rider you are watching."
+msgstr ""
+
+msgctxt "tooltip"
 msgid "Show the dashed reference line (the trace's reference pace)."
 msgstr ""
 
@@ -5125,6 +5139,10 @@ msgstr ""
 
 msgctxt "tooltip"
 msgid "Show warning when riding in the wrong direction."
+msgstr ""
+
+msgctxt "tooltip"
+msgid "Show your bike setup. The stock setup shows as Default in the warning colour."
 msgstr ""
 
 msgctxt "tooltip"
@@ -5479,6 +5497,10 @@ msgid "Stream Chat"
 msgstr ""
 
 msgid "Stream chat off"
+msgstr ""
+
+msgctxt "tooltip"
+msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
 msgstr ""
 
 msgctxt "tooltip"
@@ -6250,6 +6272,9 @@ msgstr ""
 
 #. max 47 characters
 msgid "Unlocked"
+msgstr ""
+
+msgid "Untitled"
 msgstr ""
 
 msgid "Up"

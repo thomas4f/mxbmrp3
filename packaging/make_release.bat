@@ -142,16 +142,16 @@ echo ZIP complete: %VERSION_DIR%\%RELEASE_NAME%.zip
 REM 11) Archive debug symbols (.pdb + .map) next to the release. A crash reported by
 REM      the analytics dashboard is just "mxbmrp3.dlo+0xNNNN" — an RVA that only maps
 REM      to a function against the symbols for THIS exact build. The next rebuild
-REM      overwrites build\*-Release\*.pdb, so capture them now (zipped; not shipped to
-REM      users). Keep this zip for any build whose version might appear in a crash.
+REM      overwrites build\*-Release\*.pdb, so capture them now (packed; not shipped to
+REM      users). .7z like the workflow's, never .zip. Keep it for any build whose version might appear in a crash.
 echo.
 echo Archiving debug symbols...
-7z a "%VERSION_DIR%\%RELEASE_NAME%-symbols-v%VERSION%.zip" ^
+7z a "%VERSION_DIR%\%RELEASE_NAME%-symbols-v%VERSION%.7z" ^
     ".\build\MXB-Release\*.pdb" ".\build\MXB-Release\*.map" ^
     ".\build\GPB-Release\*.pdb" ".\build\GPB-Release\*.map" ^
     ".\build\KRP-Release\*.pdb" ".\build\KRP-Release\*.map" || exit /b %ERRORLEVEL%
 echo.
-echo Symbols archived: %VERSION_DIR%\%RELEASE_NAME%-symbols-v%VERSION%.zip
+echo Symbols archived: %VERSION_DIR%\%RELEASE_NAME%-symbols-v%VERSION%.7z
 
 REM 12) Generate CycloneDX SBOM (every third-party component shipped) from
 REM      THIRD_PARTY_LICENSES.md + mxbmrp3\vendor\vendored.json — same generator

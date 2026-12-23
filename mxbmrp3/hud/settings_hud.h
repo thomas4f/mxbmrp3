@@ -1117,6 +1117,7 @@ private:
     int m_cachedWindowHeight;
     int m_cachedTwitchStatus = -1;   // Stream Chat tab: last Twitch status drawn (live refresh)
     int m_cachedYouTubeStatus = -1;  // Stream Chat tab: last YouTube status drawn (live refresh)
+    uint32_t m_cachedYouTubeLive = 0;   // YouTubeChatManager::getLiveVersion() last drawn
     // Which text field the running TEXT capture belongs to: the commit in
     // update() sends the typed text to that field's channel.
     enum class TextField : uint8_t { NONE, TWITCH_CHANNEL, YOUTUBE_CHANNEL, FIND, WEB_PORT };

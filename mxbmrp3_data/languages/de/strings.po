@@ -430,8 +430,8 @@ msgid "Also rarer than most lists the next two."
 msgstr "Auch seltener als die meisten zeigt die nächsten zwei."
 
 msgctxt "tooltip"
-msgid "Also show message text in the chatter's name color."
-msgstr "Zeigt auch den Nachrichtentext in der Namensfarbe des Schreibers."
+msgid "Also show message text in the chatter's name color. Off uses your primary color."
+msgstr "Zeigt auch den Nachrichtentext in der Namensfarbe des Schreibers. Aus nutzt deine Primärfarbe."
 
 msgid "Always"
 msgstr "Immer"
@@ -4434,8 +4434,8 @@ msgid "Session info"
 msgstr "Session-Info"
 
 msgctxt "tooltip"
-msgid "Session information including track, server details, player count, and password display."
-msgstr "Session-Infos: Strecke, Serverdetails, Spielerzahl und Passwortanzeige."
+msgid "Session information: server, track, format, weather, bike and setup."
+msgstr "Session-Infos: Server, Strecke, Format, Wetter, Bike und Setup."
 
 msgctxt "tooltip"
 msgid "Session shows the session timer value. Clock shows your local time."
@@ -4491,6 +4491,9 @@ msgstr "Einstellungen neu geladen"
 msgctxt "tooltip"
 msgid "Settings whose name, tab or description holds every word you typed. Click one to open it."
 msgstr "Einstellungen, deren Name, Tab oder Beschreibung jedes getippte Wort enthält. Klick öffnet sie."
+
+msgid "Setup"
+msgstr "Setup"
 
 #. max 21 characters
 msgid "Setup, every setting"
@@ -4814,6 +4817,10 @@ msgid "Show the big time row at the top (current/frozen split or lap time)."
 msgstr "Zeigt die große Zeitzeile oben (aktueller/eingefrorener Split oder Rundenzeit)."
 
 msgctxt "tooltip"
+msgid "Show the bike of the rider you are watching."
+msgstr "Zeigt das Bike des Fahrers, den du gerade siehst."
+
+msgctxt "tooltip"
 msgid "Show the dashed reference line (the trace's reference pace)."
 msgstr "Zeigt die gestrichelte Bezugslinie (die Referenz-Pace der Kurve)."
 
@@ -4864,6 +4871,10 @@ msgstr "Warnung beim Auffahren mit dem Standard-Setup des Bikes."
 msgctxt "tooltip"
 msgid "Show warning when riding in the wrong direction."
 msgstr "Warnung beim Fahren in falscher Richtung."
+
+msgctxt "tooltip"
+msgid "Show your bike setup. The stock setup shows as Default in the warning colour."
+msgstr "Zeigt dein Bike-Setup. Das Standard-Setup erscheint als Standard in der Warnfarbe."
 
 msgctxt "tooltip"
 msgid "Show your fastest individual sector times (S1, S2, S3)."
@@ -6871,3 +6882,16 @@ msgstr "%s (angepasst)"
 msgctxt "tooltip"
 msgid "A whole layout in one pick: HUDs, places and look. Your own layout is kept as My layout."
 msgstr "Ein ganzes Layout mit einem Klick: HUDs, Positionen und Look. Dein eigenes Layout bleibt als Mein Layout erhalten."
+
+msgid "Live now"
+msgstr "Jetzt live"
+
+msgid "All streams"
+msgstr "Alle Streams"
+
+msgid "Untitled"
+msgstr "Ohne Titel"
+
+msgctxt "tooltip"
+msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
+msgstr "Deine laufenden Streams, jeder Chat sichtbar. Wähle einen, um bis zu seinem Ende nur dessen Chat zu zeigen."

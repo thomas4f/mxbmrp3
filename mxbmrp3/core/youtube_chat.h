@@ -22,6 +22,9 @@
 //   2. POST /youtubei/v1/live_chat/get_live_chat with that continuation. The
 //      response carries the next continuation, the delay YouTube wants before
 //      asking again (timeoutMs), and the new chat actions.
+//   While live, the channel's Live tab (/@handle/streams) names any OTHER
+//   stream live at the same time, whose chat is read beside it (see "Every
+//   live stream of the channel").
 // If YouTube changes this, the fixtures under tests/fixtures/youtube/ are the
 // place to start: re-capture them, and the unit test says what moved.
 // ============================================================================
@@ -31,6 +34,8 @@
 #include "chat_text.h"
 #include "../vendor/nlohmann/json.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <initializer_list>
@@ -78,6 +83,26 @@ inline std::string normalizeChannel(const std::string& input) {
         return id;
     };
 
+    // The field shows an '@' already, so "@" typed and then a link pasted
+    // arrives as "@https://...": the '@' belongs to the field, not the link.
+    {
+        size_t at = 0;
+        while (at < s.size() && s[at] == '@') ++at;
+        if (at > 0) {
+            const std::string rest = s.substr(at);
+            std::string head;
+            for (size_t i = 0; i < rest.size() && i < 12; ++i) {
+                const char c = rest[i];
+                head += (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+            }
+            for (const char* p : { "https://", "http://", "www.", "youtube.com/", "youtu.be/" }) {
+                if (head.compare(0, std::char_traits<char>::length(p), p) == 0) {
+                    s = rest;
+                    break;
+                }
+            }
+        }
+    }
     stripPrefixCI("https://") || stripPrefixCI("http://");
     stripPrefixCI("www.") || stripPrefixCI("m.") || stripPrefixCI("music.");
     if (stripPrefixCI("youtu.be/")) return std::string();  // a video
@@ -133,6 +158,13 @@ inline std::string livePagePath(const std::string& channel) {
     if (channel.empty()) return std::string();
     if (channel[0] == '@') return "/" + channel + "/live";
     return "/channel/" + channel + "/live";
+}
+
+// The channel's Live tab, which lists every stream live now (parseLiveVideos).
+inline std::string streamsPagePath(const std::string& channel) {
+    if (channel.empty()) return std::string();
+    if (channel[0] == '@') return "/" + channel + "/streams";
+    return "/channel/" + channel + "/streams";
 }
 
 // ---------------------------------------------------------------------------
@@ -318,6 +350,7 @@ enum class PageResult : uint8_t {
 struct PageInfo {
     PageResult result = PageResult::Unrecognized;
     std::string videoId;
+    std::string title;          // UTF-8, as YouTube sends it
     std::string continuation;   // proves the stream has chat; not polled with (parseChatPage)
     std::string clientVersion;  // for the poll's context
     std::string visitorData;    // optional; sent back when present
@@ -350,6 +383,7 @@ inline PageInfo parseLivePage(const std::string& html) {
         return info;
     }
     info.videoId = str(child(details, "videoId"));
+    info.title = str(child(details, "title"));
     const Json* isLive = child(details, "isLive");
     if (!(isLive && isLive->is_boolean() && isLive->get<bool>())) {
         info.result = PageResult::NotLive;  // upcoming, ended, or a plain video
@@ -401,6 +435,192 @@ inline ChatPageInfo parseChatPage(const std::string& html) {
     info.visitorData = findVisitorData(html);
     return info;
 }
+
+// ---------------------------------------------------------------------------
+// Every live stream of the channel
+// ---------------------------------------------------------------------------
+// A channel can be live more than once at a time: a streamer running a normal
+// and a vertical ("Portrait", shown in the Shorts feed) broadcast side by side
+// has two videos, each with its own chat, and /live shows only one of them --
+// which one is YouTube's choice, and undocumented (December 2026: the Portrait
+// one). The channel's Live tab lists every stream that is live now, so the
+// reader opens each one's chat and merges them into the one list. YouTube's
+// own dual-format streaming (one broadcast, the vertical feed on a second
+// stream key) is ONE video with one shared chat, and needs none of this.
+//
+// The Live tab only ever ADDS streams: /live still decides whether the channel
+// is live at all, so a Live tab YouTube has moved costs the merge (the /live
+// stream is read alone, as before), never the chat.
+constexpr size_t MAX_LIVE_STREAMS = 4;
+// How often the Live tab is read again while connected, for a second stream
+// started after the first. The page is ~1 MB, so not every poll.
+constexpr unsigned STREAMS_RESCAN_S = 120;
+
+inline bool isVideoId(const std::string& id) {
+    if (id.size() != 11) return false;
+    for (char c : id) {
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether a lockupViewModel's thumbnail carries the LIVE badge.
+inline bool lockupIsLive(const Json* lockup) {
+    const Json* overlays = childPath(lockup, { "contentImage", "thumbnailViewModel", "overlays" });
+    if (!overlays || !overlays->is_array()) return false;
+    for (const Json& o : *overlays) {
+        const Json* badges = childPath(&o, { "thumbnailBottomOverlayViewModel", "badges" });
+        if (!badges || !badges->is_array()) continue;
+        for (const Json& b : *badges) {
+            if (str(childPath(&b, { "thumbnailBadgeViewModel", "badgeStyle" })) == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE") {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Whether an older videoRenderer is live now: its time overlay reads LIVE, or
+// it carries the LIVE NOW badge (yt-dlp accepts either).
+inline bool videoRendererIsLive(const Json* video) {
+    if (const Json* overlays = child(video, "thumbnailOverlays"); overlays && overlays->is_array()) {
+        for (const Json& o : *overlays) {
+            if (str(childPath(&o, { "thumbnailOverlayTimeStatusRenderer", "style" })) == "LIVE") return true;
+        }
+    }
+    if (const Json* badges = child(video, "badges"); badges && badges->is_array()) {
+        for (const Json& b : *badges) {
+            if (str(childPath(&b, { "metadataBadgeRenderer", "style" })) == "BADGE_STYLE_TYPE_LIVE_NOW") return true;
+        }
+    }
+    return false;
+}
+
+// One stream the Live tab lists as live: its video and title (UTF-8).
+struct LiveVideo {
+    std::string id;
+    std::string title;
+};
+
+// A title as YouTube nests it: {"content":...} (lockup), {"runs":[{"text":...}]}
+// or {"simpleText":...} (videoRenderer).
+inline std::string titleText(const Json* t) {
+    if (const Json* c = child(t, "content")) return str(c);
+    if (const Json* st = child(t, "simpleText")) return str(st);
+    std::string out;
+    if (const Json* runs = child(t, "runs"); runs && runs->is_array()) {
+        for (const Json& r : *runs) out += str(child(&r, "text"));
+    }
+    return out;
+}
+
+inline void collectLiveVideos(const Json& j, int depth, std::vector<LiveVideo>& out) {
+    if (depth > 48 || out.size() >= MAX_LIVE_STREAMS) return;
+    if (j.is_array()) {
+        for (const Json& e : j) collectLiveVideos(e, depth + 1, out);
+        return;
+    }
+    if (!j.is_object()) return;
+    LiveVideo v;
+    if (const Json* lockup = child(&j, "lockupViewModel")) {
+        if (lockupIsLive(lockup)) {
+            v.id = str(child(lockup, "contentId"));
+            v.title = titleText(childPath(lockup, { "metadata", "lockupMetadataViewModel", "title" }));
+        }
+    } else if (const Json* video = child(&j, "videoRenderer")) {
+        if (videoRendererIsLive(video)) {
+            v.id = str(child(video, "videoId"));
+            v.title = titleText(child(video, "title"));
+        }
+    } else {
+        for (const auto& kv : j.items()) collectLiveVideos(kv.value(), depth + 1, out);
+        return;
+    }
+    // One item is one video: nothing nested in it is another stream.
+    if (!isVideoId(v.id)) return;
+    for (const LiveVideo& o : out) {
+        if (o.id == v.id) return;
+    }
+    out.push_back(std::move(v));
+}
+
+// The videos the Live tab (streamsPagePath) marks live now, in page order, at
+// most MAX_LIVE_STREAMS. Empty for a page with none, or one this build does
+// not recognise.
+inline std::vector<LiveVideo> parseLiveVideos(const std::string& html) {
+    std::vector<LiveVideo> videos;
+    size_t dataStart = 0, dataEnd = 0;
+    if (!findJsonObject(html, "ytInitialData", dataStart, dataEnd)) return videos;
+    const Json data = parseJson(html, dataStart, dataEnd - dataStart);
+    if (!data.is_object()) return videos;
+    collectLiveVideos(data, 0, videos);
+    return videos;
+}
+
+// A stream's title for the settings list, in the menu's code page and at most
+// `maxChars` long. A streamer's two titles tend to differ at the END ("Race
+// night" / "Race night (Portrait)"), so a long one keeps its tail: "..." and
+// the last characters. No title reads as "Untitled" (the caller's text).
+inline std::string streamLabel(const std::string& utf8Title, size_t maxChars) {
+    const std::string t = ChatText::utf8ToCp1252(utf8Title);
+    if (t.size() <= maxChars) return t;
+    if (maxChars < 4) return t.substr(0, maxChars);
+    std::string tail = t.substr(t.size() - (maxChars - 3));
+    // Start at a word, unless that would leave less than half the room.
+    const size_t space = tail.find(' ');
+    if (space != std::string::npos && tail.size() - space - 1 >= (maxChars - 3) / 2) tail.erase(0, space + 1);
+    return "..." + tail;
+}
+
+// The chats being read, each polled at its own pace (YouTube sends a delay per
+// chat). `done` keeps every video already tried, so a stream whose chat
+// ended, or never opened (members-only, chat off), is not reopened when the
+// Live tab is slow to drop it.
+struct ChatStream {
+    std::string videoId;
+    std::string title;  // UTF-8, for the settings list
+    std::string continuation;
+    std::string clientVersion;
+    std::string visitorData;
+    long long dueMs = 0;  // when to poll next; 0 = at once
+};
+
+struct ChatStreams {
+    using Stream = ChatStream;
+    std::vector<Stream> streams;
+    std::vector<std::string> done;
+
+    bool known(const std::string& videoId) const {
+        for (const Stream& s : streams) {
+            if (s.videoId == videoId) return true;
+        }
+        return std::find(done.begin(), done.end(), videoId) != done.end();
+    }
+    bool full() const { return streams.size() >= MAX_LIVE_STREAMS; }
+    // Mark a video tried without a chat to read.
+    void skip(const std::string& videoId) {
+        if (!known(videoId)) done.push_back(videoId);
+    }
+    void add(Stream&& s) {
+        if (full() || known(s.videoId)) return;
+        streams.push_back(std::move(s));
+    }
+    // The stream with the earliest poll; streams must not be empty.
+    size_t nextDue() const {
+        size_t best = 0;
+        for (size_t i = 1; i < streams.size(); ++i) {
+            if (streams[i].dueMs < streams[best].dueMs) best = i;
+        }
+        return best;
+    }
+    void end(size_t i) {
+        if (i >= streams.size()) return;
+        done.push_back(std::move(streams[i].videoId));
+        streams.erase(streams.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+};
 
 // The POST body for one poll.
 inline std::string buildPollBody(const std::string& continuation, const std::string& clientVersion,
