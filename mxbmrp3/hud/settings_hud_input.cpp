@@ -119,6 +119,10 @@ void SettingsHud::dispatchRegion(const ClickRegion& region, bool skipSave) {
         case ClickRegion::DROPDOWN_OPTION:
             handleControlRegion(region);   // settings_controls.cpp
             break;
+        // A part's Preset row is on that part's tab (settings_tab_share.cpp).
+        case ClickRegion::PRESET_REMOVE:
+            handleClickTabShare(region);
+            break;
         // A dropdown's box only opens or shuts its list; the pick is a
         // DROPDOWN_OPTION and saves through the tail below. Returning here keeps
         // an open-and-shut from marking settings pending (an auto-save rewrote an
@@ -453,6 +457,14 @@ static bool isPerturbSafe(SettingsHud::ClickRegion::Type t) {
         case CR::SCROLL_BAR:
         // Writes to ANOTHER profile, which no per-tab reset claims to undo.
         case CR::COPY_BUTTON:
+        // The clipboard and files outside the settings: Share's Copy writes a
+        // file, Paste reads the clipboard, Remove deletes an imported preset.
+        case CR::SHARE_COPY:
+        case CR::SHARE_PASTE:
+        case CR::SHARE_IMPORT:
+        case CR::SHARE_CANCEL:
+        case CR::SHARE_NAME_EDIT:
+        case CR::PRESET_REMOVE:
         // Leaves the menu waiting for a keypress that never comes.
         case CR::HOTKEY_KEYBOARD_BIND:
         case CR::HOTKEY_CONTROLLER_BIND:

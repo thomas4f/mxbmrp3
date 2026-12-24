@@ -765,7 +765,6 @@ msgstr ""
 msgid "CHASING"
 msgstr "EN CHASSE"
 
-
 msgid "CHECKERED"
 msgstr "DAMIER"
 
@@ -2140,7 +2139,6 @@ msgstr "Aimanter"
 
 msgid "HAZARD AHEAD"
 msgstr "DANGER"
-
 
 #. max 13 characters
 msgid "HUD display"
@@ -3837,7 +3835,6 @@ msgstr "RÉACT %.2f"
 msgid "RET/DSQ/DNS"
 msgstr "AB/DSQ/NP"
 
-
 msgid "RIDER ONCOMING"
 msgstr "PILOTE EN FACE"
 
@@ -4071,7 +4068,6 @@ msgstr "Rég"
 #. max 11 characters
 msgid "Rev limiter"
 msgstr "Rupteur"
-
 
 msgid "Ridden is the distance you rode on track, from MXBMRP3's own odometer."
 msgstr "Parcouru est la distance roulée sur la piste, selon le compteur de MXBMRP3."
@@ -5739,6 +5735,10 @@ msgctxt "tooltip"
 msgid "Track specific riders with custom colors and icons. Highlighted on standings, map, and radar."
 msgstr "Suivre des pilotes avec couleur et icône. Mis en avant sur classement, carte et radar."
 
+msgctxt "tooltip"
+msgid "Send your layout and tunes to other players, and take theirs in as presets."
+msgstr "Envoyez votre disposition et vos réglages à d'autres pilotes, et importez les leurs comme préréglages."
+
 #. max 15 characters
 msgid "Track width"
 msgstr "Larg. piste"
@@ -6893,3 +6893,162 @@ msgstr "Sans titre"
 msgctxt "tooltip"
 msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
 msgstr "Vos directs en cours, tous les chats affichés. Choisissez-en un pour ne voir que son chat jusqu'à la fin."
+
+msgctxt "tooltip"
+msgid "Adds the ticked parts as presets and picks them. Your own are kept first."
+msgstr "Ajoute les parties cochées comme préréglages et les choisit. Les vôtres sont gardés d'abord."
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Clipboard busy: saved in mxbmrp3\\shared"
+msgstr "Presse-papiers occupé : dans mxbmrp3\\shared"
+
+msgctxt "tooltip"
+msgid "Copies the share to the clipboard and saves it in Documents mxbmrp3\\shared."
+msgstr "Copie le partage dans le presse-papiers et l'enregistre dans Documents mxbmrp3\\shared."
+
+msgid "Could not copy or save the share."
+msgstr "Impossible de copier ou d'enregistrer."
+
+msgctxt "tooltip"
+msgid "Deletes this imported preset and goes back to your own."
+msgstr "Supprime ce préréglage importé et revient au vôtre."
+
+msgctxt "tooltip"
+msgid "Forget the pasted share."
+msgstr "Oublier le partage collé."
+
+msgid "From %s: %s"
+msgstr "De %s : %s"
+
+msgid "From %s: tick what to take."
+msgstr "De %s : cochez ce que vous prenez."
+
+msgid "From a newer version"
+msgstr "D'une version plus récente"
+
+msgid "Import"
+msgstr "Importer"
+
+msgid "My director"
+msgstr "Ma régie"
+
+msgid "My helmet"
+msgstr "Mon casque"
+
+msgctxt "tooltip"
+msgid "My is your own. Imported and shipped presets are listed by name."
+msgstr "« Mon » est le vôtre. Les préréglages importés et fournis sont listés par nom."
+
+msgid "My rumble"
+msgstr "Mes vibrations"
+
+msgid "My spotter"
+msgstr "Mon spotter"
+
+msgid "Not installed, shown as default"
+msgstr "Absent, affiché par défaut"
+
+msgid "Nothing imported"
+msgstr "Rien d'importé"
+
+msgid "Nothing to import"
+msgstr "Rien à importer"
+
+msgid "On the clipboard, and in mxbmrp3\\shared"
+msgstr "Dans le presse-papiers et mxbmrp3\\shared"
+
+msgid "On the clipboard. Paste it anywhere."
+msgstr "Dans le presse-papiers. Collez-le où vous voulez."
+
+msgid "Only a .txt or .ini file on this PC."
+msgstr "Seul un fichier .txt ou .ini sur ce PC."
+
+msgctxt "tooltip"
+msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
+msgstr "Parties à mettre dans le partage. Réglages seulement : ni raccourcis, ni comptes, ni unités, ni visuels."
+
+msgctxt "tooltip"
+msgid "Parts to take from the share. Each becomes a preset on its tab; yours stays as My."
+msgstr "Parties à prendre. Chacune devient un préréglage dans son onglet ; le vôtre reste « Mon »."
+
+msgid "Paste"
+msgstr "Coller"
+
+msgid "Preset"
+msgstr "Préréglage"
+
+msgid "Preset removed"
+msgstr "Préréglage retiré"
+
+msgid "Presets"
+msgstr "Préréglages"
+
+msgctxt "tooltip"
+msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
+msgstr "Lit un partage dans le presse-papiers : son texte, ou le chemin d'un fichier .txt sur ce PC."
+
+msgid "Share"
+msgstr "Partage"
+
+msgid "Share copied"
+msgstr "Partage copié"
+
+msgid "Share failed"
+msgstr "Échec du partage"
+
+msgid "Share imported"
+msgstr "Partage importé"
+
+msgid "Share saved"
+msgstr "Partage enregistré"
+
+msgid "That file could not be read."
+msgstr "Impossible de lire ce fichier."
+
+msgid "That is too big to be a share."
+msgstr "Trop gros pour un partage."
+
+msgid "The clipboard holds no share."
+msgstr "Pas de partage dans le presse-papiers."
+
+msgid "The clipboard is empty."
+msgstr "Le presse-papiers est vide."
+
+msgctxt "tooltip"
+msgid "The name your share goes out under. Empty uses your rider name."
+msgstr "Le nom de votre partage. Vide : votre nom de pilote."
+
+msgid "What this version knows comes in."
+msgstr "Ce que cette version connaît est importé."
+
+msgid "gamepad"
+msgstr "manette"
+
+msgid "gauges"
+msgstr "cadrans"
+
+msgid "pit board"
+msgstr "panneau des stands"
+
+msgid "someone"
+msgstr "quelqu'un"
+
+msgid "theme"
+msgstr "thème"
+
+msgid "Send yours"
+msgstr "Envoyer le vôtre"
+
+msgid "Take someone's"
+msgstr "Prendre celui d'un autre"
+
+msgid "Settings only: no hotkeys, accounts, units or art."
+msgstr "Réglages seuls : ni raccourcis, comptes, unités ni visuels."
+
+msgid "Copy their share first, or the path of a .txt file."
+msgstr "Copiez d'abord son partage, ou le chemin d'un .txt."
+
+msgid "Each becomes a preset on its tab, beside your own."
+msgstr "Chacun devient un préréglage, à côté du vôtre."

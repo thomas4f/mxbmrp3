@@ -24,6 +24,10 @@ mxbmrp3/
 ├── gauges/      ← Gauges packs, one folder per dial set (<name>/ + gauge.ini)
 ├── languages/   ← Language packs, one folder per language (<code>/ + language.ini + strings.po)
 ├── presets/     ← Layout presets, one folder per layout (<name>/ + preset.ini)
+├── rumble-presets/    ← Rumble presets (<name>/ + rumble-preset.ini)
+├── spotter-presets/   ← Spotter presets (<name>/ + spotter-preset.ini)
+├── director-presets/  ← Director presets (<name>/ + director-preset.ini)
+├── helmet-presets/    ← Helmet presets (<name>/ + helmet-preset.ini)
 └── web/         ← Overlay files (index.html, style.css, custom.css)
     ├── js/      ← Overlay scripts (overlay-config.js and the rest)
     ├── fonts/   ← Overlay fonts
@@ -134,6 +138,14 @@ Each language is a folder under `languages\` named by its code, holding a `langu
 ## Layout presets
 
 A layout preset is a whole layout - which HUDs show, where, and how they look - picked in one go in Settings > Appearance > Layouts. Each is a folder under `presets\` holding one `preset.ini`, in the settings file's own syntax but carrying only what differs from the default layout. It carries everything that draws on screen - including where the achievement card sits and how stream chat looks - and nothing else: hotkeys, units, language, rumble, the spotter, the Helmet overlay and whether achievements show stay the player's. The easiest start is your own: once you pick a preset over a layout you made, it is kept as `mxbmrp3_my_layout.ini` beside your settings file, already in this format. Copy it to `presets\<name>\preset.ini`, change its `[pack] name`, and press **Reload**: it joins the list. A preset takes no `base`.
+
+## Sharing presets
+
+Settings > **Share** puts your layout, rumble, spotter, director and helmet tunes - the ones you tick - into one plain text share. **Copy** puts it on the clipboard and saves it as `shared\<name>.txt`, to paste into Discord or a forum. **Paste** reads a share from the clipboard: the text itself, or the path of a `.txt` or `.ini` file on your PC (Explorer's *Copy as path* works). Untick what you do not want, then **Import**.
+
+Each part comes in as a preset by the sender's name, picked at once in that part's **Preset** dropdown, with your own kept as **My layout**, **My rumble** and so on, a pick away. Imported presets are folders like the ones above, marked `imported=1`, and only those have a **Remove** button. A share never carries anything personal: no hotkeys, units, language, accounts, controller, volume, voice or on/off switches, and every value is held inside its slider's range. It carries no art either: a theme, gamepad, pit board or gauges pack it names that you do not have draws the default, and the import says which ones; install the pack and the share's choice shows.
+
+A tune preset (`rumble-preset.ini` and the rest) is a `[pack] name` plus that part's section in the settings file's syntax (`[Rumble]`, `[Spotter]`, `[Director]`, `[HelmetOverlay]`), carrying only what differs from the default. With Per-Bike rumble on, a rumble preset lands on the current bike.
 
 ## Custom Fonts
 

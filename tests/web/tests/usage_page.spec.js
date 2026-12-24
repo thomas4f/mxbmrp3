@@ -141,3 +141,12 @@ test('the headline figures render as cards, not the Markdown table', async ({ pa
   await expect(cards.locator('.num')).toHaveText(['14,782', '39']);
   await expect(page.locator('th', { hasText: 'At a glance' })).toHaveCount(0);
 });
+
+// The page is counted like the rest of the website: it loads the site's one
+// visit-count script (assets/count.js), from where Pages serves it.
+test('the page loads the website visit count', async ({ page }) => {
+  await page.goto(pageUrl);
+  const src = await page.locator('head script[src$="count.js"]').getAttribute('src');
+  expect(src).toBe('../assets/count.js');
+  expect(fs.existsSync(path.join(ROOT, 'usage_survey', src))).toBe(true);
+});

@@ -506,6 +506,22 @@ struct SettingsLayoutContext {
         unsigned long valueColor = 0
     );
 
+    // A CHOICE ROW WITH A REMOVE "x" at its end: the dropdown one cell narrower,
+    // then a red "x" -- the Riders tab's remove mark -- that is its own click region
+    // (`removeType`, carrying `flagBit`) with its own description. For a row whose
+    // pick can be deleted (an imported preset): the mark sits on what it removes,
+    // where a Remove button on a row of its own read as a second, bigger action.
+    void addCycleControlWithRemove(
+        const char* label,
+        const char* value,
+        const SettingsHud::CycleControl& control,
+        const char* tooltipId,
+        SettingsHud::ClickRegion::Type removeType,
+        uint32_t flagBit,
+        const char* removeLabel,
+        const char* removeTooltipId
+    );
+
     // A NUMBER ROW: the label, then the value over a slider track running to
     // the row's right edge; a click or drag sets it within the SteppedControl's
     // bounds and step (a duration included: its ends are the range's, clamped).
@@ -694,6 +710,8 @@ private:
     // value on the value column (a row, or a table cell), and a named list's box.
     // addValueRow does not end the row: its caller draws the field on it first
     // (in a column run, endRow moves controlX on to the next cell).
+    void addChoiceRow(const char* label, const char* value, const SettingsHud::CycleControl& control,
+                      bool enabled, bool isOff, const char* tooltipId, unsigned long valueColor, float trim);
     void addValueRow(const char* label, const char* value, bool enabled, bool isOff,
                      const char* tooltipId, unsigned long valueColor = 0);
     void addInlineValue(float x, const char* value, int valueChars, bool enabled, bool muted = false);

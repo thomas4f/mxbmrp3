@@ -63,6 +63,10 @@ constexpr const char* kSpotter  = "spotter";
 constexpr const char* kGauges   = "gauge";
 constexpr const char* kLanguage = "language";
 constexpr const char* kPreset   = "preset";
+constexpr const char* kRumblePreset   = "rumble-preset";
+constexpr const char* kSpotterPreset  = "spotter-preset";
+constexpr const char* kDirectorPreset = "director-preset";
+constexpr const char* kHelmetPreset   = "helmet-preset";
 
 // The section EVERY pack type opens with -- `[pack]`, carrying `name` and `base`.
 //

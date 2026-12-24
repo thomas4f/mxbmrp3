@@ -117,60 +117,6 @@ SettingsHud::CycleControl SettingsHud::colorCycle(ColorSlot slot) {
     return c;
 }
 
-// The Layouts section's one row. Entries: My layout, then each installed layout
-// by name. The factory layout has no entry of its own: it is where the player's
-// own starts, so it reads as My layout too (Reset gives it back). The field shows
-// where the live layout stands, "Aiden (custom)" once a preset has been changed;
-// picking the same preset again puts it back as shipped.
-void SettingsHud::addPresetRow(SettingsLayoutContext& ctx, int labelChars) {
-    SettingsManager& settings = SettingsManager::getInstance();
-    const SettingsManager::PresetState state = settings.presetState(HudManager::getInstance());
-
-    // [id] per entry: MY_SETUP_ID, then the presets' ids.
-    auto ids = std::make_shared<std::vector<std::string>>();
-    auto names = std::make_shared<std::vector<std::string>>();
-    ids->push_back(SettingsManager::MY_SETUP_ID);
-    names->push_back(TR("My layout"));
-    for (const SettingsManager::PresetInfo& p : settings.presets()) {
-        ids->push_back(p.id);
-        names->push_back(p.name);
-    }
-
-    int current = 0;   // the player's own, changed or not
-    std::string valueLabel = names->front();
-    const SettingsManager::PresetInfo* active = settings.activePresetInfo();
-    if (active && (state == SettingsManager::PresetState::PRESET ||
-                   state == SettingsManager::PresetState::PRESET_CUSTOM)) {
-        for (size_t i = 0; i < ids->size(); ++i) {
-            if ((*ids)[i] == active->id) current = static_cast<int>(i);
-        }
-        if (state == SettingsManager::PresetState::PRESET_CUSTOM) {
-            char buf[96];
-            snprintf(buf, sizeof(buf), TR("%s (custom)"), active->name.c_str());
-            valueLabel = buf;
-        } else {
-            valueLabel = active->name;
-        }
-    }
-    if (ids->size() < 2) return;   // My layout alone is no choice (no presets installed)
-
-    ctx.addSectionHeading(TR("Layouts"));
-    SettingsHud::CycleControl c;
-    c.count = static_cast<int>(ids->size());
-    c.get = [current]() { return current; };
-    c.set = [ids](int i) {
-        if (i < 0 || i >= static_cast<int>(ids->size())) return;
-        SettingsManager::getInstance().applyPreset(HudManager::getInstance(), (*ids)[static_cast<size_t>(i)]);
-    };
-    c.nameOf = [names, valueLabel](int i) {
-        return (i >= 0 && i < static_cast<int>(names->size())) ? (*names)[static_cast<size_t>(i)] : valueLabel;
-    };
-    ctx.setRowLabelChars(labelChars);
-    ctx.addCycleControl(TR("Layout"), valueLabel.c_str(), c,
-                        /*targetHud=*/nullptr, /*enabled=*/true, /*isOff=*/false, "appearance.preset");
-    ctx.setRowLabelChars(0);
-}
-
 // ---- Appearance, section by section (renderTabAppearance runs them in order) ----
 
 // Display's first two rows, each a full-width dropdown.
@@ -575,7 +521,10 @@ BaseHud* SettingsHud::renderTabAppearance(SettingsLayoutContext& ctx) {
     // A whole layout in one pick (SettingsManager::PresetInfo): Default, the
     // player's own layout once there is one, then the shipped presets. Above
     // Display, since a pick changes the theme and everything below it.
-    addPresetRow(ctx, DISPLAY_LABEL_CHARS);
+    // The Layouts section's one row (settings_tab_share.cpp, the row every
+    // shared part has). The factory layout has no entry of its own: it is where
+    // the player's own starts, so it reads as My layout too (Reset gives it back).
+    addPartPresetRow(ctx, static_cast<int>(SettingsManager::SharePart::LAYOUT), DISPLAY_LABEL_CHARS, TR("Layouts"));
 
     // === DISPLAY SECTION ===
     // The theme and the units/format sit at the top of the rest of the tab.

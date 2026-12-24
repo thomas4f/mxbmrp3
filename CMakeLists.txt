@@ -163,6 +163,9 @@ mxb_gate(file-budgets    fast 120 "-" "./tests/integration/check_file_budgets.sh
 # a test, the test's own header is the only place it explains itself, so that
 # header has to exist. Floor, not a style rule - see the script's own header.
 mxb_gate(test-headers    fast 120 "-" "./tests/integration/check_test_headers.sh")
+# The browser build's Windows stand-ins cover every Windows call (the `wasm`
+# gate needs Emscripten and skips without it).
+mxb_gate(wasm-shim       fast 300 "clang++ python3" "./tests/integration/check_wasm_shim.sh")
 # The lint's own must-catch/must-exempt cases. Separate gate so a matcher
 # regression names the broken case instead of just going quiet on the tree.
 mxb_gate(hud-raw-cache-selftest fast 120 "-" "./tests/integration/check_hud_raw_cache.sh --self-test")

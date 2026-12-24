@@ -33,6 +33,7 @@ The settings menu provides global settings that apply to all profiles, followed 
 | <img src="../assets/icons/hud-appearance.svg" width="20" height="20" alt=""> | **Appearance** | Theme, language, units, motion, glow, messages, fonts, colors, scale, display |
 | <img src="../assets/icons/hud-hotkeys.svg" width="20" height="20" alt=""> | **Hotkeys** | Keyboard and controller bindings |
 | <img src="../assets/icons/hud-riders.svg" width="20" height="20" alt=""> | **Riders** | Track specific riders with custom colors and icons |
+| <img src="../assets/icons/hud-share.svg" width="20" height="20" alt=""> | **Share** | Send your layout and tunes to other players, and take theirs in as presets |
 | <img src="../assets/icons/hud-rumble.svg" width="20" height="20" alt=""> | **Rumble** | Controller vibration feedback effects |
 | <img src="../assets/icons/hud-helmet-mx.svg" width="20" height="20" alt=""> | **Helmet** | First-person helmet overlay configuration and the impact vignette |
 | <img src="../assets/icons/hud-video.svg" width="20" height="20" alt=""> | **Director** | Auto-director for spectating and replays - follows the most interesting rider |
@@ -80,6 +81,8 @@ All of them are in `Documents\PiBoSo\[Game]\mxbmrp3\`, one folder per game.
 |------|-------------|
 | `mxbmrp3_settings.ini` | All HUD settings (positions, visibility, options) |
 | `mxbmrp3_my_layout.ini` | Your own layout, kept when you pick a layout preset (Settings > Appearance > Layouts) or Reset Everything, so **My layout** can bring it back. Written only then |
+| `mxbmrp3_my_rumble.ini`, `_spotter`, `_director`, `_helmet` | Your own tune of each part, kept the first time you pick a preset over it, so **My rumble** and the rest can bring it back |
+| `shared\<name>.txt` | Each share you made with Settings > Share > Copy |
 | `mxbmrp3_tracked_riders.json` | Tracked riders with colors and icons |
 | `mxbmrp3_rumble_profiles.json` | Per-bike rumble effect profiles |
 | `mxbmrp3_stats.json` | Unified stats, personal bests, odometer data, and earned achievements |

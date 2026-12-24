@@ -204,6 +204,12 @@ jobs:
       - name: Every test file explains itself in its header
         run: ./tests/integration/check_test_headers.sh
 
+      # The browser build needs Emscripten and runs only on demand in private,
+      # so a Windows call its shim lacks would merge unseen: the host clang++
+      # parses each source that calls Windows against wasm/shim instead.
+      - name: Every Windows call has a browser-build stand-in
+        run: ./tests/integration/check_wasm_shim.sh
+
       # The same docs through the renderer the PUBLIC SITE uses. GitHub Pages is
       # Jekyll, so it is kramdown rather than GitHub's own cmark-gfm, and where
       # the two disagree the page silently comes out wrong - a table as a

@@ -358,6 +358,10 @@ msgctxt "tooltip"
 msgid "Add your own presence as a top row (labeled You) to confirm what you're broadcasting."
 msgstr ""
 
+msgctxt "tooltip"
+msgid "Adds the ticked parts as presets and picks them. Your own are kept first."
+msgstr ""
+
 msgid "Adjacent"
 msgstr ""
 
@@ -791,6 +795,9 @@ msgstr ""
 msgid "Can't read"
 msgstr ""
 
+msgid "Cancel"
+msgstr ""
+
 msgid "Cancelled"
 msgstr ""
 
@@ -944,6 +951,9 @@ msgstr ""
 
 #, c-format
 msgid "Climb %s places from the first split"
+msgstr ""
+
+msgid "Clipboard busy: saved in mxbmrp3\\shared"
 msgstr ""
 
 #. max 23 characters
@@ -1137,6 +1147,10 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
+msgctxt "tooltip"
+msgid "Copies the share to the clipboard and saves it in Documents mxbmrp3\\shared."
+msgstr ""
+
 #. max 56 characters
 msgid "Copy"
 msgstr ""
@@ -1152,8 +1166,15 @@ msgstr ""
 msgid "Copy profile to"
 msgstr ""
 
+#. max 66 characters
+msgid "Copy their share first, or the path of a .txt file."
+msgstr ""
+
 #. max 60 characters
 msgid "Could not check for updates."
+msgstr ""
+
+msgid "Could not copy or save the share."
 msgstr ""
 
 #, c-format
@@ -1395,6 +1416,10 @@ msgstr ""
 msgid "Deja Vu"
 msgstr ""
 
+msgctxt "tooltip"
+msgid "Deletes this imported preset and goes back to your own."
+msgstr ""
+
 #. max 10 characters
 msgid "Delta"
 msgstr ""
@@ -1539,6 +1564,9 @@ msgid "Duration"
 msgstr ""
 
 msgid "ECU"
+msgstr ""
+
+msgid "Each becomes a preset on its tab, beside your own."
 msgstr ""
 
 msgctxt "tooltip"
@@ -1942,6 +1970,10 @@ msgstr ""
 msgid "Fonts"
 msgstr ""
 
+msgctxt "tooltip"
+msgid "Forget the pasted share."
+msgstr ""
+
 msgid "Format"
 msgstr ""
 
@@ -1979,6 +2011,17 @@ msgstr ""
 
 #, c-format
 msgid "From %s"
+msgstr ""
+
+#, c-format
+msgid "From %s: %s"
+msgstr ""
+
+#, c-format
+msgid "From %s: tick what to take."
+msgstr ""
+
+msgid "From a newer version"
 msgstr ""
 
 msgid "Front"
@@ -2472,6 +2515,9 @@ msgstr ""
 
 #. max 25 characters
 msgid "Impact vignette"
+msgstr ""
+
+msgid "Import"
 msgstr ""
 
 msgid "In Progress"
@@ -3234,7 +3280,23 @@ msgstr ""
 msgid "Muted"
 msgstr ""
 
+msgid "My director"
+msgstr ""
+
+msgid "My helmet"
+msgstr ""
+
+msgctxt "tooltip"
+msgid "My is your own. Imported and shipped presets are listed by name."
+msgstr ""
+
 msgid "My layout"
+msgstr ""
+
+msgid "My rumble"
+msgstr ""
+
+msgid "My spotter"
 msgstr ""
 
 msgid "N/C"
@@ -3249,6 +3311,7 @@ msgstr ""
 msgid "NOW PLAYING"
 msgstr ""
 
+#. max 60 characters
 msgid "Name"
 msgstr ""
 
@@ -3330,6 +3393,9 @@ msgstr ""
 msgid "Not installed correctly"
 msgstr ""
 
+msgid "Not installed, shown as default"
+msgstr ""
+
 msgid "Not live"
 msgstr ""
 
@@ -3341,6 +3407,12 @@ msgstr ""
 
 #. max 66 characters
 msgid "Note: YouTube chat is unofficial."
+msgstr ""
+
+msgid "Nothing imported"
+msgstr ""
+
+msgid "Nothing to import"
 msgstr ""
 
 #. max 26 characters
@@ -3446,6 +3518,12 @@ msgstr ""
 msgid "On the bike"
 msgstr ""
 
+msgid "On the clipboard, and in mxbmrp3\\shared"
+msgstr ""
+
+msgid "On the clipboard. Paste it anywhere."
+msgstr ""
+
 msgctxt "tooltip"
 msgid "On the leader's final lap, lock onto the front so the win is never missed."
 msgstr ""
@@ -3484,6 +3562,9 @@ msgid "Online"
 msgstr ""
 
 msgid "Only %1 of riders get there."
+msgstr ""
+
+msgid "Only a .txt or .ini file on this PC."
 msgstr ""
 
 #. max 9 characters
@@ -3656,11 +3737,23 @@ msgctxt "tooltip"
 msgid "Panel width in characters. Messages wrap to fit it."
 msgstr ""
 
+msgctxt "tooltip"
+msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
+msgstr ""
+
+msgctxt "tooltip"
+msgid "Parts to take from the share. Each becomes a preset on its tab; yours stays as My."
+msgstr ""
+
 msgid "Pass on the last lap"
 msgstr ""
 
 #, c-format
 msgid "Pass on the last lap in %s races"
+msgstr ""
+
+#. max 56 characters
+msgid "Paste"
 msgstr ""
 
 msgid "Peace Out"
@@ -3872,6 +3965,15 @@ msgid "Preferences"
 msgstr ""
 
 msgid "Prerelease"
+msgstr ""
+
+msgid "Preset"
+msgstr ""
+
+msgid "Preset removed"
+msgstr ""
+
+msgid "Presets"
 msgstr ""
 
 msgid "Press"
@@ -4154,6 +4256,10 @@ msgstr ""
 
 #. max 60 characters
 msgid "Readouts"
+msgstr ""
+
+msgctxt "tooltip"
+msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
 msgstr ""
 
 msgctxt "tooltip"
@@ -4638,6 +4744,14 @@ msgctxt "deck"
 msgid "Semi-Finals"
 msgstr ""
 
+msgctxt "tooltip"
+msgid "Send your layout and tunes to other players, and take theirs in as presets."
+msgstr ""
+
+#. max 60 characters
+msgid "Send yours"
+msgstr ""
+
 msgid "Sent It"
 msgstr ""
 
@@ -4738,6 +4852,10 @@ msgstr ""
 msgid "Settings not saved"
 msgstr ""
 
+#. max 66 characters
+msgid "Settings only: no hotkeys, accounts, units or art."
+msgstr ""
+
 msgid "Settings reloaded"
 msgstr ""
 
@@ -4757,7 +4875,23 @@ msgstr ""
 msgid "Shape"
 msgstr ""
 
+#. max 12 characters
+msgid "Share"
+msgstr ""
+
 msgid "Share cards of your year, top left in Settings"
+msgstr ""
+
+msgid "Share copied"
+msgstr ""
+
+msgid "Share failed"
+msgstr ""
+
+msgid "Share imported"
+msgstr ""
+
+msgid "Share saved"
 msgstr ""
 
 msgid "Share your %1"
@@ -5619,6 +5753,10 @@ msgstr ""
 msgid "Take a %sG hit"
 msgstr ""
 
+#. max 60 characters
+msgid "Take someone's"
+msgstr ""
+
 #. max 25 characters
 msgid "Target"
 msgstr ""
@@ -5655,6 +5793,12 @@ msgstr ""
 
 #. max 38 characters
 msgid "Thanks"
+msgstr ""
+
+msgid "That file could not be read."
+msgstr ""
+
+msgid "That is too big to be a share."
 msgstr ""
 
 msgid "The Charger"
@@ -5731,6 +5875,12 @@ msgstr ""
 msgid "The best you have ever done, as the stats file keeps it. In a full year, only the records you beat that year."
 msgstr ""
 
+msgid "The clipboard holds no share."
+msgstr ""
+
+msgid "The clipboard is empty."
+msgstr ""
+
 msgctxt "tooltip"
 msgid "The field's race news: others' laps, penalties, pit stops, retirements."
 msgstr ""
@@ -5771,6 +5921,10 @@ msgid "The leader, then the riders around you: gaps to you."
 msgstr ""
 
 msgid "The list ranks tracks by time ridden, not by laps."
+msgstr ""
+
+msgctxt "tooltip"
+msgid "The name your share goes out under. Empty uses your rider name."
 msgstr ""
 
 msgid "The page template is missing. Reinstall the plugin."
@@ -6516,6 +6670,9 @@ msgctxt "tooltip"
 msgid "What this plugin is, where it came from, and who is behind it."
 msgstr ""
 
+msgid "What this version knows comes in."
+msgstr ""
+
 #. max 13 characters
 msgid "Wheelie"
 msgstr ""
@@ -6854,6 +7011,12 @@ msgstr ""
 msgid "full plugin built on the game's plugin API."
 msgstr ""
 
+msgid "gamepad"
+msgstr ""
+
+msgid "gauges"
+msgstr ""
+
 msgid "in Settings > Hotkeys"
 msgstr ""
 
@@ -6873,8 +7036,14 @@ msgstr ""
 msgid "personal bests"
 msgstr ""
 
+msgid "pit board"
+msgstr ""
+
 #. max 60 characters
 msgid "small experiment I built before I really knew what I was"
+msgstr ""
+
+msgid "someone"
 msgstr ""
 
 #. max 38 characters
@@ -6883,6 +7052,9 @@ msgstr ""
 
 #. max 60 characters
 msgid "studied, changed and built on, and does not depend on me."
+msgstr ""
+
+msgid "theme"
 msgstr ""
 
 msgid "to turn the pages"

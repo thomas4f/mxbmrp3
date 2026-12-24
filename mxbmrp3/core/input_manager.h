@@ -221,7 +221,7 @@ private:
     // Frame state
     bool m_bInitialized;
     bool m_bCursorEnabled;
-    bool m_bKeyboardFocus;     // hasKeyboardFocus(): one of our windows is in front this frame
+    bool m_bKeyboardFocus;     // hasKeyboardFocus(): one of our windows is in front this frame, and HTML-UI does not have the input
     bool m_bWasCursorEnabled;  // Track cursor enable/disable transitions
     bool m_bShouldShowCursor;   // True if cursor should be visible (based on movement)
     bool m_bWasCursorVisible;   // Track cursor visibility transitions (for window refresh on show)

@@ -46,6 +46,17 @@ struct FakeApi {
     int (*IsShown)(int);
     void (*Unregister)(int);
     void (*SetCallback)(int, EventFn, void*);
+    // Versions 2-4, laid out as published; only GetInputCapture is called.
+    int (*ShowWindow)(int, const char*);
+    int (*GetUiHidden)();
+    int (*SetUiHidden)(int, int);
+    int (*ToggleUiHidden)(int);
+    int (*AddUiListener)(void (*)(int, const char*, void*), void*);
+    void (*RemoveUiListener)(void (*)(int, const char*, void*), void*);
+    int (*OpenWindow)(int, const char*);
+    int (*CloseWindow)(int);
+    int (*GetWindowState)(int, void*);
+    int (*GetInputCapture)();
 };
 
 constexpr int FAKE_HANDLE = 7;
@@ -75,7 +86,21 @@ void fakeSetCallback(int handle, EventFn fn, void* user) {
     g_user = user;
 }
 
-const FakeApi g_api = { 1, &fakeRegister, &fakePublish, &fakePoll, &fakeIsShown, &fakeUnregister, &fakeSetCallback };
+int g_capture = 0;   // what GetInputCapture answers
+int fakeGetInputCapture() { return g_capture; }
+
+// Version 1 for the pages (nothing past SetCallback is read); version 4 for the
+// input question; version 3 for an HTML-UI too old to be asked it.
+const FakeApi g_api = { 1, &fakeRegister, &fakePublish, &fakePoll, &fakeIsShown, &fakeUnregister, &fakeSetCallback,
+                        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+const FakeApi g_api4 = { 4, &fakeRegister, &fakePublish, &fakePoll, &fakeIsShown, &fakeUnregister, &fakeSetCallback,
+                         nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                         &fakeGetInputCapture };
+// A version-3 table with something in the version-4 slot, standing for the
+// memory past a real one's end.
+const FakeApi g_api3 = { 3, &fakeRegister, &fakePublish, &fakePoll, &fakeIsShown, &fakeUnregister, &fakeSetCallback,
+                         nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                         &fakeGetInputCapture };
 
 // Send one event as HTML-UI would; the bridge answers with a Publish.
 json send(const json& event) {
@@ -451,6 +476,22 @@ TEST_CASE("HTML-UI pages describe the menu and apply changes through it") {
         CHECK(findItem(cleared, id)->value("value", std::string()).empty());
     }
 
+    SUBCASE("the share's name is set from its text field, as the menu's filter takes it") {
+        const json page = send({ { "type", "page" }, { "page", "Share" } });
+        const json* field = nullptr;
+        for (const json& it : page["items"]) {
+            if (it.value("type", std::string()) == "text" &&
+                it.value("id", std::string()).find("share.name") != std::string::npos) field = &it;
+        }
+        REQUIRE(field);
+        CHECK(field->value("maxlen", 0) == 24);
+        const std::string id = (*field)["id"];
+        // ';' would start an INI comment; past 24 characters is cut.
+        const json set = send({ { "type", "set" }, { "id", id }, { "value", "  Race;night setup with a long tail  " } });
+        REQUIRE(findItem(set, id));
+        CHECK(findItem(set, id)->value("value", std::string()) == "Racenight setup with a l");
+    }
+
     SUBCASE("the Rumble grid: every cell a slider, a split opening Front and Rear") {
         const json page = send({ { "type", "page" }, { "page", "Rumble" } });
         for (const char* cell : { "Rumble/bumps.light", "Rumble/bumps.heavy", "Rumble/bumps.min", "Rumble/bumps.max",
@@ -557,5 +598,58 @@ TEST_CASE("HTML-UI pages describe the menu and apply changes through it") {
     const int before = g_unregistered;
     host.htmlUiAttach(nullptr);
     CHECK(g_unregistered == before + 1);
+    host.shutdown();
+}
+
+// While HTML-UI's own interface has the input (its chat line, its plugin
+// window), a key the player presses there is not a hotkey of ours: the plugin
+// treats it as it treats another program's key. A version-1 HTML-UI has no
+// such question and changes nothing.
+TEST_CASE("HTML-UI: no hotkey fires while its interface has the input") {
+    constexpr int VK_F10_KEY = 0x79;
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasKeyHooks());
+    REQUIRE(host.hasSetSettingsKey());
+    CreateDirectoryA("Z:\\tmp\\mxbmrp3-tests\\html_ui_keys", nullptr);
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\html_ui_keys\\");
+    host.injectKeys(true);
+    host.setSettingsKey(VK_F10_KEY, 0);
+    host.forceFocus(1);
+    const auto press = [&host]() {
+        host.draw();   // a frame with the key up first: the baseline a returning focus takes
+        host.holdKey(VK_F10_KEY, true);
+        host.draw();
+        host.draw();   // processed on the frame after the press
+        host.holdKey(VK_F10_KEY, false);
+        host.draw();
+    };
+    host.draw();
+    host.draw();
+
+    g_capture = 1;   // the keyboard is HTML-UI's
+    host.htmlUiAttach(&g_api4);
+    press();
+    CHECK_FALSE(host.settingsVisible());
+    g_capture = 2;   // the controller is, too: its window navigated by pad
+    press();
+    CHECK_FALSE(host.settingsVisible());
+
+    g_capture = 0;   // given back: the same press is ours again
+    press();
+    CHECK(host.settingsVisible());
+    host.showSettings(false);
+    host.draw();
+
+    // An HTML-UI of version 3 is never asked: its table ends before the
+    // question, so the slot is past its end. Here the slot holds an answer of 1,
+    // which only a reader that ignores the version would take.
+    g_capture = 1;
+    host.htmlUiAttach(&g_api3);
+    press();
+    CHECK(host.settingsVisible());
+
+    host.htmlUiAttach(nullptr);
+    g_capture = 0;
     host.shutdown();
 }

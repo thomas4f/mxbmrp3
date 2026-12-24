@@ -771,7 +771,6 @@ msgstr "CBR"
 msgid "CHASING"
 msgstr "JAGER"
 
-
 msgid "CHECKERED"
 msgstr "RUTET FLAGG"
 
@@ -2146,7 +2145,6 @@ msgstr "Rutenettfest"
 
 msgid "HAZARD AHEAD"
 msgstr "FARE FORAN"
-
 
 #. max 13 characters
 msgid "HUD display"
@@ -3843,7 +3841,6 @@ msgstr "REAKS %.2f"
 msgid "RET/DSQ/DNS"
 msgstr "RET/DSQ/DNS"
 
-
 msgid "RIDER ONCOMING"
 msgstr "MØTENDE KJØRER"
 
@@ -4077,7 +4074,6 @@ msgstr "Rev"
 #. max 11 characters
 msgid "Rev limiter"
 msgstr "Begrenser"
-
 
 msgid "Ridden is the distance you rode on track, from MXBMRP3's own odometer."
 msgstr "Kjørt er distansen du kjørte på banen, fra MXBMRP3s egen kilometerteller."
@@ -5745,6 +5741,10 @@ msgctxt "tooltip"
 msgid "Track specific riders with custom colors and icons. Highlighted on standings, map, and radar."
 msgstr "Følg bestemte kjørere med egne farger og ikoner. Uthevet i stilling, kart og radar."
 
+msgctxt "tooltip"
+msgid "Send your layout and tunes to other players, and take theirs in as presets."
+msgstr "Send oppsettet og innstillingene dine til andre førere, og ta inn deres som forvalg."
+
 #. max 15 characters
 msgid "Track width"
 msgstr "Banebredde"
@@ -6899,3 +6899,162 @@ msgstr "Uten tittel"
 msgctxt "tooltip"
 msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
 msgstr "Sendingene du har live nå, alle chatter vises. Velg én for å vise bare dens chat til den slutter."
+
+msgctxt "tooltip"
+msgid "Adds the ticked parts as presets and picks them. Your own are kept first."
+msgstr "Legger til de valgte delene som forvalg og velger dem. Dine egne tas vare på først."
+
+msgid "Cancel"
+msgstr "Avbryt"
+
+msgid "Clipboard busy: saved in mxbmrp3\\shared"
+msgstr "Utklippstavlen opptatt: lagret i mxbmrp3\\shared"
+
+msgctxt "tooltip"
+msgid "Copies the share to the clipboard and saves it in Documents mxbmrp3\\shared."
+msgstr "Kopierer delingen til utklippstavlen og lagrer den i Dokumenter mxbmrp3\\shared."
+
+msgid "Could not copy or save the share."
+msgstr "Kunne ikke kopiere eller lagre delingen."
+
+msgctxt "tooltip"
+msgid "Deletes this imported preset and goes back to your own."
+msgstr "Sletter dette importerte forvalget og går tilbake til ditt eget."
+
+msgctxt "tooltip"
+msgid "Forget the pasted share."
+msgstr "Glem den innlimte delingen."
+
+msgid "From %s: %s"
+msgstr "Fra %s: %s"
+
+msgid "From %s: tick what to take."
+msgstr "Fra %s: kryss av det du vil ha."
+
+msgid "From a newer version"
+msgstr "Fra en nyere versjon"
+
+msgid "Import"
+msgstr "Importer"
+
+msgid "My director"
+msgstr "Min regi"
+
+msgid "My helmet"
+msgstr "Min hjelm"
+
+msgctxt "tooltip"
+msgid "My is your own. Imported and shipped presets are listed by name."
+msgstr "Min er ditt eget. Importerte og medfølgende forvalg vises med navn."
+
+msgid "My rumble"
+msgstr "Min vibrasjon"
+
+msgid "My spotter"
+msgstr "Min spotter"
+
+msgid "Not installed, shown as default"
+msgstr "Mangler, vises som standard"
+
+msgid "Nothing imported"
+msgstr "Ingenting importert"
+
+msgid "Nothing to import"
+msgstr "Ingenting å importere"
+
+msgid "On the clipboard, and in mxbmrp3\\shared"
+msgstr "På utklippstavlen og i mxbmrp3\\shared"
+
+msgid "On the clipboard. Paste it anywhere."
+msgstr "På utklippstavlen. Lim inn hvor som helst."
+
+msgid "Only a .txt or .ini file on this PC."
+msgstr "Bare en .txt- eller .ini-fil på denne PC-en."
+
+msgctxt "tooltip"
+msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
+msgstr "Deler som skal være med. Bare innstillinger: ingen hurtigtaster, kontoer, enheter eller grafikk."
+
+msgctxt "tooltip"
+msgid "Parts to take from the share. Each becomes a preset on its tab; yours stays as My."
+msgstr "Deler å ta fra delingen. Hver blir et forvalg på sin fane; ditt eget blir Min."
+
+msgid "Paste"
+msgstr "Lim inn"
+
+msgid "Preset"
+msgstr "Forvalg"
+
+msgid "Preset removed"
+msgstr "Forvalg fjernet"
+
+msgid "Presets"
+msgstr "Forvalg"
+
+msgctxt "tooltip"
+msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
+msgstr "Leser en deling fra utklippstavlen: teksten, eller stien til en .txt-fil på denne PC-en."
+
+msgid "Share"
+msgstr "Del"
+
+msgid "Share copied"
+msgstr "Deling kopiert"
+
+msgid "Share failed"
+msgstr "Deling mislyktes"
+
+msgid "Share imported"
+msgstr "Deling importert"
+
+msgid "Share saved"
+msgstr "Deling lagret"
+
+msgid "That file could not be read."
+msgstr "Filen kunne ikke leses."
+
+msgid "That is too big to be a share."
+msgstr "For stort til å være en deling."
+
+msgid "The clipboard holds no share."
+msgstr "Utklippstavlen har ingen deling."
+
+msgid "The clipboard is empty."
+msgstr "Utklippstavlen er tom."
+
+msgctxt "tooltip"
+msgid "The name your share goes out under. Empty uses your rider name."
+msgstr "Navnet delingen får. Tomt bruker førernavnet ditt."
+
+msgid "What this version knows comes in."
+msgstr "Det denne versjonen kjenner, kommer inn."
+
+msgid "gamepad"
+msgstr "håndkontroll"
+
+msgid "gauges"
+msgstr "målere"
+
+msgid "pit board"
+msgstr "depotavle"
+
+msgid "someone"
+msgstr "noen"
+
+msgid "theme"
+msgstr "tema"
+
+msgid "Send yours"
+msgstr "Send ditt"
+
+msgid "Take someone's"
+msgstr "Ta en annens"
+
+msgid "Settings only: no hotkeys, accounts, units or art."
+msgstr "Bare innstillinger: ingen taster, kontoer, enheter eller grafikk."
+
+msgid "Copy their share first, or the path of a .txt file."
+msgstr "Kopier delingen deres først, eller stien til en .txt-fil."
+
+msgid "Each becomes a preset on its tab, beside your own."
+msgstr "Hver blir et forvalg på sin fane, ved siden av ditt eget."

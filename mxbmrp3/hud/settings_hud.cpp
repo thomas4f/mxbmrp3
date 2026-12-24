@@ -591,6 +591,7 @@ void SettingsHud::update() {
         std::string committed;
         if (hotkeyMgr.consumeTextCommit(committed) && m_textField != TextField::FIND) {   // Find filters as you type
             if (m_textField == TextField::YOUTUBE_CHANNEL) YouTubeChatManager::getInstance().setChannel(committed);
+            else if (m_textField == TextField::SHARE_NAME) m_shareName = committed;   // UI state, not a setting
 #if GAME_HAS_HTTP_SERVER
             else if (m_textField == TextField::WEB_PORT) commitWebPort(committed);
 #endif

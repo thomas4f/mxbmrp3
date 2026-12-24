@@ -132,7 +132,10 @@ def build(md_text, charts_dir, title="MXBMRP3 - Usage Survey"):
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         "<title>{title}</title>\n"
         '<meta name="description" content="What the MXBMRP3 plugin\'s anonymous usage pings add up to.">\n'
-        "<style>\n{css}</style>\n</head>\n<body>\n"
+        "<style>\n{css}</style>\n"
+        # The website's visit count (assets/count.js), as on every docs page.
+        '<script src="../assets/count.js" defer></script>\n'
+        "</head>\n<body>\n"
         '<header class="top"><div class="wrap">\n'
         "<h1>{title}</h1>\n"
         '<p class="alt">Also on GitHub as <a href="{repo}/blob/main/usage_survey/REPORT.md">REPORT.md</a>'

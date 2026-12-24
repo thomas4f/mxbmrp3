@@ -1030,6 +1030,11 @@ public:
     static constexpr const char* GAUGES_SUBDIR = "gauges";
     static constexpr const char* LANGUAGES_SUBDIR = "languages";
     static constexpr const char* PRESETS_SUBDIR = "presets";
+    // The tune presets (settings_share.cpp), beside the layouts' presets\.
+    static constexpr const char* RUMBLE_PRESETS_SUBDIR = "rumble-presets";
+    static constexpr const char* SPOTTER_PRESETS_SUBDIR = "spotter-presets";
+    static constexpr const char* DIRECTOR_PRESETS_SUBDIR = "director-presets";
+    static constexpr const char* HELMET_PRESETS_SUBDIR = "helmet-presets";
     static constexpr const char* WEB_SUBDIR = "web";
     // User override directory (under savePath, e.g., Documents\PiBoSo\MX Bikes\mxbmrp3\)
     static constexpr const char* USER_OVERRIDE_DIR = MXB_USER_DIR_NAME;
@@ -1072,6 +1077,10 @@ public:
         { GAUGES_SUBDIR,    PackIni::kGauges,   "*.tga" },
         { LANGUAGES_SUBDIR, PackIni::kLanguage, "*.po" },
         { PRESETS_SUBDIR,   PackIni::kPreset,   nullptr },   // the ini is the whole pack
+        { RUMBLE_PRESETS_SUBDIR,   PackIni::kRumblePreset,   nullptr },
+        { SPOTTER_PRESETS_SUBDIR,  PackIni::kSpotterPreset,  nullptr },
+        { DIRECTOR_PRESETS_SUBDIR, PackIni::kDirectorPreset, nullptr },
+        { HELMET_PRESETS_SUBDIR,   PackIni::kHelmetPreset,   nullptr },
     };
 
 private:

@@ -213,7 +213,16 @@ int countTooltipRows(const std::vector<std::string>& regions, const char* toolti
 // The arrows went (a choice is a dropdown, a number a slider): STEPPED_UP/DOWN,
 // CYCLE_DOWN, PROFILE_CYCLE_UP/DOWN and WEB_SERVER_PORT_DOWN/UP left, the port
 // became one WEB_SERVER_PORT_EDIT and CYCLE_UP became TOGGLE: 40 -> 34.
-constexpr int kClickRegionTypeCount = 34;
+// The Share tab (name, Copy, Paste, Import, Cancel) and a part's
+// Preset Remove were appended: 34 -> 40.
+constexpr int kClickRegionTypeCount = 40;
+
+// settings Share tab (below): its regions from the Name field on, and the tab's
+// string count (64 with 1.38.2's "New" tag on the tab).
+const char* const kShareGolden =
+    "34:share.name;14:share.name;14:share.part;0:share.part;14:share.part;0:share.part;14:share.part;"
+    "0:share.part;14:share.part;0:share.part;14:share.part;0:share.part;35:share.copy;36:share.paste;"
+    "8:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=64";
 
 }  // namespace
 
@@ -502,20 +511,24 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     // 82 -> 80 (the list's value and "Live overlay").
     // 1.38.1's Session rows are marked new, so the Session row in the list
     // carries a "New" tag: strings 80 -> 81.
+    // 1.39's Share sat between Session profiles and Reset for a while, then got
+    // a tab of its own ("7:share" after Riders): General is back to its rows, and
+    // the Global list's extra row costs the Session list one (it now ends at
+    // Session): strings 81; 1.38.2's "New" tag on Share makes it 82.
     static const char* kGolden =
-        "7:general;7:appearance;7:hotkeys;7:riders;0:-;7:rumble;0:-;7:helmet;0:-;7:director;0:common.visible;"
-        "7:stream_chat;0:-;7:spotter;0:-;7:achievements;0:-;7:updates;28:-;0:-;7:widgets;0:-;7:decks;0:common"
-        ".visible;7:dash;0:common.visible;7:map;0:common.visible;7:notices;0:common.visible;7:standings;0:com"
-        "mon.visible;7:friends;0:common.visible;7:timing;0:common.visible;7:lap_log;0:common.visible;7:gap_ba"
-        "r;0:common.visible;7:records;0:common.visible;7:pitboard;0:common.visible;7:radar;0:common.visible;7"
-        ":ideal_lap;0:common.visible;7:session;0:common.visible;7:performance;32:-;32:-;32:-;14:general.auto_"
-        "save;0:general.auto_save;14:general.grid_snap;0:general.grid_snap;14:general.screen_clamp;0:general."
-        "screen_clamp;14:general.live_updates;0:general.live_updates;14:general.reference;28:general.referenc"
-        "e;14:general.freeze;27:general.freeze;14:general.pb_scope;28:general.pb_scope;14:general.direct_gl;0"
-        ":general.direct_gl;14:general.controller;28:general.controller;14:general.now_playing;14:general.ste"
-        "am_friends;14:general.web_server;0:general.web_server;6:general.web_port;14:general.web_port;14:gene"
-        "ral.auto_switch;0:general.auto_switch;14:general.copy_profile;28:general.copy_profile;3:general.rese"
-        "t_profile;4:general.reset_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=34;strings=81";
+        "7:general;7:appearance;7:hotkeys;7:riders;7:share;0:-;7:rumble;0:-;7:helmet;0:-;7:director;0:common."
+        "visible;7:stream_chat;0:-;7:spotter;0:-;7:achievements;0:-;7:updates;28:-;0:-;7:widgets;0:-;7:decks;"
+        "0:common.visible;7:dash;0:common.visible;7:map;0:common.visible;7:notices;0:common.visible;7:standin"
+        "gs;0:common.visible;7:friends;0:common.visible;7:timing;0:common.visible;7:lap_log;0:common.visible;"
+        "7:gap_bar;0:common.visible;7:records;0:common.visible;7:pitboard;0:common.visible;7:radar;0:common.v"
+        "isible;7:ideal_lap;0:common.visible;7:session;32:-;32:-;32:-;14:general.auto_save;0:general.auto_sav"
+        "e;14:general.grid_snap;0:general.grid_snap;14:general.screen_clamp;0:general.screen_clamp;14:general"
+        ".live_updates;0:general.live_updates;14:general.reference;28:general.reference;14:general.freeze;27:"
+        "general.freeze;14:general.pb_scope;28:general.pb_scope;14:general.direct_gl;0:general.direct_gl;14:g"
+        "eneral.controller;28:general.controller;14:general.now_playing;14:general.steam_friends;14:general.w"
+        "eb_server;0:general.web_server;6:general.web_port;14:general.web_port;14:general.auto_switch;0:gener"
+        "al.auto_switch;14:general.copy_profile;28:general.copy_profile;3:general.reset_profile;4:general.res"
+        "et_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=82";
 
     MESSAGE("General tab signature: " << sig);
     CHECK(sig == kGolden);
@@ -525,6 +538,29 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     // belt-and-braces — shutdown() is idempotent. Kept because it tears down
     // while the test's own scope is still intact rather than during
     // destruction, which keeps a teardown failure attributable to this case.
+    host.shutdown();
+}
+
+// The Share tab, pinned whole: two sections, one per direction (Send yours:
+// Name, the five part boxes, Copy; Take someone's: Paste), each ending in its one
+// muted line. The General golden above cannot see this tab, so a dropped hint
+// line or a button moved back beside the other passed every test before this.
+TEST_CASE("settings Share tab: two sections, a hint line each") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.setLocalTime(2026, 12, 5, 12);
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_share\\");
+    host.setPlatformCap(PluginHost::PlatformCap::OpenGl, 1);
+    if (host.hasWhatsNew()) host.whatsNewReset();
+    host.showSettings(true);
+    host.setActiveTab("Share");
+    host.draw();
+    const std::string sig = host.regionSignature();
+    const size_t tail = sig.find("34:share.name");
+    REQUIRE_MESSAGE(tail != std::string::npos, sig);
+    // From the Name field on: the sidebar before it is the General golden's.
+    MESSAGE("Share tab signature: " << sig.substr(tail));
+    CHECK(sig.substr(tail) == kShareGolden);
     host.shutdown();
 }
 
@@ -617,20 +653,20 @@ TEST_CASE("settings sidebar: the Session tabs are one scrolling list") {
     CHECK_FALSE(has(end, "7:widgets"));
     CHECK(has(end, "7:general"));         // the Global card does not scroll
 
-    // Back at the top, opening a tab low in the list brings its row into view.
+    // Back at the top, opening the list's last tab brings its row into view.
     host.stepScroll(kSidebar, -100);
     host.draw();
-    REQUIRE_FALSE(has(host.regionSignature(), "7:telemetry"));
-    host.setActiveTab("Telemetry");
+    REQUIRE_FALSE(has(host.regionSignature(), "7:session_charts"));
+    host.setActiveTab("Charts");
     host.draw();
     host.draw();
-    CHECK(has(host.regionSignature(), "7:telemetry"));
+    CHECK(has(host.regionSignature(), "7:session_charts"));
     // ...and the list then stays where it is put: scrolled away, it is not
     // pulled back while the tab stays open.
     host.stepScroll(kSidebar, -100);
     host.draw();
     host.draw();
-    CHECK_FALSE(has(host.regionSignature(), "7:telemetry"));
+    CHECK_FALSE(has(host.regionSignature(), "7:session_charts"));
     host.shutdown();
 }
 

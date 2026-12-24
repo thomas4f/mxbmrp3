@@ -2,100 +2,106 @@
  "repo": "thomas4f/mxbmrp3",
  "releases": [
   {
+   "tag": "v1.38.1",
+   "published": "2026-12-23",
+   "prerelease": true,
+   "downloads": 5
+  },
+  {
    "tag": "v1.38.0",
    "published": "2026-12-22",
    "prerelease": false,
-   "downloads": 412
+   "downloads": 732
   },
   {
    "tag": "v1.37.2",
    "published": "2026-12-15",
    "prerelease": true,
-   "downloads": 45
+   "downloads": 46
   },
   {
    "tag": "v1.37.1",
    "published": "2026-12-14",
    "prerelease": true,
-   "downloads": 68
+   "downloads": 69
   },
   {
    "tag": "v1.37.0",
    "published": "2026-12-11",
    "prerelease": false,
-   "downloads": 3590
+   "downloads": 3591
   },
   {
    "tag": "v1.36.2",
    "published": "2026-12-06",
    "prerelease": true,
-   "downloads": 221
+   "downloads": 222
   },
   {
    "tag": "v1.36.1",
    "published": "2026-12-03",
    "prerelease": false,
-   "downloads": 2381
+   "downloads": 2382
   },
   {
    "tag": "v1.36.0",
    "published": "2026-11-27",
    "prerelease": false,
-   "downloads": 2203
+   "downloads": 2204
   },
   {
    "tag": "v1.35.1",
    "published": "2026-11-10",
    "prerelease": true,
-   "downloads": 233
+   "downloads": 234
   },
   {
    "tag": "v1.35.0",
    "published": "2026-11-08",
    "prerelease": false,
-   "downloads": 5897
+   "downloads": 5898
   },
   {
    "tag": "v1.34.3",
    "published": "2026-11-03",
    "prerelease": true,
-   "downloads": 119
+   "downloads": 120
   },
   {
    "tag": "v1.34.2",
    "published": "2026-10-31",
    "prerelease": true,
-   "downloads": 76
+   "downloads": 77
   },
   {
    "tag": "v1.34.1",
    "published": "2026-10-31",
    "prerelease": false,
-   "downloads": 3328
+   "downloads": 3329
   },
   {
    "tag": "v1.34.0",
    "published": "2026-10-26",
    "prerelease": true,
-   "downloads": 96
+   "downloads": 97
   },
   {
    "tag": "v1.33.0",
    "published": "2026-10-24",
    "prerelease": false,
-   "downloads": 3145
+   "downloads": 3146
   },
   {
    "tag": "v1.32.0",
    "published": "2026-10-10",
    "prerelease": false,
-   "downloads": 4797
+   "downloads": 4798
   },
   {
    "tag": "v1.31.0",
    "published": "2026-10-03",
    "prerelease": false,
-   "downloads": 3261
+   "downloads": 3262
   },
   {
    "tag": "v1.30.3",
@@ -275,7 +281,7 @@
    "tag": "v1.11.0.0",
    "published": "2026-01-05",
    "prerelease": false,
-   "downloads": 1845
+   "downloads": 1846
   },
   {
    "tag": "v1.10.0.0",

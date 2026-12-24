@@ -29,3 +29,7 @@ Usage-survey data is processed by two open-source services: [Aptabase](https://a
 When the usage survey is on, the plugin may also fetch a small config file from this repository that can only ever reduce what's sent, never add to it. Turning the Usage survey toggle off stops this too.
 
 **What the data actually adds up to:** the aggregate results are published as an [interactive page](https://thomas4f.github.io/mxbmrp3/usage_survey/) (also [`usage_survey/REPORT.md`](../usage_survey/REPORT.md) in the repo) - installs, activity over time per game, version adoption, geography, feature/HUD popularity, and crash trends (grouped by which module faulted). It's generated straight from the anonymous pings described above, so you can see exactly what they amount to.
+
+## The website
+
+The project's website and its browser demo count visits with [GoatCounter](https://www.goatcounter.com), in a GoatCounter site of their own, so they never mix with the plugin's headcount. Each page view sends the page's address and title, the site you came from, and your screen size. Like any web request it also carries your IP address and browser name: GoatCounter uses them only to count a visit once within eight hours and to note your browser, system, language and country as totals, and never stores the IP address or the full browser name ([GoatCounter's privacy notes](https://www.goatcounter.com/help/privacy)). No cookies, and nothing is kept in your browser. The whole script is [`assets/count.js`](../assets/count.js). Nothing you do inside the browser demo is sent anywhere.

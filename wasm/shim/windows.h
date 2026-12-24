@@ -344,6 +344,12 @@ static inline LPVOID GlobalLock(HGLOBAL) { return nullptr; }
 static inline BOOL GlobalUnlock(HGLOBAL) { return FALSE; }
 static inline HGLOBAL GlobalAlloc(UINT, SIZE_T) { return nullptr; }
 static inline HGLOBAL GlobalFree(HGLOBAL) { return nullptr; }
+static inline SIZE_T GlobalSize(HGLOBAL) { return 0; }
+// Share's paste (core/settings_share.cpp) refuses a mapped network drive; the
+// browser's virtual file system has none.
+#define DRIVE_FIXED 3
+#define DRIVE_REMOTE 4
+static inline UINT GetDriveTypeA(LPCSTR) { return DRIVE_FIXED; }
 static inline void InitializeCriticalSection(CRITICAL_SECTION*) {}
 static inline void DeleteCriticalSection(CRITICAL_SECTION*) {}
 static inline void EnterCriticalSection(CRITICAL_SECTION*) {}

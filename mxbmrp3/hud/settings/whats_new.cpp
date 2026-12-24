@@ -27,7 +27,8 @@ namespace {
 // 1.37.1's spotter Language row, re-marked 1.38 so it tags for them too. The
 // tick boxes, dropdowns and sliders change every row of every tab rather than
 // one, and the rows greyed N/A are not new choices. 1.37's Live updates row is
-// pruned. 1.38.1 adds the Session HUD's Bike and Setup rows.
+// pruned. 1.38.1 adds the Session HUD's Bike and Setup rows, and 1.38.2 the
+// Share tab.
 //
 // Prestige is the table's one Gate::Unlocked row: it is not new in a release,
 // it is new the moment a player trades their ladder for it, and the row it
@@ -40,6 +41,7 @@ const Marker kMarkers[] = {
     { SettingsHud::TAB_SPOTTER,      "spotter.language",         "1.38" },
     { SettingsHud::TAB_SESSION,      "session.bike",             "1.38.1" },
     { SettingsHud::TAB_SESSION,      "session.setup",            "1.38.1" },
+    { SettingsHud::TAB_SHARE,        "share.name",               "1.38.2" },
     { SettingsHud::TAB_WIDGETS,      "widgets.prestige",         nullptr, Gate::Unlocked },
 };
 

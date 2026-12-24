@@ -105,10 +105,16 @@ TEST_CASE("PACK_TYPES: every row names a real shipped pack root") {
         const fs::path root = fs::path(MXB_DATA_DIR) / pt.subdir;
         REQUIRE_MESSAGE(fs::exists(root),
                         "PACK_TYPES names a folder that does not ship");
-        // A row for an empty folder is not wrong, but it has never been what
-        // any of these mean — every type ships at least one example for a user
-        // to copy, which is how the format is documented.
-        CHECK(!packFoldersIn(root).empty());
+        // Every type ships at least one example for a user to copy, which is how
+        // the format is documented -- except the tune presets (rumble-presets
+        // and its siblings, settings_share.cpp), which are made by Settings >
+        // Settings > Share rather than by hand: an example there would be a tune
+        // nobody tuned, listed in every player's dropdown. Their root ships a
+        // README.md in place of an example, which is the format's documentation.
+        if (packFoldersIn(root).empty()) {
+            CHECK_MESSAGE(fs::exists(root / "README.md"),
+                          "an empty pack root needs a README.md saying how its packs are made");
+        }
     }
 }
 

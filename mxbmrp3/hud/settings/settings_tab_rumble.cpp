@@ -273,6 +273,9 @@ BaseHud* SettingsHud::renderTabRumble(SettingsLayoutContext& ctx) {
 
     ctx.addTabTooltip("rumble");
 
+    // Presets: My rumble, shipped and imported ones (settings_tab_share.cpp).
+    addPartPresetRow(ctx, static_cast<int>(SettingsManager::SharePart::RUMBLE), 0, TR("Presets"));
+
     // === APPEARANCE SECTION ===
     ctx.addSectionHeading(TR("Appearance"));
     ctx.addStandardHudControls(hud);

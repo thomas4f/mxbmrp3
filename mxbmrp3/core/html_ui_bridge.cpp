@@ -220,6 +220,12 @@ void tick() {
 
 bool connected() { return g_api.load() != nullptr; }
 
+bool hasInput() {
+    const Api* api = g_api.load();
+    if (!api || api->version < API_VERSION_INPUT_CAPTURE || !api->GetInputCapture) return false;
+    return api->GetInputCapture() != 0;
+}
+
 #if defined(MXBMRP3_TEST_BUILD)
 void attachForTest(const Api* api) {
     detach();
@@ -233,6 +239,7 @@ void attach() {}
 void detach() {}
 void tick() {}
 bool connected() { return false; }
+bool hasInput() { return false; }
 #endif
 
 }  // namespace HtmlUiBridge

@@ -767,7 +767,6 @@ msgstr "CBR"
 msgid "CHASING"
 msgstr "JAGD AUF"
 
-
 msgid "CHECKERED"
 msgstr "ZIELFLAGGE"
 
@@ -2142,7 +2141,6 @@ msgstr "Am Raster"
 
 msgid "HAZARD AHEAD"
 msgstr "GEFAHR VORAUS"
-
 
 #. max 13 characters
 msgid "HUD display"
@@ -3839,7 +3837,6 @@ msgstr "REAKT %.2f"
 msgid "RET/DSQ/DNS"
 msgstr "DNF/DSQ/DNS"
 
-
 msgid "RIDER ONCOMING"
 msgstr "FAHRER KOMMT ENTGEGEN"
 
@@ -4073,7 +4070,6 @@ msgstr "Bgr"
 #. max 11 characters
 msgid "Rev limiter"
 msgstr "Begrenzer"
-
 
 msgid "Ridden is the distance you rode on track, from MXBMRP3's own odometer."
 msgstr "Gefahren ist die Strecke, die du auf der Piste gefahren bist, vom eigenen Kilometerzähler von MXBMRP3."
@@ -5741,6 +5737,10 @@ msgctxt "tooltip"
 msgid "Track specific riders with custom colors and icons. Highlighted on standings, map, and radar."
 msgstr "Verfolgt bestimmte Fahrer mit eigenen Farben und Symbolen. Hervorgehoben in Wertung, Karte und Radar."
 
+msgctxt "tooltip"
+msgid "Send your layout and tunes to other players, and take theirs in as presets."
+msgstr "Sende dein Layout und deine Abstimmungen an andere Fahrer und übernimm ihre als Vorlagen."
+
 #. max 15 characters
 msgid "Track width"
 msgstr "Streckenbreite"
@@ -6895,3 +6895,162 @@ msgstr "Ohne Titel"
 msgctxt "tooltip"
 msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
 msgstr "Deine laufenden Streams, jeder Chat sichtbar. Wähle einen, um bis zu seinem Ende nur dessen Chat zu zeigen."
+
+msgctxt "tooltip"
+msgid "Adds the ticked parts as presets and picks them. Your own are kept first."
+msgstr "Fügt die angehakten Teile als Vorlagen hinzu und wählt sie. Deine eigenen werden zuerst behalten."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Clipboard busy: saved in mxbmrp3\\shared"
+msgstr "Zwischenablage belegt: in mxbmrp3\\shared"
+
+msgctxt "tooltip"
+msgid "Copies the share to the clipboard and saves it in Documents mxbmrp3\\shared."
+msgstr "Kopiert die Freigabe in die Zwischenablage und speichert sie in Dokumente mxbmrp3\\shared."
+
+msgid "Could not copy or save the share."
+msgstr "Konnte nicht kopieren oder speichern."
+
+msgctxt "tooltip"
+msgid "Deletes this imported preset and goes back to your own."
+msgstr "Löscht diese importierte Vorlage und kehrt zu deiner eigenen zurück."
+
+msgctxt "tooltip"
+msgid "Forget the pasted share."
+msgstr "Die eingefügte Freigabe verwerfen."
+
+msgid "From %s: %s"
+msgstr "Von %s: %s"
+
+msgid "From %s: tick what to take."
+msgstr "Von %s: hake an, was du willst."
+
+msgid "From a newer version"
+msgstr "Aus einer neueren Version"
+
+msgid "Import"
+msgstr "Importieren"
+
+msgid "My director"
+msgstr "Meine Regie"
+
+msgid "My helmet"
+msgstr "Mein Helm"
+
+msgctxt "tooltip"
+msgid "My is your own. Imported and shipped presets are listed by name."
+msgstr "Mein ist dein eigenes. Importierte und mitgelieferte Vorlagen stehen mit Namen da."
+
+msgid "My rumble"
+msgstr "Meine Vibration"
+
+msgid "My spotter"
+msgstr "Mein Spotter"
+
+msgid "Not installed, shown as default"
+msgstr "Fehlt, Standard wird gezeigt"
+
+msgid "Nothing imported"
+msgstr "Nichts importiert"
+
+msgid "Nothing to import"
+msgstr "Nichts zu importieren"
+
+msgid "On the clipboard, and in mxbmrp3\\shared"
+msgstr "In der Zwischenablage und mxbmrp3\\shared"
+
+msgid "On the clipboard. Paste it anywhere."
+msgstr "In der Zwischenablage. Überall einfügen."
+
+msgid "Only a .txt or .ini file on this PC."
+msgstr "Nur eine .txt- oder .ini-Datei auf diesem PC."
+
+msgctxt "tooltip"
+msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
+msgstr "Teile für die Freigabe. Nur Einstellungen: keine Hotkeys, Konten, Einheiten oder Grafiken."
+
+msgctxt "tooltip"
+msgid "Parts to take from the share. Each becomes a preset on its tab; yours stays as My."
+msgstr "Teile aus der Freigabe. Jeder wird eine Vorlage auf seinem Tab; deins bleibt als Mein."
+
+msgid "Paste"
+msgstr "Einfügen"
+
+msgid "Preset"
+msgstr "Vorlage"
+
+msgid "Preset removed"
+msgstr "Vorlage entfernt"
+
+msgid "Presets"
+msgstr "Vorlagen"
+
+msgctxt "tooltip"
+msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
+msgstr "Liest eine Freigabe aus der Zwischenablage: ihren Text oder den Pfad einer .txt auf diesem PC."
+
+msgid "Share"
+msgstr "Teilen"
+
+msgid "Share copied"
+msgstr "Freigabe kopiert"
+
+msgid "Share failed"
+msgstr "Freigabe fehlgeschlagen"
+
+msgid "Share imported"
+msgstr "Freigabe importiert"
+
+msgid "Share saved"
+msgstr "Freigabe gespeichert"
+
+msgid "That file could not be read."
+msgstr "Die Datei ließ sich nicht lesen."
+
+msgid "That is too big to be a share."
+msgstr "Zu groß für eine Freigabe."
+
+msgid "The clipboard holds no share."
+msgstr "Keine Freigabe in der Zwischenablage."
+
+msgid "The clipboard is empty."
+msgstr "Die Zwischenablage ist leer."
+
+msgctxt "tooltip"
+msgid "The name your share goes out under. Empty uses your rider name."
+msgstr "Der Name deiner Freigabe. Leer nimmt deinen Fahrernamen."
+
+msgid "What this version knows comes in."
+msgstr "Was diese Version kennt, kommt an."
+
+msgid "gamepad"
+msgstr "Gamepad"
+
+msgid "gauges"
+msgstr "Anzeigen"
+
+msgid "pit board"
+msgstr "Boxentafel"
+
+msgid "someone"
+msgstr "jemand"
+
+msgid "theme"
+msgstr "Theme"
+
+msgid "Send yours"
+msgstr "Deine senden"
+
+msgid "Take someone's"
+msgstr "Fremde übernehmen"
+
+msgid "Settings only: no hotkeys, accounts, units or art."
+msgstr "Nur Einstellungen: keine Hotkeys, Konten, Einheiten, Grafik."
+
+msgid "Copy their share first, or the path of a .txt file."
+msgstr "Kopiere zuerst die Freigabe oder den Pfad einer .txt."
+
+msgid "Each becomes a preset on its tab, beside your own."
+msgstr "Jedes wird eine Vorlage auf seinem Tab, neben deiner."

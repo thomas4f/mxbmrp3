@@ -112,6 +112,7 @@ set(MXB_UNIT_SOURCES
     test_data_pack.cpp
     test_web_path.cpp
     test_install_prefs.cpp
+    test_share_text.cpp
     test_records_window.cpp
     test_radar_fade.cpp
     test_motion.cpp

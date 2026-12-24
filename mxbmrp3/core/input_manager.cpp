@@ -19,6 +19,7 @@ static_assert(static_cast<float>(UiViewport::kAspectW) / UiViewport::kAspectH
 #include "../core/hud_manager.h"
 #include "../core/ui_config.h"
 #include "../core/companion_window.h"
+#include "../core/html_ui_bridge.h"
 #include "../hud/breakout_hud.h"
 #include "../hud/toggle_strip_widget.h"
 #include <windows.h>
@@ -127,6 +128,10 @@ void InputManager::updateFrame() {
         m_bKeyboardFocus = m_testFocus == 1;
     }
 #endif
+    // HTML-UI's own interface has the input (its chat, its plugin window, a key
+    // being bound there): those presses are for it, as another program's would
+    // be, so no hotkey of ours fires on them. Pinned by html_ui_test.cpp.
+    if (m_bKeyboardFocus && HtmlUiBridge::hasInput()) m_bKeyboardFocus = false;
 
     // Step 3: Refresh window information when cursor is first enabled
     if (m_bCursorEnabled && !m_bWasCursorEnabled) {

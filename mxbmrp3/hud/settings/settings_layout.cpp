@@ -761,6 +761,15 @@ void SettingsLayoutContext::addCycleControl(
     unsigned long valueColor
 ) {
     (void)targetHud;   // the descriptor's dirtyHud is what a pick marks
+    addChoiceRow(label, value, control, enabled, isOff, tooltipId, valueColor, 0.0f);
+    endRow();
+}
+
+// A choice row's label, value and dropdown, the dropdown `trim` narrower than the
+// row's field (room for what its caller draws after it), not ended.
+void SettingsLayoutContext::addChoiceRow(const char* label, const char* value,
+                                         const SettingsHud::CycleControl& control, bool enabled, bool isOff,
+                                         const char* tooltipId, unsigned long valueColor, float trim) {
     // Register the descriptor for this rebuild (m_cycleControls is cleared in
     // lockstep with m_clickRegions, so the index stays valid exactly as long as
     // the dropdown's region does). Registered even when disabled, keeping index
@@ -768,9 +777,35 @@ void SettingsLayoutContext::addCycleControl(
     const int cycleIndex = static_cast<int>(parent->m_cycleControls.size());
     parent->m_cycleControls.push_back(control);
     addValueRow(label, value, enabled, isOff, tooltipId, valueColor);
-    addChoiceField(control, cycleIndex, controlX + charWidth() * 2.0f, currentY, fieldWidth(valueChars()),
+    addChoiceField(control, cycleIndex, controlX + charWidth() * 2.0f, currentY, fieldWidth(valueChars()) - trim,
                    enabled, tooltipId);
     outlineChoice(control, cycleIndex, tooltipId);
+}
+
+void SettingsLayoutContext::addCycleControlWithRemove(
+    const char* label,
+    const char* value,
+    const SettingsHud::CycleControl& control,
+    const char* tooltipId,
+    SettingsHud::ClickRegion::Type removeType,
+    uint32_t flagBit,
+    const char* removeLabel,
+    const char* removeTooltipId
+) {
+    const float markW = charWidth() * 2.0f;   // one cell for the mark, half a cell either side
+    addChoiceRow(label, value, control, true, false, tooltipId, 0, markW);
+
+    // The mark: centred in the cell the field gave up, Negative like the Riders "x"
+    // (and, like it, the same on hover: the row's highlight shows the hover).
+    const float markX = controlX + charWidth() * 2.0f + fieldWidth(valueChars()) - markW;
+    const size_t regionIndex = parent->m_clickRegions.size();
+    parent->m_outline.button(removeLabel, removeTooltipId, true, static_cast<int>(regionIndex), true);
+    SettingsHud::ClickRegion region(markX, currentY, markW, lineHeightNormal, removeType, nullptr);
+    region.flagBit = flagBit;
+    if (removeTooltipId) region.tooltipId = removeTooltipId;
+    parent->m_clickRegions.push_back(region);
+    parent->addString("x", markX + markW * 0.5f, currentY, Justify::CENTER, Fonts::getNormal(),
+                      ColorConfig::getInstance().getNegative(), fontSize);
     endRow();
 }
 

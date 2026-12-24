@@ -14,6 +14,11 @@
 //   - ?dev: the tester's bar (Layout, Race list, slider, Settings button,
 //     Reset, frame rate) shows, and its Settings button opens and closes the
 //     menu and gives focus back (or Space would press it again);
+//   - a phone: a finger held still becomes a right press, so sliding then
+//     drags a HUD (the Map moves); a tap still clicks, a quick slide is a
+//     left drag; the loading cover keeps one size as its log fills;
+//   - the visit count (count.js) loads and sends nothing off the public
+//     site; on the public site it sends one GoatCounter hit, the path only;
 //   - WebGL2 draws the page (wasm/render_webgl.cpp), and the picture matches
 //     the software renderer's from the same plugin frame.
 // Exits 3 (SKIPPED, as CTest counts it) where Playwright is not installed.
@@ -24,6 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { URL } from 'node:url';
+import vm from 'node:vm';
 
 const site = path.resolve(process.argv[2] || 'build/wasm/site');
 let chromium;
@@ -50,6 +56,21 @@ const sizes = JSON.parse(fs.readFileSync(path.join(site, 'sizes.json'), 'utf8'))
 for (const n of ['mxbmrp3-data.js', 'mxbmrp3-tapes.js', 'tapegen.js', 'mxbmrp3.wasm', 'mxbmrp3.js'])
   check(sizes[n] === fs.statSync(path.join(site, n)).size, `sizes.json has the wrong size for ${n}`);
 check(/^\d+\.\d+\.\d+\.\d+$/.test(sizes.version || ''), `sizes.json has no plugin version (${sizes.version})`);
+// The visit count, run as it would be on the public site: one request to the
+// site's own GoatCounter code, carrying the path and nothing to identify.
+{
+  const sent = [];
+  vm.runInNewContext(fs.readFileSync(path.join(site, 'count.js'), 'utf8'), {
+    location: { hostname: 'thomas4f.github.io', pathname: '/mxbmrp3/play/' },
+    document: { title: 'MXBMRP3', referrer: '' }, screen: { width: 1920, height: 1080 },
+    window: { devicePixelRatio: 1 }, navigator: {},
+    Image: function () { return new Proxy({}, { set: (o, k, v) => { if (k === 'src') sent.push(v); return true; } }); },
+  });
+  const hit = sent.length === 1 ? new URL(sent[0]) : null;
+  check(hit && hit.host === 'mxbmrp3-web.goatcounter.com' && hit.searchParams.get('p') === '/mxbmrp3/play/'
+    && !hit.searchParams.has('r') && !hit.searchParams.has('b'),
+    `count.js on the public site did not send one plain hit (${sent.join(' | ')})`);
+}
 const browser = await chromium.launch();
 const drawn = (p) => p.waitForFunction(() => window.Module && Module._wasm_frames && Module._wasm_frames() > 0
   && document.getElementById("preset").options.length > 1, null, { timeout: 90000 });
@@ -59,12 +80,29 @@ try {
     const ctx = await browser.newContext();
     const p = await ctx.newPage();
     const errors = [];
+    const asked = [];
+    p.on('request', (r) => asked.push(r.url()));
     p.on('pageerror', (e) => errors.push(String(e)));
     // This server sends no lengths (chunked), so a bar fills only against
     // sizes.json: note any bar that fell back to the moving band.
     await p.addInitScript(() => {
       new window.MutationObserver((ms) => { if (ms.some((m) => m.target.className === 'busy')) window.coverBanded = true; })
         .observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      // The cover keeps one size while its log fills: each new log line notes
+      // the panel's height.
+      window.coverHeights = [];
+      document.addEventListener('DOMContentLoaded', () => {
+        const log = document.getElementById('bootlog');
+        new window.MutationObserver(() => {
+          window.coverHeights.push(Math.round(document.querySelector('#loading .panel').getBoundingClientRect().height));
+          // The log is a few lines tall and scrolls: the newest line in view.
+          const line = parseFloat(window.getComputedStyle(log).lineHeight);
+          const flow = window.getComputedStyle(log).overflowY;
+          window.logFit = { lines: log.clientHeight / line,
+            scrolls: log.scrollHeight > log.clientHeight && (flow === 'auto' || flow === 'scroll'),
+            atEnd: log.scrollTop + log.clientHeight >= log.scrollHeight - 2 };
+        }).observe(log, { childList: true, characterData: true, subtree: true });
+      });
     });
     await p.goto(base + (dev ? '?dev' : ''));
     await drawn(p);
@@ -88,6 +126,12 @@ try {
     });
     check(lefts.length === 5 && lefts.every((x) => x === lefts[0]), `${who}: the loading bars do not line up: ${lefts}`);
     check(!(await p.evaluate(() => window.coverBanded)), `${who}: a loading bar swung instead of filling (sizes.json)`);
+    const heights = await p.evaluate(() => window.coverHeights);
+    check(heights.length > 3 && heights.every((h) => h === heights[0]),
+      `${who}: the loading cover changed size as its log filled: ${[...new Set(heights)]}`);
+    const fit = await p.evaluate(() => window.logFit);
+    check(fit && fit.lines <= 4.5 && fit.scrolls && fit.atEnd,
+      `${who}: the loading log is not a short box scrolled to its newest line (${JSON.stringify(fit)})`);
     // The cover's title is the Settings title: the plugin's name and version,
     // the string its log opens with.
     const title = await p.evaluate(() => document.querySelector('#loading .title').textContent);
@@ -151,8 +195,9 @@ try {
     check(await p.evaluate(() => document.fonts.check('12px MxbTitle') && document.fonts.check('bold 12px MxbMono')
       && [...document.fonts].filter((f) => f.status === 'loaded').length >= 3),
       `${who}: the loading cover's fonts did not load`);
-    check(await p.evaluate(() => bootLines.some((l) => l.includes('data pack unpacked'))),
-      `${who}: the loading cover's log missed the startup steps`);
+    check(await p.evaluate(() => bootLines.some((l) => l.startsWith('Data pack unpacked'))
+      && bootLines.some((l) => l.startsWith('Plugin loaded:')) && !bootLines.some((l) => l.startsWith('[wasm]'))),
+      `${who}: the loading cover's log missed the startup steps or showed developer lines`);
     for (const id of ['#bar', '#race', '#time', '#settings', '#note'])
       check((await shown(p, id)) === dev, `${who}: ${id} ${dev ? 'hidden' : 'shown'}`);
     check(await p.inputValue('#preset') === '', `${who}: a layout was applied: "${await p.inputValue('#preset')}"`);
@@ -183,6 +228,79 @@ try {
       check(await menu() === 0, '?dev: the Settings button did not close the menu');
     }
     check(errors.length === 0, `${who}: page errors: ${errors.join(' | ')}`);
+    // Off the public site the visit count loads but sends nothing.
+    check(asked.some((u) => u.endsWith('/count.js')) && !asked.some((u) => u.includes('goatcounter')),
+      `${who}: the visit count did not load, or counted off the public site`);
+    await ctx.close();
+  }
+  // A phone has no right button, and the plugin drags a HUD with the right one.
+  // A finger held still becomes a right press, so sliding then moves the HUD;
+  // a quick tap stays a click, a finger that moves at once a left drag.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    const p = await ctx.newPage();
+    await p.goto(base);
+    await drawn(p);
+    await p.waitForTimeout(500);
+    await p.evaluate(() => {
+      const send = Module._wasm_mouse;
+      window.sentButtons = [];
+      Module._wasm_mouse = (x, y, b) => { window.sentButtons.push(b); send(x, y, b); };
+    });
+    const cdp = await ctx.newCDPSession(p);
+    const stage = await p.locator('#stage').boundingBox();
+    const at = (fx, fy) => [stage.x + stage.width * fx, stage.y + stage.height * fy];
+    const touch = (type, xy) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: xy ? [{ x: xy[0], y: xy[1] }] : [] });
+    const gesture = async (from, holdMs, by) => {
+      await p.evaluate(() => { window.sentButtons = []; });
+      await touch('touchStart', from);
+      await p.waitForTimeout(holdMs);
+      for (let i = 1; i <= 10; i++) { await touch('touchMove', [from[0] + by[0] * i / 10, from[1] + by[1] * i / 10]); await p.waitForTimeout(30); }
+      await touch('touchEnd');
+      await p.waitForTimeout(400);
+      return p.evaluate(() => window.sentButtons);
+    };
+    const tap = await gesture(at(0.4, 0.7), 60, [0, 0]);
+    check(tap.includes(1) && !tap.includes(2) && tap[tap.length - 1] === 0, `touch: a tap did not click (${tap})`);
+    const slide = await gesture(at(0.4, 0.7), 0, [60, 0]);
+    check(slide.includes(1) && !slide.includes(2), `touch: a finger moved at once was not a left drag (${slide})`);
+    // The default layout's Map sits top right (its track at about this spot;
+    // a change to the default layout moves it, and this point with it).
+    const mapX = () => p.evaluate(() => Module.ccall('wasm_hud_offset', 'number', ['string', 'number'], ['map_hud', 0]));
+    const before = await mapX();
+    const hold = await gesture(at(0.837, 0.23), 700, [-250, 60]);
+    const after = await mapX();
+    check(hold.includes(2) && !hold.includes(1), `touch: a held finger was not a right press (${hold})`);
+    check(after < before - 0.1, `touch: holding and sliding over the Map did not move it (${before} -> ${after})`);
+    // A second finger mid-drag is ignored: it lands, moves and lifts while the
+    // first holds the HUD, and the cursor keeps following the first throughout.
+    await p.evaluate(() => {
+      const send = Module._wasm_mouse;
+      window.sentMouse = [];
+      Module._wasm_mouse = (x, y, b) => { window.sentMouse.push([x, y, b]); send(x, y, b); };
+    });
+    const [ax, ay] = at(0.5, 0.4), [bx, by] = at(0.2, 0.8);
+    // CDP: touchStart/touchMove list every finger down; touchEnd lists the ones lifting.
+    const fingers = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+    const A = (i) => ({ x: ax - 15 * i, y: ay, id: 0 }), B = (i) => ({ x: bx + 15 * i, y: by - 5 * i, id: 1 });
+    await fingers('touchStart', [A(0)]);
+    await p.waitForTimeout(700);
+    for (let i = 1; i <= 4; i++) { await fingers('touchMove', [A(i)]); await p.waitForTimeout(30); }
+    await fingers('touchStart', [A(4), B(0)]);
+    for (let i = 5; i <= 9; i++) { await fingers('touchMove', [A(i), B(i - 4)]); await p.waitForTimeout(30); }
+    await fingers('touchEnd', [B(5)]);
+    for (let i = 10; i <= 12; i++) { await fingers('touchMove', [A(i)]); await p.waitForTimeout(30); }
+    await p.waitForTimeout(100);
+    const midway = await p.evaluate(() => window.sentMouse.slice());
+    await fingers('touchEnd', [A(12)]);
+    await p.waitForTimeout(400);
+    const pressed = midway.findIndex((m) => m[2] === 2);
+    const held = midway.slice(pressed);
+    const fy = (ay - stage.y) / stage.height;
+    check(pressed >= 0 && held.every((m) => m[2] === 2),
+      `touch: a second finger ended the first finger's drag (${midway.map((m) => m[2])})`);
+    check(held.every((m) => Math.abs(m[1] - fy) < 0.01),
+      `touch: a second finger moved the cursor off the first (${held.map((m) => m[1].toFixed(2))})`);
     await ctx.close();
   }
 } finally {

@@ -367,6 +367,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_web_path.cpp` - `core/http_server_internal.h`: Windows device names (superscript COM/LPT too) never served.
 - `test_pack_ini_path.cpp` - the pack-ini resolution rule (`core/pack_ini_path.h`) with the filesystem replaced by a set of paths.
 - `test_pack_types.cpp` - censuses `AssetManager::PACK_TYPES` (the one table both user-asset copies walk) against the shipped `mxbmrp3_data/`.
+- `test_share_text.cpp` - Share's paste guards (`core/share_text.h`): which pasted paths are read, folder ids, names, fences.
 - `test_spotter_pack_census.cpp` - walks the SHIPPED pack (`mxbmrp3_data/spotters/default/spotter.ini`) against the two published namespaces, in both directions.
 - `test_completion_floor.cpp` - `core/completion_floor.h`, the Sweep rows' per-metal percentages.
 - `test_finish_margin.cpp` - `core/finish_margin.h`, the winner-to-runner-up margin behind Photo Finish.
@@ -510,6 +511,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `reset_test.cpp` | **Reset All scope** (#212/#214): per-profile HUD settings revert to factory default, global sections (Rumble/Hotkeys) untouched |
 | `reset_tab_test.cpp` | **every tab's Reset** returns everything that tab can change to factory |
 | `preset_test.cpp` | **layout presets**: a pick lays the preset over factory, never touches the player's own choices, keeps their layout as My layout and restores it exactly; one dropped into Documents joins on Reload; every shipped preset applies as itself |
+| `share_test.cpp` | **Share**: only each part's allow-list travels, an import keeps My first and lands inside slider ranges, Remove takes only imports, Paste refuses unsafe paths |
 | `settings_control_persist_test.cpp` | **Every settings control is saved**: changed alone, it must change the INI and survive a reload |
 | `reset_profile_test.cpp` | per-profile **operations** on the profile-diff (`[HudName:Profile]`): active-profile / per-HUD reset scope, copy-to-all, and switch-profile persistence |
 | `autoswitch_test.cpp` | **auto-by-session profile switch** follows the session type, and only while armed |

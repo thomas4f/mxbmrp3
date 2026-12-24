@@ -239,6 +239,10 @@ public:
             DROPDOWN_OPTION,           // One entry of the open list (cycleIndex, flagBit = entry)
             FIND_FIELD, FIND_RESULT,   // the title band's Find box and a result row
             SCROLL_BAR, OPEN_BRAPPED,  // a list's scrollbar (steppedIndex = its ScrollView::Id); the title band's Brapped button
+            // The Share tab (settings_tab_share.cpp): the name
+            // field, Copy / Paste, then Import / Cancel for what was pasted.
+            SHARE_NAME_EDIT, SHARE_COPY, SHARE_PASTE, SHARE_IMPORT, SHARE_CANCEL,
+            PRESET_REMOVE,             // A part's Preset row: delete the imported preset it shows (flagBit = SharePart)
 
             // Sentinel, always last. settings_layout_test.cpp's golden encodes
             // region types as raw ORDINALS, and this enum is unnumbered and
@@ -444,9 +448,14 @@ public:
     static BaseHud* renderTabGeneral(SettingsLayoutContext& ctx);
     static BaseHud* renderTabFriends(SettingsLayoutContext& ctx);
     static BaseHud* renderTabAppearance(SettingsLayoutContext& ctx);
-    // Appearance's Presets section (layout presets, core/settings_presets.cpp),
-    // and the sections that read a HUD's private units or this panel's quads.
-    static void addPresetRow(SettingsLayoutContext& ctx, int labelChars);
+    // Any shared part's Preset row (SettingsManager::SharePart as int): My ...,
+    // shipped, then imported presets, and Remove beside an imported one.
+    // `heading` opens it as a section (nullptr: none). Nothing when only My is there.
+    static void addPartPresetRow(SettingsLayoutContext& ctx, int part, int labelChars, const char* heading);
+    // The Share tab and its clicks (settings_tab_share.cpp).
+    static BaseHud* renderTabShare(SettingsLayoutContext& ctx);
+    bool handleClickTabShare(const ClickRegion& region);
+    // Appearance's sections that read a HUD's private units or this panel's quads.
     static void addDisplayChoices(SettingsLayoutContext& ctx, int labelChars);
     static void addFontsSection(SettingsLayoutContext& ctx);
     static void addColorsSection(SettingsLayoutContext& ctx);
@@ -1104,6 +1113,14 @@ private:
     // whole tuning, or another profile overwritten, from one stray click.
     bool m_resetTabConfirmed = false;
     bool m_copyConfirmed = false;
+    // The Share tab: UI state only, never saved. The name to share
+    // under (empty: the rider name), the parts ticked to Copy, and what Paste
+    // read (m_shareInText empty: nothing pasted), with the parts ticked to take.
+    std::string m_shareName;
+    uint32_t m_shareParts = 0x1Fu;   // every SharePart
+    std::string m_shareInName, m_shareInText;
+    uint32_t m_shareInParts = 0, m_shareTake = 0;
+    bool m_shareInNewer = false;
 
     // Easter egg click detection (version string)
     static constexpr int EASTER_EGG_CLICKS = 5;
@@ -1120,7 +1137,7 @@ private:
     uint32_t m_cachedYouTubeLive = 0;   // YouTubeChatManager::getLiveVersion() last drawn
     // Which text field the running TEXT capture belongs to: the commit in
     // update() sends the typed text to that field's channel.
-    enum class TextField : uint8_t { NONE, TWITCH_CHANNEL, YOUTUBE_CHANNEL, FIND, WEB_PORT };
+    enum class TextField : uint8_t { NONE, TWITCH_CHANNEL, YOUTUBE_CHANNEL, FIND, WEB_PORT, SHARE_NAME };
 #if GAME_HAS_HTTP_SERVER
     void commitWebPort(const std::string& text);   // settings_tab_general.cpp
     static void renderWebPortRow(SettingsLayoutContext& ctx, bool serverEnabled, bool available);
@@ -1187,7 +1204,8 @@ public:
         TAB_DASH = 32,         // Dash (one card stepping through pages)
         TAB_FIND = 33,         // Find results (hidden; the title band's Find box opens it)
         TAB_DECKS = 34,       // Decks (a row per deck, and their Style)
-        TAB_COUNT = 35
+        TAB_SHARE = 35,       // Share (global: send your layout and tunes, take others' in as presets)
+        TAB_COUNT = 36
     };
 private:
     int m_activeTab;

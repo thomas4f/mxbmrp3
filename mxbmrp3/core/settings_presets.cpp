@@ -26,6 +26,7 @@
 #include "settings_ini_lines.h"
 #include "settings_serde.h"
 #include "settings_hud_registry.h"
+#include "preset_values.h"
 #include "asset_manager.h"
 #include "atomic_file_writer.h"
 #include "data_pack.h"
@@ -49,6 +50,7 @@
 #include <windows.h>
 
 using namespace SettingsInternal;
+using PresetValues::sameValue;
 
 namespace {
 
@@ -105,7 +107,9 @@ const std::vector<PresetSection>& presetSections() {
     return kSections;
 }
 
-bool isPresetGlobalKey(const std::string& section, const std::string& key) {
+}  // namespace
+
+bool SettingsManager::isLayoutGlobalKey(const std::string& section, const std::string& key) {
     for (const PresetSection& s : presetSections()) {
         if (section != s.name) continue;
         if (s.keys.empty()) return true;
@@ -117,30 +121,10 @@ bool isPresetGlobalKey(const std::string& section, const std::string& key) {
     return false;
 }
 
-bool isHexText(const std::string& v) {
-    return v.size() > 2 && v[0] == '0' && (v[1] == 'x' || v[1] == 'X');
-}
+namespace {
 
-std::string lowerAscii(std::string v) {
-    for (char& c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return v;
-}
-
-// Two stored values mean the same: equal text, or the same number however it
-// was written. A preset file says 0.25 where a capture writes 0.250000, and a
-// profile the player is not on keeps the preset's spelling until it is applied.
-bool sameValue(const std::string& a, const std::string& b) {
-    if (a == b) return true;
-    if (a.empty() || b.empty()) return false;
-    // A colour is 0xAABBGGRR text: equal only as text. strtod reads hex too, and
-    // the tolerance below would make Red and Black (or White and Aqua) the same.
-    if (isHexText(a) || isHexText(b)) return lowerAscii(a) == lowerAscii(b);
-    char* endA = nullptr;
-    char* endB = nullptr;
-    const double x = std::strtod(a.c_str(), &endA);
-    const double y = std::strtod(b.c_str(), &endB);
-    if (*endA != '\0' || *endB != '\0') return false;
-    return std::fabs(x - y) <= 1e-6 * std::max(1.0, std::fabs(x));
+bool isPresetGlobalKey(const std::string& section, const std::string& key) {
+    return SettingsManager::isLayoutGlobalKey(section, key);
 }
 
 bool sameMap(const std::map<std::string, std::string>& a, const std::map<std::string, std::string>& b) {
@@ -167,6 +151,7 @@ void readPresetGlobals(std::istream& in, GlobalMap& out) {
 // (every profile) plus each profile's own.
 struct PresetData {
     std::string name;
+    bool imported = false;   // [pack] imported=1
     GlobalMap globals;
     SettingsManager::ProfileCache base;
     std::array<SettingsManager::ProfileCache, static_cast<size_t>(ProfileType::COUNT)> profiles;
@@ -187,6 +172,7 @@ void parsePreset(const std::string& text, const SettingsManager::ProfileCache& f
         [&](const std::string& key, const std::string& value) {
             if (section == PackIni::kSection) {
                 if (key == "name") out.name = value;
+                else if (key == "imported") out.imported = (value == "1");
                 return;
             }
             if (isPresetGlobalKey(section, key)) {
@@ -285,6 +271,7 @@ const std::vector<SettingsManager::PresetInfo>& SettingsManager::presets() {
         PresetInfo info;
         info.id = e.name;
         info.name = data.name.empty() ? AssetManager::getInstance().generateDisplayName(info.id) : data.name;
+        info.imported = data.imported;
         m_presets.push_back(std::move(info));
     }
     DEBUG_INFO_F("Layout presets: %zu found", m_presets.size());
@@ -350,7 +337,9 @@ bool SettingsManager::readPresetText(const std::string& id, std::string& out) co
 
 void SettingsManager::writePresetsSettings(std::ostream& out, [[maybe_unused]] const HudManager& hudManager) const {
     out << "[Presets]\n";
-    out << "active=" << m_activePreset << "\n\n";
+    out << "active=" << m_activePreset << "\n";
+    writeTunePresetLines(out);   // rumble=, spotter=, ... (settings_share.cpp)
+    out << "\n";
 }
 
 void SettingsManager::applyPresetsLine(const std::string& key, const std::string& value,
@@ -358,6 +347,8 @@ void SettingsManager::applyPresetsLine(const std::string& key, const std::string
     if (key == "active") {
         m_activePreset = value;
         m_presetStateValid = false;
+    } else {
+        applyTunePresetLine(key, value);
     }
 }
 

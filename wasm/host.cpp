@@ -219,6 +219,11 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_locale() {
 }
 // A HUD's visibility by harness id (-1 = unknown id).
 EMSCRIPTEN_KEEPALIVE int wasm_hud_visible(const char* id) { return g.host->hudVisible(id); }
+// A HUD's offset by harness id (axis 0 = x, 1 = y), for the page test's touch drag.
+EMSCRIPTEN_KEEPALIVE float wasm_hud_offset(const char* id, int axis) {
+    PluginHost::HudPlace p = g.host->hudPlace(id);
+    return axis ? p.y : p.x;
+}
 // A settings list (ScrollView::Id; 2 = achievements): where it stands
 // (what = 0, -1 = not laid out) and its centre (1 = x, 2 = y), for the smoke
 // test's wheel check.
@@ -293,12 +298,13 @@ int main() {
     char* fonts = nullptr;
     DrawInit(&nSprites, &sprites, &nFonts, &fonts);
     printf("[wasm] DrawInit: %d sprites, %d fonts\n", nSprites, nFonts);
+    printf("Plugin loaded: %d images, %d fonts\n", nSprites, nFonts);
     if (!loadTape(kTape, g.events) || g.events.empty()) printf("[wasm] no tape at %s\n", kTape);
     printf("[wasm] tape: %zu events, %.1f s\n", g.events.size(), g.events.empty() ? 0.0 : g.events.back().us / 1e6);
     // The GPU when the browser has WebGL2; else (node, or a refused context) the
     // software renderer, which is the companion window's own fallback.
     g.gpu = wasmWebGlStart(kW, kH);
-    if (!g.gpu) printf("[wasm] drawing with the software renderer (no WebGL2 here)\n");
+    if (!g.gpu) printf("Drawing in software (no WebGL2 here)\n");
     g.lastMs = emscripten_get_now();
     emscripten_set_main_loop(frame, 0, false);
     return 0;

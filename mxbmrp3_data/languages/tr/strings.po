@@ -769,7 +769,6 @@ msgstr "CBR"
 msgid "CHASING"
 msgstr "TAKİPTE"
 
-
 msgid "CHECKERED"
 msgstr "DAMALI"
 
@@ -2144,7 +2143,6 @@ msgstr "Izgara hiza"
 
 msgid "HAZARD AHEAD"
 msgstr "ÖNDE TEHLİKE"
-
 
 #. max 13 characters
 msgid "HUD display"
@@ -3841,7 +3839,6 @@ msgstr "REAKS %.2f"
 msgid "RET/DSQ/DNS"
 msgstr "BRK/DSK/BŞL"
 
-
 msgid "RIDER ONCOMING"
 msgstr "KARŞIDAN SÜRÜCÜ"
 
@@ -4075,7 +4072,6 @@ msgstr "Dvr"
 #. max 11 characters
 msgid "Rev limiter"
 msgstr "Kesici"
-
 
 msgid "Ridden is the distance you rode on track, from MXBMRP3's own odometer."
 msgstr "Sürülen, pistte sürdüğün mesafedir; MXBMRP3'ün kendi kilometre sayacından."
@@ -5743,6 +5739,10 @@ msgctxt "tooltip"
 msgid "Track specific riders with custom colors and icons. Highlighted on standings, map, and radar."
 msgstr "Belirli sürücüleri özel renk ve ikonla izle. Sıralama, harita ve radarda vurgulanır."
 
+msgctxt "tooltip"
+msgid "Send your layout and tunes to other players, and take theirs in as presets."
+msgstr "Düzenini ve ayarlarını diğer sürücülere gönder, onlarınkini ön ayar olarak al."
+
 #. max 15 characters
 msgid "Track width"
 msgstr "Pist genişliği"
@@ -6897,3 +6897,162 @@ msgstr "Başlıksız"
 msgctxt "tooltip"
 msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
 msgstr "Şu an canlı yayınların, tüm sohbetler gösterilir. Yalnızca birinin sohbeti için onu seç; bitene dek sürer."
+
+msgctxt "tooltip"
+msgid "Adds the ticked parts as presets and picks them. Your own are kept first."
+msgstr "İşaretli parçaları ön ayar olarak ekler ve seçer. Seninkiler önce saklanır."
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Clipboard busy: saved in mxbmrp3\\shared"
+msgstr "Pano meşgul: mxbmrp3\\shared içine kaydedildi"
+
+msgctxt "tooltip"
+msgid "Copies the share to the clipboard and saves it in Documents mxbmrp3\\shared."
+msgstr "Paylaşımı panoya kopyalar ve Belgeler mxbmrp3\\shared içine kaydeder."
+
+msgid "Could not copy or save the share."
+msgstr "Paylaşım kopyalanamadı veya kaydedilemedi."
+
+msgctxt "tooltip"
+msgid "Deletes this imported preset and goes back to your own."
+msgstr "Bu içe aktarılan ön ayarı siler ve seninkine döner."
+
+msgctxt "tooltip"
+msgid "Forget the pasted share."
+msgstr "Yapıştırılan paylaşımı unut."
+
+msgid "From %s: %s"
+msgstr "%s: %s"
+
+msgid "From %s: tick what to take."
+msgstr "%s: alacaklarını işaretle."
+
+msgid "From a newer version"
+msgstr "Daha yeni bir sürümden"
+
+msgid "Import"
+msgstr "İçe aktar"
+
+msgid "My director"
+msgstr "Benim yönetmenim"
+
+msgid "My helmet"
+msgstr "Benim kaskım"
+
+msgctxt "tooltip"
+msgid "My is your own. Imported and shipped presets are listed by name."
+msgstr "Benim, kendi ayarındır. İçe aktarılan ve gelen ön ayarlar adıyla listelenir."
+
+msgid "My rumble"
+msgstr "Benim titreşimim"
+
+msgid "My spotter"
+msgstr "Benim spotterım"
+
+msgid "Not installed, shown as default"
+msgstr "Yüklü değil, varsayılan gösterilir"
+
+msgid "Nothing imported"
+msgstr "Hiçbir şey alınmadı"
+
+msgid "Nothing to import"
+msgstr "Alınacak bir şey yok"
+
+msgid "On the clipboard, and in mxbmrp3\\shared"
+msgstr "Panoda ve mxbmrp3\\shared içinde"
+
+msgid "On the clipboard. Paste it anywhere."
+msgstr "Panoda. İstediğin yere yapıştır."
+
+msgid "Only a .txt or .ini file on this PC."
+msgstr "Yalnızca bu PC'deki bir .txt ya da .ini dosyası."
+
+msgctxt "tooltip"
+msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
+msgstr "Paylaşıma konacak parçalar. Yalnızca ayarlar: kısayol, hesap, birim ya da grafik yok."
+
+msgctxt "tooltip"
+msgid "Parts to take from the share. Each becomes a preset on its tab; yours stays as My."
+msgstr "Paylaşımdan alınacak parçalar. Her biri kendi sekmesinde ön ayar olur; seninki Benim olarak kalır."
+
+msgid "Paste"
+msgstr "Yapıştır"
+
+msgid "Preset"
+msgstr "Ön ayar"
+
+msgid "Preset removed"
+msgstr "Ön ayar kaldırıldı"
+
+msgid "Presets"
+msgstr "Ön ayarlar"
+
+msgctxt "tooltip"
+msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
+msgstr "Panodan bir paylaşım okur: metnini ya da bu PC'deki bir .txt dosyasının yolunu."
+
+msgid "Share"
+msgstr "Paylaş"
+
+msgid "Share copied"
+msgstr "Paylaşım kopyalandı"
+
+msgid "Share failed"
+msgstr "Paylaşım başarısız"
+
+msgid "Share imported"
+msgstr "Paylaşım alındı"
+
+msgid "Share saved"
+msgstr "Paylaşım kaydedildi"
+
+msgid "That file could not be read."
+msgstr "Dosya okunamadı."
+
+msgid "That is too big to be a share."
+msgstr "Paylaşım olamayacak kadar büyük."
+
+msgid "The clipboard holds no share."
+msgstr "Panoda paylaşım yok."
+
+msgid "The clipboard is empty."
+msgstr "Pano boş."
+
+msgctxt "tooltip"
+msgid "The name your share goes out under. Empty uses your rider name."
+msgstr "Paylaşımının adı. Boşsa sürücü adın kullanılır."
+
+msgid "What this version knows comes in."
+msgstr "Bu sürümün bildikleri alınır."
+
+msgid "gamepad"
+msgstr "oyun kolu"
+
+msgid "gauges"
+msgstr "göstergeler"
+
+msgid "pit board"
+msgstr "pit tabelası"
+
+msgid "someone"
+msgstr "birisi"
+
+msgid "theme"
+msgstr "tema"
+
+msgid "Send yours"
+msgstr "Seninkini gönder"
+
+msgid "Take someone's"
+msgstr "Başkasınınkini al"
+
+msgid "Settings only: no hotkeys, accounts, units or art."
+msgstr "Yalnızca ayarlar: kısayol, hesap, birim ya da grafik yok."
+
+msgid "Copy their share first, or the path of a .txt file."
+msgstr "Önce paylaşımını kopyala ya da bir .txt dosya yolunu."
+
+msgid "Each becomes a preset on its tab, beside your own."
+msgstr "Her biri sekmesinde, seninkinin yanında ön ayar olur."

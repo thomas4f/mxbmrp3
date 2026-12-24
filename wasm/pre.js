@@ -40,7 +40,7 @@ Module.preRun.push(function () {
       };
     });
   // Steps for the page's loading cover (and the console).
-  const step = function (t) { if (Module.print) Module.print('[wasm] ' + t); };
+  const step = function (t) { if (Module.print) Module.print(t); };  // a plain line: shown on the cover
   const rename = FS.rename;
   FS.rename = function (a, b) { return rename.call(this, fix(a), fix(b)); };
   FS.mkdirTree('/save');
@@ -101,7 +101,7 @@ Module.preRun.push(function () {
         addEventListener('pagehide', function () { saveSync(true); });
       }
       const kept = FS.readdir('/save').filter(function (n) { return n !== '.' && n !== '..'; }).length;
-      step(kept ? 'saved settings found in this browser' : 'first visit: a new install');
+      step(kept ? 'Saved settings found in this browser' : 'First visit: fresh settings');
       seed();
       loading = false;
       removeRunDependency('mxb-save');
@@ -129,14 +129,15 @@ Module.preRun.push(function () {
   };
   (async function () {
     const [files, bytes] = await unpack(MXB_BUNDLE_B64);
-    step('data pack unpacked: ' + files + ' file(s), ' + (bytes / 1048576).toFixed(1) + ' MB');
+    console.log('[wasm] data pack unpacked: ' + files + ' file(s), ' + bytes + ' bytes');
+    step('Data pack unpacked (' + (bytes / 1048576).toFixed(1) + ' MB)');
     if (typeof MXB_TAPES_B64 === 'string') {
       const [races] = await unpack(MXB_TAPES_B64);
-      if (races) step(races + ' recorded race(s) added');
+      if (races) step('Recorded races added: ' + races);
     }
     const gen = await createTapegen({ print: function () {}, printErr: function () {} });
     gen.callMain(['mxbmrp3', '/demo.tape']);
-    step('demo race generated');
+    step('Demo race ready');
     FS.mkdirTree('/tape');
     FS.writeFile('/tape/demo.tape', gen.FS.readFile('/demo.tape'));
     removeRunDependency('mxb-bundle');

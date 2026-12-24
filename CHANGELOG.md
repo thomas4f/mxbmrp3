@@ -18,6 +18,23 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.38.2] - 2026-12-24
+
+Share trades layouts and tunes between players: copy yours out as
+text, paste theirs in as presets.
+
+### Added
+- **Share** (Settings > Share): your layout, rumble, spotter, director
+  and helmet tunes as one text to copy and paste. Another player imports
+  them as presets, picked in a Preset list on each tab, keeping their own
+  as My layout, My rumble and so on (thanks shifteee and BrinkleyPT,
+  #1097).
+
+### Fixed
+- With a recent MXB-UI (the 1.2 previews), typing in its chat or its
+  plugin window, or binding a key there, no longer sets off the plugin's
+  hotkeys (#1106).
+
 ## [1.38.1] - 2026-12-23
 
 The Session HUD shows the bike and the setup you are on, Stream Chat

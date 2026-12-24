@@ -17,6 +17,8 @@
 #include <vector>
 #include <iosfwd>
 
+struct RumbleConfig;   // core/xinput_reader.h
+
 // Forward declarations
 class HudManager;
 
@@ -233,6 +235,7 @@ public:
     struct PresetInfo {
         std::string id;     // the pack's folder name, stored in [Presets] active=
         std::string name;   // [pack] name=, shown as is (a person's name: never translated)
+        bool imported = false;   // [pack] imported=1: written by Share > Import, so Remove may delete it
     };
     enum class PresetState : uint8_t {
         DEFAULT,         // the factory layout, untouched (listed as My layout)
@@ -246,7 +249,10 @@ public:
     // The installed presets, by folder name. Listed on first use, and again after
     // rescanPresets() (RELOAD_CONFIG, once the pack sync has copied new ones in).
     const std::vector<PresetInfo>& presets();
-    void rescanPresets() { m_presetsScanned = false; m_presetStateValid = false; m_mySetupKnown = false; }
+    void rescanPresets() {
+        m_presetsScanned = false; m_presetStateValid = false; m_mySetupKnown = false;
+        rescanTunePresets();
+    }
     // The kept own layout is on disk. Probed once, then known from the writes;
     // rescanPresets() probes again.
     bool hasMySetup() const;
@@ -269,6 +275,54 @@ public:
     // how a shipped preset is made from a player's settings file
     // (tools/presets/make_preset.sh).
     std::string buildPresetText(HudManager& hudManager, const std::string& name);
+
+    // ---- Shared presets: every part, one shape (settings_share.cpp) ----
+    // What Settings > Share sends and takes, and what each part's
+    // Preset dropdown lists. LAYOUT is the layout preset above; the other four
+    // are one global section each, held to an allow-list of the keys that tune
+    // it (never on/off, controller, voice, volume, language). The list, the
+    // state, the pick and "My ..." work alike for all five; the per-part rules
+    // (which keys, their ranges, where the files go) are one table in the .cpp.
+    enum class SharePart : uint8_t { LAYOUT, RUMBLE, SPOTTER, DIRECTOR, HELMET, COUNT };
+    static constexpr int SHARE_PART_COUNT = static_cast<int>(SharePart::COUNT);
+    static constexpr uint32_t SHARE_ALL_PARTS = (1u << SHARE_PART_COUNT) - 1u;
+    static uint32_t partBit(SharePart p) { return 1u << static_cast<int>(p); }
+    // The part's name in ticks and notices (English; the caller translates).
+    static const char* partLabel(SharePart part);
+
+    const std::vector<PresetInfo>& partPresets(SharePart part);
+    PresetState partState(SharePart part, const HudManager& hudManager);
+    const PresetInfo* activePartPreset(SharePart part);
+    bool hasMyPart(SharePart part) const;
+    // MY_SETUP_ID = the player's own (kept before any pick), else a listed id.
+    bool applyPartPreset(HudManager& hudManager, SharePart part, const std::string& id);
+    // Deletes an imported preset (PresetInfo::imported) and nothing else; picks
+    // the player's own back if it was the active one.
+    bool removeImportedPreset(HudManager& hudManager, SharePart part, const std::string& id);
+
+    // The ticked parts of the live setup as one share text, named `name`.
+    std::string buildShareText(HudManager& hudManager, const std::string& name, uint32_t parts);
+    // Saves a share as <savePath>\mxbmrp3\shared\<id>.txt; the path, or empty.
+    std::string saveShareFile(const std::string& name, const std::string& text) const;
+    // A pasted clipboard, read: the share text itself, or a local path to one
+    // (ShareText::isSafeImportPath). `parts` = the parts it carries.
+    struct ShareInbox {
+        std::string name;
+        std::string text;
+        uint32_t parts = 0;
+        bool newer = false;   // written by a newer plugin: only the keys this one knows came in
+    };
+    enum class ShareRead : uint8_t { OK, NOT_A_SHARE, BAD_PATH, UNREADABLE, TOO_BIG, EMPTY };
+    ShareRead readShare(const std::string& pasted, ShareInbox& out) const;
+    // Writes each ticked part of `in` as an imported preset and picks it, the
+    // player's own kept first. Returns the parts that came in.
+    uint32_t importShare(HudManager& hudManager, const ShareInbox& in, uint32_t parts);
+    // The packs the share's layout names that this install lacks, as
+    // "theme Neon, gamepad PS5" (empty: none). They draw the default until
+    // installed; the name is kept, so installing one later shows it.
+    std::string missingPacks(const ShareInbox& in) const;
+    // A global key a layout preset may set (settings_presets.cpp's presetSections()).
+    static bool isLayoutGlobalKey(const std::string& section, const std::string& key);
 
     // Developer mode - shows debug options in UI when enabled via INI
     bool isDeveloperMode() const { return m_developerMode; }
@@ -526,6 +580,40 @@ private:
     // Reset Everything replaces it.
     bool keepOwnLayout(HudManager& hudManager);
     bool readPresetText(const std::string& id, std::string& out) const;
+
+    // The four tune parts (settings_share.cpp): per part, like the layout's
+    // members above. Index = SharePart - 1. stateKey is what else the state
+    // depends on (the rumble table's current bike).
+    struct TuneSlot {
+        std::string active;
+        std::vector<PresetInfo> list;
+        bool scanned = false;
+        bool stateValid = false;
+        uint32_t stateSerial = 0;
+        std::string stateKey;
+        PresetState state = PresetState::DEFAULT;
+        mutable bool myKnown = false;
+        mutable bool myOnDisk = false;
+    };
+    std::array<TuneSlot, SHARE_PART_COUNT - 1> m_tunes;
+    TuneSlot& tuneSlot(SharePart part) { return m_tunes[static_cast<size_t>(part) - 1]; }
+    const TuneSlot& tuneSlot(SharePart part) const { return m_tunes[static_cast<size_t>(part) - 1]; }
+    std::string myPartPath(SharePart part) const;
+    bool readPartText(SharePart part, const std::string& id, std::string& out) const;
+    // The tune part's allowed keys as they stand now / as the factory has them.
+    std::map<std::string, std::string> captureTune(SharePart part, const HudManager& hudManager) const;
+    std::map<std::string, std::string> factoryTune(SharePart part) const;
+    void applyTune(SharePart part, const std::map<std::string, std::string>& values, HudManager& hudManager);
+    std::string buildTuneText(SharePart part, const HudManager& hudManager, const std::string& name) const;
+    bool keepOwnTune(SharePart part, HudManager& hudManager);
+    void rescanTunePresets();
+    // [Presets]'s tune lines (rumble=, spotter=, ...): written after active=.
+    void writeTunePresetLines(std::ostream& out) const;
+    bool applyTunePresetLine(const std::string& key, const std::string& value);
+    // Rumble effects to and from any RumbleConfig: the global tune or the
+    // current bike's (settings_manager_global_features.cpp).
+    static void writeRumbleEffects(std::ostream& out, const RumbleConfig& config);
+    static bool applyRumbleEffect(RumbleConfig& config, const std::string& key, const std::string& value);
 
     // The last load read a pre-v10 file: settlePrestigeDefault() has work to do.
     bool m_prestigeDefaultPending = false;

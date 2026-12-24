@@ -17,6 +17,7 @@
 #include "settings_layout.h"
 #include "../settings_hud.h"
 #include "../spotter_widget.h"
+#include "../../core/settings_manager.h"
 #include "../../core/hud_manager.h"
 #include "../../core/spotter_manager.h"
 #include "../../core/spotter_stretch.h"
@@ -397,6 +398,9 @@ BaseHud* SettingsHud::renderTabSpotter(SettingsLayoutContext& ctx) {
                    ColorConfig::getInstance().getWarning());
     ctx.addTextRow(TR("Recorded voice packs can replace Windows speech."),
                    ColorConfig::getInstance().getWarning());
+
+    // Presets: My spotter, shipped and imported ones (settings_tab_share.cpp).
+    addPartPresetRow(ctx, static_cast<int>(SettingsManager::SharePart::SPOTTER), 0, TR("Presets"));
 
     // --- Subtitles: the on-screen text widget (also the testing surface). ---
     ctx.addSectionHeading(TR("Subtitles"));

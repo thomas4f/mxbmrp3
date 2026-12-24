@@ -8,7 +8,8 @@
 html,body{margin:0;background:#15171b;color:#cfd3da;font:15px/1.45 system-ui,sans-serif}
 #stage{position:relative;width:100%;max-width:1600px;aspect-ratio:16/9;margin:0 auto;overflow:hidden;
  background:linear-gradient(180deg,#5f84ab 0%,#a8bfd4 40%,#857256 41%,#5a4b37 100%);touch-action:none}
-canvas{position:absolute;inset:0;width:100%;height:100%;cursor:none} /* the plugin draws its own cursor, as in the game */
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:none;
+ -webkit-touch-callout:none;-webkit-user-select:none;user-select:none} /* the plugin draws its own cursor, as in the game */
 /* The loading cover: what is being fetched, how far along, then the plugin's
    own startup log, until it draws its first frame. In the plugin's unthemed
    look (its Settings panel): its title and mono fonts (fonts/, copied from the
@@ -28,7 +29,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%;cursor:none} /* the plug
  padding:calc(.9*var(--u)) var(--u) var(--u)}
 #loading .title{font:calc(1.35*var(--u)) MxbTitle,system-ui,sans-serif;color:#fff;text-align:center;margin-bottom:calc(.7*var(--u))}
 #loading .sec{background:rgba(255,255,255,.06);padding:calc(.5*var(--u)) calc(.6*var(--u));margin-top:calc(.4*var(--u))}
-#loading .sec:has(pre:empty){display:none}
 #loading .h{font-weight:700;color:#fff}
 #loading .row{display:flex;gap:calc(.6*var(--u));align-items:center;white-space:nowrap}
 /* Three columns that line up whatever the size text says: the name and the
@@ -45,7 +45,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;cursor:none} /* the plug
 #loading .row i.busy u{width:30%;animation:busy 1.2s ease-in-out infinite alternate}
 @keyframes busy{from{left:0}to{left:70%}}
 #loading pre{margin:0;color:#8c8c8c;font:inherit;font-size:calc(.95*var(--u));white-space:pre-wrap;word-break:break-all;
- max-height:calc(11*var(--u));overflow:hidden}
+ line-height:1.25;height:calc(4*1.25*.95*var(--u));overflow-y:auto;
+ scrollbar-width:thin;scrollbar-color:#646464 transparent} /* four lines, one size from the start: the log scrolls inside it */
 /* Full screen: the wrapper fills the screen (the browser forces that), the stage
    inside keeps 16:9 and is centred, black around it */
 #wrap:fullscreen{display:flex;align-items:center;justify-content:center;background:#000}
@@ -83,7 +84,9 @@ body:not(.dev) .dev{display:none!important}  /* over the ids' own display */
  background:#ff69b4;color:#000;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;cursor:pointer}
 #get svg{width:1em;height:1em;fill:currentColor}
 body.dev #demo{position:static;transform:none;cursor:auto;margin:0 auto 12px;max-width:min(94vw,1576px)}
-</style></head><body>
+</style>
+<script src="count.js" defer></script>
+</head><body>
 <div id="wrap"><div id="stage"><canvas id="canvas"></canvas>
   <div id="loading"><div class="panel"><div class="title">MXBMRP3</div>
     <div class="sec"><div class="h">Loading</div><div id="files"></div></div>
@@ -109,8 +112,10 @@ click); web overlay, updates and Discord are off in the browser.</div>
 <script>
 var Module = {
   canvas: document.getElementById('canvas'),
-  print: function (t) { console.log(t); bootLog(t); },
-  printErr: function (t) { console.log(t); bootLog(t); },
+  // A "[wasm] " line is a developer's detail and goes to the console only; a
+  // plain line is a startup step in words a player reads, shown on the cover too.
+  print: function (t) { console.log(t); if (t.lastIndexOf('[wasm] ', 0) !== 0) bootLog(t); },
+  printErr: function (t) { console.log(t); if (t.lastIndexOf('[wasm] ', 0) !== 0) bootLog(t); },
 };
 // The plugin reads the mouse once a frame, so a tap is spread over a few
 // frames: hover, then press, then release, as a real mouse would arrive.
@@ -119,15 +124,42 @@ function pos(e) { var r = Module.canvas.getBoundingClientRect(); return [(e.clie
 function put(p, b) { if (Module._wasm_mouse) Module._wasm_mouse(p[0], p[1], b); }
 function later(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 var cv = document.getElementById('canvas');
-cv.addEventListener('pointermove', function (e) { last = pos(e); if (e.pointerType === 'mouse' || buttons) put(last, buttons); });
-cv.addEventListener('pointerdown', function (e) {
-  cv.setPointerCapture(e.pointerId); last = pos(e); var b = e.button === 2 ? 2 : 1;
-  q = q.then(function () { put(last, 0); return later(60); }).then(function () { buttons = b; put(last, b); return later(60); });
-});
-cv.addEventListener('pointerup', function (e) {
+// A touch has no right button, and the plugin drags a HUD with the right
+// one. So a finger waits before it presses: held still for HOLD_MS it becomes
+// a right press, and sliding then moves the HUD under it; moved first, it is
+// a left press where it landed (sliders, scrolling); lifted first, a click.
+var HOLD_MS = 500, SLOP = 10, touch = null;
+// One pointer drives the plugin's one cursor: a second finger, while the
+// first is down, is ignored until the first lifts.
+var owner = null;
+function press(p, b) {
+  q = q.then(function () { put(p, 0); return later(60); }).then(function () { buttons = b; put(p, b); return later(60); });
+}
+function settle(b) { clearTimeout(touch.timer); var at = touch.at; touch = null; press(at, b); }
+cv.addEventListener('pointermove', function (e) {
+  if (owner !== null && e.pointerId !== owner) return;
   last = pos(e);
-  q = q.then(function () { buttons = 0; put(last, 0); });
+  if (touch && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > SLOP) settle(1);
+  if (e.pointerType === 'mouse' || buttons) put(last, buttons);
 });
+cv.addEventListener('pointerdown', function (e) {
+  if (owner !== null) return;
+  owner = e.pointerId;
+  cv.setPointerCapture(e.pointerId); last = pos(e);
+  if (e.pointerType === 'mouse') { press(last, e.button === 2 ? 2 : 1); return; }
+  touch = { at: last, x: e.clientX, y: e.clientY, timer: setTimeout(function () { if (touch) settle(2); }, HOLD_MS) };
+  put(last, 0);
+});
+function release(e) {
+  if (e.pointerId !== owner) return;
+  owner = null;
+  last = pos(e);
+  if (touch) settle(1);
+  q = q.then(function () { buttons = 0; put(last, 0); });
+}
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);  // a touch the browser took over
+cv.addEventListener('lostpointercapture', release);  // never left holding a pointer that is gone
 // A mouse that leaves the picture (onto the demo notice, or out of the window)
 // takes the plugin's cursor with it, off screen, or it would stay drawn where
 // it left beside the browser's own. Queued behind a release still in flight.
@@ -303,8 +335,9 @@ function bootLog(t) {
   var el = document.getElementById('bootlog');
   if (!el || document.getElementById('loading').hidden) return;
   bootLines.push(t);
-  if (bootLines.length > 14) bootLines.shift();
+  if (bootLines.length > 200) bootLines.shift();
   el.textContent = bootLines.join('\n');
+  el.scrollTop = el.scrollHeight;  // the newest line stays in view
 }
 function mb(n) { return (n / 1048576).toFixed(1) + ' MB'; }
 // sizes: each file's size in bytes (sizes.json, written at build, which also

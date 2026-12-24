@@ -55,6 +55,9 @@ bool notASetting(const std::string& id) {
     // Which profile "Copy to" targets: picked in the menu, used once by the Copy
     // button (which the sweep never presses - it writes another profile).
     if (id.rfind("general.copy_profile|", 0) == 0) return true;
+    // Which parts go in the share text (Share): picked in the menu, used once by
+    // the Copy button, and not kept between sessions.
+    if (id.rfind("share.part|", 0) == 0) return true;
     // The typed fields: a click starts typing; the value is saved on commit
     // (hotkey_capture_test types the web port; html_ui_test sets fields from the outside page).
     if (id.find("|twitch.channel") != std::string::npos ||

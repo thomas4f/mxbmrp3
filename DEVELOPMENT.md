@@ -152,6 +152,7 @@ run them before pushing anything they cover. Most take seconds and need no Wine;
 ./tests/integration/check_section_spacing.sh  # addSpacing() before a settings addSectionHeading()
 ./tests/integration/check_file_budgets.sh     # file-size ratchet: >1,000 lines needs a stated `// file-budget:`
 ./tests/integration/check_style.sh            # tabs/trailing-WS/CRLF/final newline
+./tests/integration/check_wasm_shim.sh        # every Windows call has a browser-build stand-in (wasm/shim), ~2 min
 ./tests/integration/check_pages_render.sh     # the docs through kramdown, the renderer the Pages site uses
 ./tests/integration/check_lazy_module_imports.sh # no import-table entry for opengl32/d3d11/d3dcompiler/dcomp (links first, so minutes not seconds)
 ./tests/run_cppcheck.sh                       # cppcheck static analysis (zero-finding baseline)

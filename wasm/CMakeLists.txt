@@ -3,7 +3,8 @@
 #
 #   cmake --preset wasm && cmake --build --preset wasm
 #   -> build/wasm/site/: index.html, mxbmrp3.js + .wasm, tapegen.js + .wasm,
-#      mxbmrp3-data.js, fonts/ and sizes.json (the loading cover's)
+#      mxbmrp3-data.js, fonts/ and sizes.json (the loading cover's), count.js
+#      (the public site's visit count, assets/count.js)
 #
 # Three steps around the plugin library mxbmrp3/CMakeLists.txt builds:
 #   1. the export table PluginHost looks the plugin's exports up in
@@ -71,7 +72,9 @@ add_custom_target(mxbmrp3_wasm_data ALL
     # folder: the cover shows before the data pack has arrived.
     COMMAND ${CMAKE_COMMAND} -E make_directory ${MXB_WASM_SITE}/fonts
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${MXB_WASM_COVER_FONTS} ${MXB_WASM_SITE}/fonts
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/index.html ${MXB_WASM_COVER_FONTS}
+    # The site's visit count, the docs pages' own file: counts only on the public site.
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/assets/count.js ${MXB_WASM_SITE}/count.js
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/index.html ${MXB_WASM_COVER_FONTS} ${CMAKE_SOURCE_DIR}/assets/count.js
     COMMENT "Bundling the data pack for the page"
     VERBATIM)
 

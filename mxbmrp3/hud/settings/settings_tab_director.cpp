@@ -14,6 +14,7 @@
 // ============================================================================
 #include "settings_layout.h"
 #include "../settings_hud.h"
+#include "../../core/settings_manager.h"
 #include "../../core/director_manager.h"
 #include "../../core/hud_manager.h"
 
@@ -30,6 +31,9 @@ BaseHud* SettingsHud::renderTabDirector(SettingsLayoutContext& ctx) {
     const bool on = director.isEnabled();
 
     char buf[16];
+
+    // Presets: My director, shipped and imported ones (settings_tab_share.cpp).
+    addPartPresetRow(ctx, static_cast<int>(SettingsManager::SharePart::DIRECTOR), 0, TR("Presets"));
 
     // --- Director: master enable, shot pacing, and the field-wide position cutoff
     // (it gates battles, incidents, overtakes AND lappers, so it lives here).

@@ -99,6 +99,7 @@ if(NOT MXBMRP3_TEST_BUILD)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_toggle_strip.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_perf.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_presets.cpp)
+    list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_hooks_share.cpp)
     list(REMOVE_ITEM MXB_SOURCES ${MXB_SRC}/core/test_gl_render_probe.cpp)
 else()
     # GAME_HAS_DISCORD is 0 under MXBMRP3_TEST_BUILD, so every call compiles out

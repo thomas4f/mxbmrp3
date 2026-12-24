@@ -770,7 +770,6 @@ msgstr "CBR"
 msgid "CHASING"
 msgstr "JAAGT OP"
 
-
 msgid "CHECKERED"
 msgstr "GEBLOKT"
 
@@ -2145,7 +2144,6 @@ msgstr "Rastersnap"
 
 msgid "HAZARD AHEAD"
 msgstr "GEVAAR VOORUIT"
-
 
 #. max 13 characters
 msgid "HUD display"
@@ -3842,7 +3840,6 @@ msgstr "REACT %.2f"
 msgid "RET/DSQ/DNS"
 msgstr "RET/DSQ/DNS"
 
-
 msgid "RIDER ONCOMING"
 msgstr "TEGENLIGGER"
 
@@ -4076,7 +4073,6 @@ msgstr "Rev"
 #. max 11 characters
 msgid "Rev limiter"
 msgstr "Toerenbegr."
-
 
 msgid "Ridden is the distance you rode on track, from MXBMRP3's own odometer."
 msgstr "Gereden is de afstand die je op de baan reed, volgens de eigen kilometerteller van MXBMRP3."
@@ -5744,6 +5740,10 @@ msgctxt "tooltip"
 msgid "Track specific riders with custom colors and icons. Highlighted on standings, map, and radar."
 msgstr "Volg bepaalde rijders met eigen kleuren en iconen. Uitgelicht in stand, kaart en radar."
 
+msgctxt "tooltip"
+msgid "Send your layout and tunes to other players, and take theirs in as presets."
+msgstr "Stuur je indeling en afstellingen naar andere rijders, en neem die van hen over als presets."
+
 #. max 15 characters
 msgid "Track width"
 msgstr "Baanbreedte"
@@ -6898,3 +6898,162 @@ msgstr "Naamloos"
 msgctxt "tooltip"
 msgid "Streams you have live now, every chat shown. Pick one to show only its chat until it ends."
 msgstr "Streams die je nu live hebt, elke chat getoond. Kies er een om alleen die chat te tonen tot hij stopt."
+
+msgctxt "tooltip"
+msgid "Adds the ticked parts as presets and picks them. Your own are kept first."
+msgstr "Voegt de aangevinkte delen toe als presets en kiest ze. Je eigen worden eerst bewaard."
+
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgid "Clipboard busy: saved in mxbmrp3\\shared"
+msgstr "Klembord bezet: in mxbmrp3\\shared"
+
+msgctxt "tooltip"
+msgid "Copies the share to the clipboard and saves it in Documents mxbmrp3\\shared."
+msgstr "Kopieert de share naar het klembord en bewaart hem in Documenten mxbmrp3\\shared."
+
+msgid "Could not copy or save the share."
+msgstr "Kon niet kopiëren of bewaren."
+
+msgctxt "tooltip"
+msgid "Deletes this imported preset and goes back to your own."
+msgstr "Verwijdert deze geïmporteerde preset en gaat terug naar je eigen."
+
+msgctxt "tooltip"
+msgid "Forget the pasted share."
+msgstr "De geplakte share vergeten."
+
+msgid "From %s: %s"
+msgstr "Van %s: %s"
+
+msgid "From %s: tick what to take."
+msgstr "Van %s: vink aan wat je wilt."
+
+msgid "From a newer version"
+msgstr "Uit een nieuwere versie"
+
+msgid "Import"
+msgstr "Importeren"
+
+msgid "My director"
+msgstr "Mijn regie"
+
+msgid "My helmet"
+msgstr "Mijn helm"
+
+msgctxt "tooltip"
+msgid "My is your own. Imported and shipped presets are listed by name."
+msgstr "Mijn is je eigen. Geïmporteerde en meegeleverde presets staan op naam."
+
+msgid "My rumble"
+msgstr "Mijn trilling"
+
+msgid "My spotter"
+msgstr "Mijn spotter"
+
+msgid "Not installed, shown as default"
+msgstr "Ontbreekt, standaard getoond"
+
+msgid "Nothing imported"
+msgstr "Niets geïmporteerd"
+
+msgid "Nothing to import"
+msgstr "Niets te importeren"
+
+msgid "On the clipboard, and in mxbmrp3\\shared"
+msgstr "Op het klembord en in mxbmrp3\\shared"
+
+msgid "On the clipboard. Paste it anywhere."
+msgstr "Op het klembord. Plak het waar je wilt."
+
+msgid "Only a .txt or .ini file on this PC."
+msgstr "Alleen een .txt- of .ini-bestand op deze pc."
+
+msgctxt "tooltip"
+msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
+msgstr "Delen voor de share. Alleen instellingen: geen sneltoetsen, accounts, eenheden of graphics."
+
+msgctxt "tooltip"
+msgid "Parts to take from the share. Each becomes a preset on its tab; yours stays as My."
+msgstr "Delen om over te nemen. Elk wordt een preset op zijn tab; die van jou blijft als Mijn."
+
+msgid "Paste"
+msgstr "Plakken"
+
+msgid "Preset"
+msgstr "Preset"
+
+msgid "Preset removed"
+msgstr "Preset verwijderd"
+
+msgid "Presets"
+msgstr "Presets"
+
+msgctxt "tooltip"
+msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
+msgstr "Leest een share van het klembord: de tekst, of het pad van een .txt op deze pc."
+
+msgid "Share"
+msgstr "Delen"
+
+msgid "Share copied"
+msgstr "Share gekopieerd"
+
+msgid "Share failed"
+msgstr "Delen mislukt"
+
+msgid "Share imported"
+msgstr "Share geïmporteerd"
+
+msgid "Share saved"
+msgstr "Share bewaard"
+
+msgid "That file could not be read."
+msgstr "Dat bestand kon niet worden gelezen."
+
+msgid "That is too big to be a share."
+msgstr "Te groot voor een share."
+
+msgid "The clipboard holds no share."
+msgstr "Geen share op het klembord."
+
+msgid "The clipboard is empty."
+msgstr "Het klembord is leeg."
+
+msgctxt "tooltip"
+msgid "The name your share goes out under. Empty uses your rider name."
+msgstr "De naam van je share. Leeg gebruikt je rijdersnaam."
+
+msgid "What this version knows comes in."
+msgstr "Wat deze versie kent, komt binnen."
+
+msgid "gamepad"
+msgstr "gamepad"
+
+msgid "gauges"
+msgstr "meters"
+
+msgid "pit board"
+msgstr "pitbord"
+
+msgid "someone"
+msgstr "iemand"
+
+msgid "theme"
+msgstr "thema"
+
+msgid "Send yours"
+msgstr "Stuur de jouwe"
+
+msgid "Take someone's"
+msgstr "Neem die van een ander"
+
+msgid "Settings only: no hotkeys, accounts, units or art."
+msgstr "Alleen instellingen: geen toetsen, accounts, eenheden, graphics."
+
+msgid "Copy their share first, or the path of a .txt file."
+msgstr "Kopieer eerst hun share, of het pad van een .txt-bestand."
+
+msgid "Each becomes a preset on its tab, beside your own."
+msgstr "Elk wordt een preset op zijn tabblad, naast die van jou."

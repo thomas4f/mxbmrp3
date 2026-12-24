@@ -56,6 +56,9 @@ BaseHud* SettingsHud::renderTabHelmet(SettingsLayoutContext& ctx) {
         return std::string(buf);
     };
 
+    // Presets: My helmet, shipped and imported ones (settings_tab_share.cpp).
+    addPartPresetRow(ctx, static_cast<int>(SettingsManager::SharePart::HELMET), 0, TR("Presets"));
+
     // ========================================================================
     // HELMET SECTION
     // ========================================================================

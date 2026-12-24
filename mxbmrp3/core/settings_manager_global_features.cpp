@@ -45,6 +45,13 @@ void SettingsManager::writeRumbleSettings(std::ostream& out, const HudManager& /
     out << "use_per_bike_effects=" << (rumbleConfig.usePerBikeEffects ? 1 : 0) << "\n";
     out << "send_interval_ms=" << XInputReader::getInstance().getRumbleSendIntervalMs()
         << " ; Min ms between rumble updates; raise to reduce Bluetooth traffic (4-200, default 10)\n";
+    writeRumbleEffects(out, rumbleConfig);
+    out << "\n";
+}
+
+// The effect lines of one RumbleConfig: the global tune above, or a bike's own
+// when a Rumble preset is built from the Per-Bike table (settings_share.cpp).
+void SettingsManager::writeRumbleEffects(std::ostream& out, const RumbleConfig& rumbleConfig) {
     // Suspension effect (with optional front/rear split)
     out << "susp_min_input=" << rumbleConfig.suspensionEffect.minInput << "\n";
     out << "susp_max_input=" << rumbleConfig.suspensionEffect.maxInput << "\n";
@@ -114,13 +121,20 @@ void SettingsManager::writeRumbleSettings(std::ostream& out, const HudManager& /
     out << "pitlim_min_input=" << rumbleConfig.pitLimiterEffect.minInput << "\n";
     out << "pitlim_max_input=" << rumbleConfig.pitLimiterEffect.maxInput << "\n";
     out << "pitlim_light_strength=" << rumbleConfig.pitLimiterEffect.lightStrength << "\n";
-    out << "pitlim_heavy_strength=" << rumbleConfig.pitLimiterEffect.heavyStrength << "\n\n";
+    out << "pitlim_heavy_strength=" << rumbleConfig.pitLimiterEffect.heavyStrength << "\n";
 }
 
 // Handle Rumble section (effect configuration)
 // Always load into global config (per-bike profiles loaded from JSON)
 void SettingsManager::applyRumbleLine(const std::string& key, const std::string& value, HudManager& /*hudManager*/) {
-    RumbleConfig& config = XInputReader::getInstance().getGlobalRumbleConfig();
+    applyRumbleEffect(XInputReader::getInstance().getGlobalRumbleConfig(), key, value);
+}
+
+// One [Rumble] line into `config`; false for a key it does not know. The master
+// keys (enabled, send rate, per-bike) are read here too, so the settings file
+// has one reader; a Rumble preset never reaches them (its allow-list).
+bool SettingsManager::applyRumbleEffect(RumbleConfig& config, const std::string& key, const std::string& value) {
+    bool known = true;
     try {
         if (key == "enabled") {
             config.enabled = std::stoi(value) != 0;
@@ -277,10 +291,13 @@ void SettingsManager::applyRumbleLine(const std::string& key, const std::string&
             config.pitLimiterEffect.lightStrength = parseFiniteFloat(value);
         } else if (key == "pitlim_heavy_strength") {
             config.pitLimiterEffect.heavyStrength = parseFiniteFloat(value);
+        } else {
+            known = false;
         }
     } catch (const std::exception& e) {
         DEBUG_WARN_F("Rumble: Failed to parse settings: %s", e.what());
     }
+    return known;
 }
 
 // Write HelmetOverlay section (global, not per-profile)

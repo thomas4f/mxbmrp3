@@ -294,6 +294,7 @@ extern "C" bool wasmWebGlStart(int w, int h) {
     glGetIntegerv(GL_SAMPLES, &samples);
     std::printf("[wasm] drawing with WebGL2 (%dx MSAA): %s\n", samples,
                 reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+    std::printf("Drawing with WebGL2\n");
     return true;
 }
 
