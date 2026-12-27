@@ -20,8 +20,9 @@ file; their wording is preserved too.
 
 ## [1.39.0] - 2026-12-27
 
-The Map draws where you have ridden, shows the track's hills and a ghost
-of your reference lap, and Share trades layouts and tunes as text.
+Your Map now traces your lines, shows the hills and races a ghost of your
+reference lap. Share swaps layouts and tunes, and Lock layout keeps HUDs
+put.
 It is the first stable release since 1.38.0, so the 1.38.1 and 1.38.2
 changes below come with it.
 

@@ -141,7 +141,7 @@ void refreshAddons() {
             memcpy(names[j - 1], tmp, sizeof(tmp));
         }
     }
-    const char* ptrs[MAX_ADDONS];
+    const char* ptrs[MAX_ADDONS] = {};
     for (int i = 0; i < n; ++i) ptrs[i] = names[i];
 
     const int next = 1 - s_addonsSlot.load(std::memory_order_relaxed);
