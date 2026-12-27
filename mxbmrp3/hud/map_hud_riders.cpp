@@ -204,10 +204,18 @@ void MapHud::renderRider(const Unified::TrackPositionData& pos, bool isLocalPlay
 
     // Convert world coordinates to screen coordinates
     // Use X and Z for ground plane (Y is altitude, not used for top-down map)
+    // With Relief the rider stands on the track's height at their track
+    // position (the centerline's, as the track is drawn; not the bike's own).
+    const float riderHeight = m_reliefScale != 0.0f ? heightAtTrackPos(pos.trackPos) : m_reliefRef;
     float screenX, screenY;
-    worldToScreen(renderX, renderZ, screenX, screenY, *pass.rotation);
+    worldToScreenAt(renderX, renderZ, riderHeight, screenX, screenY, *pass.rotation);
     screenX += m_fContentDX;
     screenY += m_fContentDY;
+#if defined(MXBMRP3_TEST_BUILD)
+    if (m_testRiderCount < static_cast<int>(sizeof(m_testRiders) / sizeof(m_testRiders[0]))) {
+        m_testRiders[m_testRiderCount++] = { pos.raceNum, screenX, screenY, riderHeight };
+    }
+#endif
 
     // Check if rider is tracked - tracked riders use their configured color with position modulation
     const TrackedRidersManager& trackedMgr = TrackedRidersManager::getInstance();
@@ -291,7 +299,7 @@ void MapHud::renderRider(const Unified::TrackPositionData& pos, bool isLocalPlay
         if (m_tiltMode != 0) {
             float flatX, flatY;
             worldToScreenFlat(renderX, renderZ, flatX, flatY, *pass.rotation);
-            tiltHeading(flatX, flatY, cosYaw, sinYaw);
+            tiltHeading(flatX, flatY, cosYaw, sinYaw, reliefLift(riderHeight));
         }
     }
 
@@ -392,13 +400,87 @@ void MapHud::renderRiders(const RotationCache& rotation,
         renderRider(pos, false, pass);
     }
 
-    // Second pass: render local player LAST (always on top)
+    // Second pass: render local player LAST (always on top), their ghost just under them
     for (const auto& pos : m_riderPositions) {
         if (pos.raceNum == displayRaceNum) {
+            if (m_bShowGhost) renderGhost(pos, pass);
             renderRider(pos, true, pass);
             break;  // Found and rendered player, done
         }
     }
+}
+
+// The ghost: where the reference lap was at this point of the display rider's
+// lap clock, as the Gap Bar's ghost marker (PluginData::getPbGhostProgress). A
+// reference holds only times by track position, so the ghost rides the track's
+// centre line at that position, facing along it; the rider's own icon is where
+// they actually are, up to half a track width to the side of it. Their icon's
+// shape in a darkened colour, at the pack's size (no player boost), dropped and
+// faded at the map's edge like any other rider.
+void MapHud::renderGhost(const Unified::TrackPositionData& playerPos, const RiderPass& pass) {
+    const PluginData& pluginData = PluginData::getInstance();
+    const PbGapTracker::Ref ref = lapDeltaReference();
+    if (!pluginData.hasValidLiveGap(ref)) return;
+    const float progress = pluginData.getPbGhostProgress(ref);
+    if (!(progress >= 0.0f && progress <= 1.0f)) return;
+    const RaceEntryData* entry = pluginData.getRaceEntry(playerPos.raceNum);
+    if (!entry) return;
+
+    // A track position counts from the S/F line, the centerline from its data
+    // start (as renderSegmentMarkers maps the segment lines).
+    float totalLength = 0.0f;
+    for (const auto& s : m_trackSegments) totalLength += s.length;
+    if (totalLength <= 0.0f) return;
+    const float sfOffset = (m_sfMeters > 0.0f) ? m_sfMeters : 0.0f;
+    float meters = std::fmod(progress * totalLength + sfOffset, totalLength);
+    if (meters < 0.0f) meters += totalLength;
+    float worldX, worldY, headingDeg;
+    if (!centerlinePositionAt(meters, worldX, worldY, headingDeg)) return;
+
+    const float height = m_reliefScale != 0.0f ? heightAtTrackPos(progress) : m_reliefRef;
+    float screenX, screenY;
+    worldToScreenAt(worldX, worldY, height, screenX, screenY, *pass.rotation);
+    screenX += m_fContentDX;
+    screenY += m_fContentDY;
+    float clipX = screenX, clipY = screenY;
+    applyOffset(clipX, clipY);
+    if (!(clipX >= pass.clipLeft && clipX <= pass.clipRight && clipY >= pass.clipTop && clipY <= pass.clipBottom)) {
+        return;
+    }
+    const float edgeAlpha = edgeFade(clipX, clipY);
+    if (edgeAlpha <= 0.0f) return;
+
+    const TrackedRiderConfig* trackedConfig = TrackedRidersManager::getInstance().getTrackedRider(entry->name);
+    const AssetManager& assets = AssetManager::getInstance();
+    const int shapeIndex = trackedConfig ? trackedConfig->shapeIndex
+                         : (m_riderShapeIndex > 0) ? m_riderShapeIndex : defaultRiderShapeIndex();
+    const int spriteIndex = assets.iconSpriteForShape(shapeIndex);
+    const unsigned long color = PluginUtils::darkenColor(
+        riderMarkerColor(playerPos, *entry, trackedConfig, true, pass), 0.5f);
+
+    // The turn along the track, worked out for every shape (one ghost: two trig
+    // calls) so the test build can read it where the harness has no icons; only
+    // a directional icon is drawn turned.
+    const float yawRad = (headingDeg - pass.rotation->angle) * DEG_TO_RAD;
+    float turnCos = std::cos(yawRad);
+    float turnSin = std::sin(yawRad);
+    if (m_tiltMode != 0) {
+        float flatX, flatY;
+        worldToScreenFlat(worldX, worldY, flatX, flatY, *pass.rotation);
+        tiltHeading(flatX, flatY, turnCos, turnSin, reliefLift(height));
+    }
+    const bool turned = TrackedRidersManager::shouldRotate(shapeIndex);
+    addRotatedSpriteQuad(screenX, screenY, pass.scaledConeSize, turned ? turnCos : 1.0f, turned ? turnSin : 0.0f,
+                         spriteIndex, fadeAlpha(color, edgeAlpha));
+#if defined(MXBMRP3_TEST_BUILD)
+    m_testGhostDrawn = true;
+    m_testGhostX = screenX;
+    m_testGhostY = screenY;
+    m_testGhostColor = color;
+    m_testGhostHeight = height;
+    m_testGhostCos = turnCos;
+    m_testGhostSin = turnSin;
+#endif
 }
 
 // ============================================================================

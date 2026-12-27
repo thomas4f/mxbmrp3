@@ -169,6 +169,19 @@ const locale = Module.ccall('wasm_locale', 'string', [], []);
 if (globalThis.navigator?.language && !locale) fail('the browser language did not reach GetUserDefaultLocaleName');
 // Brapped's page opens as a page (wasm/shim/win_shell.h): under node the
 // stand-in prints its size instead of opening a tab.
+// Settings > Share on the browser's clipboard (shim/win_clipboard.h): Copy puts
+// the share on it as text (CRLF lines, as on Windows), and a paste the page
+// hands in (wasm_clipboard_set) reaches Share's Paste.
+// Both ways in the browser's UTF-8, an accent kept: the plugin's "Se\xF1or"
+// (CP1252) reaches the clipboard as "Señor", and comes back as those bytes.
+const copied = Module._wasm_share_copy(0);
+const clip = Module.clipboardText || '';
+if (copied !== 1 || !/\r\nname=Tester\r\n/.test(clip) || /[^\r]\n/.test(clip))
+  fail('Share\'s Copy did not reach the clipboard (' + copied + '): ' + JSON.stringify(clip.slice(0, 40)));
+if (Module._wasm_share_copy(1) !== 1 || !(Module.clipboardText || '').includes('\r\nname=Señor\r\n'))
+  fail('an accented sender did not reach the clipboard as UTF-8');
+Module.ccall('wasm_clipboard_set', null, ['string'], [clip.replace('name=Tester', 'name=Señor')]);
+if (Module._wasm_share_paste(1) !== 1) fail('a pasted share did not reach Share\'s Paste with its accent');
 if (Module._wasm_open_brapped() !== 1) fail('Brapped\'s page did not open');
 await frames(1);
 if (!log.some((l) => /^\[wasm\] page: \d{4,} bytes/.test(l))) fail('Brapped\'s page reached the browser empty');
@@ -184,5 +197,5 @@ const said = (Module.spotterHeard || []).find((l) => l.startsWith('say: '));
 if (!said || said.length < 8) fail('the spotter did not speak: ' + JSON.stringify(Module.spotterHeard || []));
 
 console.log(`PASS: ${sprites} sprites, ${fonts} fonts, ${tape[1]} tape events, ` +
-            `${Module._wasm_frames()} frames, settings opened, saved and keyed, wheel and ball, locale ${locale || '-'}, Brapped page, spotter "${said.slice(5)}"`);
+            `${Module._wasm_frames()} frames, settings opened, saved and keyed, wheel and ball, locale ${locale || '-'}, Share copy and paste, Brapped page, spotter "${said.slice(5)}"`);
 process.exit(0);

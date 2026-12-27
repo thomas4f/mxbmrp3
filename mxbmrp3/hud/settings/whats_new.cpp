@@ -22,13 +22,12 @@ namespace {
 // check_whats_new.sh fails the build if a version here falls behind resource.h,
 // so the review is not optional.
 //
-// 1.38.0 is the first stable release since 1.37.0 (1.37.1 and 1.37.2 were
-// pre-releases), so it marks what a 1.37.0 player has not seen: Layouts, and
-// 1.37.1's spotter Language row, re-marked 1.38 so it tags for them too. The
-// tick boxes, dropdowns and sliders change every row of every tab rather than
-// one, and the rows greyed N/A are not new choices. 1.37's Live updates row is
-// pruned. 1.38.1 adds the Session HUD's Bike and Setup rows, and 1.38.2 the
-// Share tab.
+// 1.39.0 is the first stable release since 1.38.0 (1.38.1 and 1.38.2 were
+// pre-releases), so it marks what a 1.38.0 player has not seen: the Map's
+// Trace, Height color, Relief and Ghost, Lock layout, the Clock's System
+// format, and the pre-releases' Session Bike and Setup rows and Share tab,
+// re-marked 1.39 so they tag for them too. Shaded sides rides on Relief's
+// mark. 1.38's Layouts and spotter Language rows are pruned.
 //
 // Prestige is the table's one Gate::Unlocked row: it is not new in a release,
 // it is new the moment a player trades their ladder for it, and the row it
@@ -37,11 +36,15 @@ namespace {
 // A row a PATCH release adds names that patch ("1.38.1"), so its tab tags
 // again for a player who opened it earlier in the line (tabKey).
 const Marker kMarkers[] = {
-    { SettingsHud::TAB_APPEARANCE,   "appearance.preset",        "1.38" },
-    { SettingsHud::TAB_SPOTTER,      "spotter.language",         "1.38" },
-    { SettingsHud::TAB_SESSION,      "session.bike",             "1.38.1" },
-    { SettingsHud::TAB_SESSION,      "session.setup",            "1.38.1" },
-    { SettingsHud::TAB_SHARE,        "share.name",               "1.38.2" },
+    { SettingsHud::TAB_MAP,          "map.trace",                "1.39" },
+    { SettingsHud::TAB_MAP,          "map.height_color",         "1.39" },
+    { SettingsHud::TAB_MAP,          "map.relief",               "1.39" },
+    { SettingsHud::TAB_MAP,          "map.ghost",                "1.39" },
+    { SettingsHud::TAB_GENERAL,      "general.lock_layout",      "1.39" },
+    { SettingsHud::TAB_APPEARANCE,   "appearance.clock_format",  "1.39" },
+    { SettingsHud::TAB_SESSION,      "session.bike",             "1.39" },
+    { SettingsHud::TAB_SESSION,      "session.setup",            "1.39" },
+    { SettingsHud::TAB_SHARE,        "share.name",               "1.39" },
     { SettingsHud::TAB_WIDGETS,      "widgets.prestige",         nullptr, Gate::Unlocked },
 };
 

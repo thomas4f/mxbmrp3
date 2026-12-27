@@ -5,7 +5,7 @@ This is the lookup table. The two files it goes with:
 - `mxbmrp3_data/spotters/default/spotter.ini` - the shipped pack,
   which is the wording itself. Every key below has a row in it, so it
   is also the worked example; copy that folder to edit it.
-- `docs/spotter.md` - the guide: what it calls and how to set it up,
+- `docs/spotter-voice.md` - the guide: what it calls and how to set it up,
   then the authoring half (optional groups, alternates, fallbacks,
   recorded packs, the chunk mixer and `[Mix] gap_ms`).
 
@@ -270,7 +270,7 @@ A variable is a NUMBER - it does not happen, it just is.
 arrive as words, and some of them ALREADY CARRY their direction
 (`{gap_to_best_lap}` says "quicker", `{gap_to_ahead}` does not),
 so a template that adds the word itself reads "up three tenths
-quicker". These are the values `spotter-pack-render.md` uses.
+quicker". These are the values `shipped-spotter-pack-rendered.md` uses.
 
 **Every variable works in every cue.** They are read from the live
 race at the moment a cue fires, not carried by the event that fired

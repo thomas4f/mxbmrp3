@@ -12,8 +12,13 @@
 // (the UK: mph, litres, Celsius), so each unit has its own list. A region in
 // none of them, or none at all ("en", "en-029"), is metric.
 //
-// Pure apart from systemUnits() (unit_region.cpp, one Windows call, cached):
-// tests/unit/test_unit_region.cpp drives forLocale() directly.
+// The Clock widget's 12/24-hour format is the exception: Windows has that as
+// its own setting, which the player can change apart from the region, so
+// systemClock24h() asks Windows instead of a table here.
+//
+// Pure apart from systemUnits() and systemClock24h() (unit_region.cpp, one
+// Windows call each, cached): tests/unit/test_unit_region.cpp drives
+// forLocale() directly.
 // ============================================================================
 #pragma once
 
@@ -87,6 +92,9 @@ inline Units forLocale(const char* locale) {
 // The Windows region's units, read once (unit_region.cpp).
 const Units& systemUnits();
 
+// Whether Windows shows the time in 24-hour form, read once (unit_region.cpp).
+bool systemClock24h();
+
 #if defined(MXBMRP3_TEST_BUILD)
 // Stand in a region for Windows' ("de-DE"; nullptr = Windows' own again), for
 // MXBMRP3_Test_SetSystemRegion. Test builds only.
@@ -96,8 +104,8 @@ void overrideSystemLocale(const char* locale);
 }  // namespace UnitRegion
 
 // One unit setting: follow the region (the default), or the unit the player
-// picked. The owner (SpeedWidget, FuelWidget, UiConfig) resolves it in its
-// getter, so every reader gets the unit in effect and none needs to know.
+// picked. The owner (SpeedWidget, FuelWidget, ClockWidget, UiConfig) resolves
+// it in its getter, so every reader gets the unit in effect and none needs to know.
 template <typename E>
 struct UnitSetting {
     bool followSystem = true;

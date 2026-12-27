@@ -14,7 +14,6 @@ using namespace PluginConstants;
 ClockWidget::ClockWidget()
     : m_bShowUtc(false)
     , m_bUtcOnTop(false)
-    , m_bFormat24h(true)
 {
     m_panelKind = PanelKind::Widget;
     m_bContentCard = true;
@@ -91,9 +90,12 @@ void ClockWidget::rebuildRenderData() {
     char primaryBuf[16];
     char secondaryBuf[32] = {};
 
+    // System or the player's pick, resolved once for both lines.
+    const bool format24h = getFormat24h();
+
     // Large display: no AM/PM (would overflow), just the time digits
-    auto formatTimeLarge = [this](char* buf, size_t bufSize, const std::tm& tm) {
-        if (m_bFormat24h) {
+    auto formatTimeLarge = [format24h](char* buf, size_t bufSize, const std::tm& tm) {
+        if (format24h) {
             snprintf(buf, bufSize, "%02d:%02d", tm.tm_hour, tm.tm_min);
         } else {
             int hour12 = tm.tm_hour % 12;
@@ -103,8 +105,8 @@ void ClockWidget::rebuildRenderData() {
     };
 
     // Small display: includes AM/PM suffix for 12h format
-    auto formatTimeSmall = [this](char* buf, size_t bufSize, const std::tm& tm) {
-        if (m_bFormat24h) {
+    auto formatTimeSmall = [format24h](char* buf, size_t bufSize, const std::tm& tm) {
+        if (format24h) {
             snprintf(buf, bufSize, "%02d:%02d", tm.tm_hour, tm.tm_min);
         } else {
             int hour12 = tm.tm_hour % 12;
@@ -178,7 +180,7 @@ void ClockWidget::resetToDefaults() {
     m_bShowTitle = true;
     m_bShowUtc = false;
     m_bUtcOnTop = false;
-    m_bFormat24h = true;
+    m_format24h = UnitSetting<bool>();
     setTextureVariant(0);
     m_fBackgroundOpacity = 0.0f;
     setScale(1.0f);

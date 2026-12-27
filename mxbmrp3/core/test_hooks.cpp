@@ -83,6 +83,7 @@
 #include "../hud/records_hud.h"
 #endif
 #include "crash_handler.h"
+#include "crash_context.h"
 
 #include <string>
 #include <vector>
@@ -3100,6 +3101,20 @@ __declspec(dllexport) void MXBMRP3_Test_ResolveFrame(unsigned long long addr,
     CrashHandler::resolveModuleOffset(reinterpret_cast<void*>(addr),
                                       mod, sizeof(mod), &off);
     snprintf(out, static_cast<size_t>(cap), "%s+0x%llx", mod, off);
+}
+
+// Crash-report session context (2.35.0): the exact fragment the SEH filter would
+// copy, so a test can drive the game callbacks and assert what a crash now
+// carries. Exercises CrashContext::onDataChanged (fired via PluginData's
+// notify) and copyForCrash; refreshAddons has its own hook below.
+__declspec(dllexport) void MXBMRP3_Test_CrashContextSnapshot(char* out, int cap) {
+    if (!out || cap <= 0) return;
+    CrashContext::copyForCrash(out, static_cast<size_t>(cap));
+}
+// Re-scan the loaded modules for the add-on list (the game thread does this at
+// load and each event start); lets a test drive it and then read the snapshot.
+__declspec(dllexport) void MXBMRP3_Test_CrashContextRefreshAddons() {
+    CrashContext::refreshAddons();
 }
 
 // --- Display-rider telemetry -------------------------------------------------

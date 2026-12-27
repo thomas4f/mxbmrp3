@@ -1,18 +1,17 @@
 // ============================================================================
 // core/share_text.h
-// The pure rules of Settings > Share: what a pasted clipboard is,
-// which file paths may be read, and what folder name an import gets. No
+// The pure rules of Settings > Share: what a pasted clipboard is
+// and what folder name an import gets. No
 // Windows, no files: settings_share.cpp does the I/O and these decide it, so
 // the rules are unit-tested on Linux (tests/unit/test_share_text.cpp).
 //
 // WHY EACH RULE IS STRICT. A share comes from a stranger: a Discord message, a
 // forum post, a file they sent. The text itself is only ever read through the
-// presets' allow-lists, but three things around it touch the disk, and each is
-// held to the narrowest form that still does the job:
-//   - a pasted PATH is read only when it is a local drive path (X:\...) to a
-//     .txt or .ini. A UNC path (\\host\share) would open SMB to the stranger's
-//     machine and hand it the player's NTLM hash; a device path (\\.\, \\?\)
-//     reaches past the file system. Relative paths mean nothing in a game.
+// presets' allow-lists, and what is around it is held to the narrowest form
+// that still does the job:
+//   - a paste is TEXT only, never a path the plugin opens: a UNC path
+//     (\\host\share) would open SMB to the stranger's machine and hand it the
+//     player's NTLM hash, so no path form is read at all (share_test.cpp).
 //   - the FOLDER an import is written to is built from the sharer's name, so it
 //     is cut to [a-z0-9-], can never be a Windows reserved device name, and has
 //     a fallback when nothing is left.
@@ -81,39 +80,6 @@ inline bool isShareText(const std::string& text) {
         return line == std::string("[") + kSection + "]";
     }
     return false;
-}
-
-// A local file a pasted line may name: one line, X:\ or X:/ then a path, no
-// ".." segment, ending in .txt or .ini. Everything else is refused, the forms
-// that reach another machine or a device first of all.
-inline bool isSafeImportPath(const std::string& raw) {
-    std::string p = trim(raw);
-    if (p.size() >= 2 && p.front() == '"' && p.back() == '"') p = p.substr(1, p.size() - 2);
-    if (p.size() < 7 || p.size() > 260) return false;               // "C:\a.ini" is the shortest
-    if (p.find('\n') != std::string::npos) return false;
-    if (!std::isalpha(static_cast<unsigned char>(p[0])) || p[1] != ':') return false;
-    if (p[2] != '\\' && p[2] != '/') return false;                  // "C:x.ini" is drive-relative
-    for (char c : p) {
-        const unsigned char u = static_cast<unsigned char>(c);
-        if (u < 0x20 || c == '*' || c == '?' || c == '<' || c == '>' || c == '|' || c == '"') return false;
-    }
-    if (p.find(':', 2) != std::string::npos) return false;          // an NTFS stream (a.txt:b)
-    // No ".." segment, so the path names the file it shows.
-    for (size_t start = 3; start <= p.size();) {
-        size_t end = p.find_first_of("\\/", start);
-        if (end == std::string::npos) end = p.size();
-        if (end - start == 2 && p.compare(start, 2, "..") == 0) return false;
-        start = end + 1;
-    }
-    const std::string ext = lower(p.substr(p.size() - 4));
-    return ext == ".txt" || ext == ".ini";
-}
-
-// The pasted line as a path to open (quotes removed), for a line isSafeImportPath accepted.
-inline std::string importPath(const std::string& raw) {
-    std::string p = trim(raw);
-    if (p.size() >= 2 && p.front() == '"' && p.back() == '"') p = p.substr(1, p.size() - 2);
-    return p;
 }
 
 // Windows device names, which name a device in every folder whatever the

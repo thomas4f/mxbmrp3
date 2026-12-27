@@ -7,6 +7,7 @@
 #include "../map_hud.h"
 #include "../hud_defaults.h"
 #include "../../core/asset_manager.h"
+#include "../../core/hud_manager.h"
 #include <cmath>
 
 // Static member function of SettingsHud - inherits friend access to MapHud
@@ -21,7 +22,7 @@ BaseHud* SettingsHud::renderTabMap(SettingsLayoutContext& ctx) {
     ctx.addStandardHudControls(hud);
     // === LAYOUT SECTION ===
     ctx.addSectionHeading(TR("Layout"));
-    ctx.beginToggles(2);
+    ctx.beginToggles(4);
     // Adaptive range: Follow's window grows with speed (Range at a standstill,
     // twice it flat out). Greyed at Overview like Range.
     ctx.addToggleControl(TR("Adaptive range"),
@@ -32,6 +33,20 @@ BaseHud* SettingsHud::renderTabMap(SettingsLayoutContext& ctx) {
     ctx.addToggleControl(TR("Rotate map"),
         SettingsHud::CycleControl::onOff(hud, &MapHud::getRotateToPlayer, &MapHud::setRotateToPlayer, hud),
         true, "map.rotation");
+
+    // Relief: the tilted map follows the track's height. It draws only where the
+    // tilt does, so it greys with it (Overview, or Tilt Off).
+    const bool tilted = hud->getZoomEnabled() && hud->getTilt() != 0;
+    ctx.addToggleControl(TR("Relief"),
+        SettingsHud::CycleControl::onOff(hud, &MapHud::getRelief, &MapHud::setRelief, hud),
+        tilted, "map.relief");
+
+    // Shaded sides: walls under Relief's track. Extra quads the game's renderer
+    // is paid for one by one, so only with Direct GL drawing (greyed otherwise;
+    // the stored choice is kept for when it does).
+    ctx.addToggleControl(TR("Shaded sides"),
+        SettingsHud::CycleControl::onOff(hud, &MapHud::getReliefSides, &MapHud::setReliefSides, hud),
+        tilted && hud->getRelief() && HudManager::getInstance().surfaceStacks(false), "map.relief_sides");
     ctx.endColumns();
 
     ctx.beginColumns(2, 3);   // side by side (beginColumns)
@@ -74,7 +89,7 @@ BaseHud* SettingsHud::renderTabMap(SettingsLayoutContext& ctx) {
     ctx.addSectionHeading(TR("Track"));
     // The switches first, then the sliders side by side; Lap delta, whose values
     // are longer, takes the full row under them with its field in their column.
-    ctx.beginToggles(2);
+    ctx.beginToggles(4);
 
     // Adaptive detail — normalize density in screen space across tracks/zoom
     ctx.addToggleControl(TR("Adaptive detail"),
@@ -85,6 +100,18 @@ BaseHud* SettingsHud::renderTabMap(SettingsLayoutContext& ctx) {
     ctx.addToggleControl(TR("Show markers"),
         SettingsHud::CycleControl::onOff(hud, &MapHud::getShowTrackMarkers, &MapHud::setShowTrackMarkers, hud),
         true, "map.markers");
+
+    // Height color: the fill shades from the track's colour to light grey as the
+    // track climbs. It takes the fill, so Lap delta below greys out while on.
+    ctx.addToggleControl(TR("Height color"),
+        SettingsHud::CycleControl::onOff(hud, &MapHud::getHeightColor, &MapHud::setHeightColor, hud),
+        true, "map.height_color");
+
+    // Ghost: the reference lap as an icon on the track (MapHud::renderGhost),
+    // following Lap delta's reference, General's while that is Off.
+    ctx.addToggleControl(TR("Ghost"),
+        SettingsHud::CycleControl::onOff(hud, &MapHud::getShowGhost, &MapHud::setShowGhost, hud),
+        true, "map.ghost");
     ctx.endColumns();
 
     ctx.beginColumns(2, 3);
@@ -154,7 +181,21 @@ BaseHud* SettingsHud::renderTabMap(SettingsLayoutContext& ctx) {
     lapDelta.dirtyHud = hud;
     ctx.setRowLabelChars(16);
     ctx.addCycleControl(TR("Lap delta"), I18n::tr(kLapDeltas[lapDelta.get()]), lapDelta,
-        hud, true, hud->m_lapDelta == MapHud::LapDelta::OFF, "map.lap_delta");
+        hud, !hud->getHeightColor(), hud->m_lapDelta == MapHud::LapDelta::OFF, "map.lap_delta");
+
+    // Trace: lines of where riders rode this session (map_hud_trace.cpp). Player is
+    // the rider the map follows, as Standings' "Player" reference.
+    static const char* const kTraceModes[] = { N_("Off"), N_("Player"), N_("Tracked"), N_("Player + Tracked") };
+    static_assert(sizeof(kTraceModes) / sizeof(kTraceModes[0]) ==
+                  static_cast<size_t>(MapHud::TraceMode::COUNT), "one name per trace mode");
+    SettingsHud::CycleControl traceCycle;
+    traceCycle.count = static_cast<int>(MapHud::TraceMode::COUNT);
+    traceCycle.get = [hud]() { return static_cast<int>(hud->getTraceMode()); };
+    traceCycle.set = [hud](int i) { hud->setTraceMode(static_cast<MapHud::TraceMode>(i)); };
+    traceCycle.nameOf = [](int i) { return std::string(I18n::tr(kTraceModes[i])); };
+    traceCycle.dirtyHud = hud;
+    ctx.addCycleControl(TR("Trace"), I18n::tr(kTraceModes[static_cast<int>(hud->getTraceMode())]), traceCycle,
+        hud, true, hud->getTraceMode() == MapHud::TraceMode::OFF, "map.trace");
     ctx.setRowLabelChars(0);
 
     // === RIDER MARKERS SECTION ===

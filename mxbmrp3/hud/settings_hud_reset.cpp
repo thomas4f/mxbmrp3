@@ -168,6 +168,7 @@ void SettingsHud::resetTabGeneral() {
         // Shown here, persisted in [Display] (the Appearance tab excludes them).
         { "Display", "gridSnapping" },
         { "Display", "screenClamping" },
+        { "Display", "lockLayout" },
         { "Advanced", Settings::IniOnly::Advanced::GL_IN_GAME.key },
     };
 #if GAME_HAS_STEAM_FRIENDS
@@ -222,7 +223,7 @@ void SettingsHud::resetTabAppearance() {
     SettingsManager::getInstance().resetGlobalSectionsToFactoryDefaults(
         HudManager::getInstance(), {"Display", "Fonts", "Colors", "Messages"},
         {{ "Display", "gridSnapping" }, { "Display", "screenClamping" },
-         { "Display", "menuOnlyCursor" }, { "Display", "togglesCollapsed" },
+         { "Display", "lockLayout" }, { "Display", "menuOnlyCursor" }, { "Display", "togglesCollapsed" },
          { "Messages", "lastLine" }, { "Messages", "welcomed" }, { "Messages", "dashTried" }});
     // Mark all HUDs dirty so they pick up new colors
     if (m_idealLap) m_idealLap->setDataDirty();

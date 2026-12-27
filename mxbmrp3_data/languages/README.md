@@ -108,7 +108,7 @@ back fuzzy, and your other translations are kept.
 - The web overlay, which is in English.
 - The spotter, unless the pack has a `spotter.ini` (above). Its words can
   also be reworded in a voice pack - see the
-  [Spotter voice](../../docs/spotter.md) guide.
+  [Spotter voice](../../docs/spotter-voice.md) guide.
 - Names that come from the game, such as riders, tracks and bikes.
 
 The `pseudo` folder is a test language for developers, listed only with

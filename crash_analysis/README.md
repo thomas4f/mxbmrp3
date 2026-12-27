@@ -90,7 +90,15 @@ after use.
 
 - **Events** (`analytics_fetch.py`, parquet): string props `fault`, `code`, `av_type`,
   `av_addr`, `game_build`, `crash_plugin_version`, `host` and `stack`, plus the numeric
-  `duration_seconds`. The `stack` prop is **cut to 8 frames** by the string-prop length cap.
+  `duration_seconds` and, from analytics 2.34.0, the memory at the crash in MB: `mem_game_mb`,
+  `mem_game_peak_mb`, `mem_plugin_mb`, `mem_pc_commit_mb`, `mem_pc_commit_limit_mb`,
+  `mem_pc_ram_free_mb` (a commit near its limit marks an out-of-memory crash).
+  From 2.35.0, what the game was doing: `ctx_event` (0/1), and with an event loaded `ctx_view`
+  (track/spectate/replay), `ctx_track`, `ctx_server_type`, `ctx_event_type`, `ctx_session`,
+  `ctx_session_state`, `ctx_riders` (raw game numbers; `-1` where the game never said),
+  `ctx_change_s` (seconds since the session last changed) and `addons` (the other plugins' `.dlo`
+  names, space-separated) - whether a crash hit a whole server or one PC, and which add-ons were
+  present. The `stack` prop is **cut to 8 frames** by the string-prop length cap.
 - **Errors API** (the dashboard's Errors page, undocumented; see `ErrorsController.cs` in
   aptabase/aptabase): every captured frame, up to 16 seen so far. One page of up to 100, so page with
   `offset` until a page comes back short:

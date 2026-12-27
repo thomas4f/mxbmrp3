@@ -218,11 +218,11 @@ int countTooltipRows(const std::vector<std::string>& regions, const char* toolti
 constexpr int kClickRegionTypeCount = 40;
 
 // settings Share tab (below): its regions from the Name field on, and the tab's
-// string count (64 with 1.38.2's "New" tag on the tab).
+// string count (66 with 1.39.0's What's New tags).
 const char* const kShareGolden =
     "34:share.name;14:share.name;14:share.part;0:share.part;14:share.part;0:share.part;14:share.part;"
     "0:share.part;14:share.part;0:share.part;14:share.part;0:share.part;35:share.copy;36:share.paste;"
-    "8:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=64";
+    "8:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=66";
 
 }  // namespace
 
@@ -515,6 +515,9 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
     // a tab of its own ("7:share" after Riders): General is back to its rows, and
     // the Global list's extra row costs the Session list one (it now ends at
     // Session): strings 81; 1.38.2's "New" tag on Share makes it 82.
+    // LOCK LAYOUT is Preferences' fifth box, after Screen clamp
+    // ("14:general.lock_layout;0:general.lock_layout"): strings 82 -> 83. 1.39.0's
+    // What's New table (Lock layout marked, Map/General "New" tabs) makes it 85.
     static const char* kGolden =
         "7:general;7:appearance;7:hotkeys;7:riders;7:share;0:-;7:rumble;0:-;7:helmet;0:-;7:director;0:common."
         "visible;7:stream_chat;0:-;7:spotter;0:-;7:achievements;0:-;7:updates;28:-;0:-;7:widgets;0:-;7:decks;"
@@ -523,12 +526,13 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
         "7:gap_bar;0:common.visible;7:records;0:common.visible;7:pitboard;0:common.visible;7:radar;0:common.v"
         "isible;7:ideal_lap;0:common.visible;7:session;32:-;32:-;32:-;14:general.auto_save;0:general.auto_sav"
         "e;14:general.grid_snap;0:general.grid_snap;14:general.screen_clamp;0:general.screen_clamp;14:general"
+        ".lock_layout;0:general.lock_layout;14:general"
         ".live_updates;0:general.live_updates;14:general.reference;28:general.reference;14:general.freeze;27:"
         "general.freeze;14:general.pb_scope;28:general.pb_scope;14:general.direct_gl;0:general.direct_gl;14:g"
         "eneral.controller;28:general.controller;14:general.now_playing;14:general.steam_friends;14:general.w"
         "eb_server;0:general.web_server;6:general.web_port;14:general.web_port;14:general.auto_switch;0:gener"
         "al.auto_switch;14:general.copy_profile;28:general.copy_profile;3:general.reset_profile;4:general.res"
-        "et_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=82";
+        "et_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=85";
 
     MESSAGE("General tab signature: " << sig);
     CHECK(sig == kGolden);

@@ -60,7 +60,7 @@ const char* ALPHA =
     "[pack]\nname=Alpha\n\n"
     "[Display]\ndropShadow=0\nuiScale=0.9\nspeedUnit=KMH\nlanguage=sv\n\n"
     "[Fonts]\ntitle=RobotoMono-Bold\n\n"
-    "[General]\nautoSave=0\nliveUpdates=1\n\n"
+    "[General]\nautoSave=0\ndefaultReference=1\nliveUpdates=1\n\n"
     "[Achievements]\nvisible=0\n\n"
     "[HelmetOverlay]\nvisible=1\nhelmetZoom=0.3\n\n"
     "[StandingsHud]\nvisible=1\noffsetX=0.123\n\n"
@@ -87,7 +87,7 @@ ini::Map layoutOf(const ini::Map& m) {
     static const std::set<std::string> lookDisplay = {
         "panelTheme", "uiScale", "dropShadow", "motion", "glow", "glowIntensity", "glowWidth",
         "togglesCollapsed"};
-    static const std::set<std::string> lookGeneral = {"liveUpdates"};
+    static const std::set<std::string> lookGeneral = {"liveUpdates", "defaultReference"};
     static const std::set<std::string> lookAchievements = {
         "visible", "hudX", "hudY", "hudScale", "hudOpacity", "hudTitle", "hudTexture", "hudTheme"};
     static const std::set<std::string> lookStreamChat = {
@@ -156,6 +156,10 @@ TEST_CASE("presets: a pick lays the preset over the defaults and keeps the playe
     // draw (Thomas, 22 Dec). Off by default, on in Alpha.
     CHECK(D.at({"General", "liveUpdates"}) == "0");
     CHECK(A.at({"General", "liveUpdates"}) == "1");
+    // So is General's reference lap (Thomas, 27 Dec): Session PB by default,
+    // All-time PB in Alpha.
+    CHECK(D.at({"General", "defaultReference"}) == "0");
+    CHECK(A.at({"General", "defaultReference"}) == "1");
     // A layout never switches achievements off, and never touches the helmet.
     CHECK(A.at({"Achievements", "visible"}) == D.at({"Achievements", "visible"}));
     CHECK(A.at({"HelmetOverlay", "visible"}) == D.at({"HelmetOverlay", "visible"}));
@@ -170,7 +174,11 @@ TEST_CASE("presets: a pick lays the preset over the defaults and keeps the playe
     // with official gaps.
     REQUIRE(host.presetApply("beta"));
     REQUIRE(host.save());
-    CHECK(ini::parse(ini::readFile(iniPath)).at({"General", "liveUpdates"}) == "0");
+    {
+        const ini::Map B = ini::parse(ini::readFile(iniPath));
+        CHECK(B.at({"General", "liveUpdates"}) == "0");
+        CHECK(B.at({"General", "defaultReference"}) == "0");
+    }
     REQUIRE(host.presetApply("alpha"));
 
     // Reset all lands on Default.

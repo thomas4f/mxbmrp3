@@ -6,19 +6,19 @@ Installation and the short privacy note are on the [front page](../README.md). E
 
 - [Settings](settings.md) - mouse and keyboard controls, the settings menu and its tabs, profiles, the INI file, and the files the plugin keeps
 - [HUDs, Widgets & Decks](huds-widgets-decks.md) - every display the plugin draws, and the settings tab that holds each one
-- [More Features](features.md) - web overlay, languages, achievements, spotter, auto-director, companion window, track records, segment timing and Steam friends
-- [Tips & Tricks](tips.md) - streaming setup, INI tweaks, getting the most FPS, and game settings that pair with the plugin
+- [More Features](more-features.md) - web overlay, languages, achievements, spotter, auto-director, companion window, track records, segment timing and Steam friends
+- [Tips & Tricks](tips-and-tricks.md) - streaming setup, INI tweaks, getting the most FPS, and game settings that pair with the plugin
 - [Troubleshooting](troubleshooting.md) - common problems and their fixes, and how to report a bug or a crash
-- [Uninstallation](uninstall.md) - removing the plugin, installed with Setup or from the ZIP, and your settings
+- [Uninstallation](uninstallation.md) - removing the plugin, installed with Setup or from the ZIP, and your settings
 
 ## Feature guides
 
 - [Web overlay](web-overlay.md) - the OBS browser source, the overlay's own settings panel, and where they are saved
-- [Spotter voice](spotter.md) - what it calls, how to set it up, and how to reword it or record your own voice
+- [Spotter voice](spotter-voice.md) - what it calls, how to set it up, and how to reword it or record your own voice
   - [Spotter reference](spotter-reference.md) - the lookup table of every cue key and the values a line can use
-  - [The shipped spotter pack, rendered](spotter-pack-render.md) - every line of the shipped pack, as the subtitle shows it and text-to-speech reads it
+  - [The shipped spotter pack, rendered](shipped-spotter-pack-rendered.md) - every line of the shipped pack, as the subtitle shows it and text-to-speech reads it
 - [Achievements](achievements.md) - every achievement and its tiers (MX Bikes only)
-- [FMX tricks](tricks.md) - every trick the FMX HUD recognises, what it takes, what it is worth, and how a chain multiplies
+- [FMX tricks](fmx-tricks.md) - every trick the FMX HUD recognises, what it takes, what it is worth, and how a chain multiplies
 
 ## Making it your own
 
@@ -27,7 +27,7 @@ Installation and the short privacy note are on the [front page](../README.md). E
 
 ## How it works
 
-- [How MXBMRP3 works](what-it-does.md) - what it never does, what each feature uses, and whether it goes online
+- [How MXBMRP3 works](how-it-works.md) - what it never does, what each feature uses, and whether it goes online
 - [Privacy](privacy.md) - what the usage survey sends, what it never sends, and who processes it
 
 ## For developers

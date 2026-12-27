@@ -6773,3 +6773,66 @@ TEST_CASE("decks: the Timing deck shows a finish that lands with the timer stopp
     CHECK_MESSAGE(has(rows, "7:30.000"), joined(rows));
     again.shutdown();
 }
+
+
+// A three-digit race number leaves a character's room before the name, the
+// classic Standings table's rule (a 3-digit number + 1 space), in every shipped
+// face and both layouts. Lean drew the name 0.8 columns left of Upright's with
+// the number's room unchanged, so #777 ran into the name in every theme (26 Dec,
+// overlapping by up to 2.3 px at 1080p), and Upright left 8 px where a digit is
+// 10.6. The room is measured against the row's own #77: one digit of the
+// number's face.
+TEST_CASE("decks: the Standings deck leaves a character between #777 and the name") {
+    const std::string save = "Z:\\tmp\\mxbmrp3-tests\\deck_standings_numgap\\";
+    stageStyles(save);
+    stageFonts(save);
+    const SyncedFontsCleanup fontsGo;
+    const int nums[] = { 777, 888, 100, 77, 1 };
+    for (const char* theme : { "", "cabinet-dark", "carbon-dark", "modern-dark", "retro-dark" }) {
+        for (const char* shape : { "upright", "lean" }) {
+            INFO("theme " << (*theme ? std::string(theme) : std::string("none")) << ", " << std::string(shape));
+            PluginHost host(dllPath());
+            REQUIRE(host.loaded());
+            std::string ini = "[Settings]\nversion=11\n[Decks]\nshape=" + std::string(shape) + "\n";
+            if (*theme) ini += std::string("[Display]\npanelTheme=") + theme + "\n";
+            ini += "[StandingsDeck]\nvisible=1\noffsetX=0.3\noffsetY=0.2\n";
+            host.writeSettingsFile(save.c_str(), ini);
+            startDecks(host, save.c_str());
+            host.eventInit("TestTrack", "Alice");
+            host.raceEvent("TestTrack");
+            host.session(RACE, 10, 0);
+            host.addEntry(PLAYER, "Alice");
+            for (const int num : nums) host.addEntry(num, "WILHELMINA");
+            host.runInit(RACE);
+            std::vector<ClassRow> order;
+            order.push_back({ .num = PLAYER, .best = 90000, .laps = 2, .gap = 0 });
+            int gap = 0;
+            for (const int num : nums) order.push_back({ .num = num, .best = 90000, .laps = 2, .gap = gap += 1000 });
+            host.classify(RACE, 200000, order);
+            host.draw();
+            const auto rows = host.hudStringRows("standings_deck");
+            // Each number's width and the room after it, to the name on its row
+            std::map<std::string, std::pair<double, double>> seen;
+            for (size_t i = 0; i < rows.size(); ++i) {
+                if (rows[i].text.empty() || rows[i].text[0] != '#') continue;
+                const double width = host.stringWidth("standings_deck", static_cast<int>(i)) / 1e6;
+                for (size_t k = i + 1; k < rows.size(); ++k) {
+                    if (std::abs(rows[k].y - rows[i].y) > 1e-4) continue;
+                    if (rows[k].text == "WILHELMINA") seen[rows[i].text] = { width, rows[k].x - (rows[i].x + width) };
+                    break;
+                }
+            }
+            REQUIRE(seen.count("#777"));
+            REQUIRE(seen.count("#77"));
+            const double digit = seen["#777"].first - seen["#77"].first;
+            REQUIRE(digit > 0.0);
+            for (const char* num : { "#777", "#888", "#100" }) {
+                CAPTURE(num);
+                REQUIRE(seen.count(num));
+                CHECK_MESSAGE(seen[num].second >= digit * 0.99, "room " << seen[num].second * 1920 << " px, a digit "
+                                                                         << digit * 1920 << " px at 1080p");
+            }
+            host.shutdown();
+        }
+    }
+}

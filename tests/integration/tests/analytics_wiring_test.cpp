@@ -163,6 +163,24 @@ TEST_CASE("analytics wiring: app_started always built; sampling gates session_en
     CHECK(has(crash, "\"av_type\":\"read\""));
     // ...and the address it tried to touch (2.29.0).
     CHECK(has(crash, "\"av_addr\":\"null+0x28\""));
+    // ...and the memory at the crash, as JSON numbers (2.34.0); a key that is
+    // text in the marker is dropped, never forwarded.
+    CHECK(has(crash, "\"mem_game_mb\":1700"));
+    CHECK(has(crash, "\"mem_pc_commit_mb\":15900"));
+    CHECK(has(crash, "\"mem_pc_commit_limit_mb\":16000"));
+    CHECK(!has(crash, "mem_plugin_mb"));
+    // What the game was doing (2.35.0): numbers as numbers, text re-cleaned.
+    CHECK(has(crash, "\"ctx_event\":1"));
+    CHECK(has(crash, "\"ctx_change_s\":41"));
+    CHECK(has(crash, "\"ctx_view\":\"spectate\""));
+    CHECK(has(crash, "\"addons\":\"mxb_damage.dlo overhaul64.dlo\""));
+    // An unsafe char in a text value is re-cleaned on the way out (cl"ub -> cl_ub),
+    // so a hand-edited marker can only ever carry safe names.
+    CHECK(has(crash, "\"ctx_track\":\"cl_ub\""));
+    CHECK_FALSE(has(crash, "cl\"ub"));
+    // A number smuggled into the marker as a string is dropped, never forwarded
+    // (the numeric props only take real JSON integers).
+    CHECK_FALSE(has(crash, "ctx_riders"));
     // The same crash once more as an error report for the Errors page (2.22.0):
     // one object, grouped by module, the whole walk one frame per line - a frame
     // the event's 180-character stack could not carry is here.

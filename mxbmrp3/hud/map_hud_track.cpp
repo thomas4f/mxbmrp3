@@ -36,29 +36,11 @@ using namespace map_hud_detail;
 long long g_mapWorldRibbonBuilds = 0;
 #endif
 
-void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor, float widthMultiplier,
-                         float clipLeft, float clipTop, float clipRight, float clipBottom,
-                         bool lapDelta, bool tint) {
-    if (m_trackSegments.empty()) {
-        return;
-    }
-
-
-    // Calculate base track width from track dimensions
-    float trackWidth = m_maxX - m_minX;
-    float trackHeight = m_maxY - m_minY;
-    float baseWidthMeters = std::min(trackWidth, trackHeight) * TRACK_WIDTH_BASE_RATIO;
-    // Apply user scale and clamp to reasonable bounds (1m - 30m)
-    float effectiveWidthMeters = std::clamp(baseWidthMeters * m_fTrackWidthScale, 1.0f, 30.0f);
-
-    // Track half-width in world coordinates (ribbon edge offset from centerline)
-    float halfWidth = effectiveWidthMeters * 0.5f * widthMultiplier;
-
-    // --- Spatial culling setup ---
-    // Expand bounds by track width + some margin to ensure we don't clip visible track
-    float cullMinX, cullMinY, cullMaxX, cullMaxY;
-    viewCullRect(rotation, effectiveWidthMeters * 2.0f, cullMinX, cullMinY, cullMaxX, cullMaxY);
-
+// The world ribbon for this rebuild's view: resolves the detail settings to a
+// sample spacing and (re)builds m_worldRibbon when its inputs changed. Every
+// pass over the ribbon in one rebuild (walls, outline, fill) calls it with the
+// same lapDelta, so only the first can rebuild.
+void MapHud::prepareWorldRibbon(bool lapDelta) {
     // Resolve detail scale/adaptive/baseline to ribbon subdivision spacing
     // (meters per quad). Quad density scales linearly with the 20-200% detail
     // scale (200% emits ~10x the quads of 20%), anchored by the INI-only
@@ -97,7 +79,37 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
     // the expensive arc walk; it's cached across the per-frame rebuilds that
     // rotate/zoom trigger (see WorldRibbonPoint in the header) so those modes only
     // pay the cheap transform below, not a full re-tessellation.
-    ensureWorldRibbon(lodSpacing, curveMinSteps, lapDelta);
+    // Height (colour or relief) changes along a straight too, so it subdivides
+    // them as the lap delta does. Both passes ask with the same value.
+    const bool heightDetail = heightColorDraws() || m_reliefScale != 0.0f;
+    ensureWorldRibbon(lodSpacing, curveMinSteps, lapDelta, heightDetail);
+}
+
+void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor, float widthMultiplier,
+                         float clipLeft, float clipTop, float clipRight, float clipBottom,
+                         bool lapDelta, bool tint) {
+    if (m_trackSegments.empty()) {
+        return;
+    }
+
+
+    // Calculate base track width from track dimensions
+    float trackWidth = m_maxX - m_minX;
+    float trackHeight = m_maxY - m_minY;
+    float baseWidthMeters = std::min(trackWidth, trackHeight) * TRACK_WIDTH_BASE_RATIO;
+    // Apply user scale and clamp to reasonable bounds (1m - 30m)
+    float effectiveWidthMeters = std::clamp(baseWidthMeters * m_fTrackWidthScale, 1.0f, 30.0f);
+
+    // Track half-width in world coordinates (ribbon edge offset from centerline)
+    float halfWidth = effectiveWidthMeters * 0.5f * widthMultiplier;
+
+    // --- Spatial culling setup ---
+    // Expand bounds by track width + some margin to ensure we don't clip visible track
+    float cullMinX, cullMinY, cullMaxX, cullMaxY;
+    viewCullRect(rotation, effectiveWidthMeters * 2.0f, cullMinX, cullMinY, cullMaxX, cullMaxY);
+
+    // (Re)build the view-independent world-space centerline for this LOD.
+    prepareWorldRibbon(lapDelta);
     // Zoomed, the outline fades out a little ahead of the fill (the square of
     // its fade), so it does not show through the fading fill as a lighter band.
     const bool outlinePass = widthMultiplier > 1.0f;
@@ -143,6 +155,12 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
     const unsigned long lossColor = tintByDelta ? this->getColor(ColorSlot::NEGATIVE) : 0;
     float prevRate = 0.0f;
     bool prevHasRate = false;
+    // HEIGHT COLOUR: the fill shades from the track colour at the lowest point
+    // to trackHeightHighColor at the highest, a quad taking the height at its two
+    // ends, averaged. Lap delta does not tint while it is on (lapDeltaDraws).
+    const bool tintByHeight = tint && heightColorDraws();
+    const unsigned long highColor = tintByHeight ? trackHeightHighColor(trackColor, this->getColor(ColorSlot::MUTED)) : 0;
+    float prevHeight = 0.0f;
     // STRAIGHT RUNS: the ribbon samples a straight every lodSpacing meters (the
     // zoom's clipping and the lap delta's per-quad colour need the cuts), so a
     // run of whole, same-coloured quads along one straight is one rectangle
@@ -170,8 +188,8 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
         float rightY = p.cy - p.upy * halfWidth;
 
         float screenLeftX, screenLeftY, screenRightX, screenRightY;
-        worldToScreen(leftX, leftY, screenLeftX, screenLeftY, rotation);
-        worldToScreen(rightX, rightY, screenRightX, screenRightY, rotation);
+        worldToScreenAt(leftX, leftY, p.h, screenLeftX, screenLeftY, rotation);
+        worldToScreenAt(rightX, rightY, p.h, screenRightX, screenRightY, rotation);
         screenLeftX += m_fContentDX;  screenLeftY += m_fContentDY;
         screenRightX += m_fContentDX; screenRightY += m_fContentDY;
         applyOffset(screenLeftX, screenLeftY);
@@ -183,10 +201,14 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
         if (hasPrevPoint) {
             // The quad's colour: the track's, or blended by the lap delta.
             unsigned long color = trackColor;
+            if (tintByHeight) {
+                color = PluginUtils::mixColor(trackColor, highColor,
+                                              m_heights.fraction((prevHeight + p.h) * 0.5f));
+            }
             if (prevHasRate || curHasRate) {
                 const float r = (prevHasRate && curHasRate) ? (prevRate + curRate) * 0.5f
                               : (curHasRate ? curRate : prevRate);
-                color = PluginUtils::mixColor(trackColor, r > 0.0f ? lossColor : gainColor,
+                color = PluginUtils::mixColor(color, r > 0.0f ? lossColor : gainColor,
                                               LapDeltaRate::weight(r));
             }
             // A whole quad continuing the run's straight in its colour stretches the
@@ -263,6 +285,7 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
         }
         prevRate = curRate;
         prevHasRate = curHasRate;
+        prevHeight = p.h;
         prevUpx = p.upx; prevUpy = p.upy;
 
         // Continuity is preserved even when the quad was clipped (matches old behavior).
@@ -279,11 +302,12 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
 // exact advanceAlongArc positions, same per-point heading), but unconditionally
 // (no view cull, no screen conversion) so the result depends only on the track
 // shape and LOD. renderTrack() then culls + transforms these per frame.
-void MapHud::ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelta) {
+void MapHud::ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelta, bool height) {
     WorldRibbonKey key;
     key.adaptiveDetail = m_bAdaptiveDetail;   // scale/baseline are folded into lodSpacing
     key.zoomEnabled = m_bZoomEnabled;
     key.lapDelta = lapDelta;   // resolved (a reference to tint by), not the setting
+    key.height = height;       // resolved too: something of Height draws on this track
     key.lodSpacing = lodSpacing;
     if (m_worldRibbonValid && key == m_worldRibbonKey) {
         return;  // Same track + LOD: reuse (the win in rotate/zoom)
@@ -329,7 +353,7 @@ void MapHud::ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelt
             if (pos < 0.0f) pos += totalLength;
             pos /= totalLength;
         }
-        m_worldRibbon.push_back({ cx, cy, std::sin(perpRad), std::cos(perpRad), pos });
+        m_worldRibbon.push_back({ cx, cy, std::sin(perpRad), std::cos(perpRad), pos, m_heights.at(meters) });
     };
 
     float currentX = m_trackSegments[0].startX;
@@ -370,7 +394,7 @@ void MapHud::ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelt
             // clean clipping at close range, and with the lap delta on, whose
             // colour is one per quad. Perpendicular is constant on a straight.
             int numSteps = 1;
-            if (m_bZoomEnabled || key.lapDelta) {
+            if (m_bZoomEnabled || key.lapDelta || key.height) {
                 numSteps = std::max(1, static_cast<int>(segment.length / lodSpacing));
             }
             for (int i = 0; i <= numSteps; ++i) {
@@ -417,16 +441,99 @@ MapHud::MarkerFrame MapHud::markerFrame(const RaceMarker& marker) const {
     // Heading 0 = +Y; +across is heading + 90 degrees (the rider's right on the map).
     const float fwd = marker.angleDeg * DEG_TO_RAD;
     const float fx = std::sin(fwd), fy = std::cos(fwd);
-    return { marker.worldX, marker.worldY, fx, fy, fy, -fx, markerTrackWidth() };
+    return { marker.worldX, marker.worldY, fx, fy, fy, -fx, markerTrackWidth(), m_heights.at(marker.meters) };
 }
 
 void MapHud::markerToScreen(const MarkerFrame& f, float along, float across,
                             const RotationCache& rotation, float& sx, float& sy) const {
     const float wx = f.x + (f.fx * along + f.rx * across) * f.width;
     const float wy = f.y + (f.fy * along + f.ry * across) * f.width;
-    worldToScreen(wx, wy, sx, sy, rotation);
+    worldToScreenAt(wx, wy, f.h, sx, sy, rotation);
     sx += m_fContentDX; sy += m_fContentDY;
     applyOffset(sx, sy);
+}
+
+// RELIEF'S SIDES: under each edge of the lifted ribbon, a wall down to the
+// track's lowest point, so the track reads as standing on the ground rather
+// than floating over it. Drawn before the ribbon: the view looks ahead from
+// behind the rider, so a wall hangs toward the viewer, away from the track
+// beyond it, and the ribbon passes then cover the walls of the track nearer.
+// A wall is kept whole or dropped (every corner inside the map), and fades
+// toward the map's edge with the ribbon. Corners are ordered for the game's
+// winding whichever way the wall faces, so the game's renderer would draw
+// them too (it is the per-quad cost that keeps them to Direct GL).
+void MapHud::renderReliefSides(const RotationCache& rotation, unsigned long color, float widthMultiplier,
+                               float clipLeft, float clipTop, float clipRight, float clipBottom) {
+    if (m_worldRibbon.empty()) return;
+    const float halfWidth = markerTrackWidth() * 0.5f * widthMultiplier;
+    float cullMinX, cullMinY, cullMaxX, cullMaxY;
+    viewCullRect(rotation, markerTrackWidth() * 2.0f, cullMinX, cullMinY, cullMaxX, cullMaxY);
+    const float base = m_heights.low();
+
+    struct Edge { float topX, topY, baseX, baseY; };
+    auto edgeAt = [&](const WorldRibbonPoint& p, float side) {
+        Edge e;
+        const float wx = p.cx + p.upx * halfWidth * side, wy = p.cy + p.upy * halfWidth * side;
+        worldToScreenAt(wx, wy, p.h, e.topX, e.topY, rotation);
+        worldToScreenAt(wx, wy, base, e.baseX, e.baseY, rotation);
+        e.topX += m_fContentDX;  e.topY += m_fContentDY;
+        e.baseX += m_fContentDX; e.baseY += m_fContentDY;
+        applyOffset(e.topX, e.topY);
+        applyOffset(e.baseX, e.baseY);
+        return e;
+    };
+    auto inClip = [&](float x, float y) {
+        return x >= clipLeft && x <= clipRight && y >= clipTop && y <= clipBottom;
+    };
+    auto emitWall = [&](const Edge& a, const Edge& b) {
+        const bool topIn = inClip(a.topX, a.topY) && inClip(b.topX, b.topY);
+        const bool footIn = inClip(a.baseX, a.baseY) && inClip(b.baseX, b.baseY);
+#if defined(MXBMRP3_TEST_BUILD)
+        if (topIn && !footIn) ++m_reliefSidesFootCut;
+#endif
+        if (!topIn || !footIn) return;
+        // Cubed: the track above fades out at the map's edge too, and a wall
+        // fading at the same rate would show through it there.
+        const float edge = edgeFade((a.topX + b.topX) * 0.5f, (a.topY + b.topY) * 0.5f);
+        const float fade = edge * edge * edge;
+        if (fade <= 0.0f) return;
+        SPluginQuad_t quad;
+        quad.m_aafPos[0][0] = a.topX;  quad.m_aafPos[0][1] = a.topY;
+        quad.m_aafPos[1][0] = b.topX;  quad.m_aafPos[1][1] = b.topY;
+        quad.m_aafPos[2][0] = b.baseX; quad.m_aafPos[2][1] = b.baseY;
+        quad.m_aafPos[3][0] = a.baseX; quad.m_aafPos[3][1] = a.baseY;
+        // Shoelace sum: the game's order is negative with y down (see
+        // MXBMRP3_Test_MapReversedQuads). A wall facing the other way is turned.
+        float area = 0.0f;
+        for (int i = 0; i < 4; ++i) {
+            const int j = (i + 1) % 4;
+            area += quad.m_aafPos[i][0] * quad.m_aafPos[j][1] - quad.m_aafPos[j][0] * quad.m_aafPos[i][1];
+        }
+        if (area > 0.0f) {
+            std::swap(quad.m_aafPos[1][0], quad.m_aafPos[3][0]);
+            std::swap(quad.m_aafPos[1][1], quad.m_aafPos[3][1]);
+        }
+        quad.m_iSprite = PluginConstants::SpriteIndex::SOLID_COLOR;
+        quad.m_ulColor = fadeAlpha(color, fade);
+        m_quads.push_back(quad);
+    };
+
+    Edge prevLeft{}, prevRight{};
+    bool hasPrev = false;
+    for (const auto& p : m_worldRibbon) {
+        if (p.cx < cullMinX || p.cx > cullMaxX || p.cy < cullMinY || p.cy > cullMaxY) {
+            hasPrev = false;
+            continue;
+        }
+        const Edge left = edgeAt(p, 1.0f), right = edgeAt(p, -1.0f);
+        if (hasPrev) {
+            emitWall(prevLeft, left);
+            emitWall(prevRight, right);
+        }
+        prevLeft = left;
+        prevRight = right;
+        hasPrev = true;
+    }
 }
 
 namespace {
@@ -506,6 +613,11 @@ void MapHud::renderStartMarker(const RotationCache& rotation,
     // squares in the track fill colour, so the strip reads as a chequer on any theme.
     float cx, cy;
     markerToScreen(f, 0.0f, 0.0f, rotation, cx, cy);
+#if defined(MXBMRP3_TEST_BUILD)
+    m_testSfY = cy;
+    m_testSfHeight = f.h;
+    m_testSfDrawn = true;
+#endif
     const float fade = edgeFade(cx, cy);
     const unsigned long light = fadeAlpha(this->getColor(ColorSlot::PRIMARY), fade);
     const unsigned long dark = fadeAlpha(this->getColor(ColorSlot::BACKGROUND), fade);
@@ -628,6 +740,7 @@ void MapHud::renderSegmentMarkers(const RotationCache& rotation,
         float meters = std::fmod(pos * totalLength + sfOffset, totalLength);
         if (meters < 0.0f) meters += totalLength;
         RaceMarker m;
+        m.meters = meters;
         if (centerlinePositionAt(meters, m.worldX, m.worldY, m.angleDeg)) {
             m.valid = true;
             drawDirectionMarker(m, segColor, rotation, clipLeft, clipTop, clipRight, clipBottom);

@@ -73,6 +73,12 @@ public:
     bool getScreenClamping() const { return m_bScreenClamping; }
     void setScreenClamping(bool enabled) { m_bScreenClamping = enabled; }
 
+    // Lock layout: a right-click drag moves no HUD, widget or deck, so a stray
+    // drag while riding cannot shift the layout (there is no undo). The
+    // settings menu still moves. BaseHud::handleMouseInput is the one gate.
+    bool getLockLayout() const { return m_bLockLayout; }
+    void setLockLayout(bool enabled) { m_bLockLayout = enabled; }
+
     // Menu-only cursor: when enabled, the mouse cursor + Toggles strip only
     // appear while the settings menu is open (toggled via the TOGGLE_SETTINGS
     // hotkey). Movement no longer summons the cursor. Intended for controller
@@ -336,6 +342,7 @@ private:
     bool m_bGridSnapping = true;    // Grid snapping enabled by default
     std::string m_themeName;         // Empty = no panel theme (flat backgrounds)
     bool m_bScreenClamping = false;  // Screen clamping disabled by default
+    bool m_bLockLayout = false;      // Layout unlocked by default
     bool m_bMenuOnlyCursor = false;  // Cursor follows mouse movement by default
     bool m_bAutoSave = true;         // Auto-save enabled by default
     UnitSetting<TemperatureUnit> m_temperatureUnit;  // follows the Windows region by default

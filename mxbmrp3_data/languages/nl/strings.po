@@ -447,6 +447,10 @@ msgid "Amber"
 msgstr "Amber"
 
 msgctxt "tooltip"
+msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
+msgstr "Een icoon dat de referentieronde over het midden van de baan rijdt. Gebruikt die van Rondedelta."
+
+msgctxt "tooltip"
 msgid "Analog speedometer gauge showing current speed, with odometer and trip meter."
 msgstr "Analoge snelheidsmeter met huidige snelheid, kilometerteller en dagteller."
 
@@ -942,8 +946,8 @@ msgid "Clock format"
 msgstr "Klokformaat"
 
 msgctxt "tooltip"
-msgid "Clock time format. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
-msgstr "Tijdnotatie van de klok. 24u gebruikt 00:00-23:59, 12u gebruikt 1:00-12:59 AM/PM."
+msgid "Clock time format. System follows Windows. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
+msgstr "Tijdnotatie van de klok. Systeem volgt Windows. 24u gebruikt 00:00-23:59, 12u gebruikt 1:00-12:59 AM/PM."
 
 #. max 50 characters
 msgid "Close"
@@ -2889,6 +2893,10 @@ msgstr "Lokaal"
 msgid "Local Hero"
 msgstr "Lokale Held"
 
+#. max 26 characters
+msgid "Lock layout"
+msgstr "Vastzetten"
+
 msgctxt "tooltip"
 msgid "Lock the director onto the current rider so it won't cut away. Press again to release."
 msgstr "Zet de regie vast op de huidige rijder zodat hij niet wegsnijdt. Nogmaals drukken laat los."
@@ -4533,6 +4541,10 @@ msgid "Shortest time on a shot before cutting away - the main pace dial. Raise i
 msgstr "Kortste tijd op een shot voor er weggesneden wordt - de hoofdknop voor tempo. Hoger = minder snel wisselen."
 
 msgctxt "tooltip"
+msgid "Where riders rode this session, even off track: the Player, tracked riders in their colors, or both."
+msgstr "Waar rijders deze sessie reden, ook buiten de baan: de Speler, gevolgde rijders in hun kleur, of beide."
+
+msgctxt "tooltip"
 msgid "Show S/F, sector markers and segment lines. Off leaves just the track and riders."
 msgstr "Toon S/F, sectormarkers en segmentlijnen. Uit laat alleen baan en rijders over."
 
@@ -4685,6 +4697,15 @@ msgid "Show live gap to personal best below the current lap time."
 msgstr "Toon het live gat tot je PR onder de huidige rondetijd."
 
 #. max 15 characters
+msgid "Trace"
+msgstr "Spoor"
+
+msgid "Tracked"
+msgstr "Gevolgde"
+
+msgid "Player + Tracked"
+msgstr "Speler + gevolgde"
+
 msgid "Show markers"
 msgstr "Toon markers"
 
@@ -5890,6 +5911,9 @@ msgstr "Onbekend"
 msgid "Unknown error"
 msgstr "Onbekende fout"
 
+msgid "Unlock in Settings > General"
+msgstr "Ontgrendel in Instellingen > Algemeen"
+
 #. max 47 characters
 msgid "Unlocked"
 msgstr "Ontgrendeld"
@@ -6146,6 +6170,10 @@ msgstr "Na crash"
 msgctxt "tooltip"
 msgid "When enabled, HUDs are clamped to stay within screen bounds when dragging."
 msgstr "Aan: HUD's blijven bij het slepen binnen de schermranden."
+
+msgctxt "tooltip"
+msgid "When enabled, HUDs cannot be dragged, so nothing moves by accident."
+msgstr "Aan: HUD's kunnen niet worden versleept, zodat niets per ongeluk verschuift."
 
 msgctxt "tooltip"
 msgid "When enabled, HUDs snap to a grid when dragging."
@@ -6872,6 +6900,9 @@ msgstr "Schakelaar blijft aan"
 msgid "Bind a settings key to switch it off"
 msgstr "Geef de instellingen een toets om hem uit te zetten"
 
+msgid "Layout locked"
+msgstr "Indeling vergrendeld"
+
 msgid "Layouts"
 msgstr "Indelingen"
 
@@ -6967,9 +6998,6 @@ msgstr "Op het klembord en in mxbmrp3\\shared"
 msgid "On the clipboard. Paste it anywhere."
 msgstr "Op het klembord. Plak het waar je wilt."
 
-msgid "Only a .txt or .ini file on this PC."
-msgstr "Alleen een .txt- of .ini-bestand op deze pc."
-
 msgctxt "tooltip"
 msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
 msgstr "Delen voor de share. Alleen instellingen: geen sneltoetsen, accounts, eenheden of graphics."
@@ -6991,8 +7019,8 @@ msgid "Presets"
 msgstr "Presets"
 
 msgctxt "tooltip"
-msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
-msgstr "Leest een share van het klembord: de tekst, of het pad van een .txt op deze pc."
+msgid "Reads a share from the clipboard."
+msgstr "Leest een share van het klembord."
 
 msgid "Share"
 msgstr "Delen"
@@ -7008,9 +7036,6 @@ msgstr "Share geïmporteerd"
 
 msgid "Share saved"
 msgstr "Share bewaard"
-
-msgid "That file could not be read."
-msgstr "Dat bestand kon niet worden gelezen."
 
 msgid "That is too big to be a share."
 msgstr "Te groot voor een share."
@@ -7052,8 +7077,29 @@ msgstr "Neem die van een ander"
 msgid "Settings only: no hotkeys, accounts, units or art."
 msgstr "Alleen instellingen: geen toetsen, accounts, eenheden, graphics."
 
-msgid "Copy their share first, or the path of a .txt file."
-msgstr "Kopieer eerst hun share, of het pad van een .txt-bestand."
+msgid "Copy their share first."
+msgstr "Kopieer eerst hun share."
 
 msgid "Each becomes a preset on its tab, beside your own."
 msgstr "Elk wordt een preset op zijn tabblad, naast die van jou."
+
+msgid "Height color"
+msgstr "Hoogtekleur"
+
+msgid "Relief"
+msgstr "Reliëf"
+
+msgid "Shaded sides"
+msgstr "Donkere zijkanten"
+
+msgctxt "tooltip"
+msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
+msgstr "De baan wordt geschaduwd naar hoogte. Vervangt de kleuren van de rondedelta."
+
+msgctxt "tooltip"
+msgid "The tilted map rises and falls with the track's hills. Needs Follow and a Tilt above Off."
+msgstr "De gekantelde kaart stijgt en daalt met de baan. Vereist Volgen en een Kanteling boven Uit."
+
+msgctxt "tooltip"
+msgid "The raised track stands on darker walls. Needs Relief, and Direct GL (General)."
+msgstr "De verhoogde baan staat op donkerdere wanden. Vereist Reliëf en Direct GL (Algemeen)."

@@ -19,6 +19,7 @@
 #include "../hud/gauge_geometry.h"      // GaugeLayout::GaugeGeometry (ditto)
 #include "../hud/deck_layout.h"         // DeckLayout::DeckGeometry (ditto)
 #include "pack_sprites.h"                // GamepadSprite / PitboardSprite / GaugeSprite registries
+#include "tga_frame.h"                   // TgaFrame - a cropped sprite's place in its frame
 
 #include <string>
 #include <vector>
@@ -34,6 +35,7 @@ struct TextureAsset {
     std::vector<int> variants;         // e.g., [1, 2, 3] for _1, _2, _3 files
     int firstSpriteIndex = 0;          // Index of variant 1 in the sprite array
     std::vector<float> aspectRatios;   // Per-variant pixel aspect ratio (width/height), parallel to variants
+    std::vector<TgaFrame> frames;      // Per-variant place in the full frame (core/tga_frame.h), parallel to variants
 };
 
 // Font asset info
@@ -629,6 +631,11 @@ public:
     // Get pixel aspect ratio (width/height) for a sprite index
     // Returns 0.0f if not found (caller should skip aspect ratio correction)
     float getTextureAspectRatio(int spriteIndex) const;
+
+    // Where a texture variant sits in the full frame it was cropped from
+    // (core/tga_frame.h); the full frame (0,0 to 1,1) for uncropped art or an
+    // unknown index. A lookup: resolve it when the variant changes, not per frame.
+    TgaFrame getTextureFrame(int spriteIndex) const;
 
     // Get texture path for registration
     std::string getTexturePath(const std::string& baseName, int variant) const;

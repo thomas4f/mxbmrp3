@@ -27,6 +27,10 @@ How it reads the timeline:
     rather than reading it as real airtime. `--gap` caps any one shot's counted
     length so a menu pause doesn't dominate the airtime shares.
 
+A log holds several launches, each under a `==== Session <date> ====` line; the
+report is of the NEWEST one in each file (`t` restarts with every launch, so
+launches cannot be read as one timeline).
+
 Pure stdlib; no dependencies.
 """
 
@@ -40,6 +44,9 @@ CUT_RE = re.compile(
     r"Director cut: t=(\d+)ms #(-?\d+) shot=(\w+) cam=(.+?) partner=(-?\d+)"
     r"(?: reason=(\S+))?"  # reason is appended (older logs won't have it -> "?")
 )
+
+# What every launch's part of the log opens with (logger.cpp, SESSION_HEADER).
+SESSION_HEADER = "==== Session "
 
 # Pacing reasons whose cut is ALLOWED to come in under the min-shot floor by design:
 # a crash interrupt (breaking news), the finish snap, the first shot / a subject that
@@ -56,6 +63,10 @@ def parse_log(path):
     prev_raw = None
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
+            if line.startswith(SESSION_HEADER):
+                # A new launch: only the newest one in the file is reported.
+                cuts, session_end, day, prev_raw = [], None, 0, None
+                continue
             m = TS_RE.match(line)
             if not m:
                 continue

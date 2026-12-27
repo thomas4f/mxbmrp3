@@ -120,6 +120,17 @@
 using namespace Settings;
 
 namespace {
+// "format24h", the clock format's key up to 1.38: 1 was the default and was
+// always written, so a file cannot say whether 24-hour was picked or never
+// touched. 0 is a pick and stays 12-hour; 1 is read as untouched and follows
+// Windows, as the units' old defaults do (migrateUnitsToSystem). A save writes
+// "clockFormat" only, so this stops matching after the first one. Pinned by
+// units_region_test.
+void applyLegacyClockFormat(ClockWidget& clock, const std::string& value) {
+    if (std::stoi(value) == 0) clock.m_format24h.pick(false);
+    clock.setDataDirty();
+}
+
 // "StandingsHud" -> "hud_standings", "TyreTempWidget" -> "widget_tyre_temp".
 // Strips the class suffix, prefixes by kind, and converts PascalCase to
 // snake_case. The result is a STABLE analytics key, so don't change this
@@ -367,8 +378,10 @@ void SettingsManager::applyGeneralLine(const std::string& key, const std::string
             applyUnitSetting(hudManager.getFuelWidget().m_fuelUnit, value, stringToFuelUnit, fuelUnitToString);
         } else if (key == "tempUnit") {
             applyUnitSetting(UiConfig::getInstance().temperatureUnit(), value, stringToTempUnit, tempUnitToString);
+        } else if (key == "clockFormat") {
+            applyUnitSetting(hudManager.getClockWidget().m_format24h, value, stringToClockFormat, clockFormatToString);
         } else if (key == "format24h") {
-            hudManager.getClockWidget().setFormat24h(std::stoi(value) != 0);
+            applyLegacyClockFormat(hudManager.getClockWidget(), value);
         } else if (key == "shortTimeFormat") {
             PluginData::getInstance().setShortTimeFormat(std::stoi(value) != 0);
         } else if (key == "dropShadow") {
@@ -686,7 +699,7 @@ void SettingsManager::writeDisplaySettings(std::ostream& out, const HudManager& 
     out << "speedUnit=" << unitSettingToString(hudManager.getSpeedWidget().m_speedUnit, speedUnitToString) << "\n";
     out << "fuelUnit=" << unitSettingToString(hudManager.getFuelWidget().m_fuelUnit, fuelUnitToString) << "\n";
     out << "tempUnit=" << unitSettingToString(UiConfig::getInstance().temperatureUnit(), tempUnitToString) << "\n";
-    out << "format24h=" << (hudManager.getClockWidget().getFormat24h() ? 1 : 0) << "\n";
+    out << "clockFormat=" << unitSettingToString(hudManager.getClockWidget().m_format24h, clockFormatToString) << "\n";
     out << "shortTimeFormat=" << (PluginData::getInstance().isShortTimeFormat() ? 1 : 0) << "\n";
     out << "dropShadow=" << (UiConfig::getInstance().getDropShadow() ? 1 : 0) << "\n";
     out << "uiScale=" << UiConfig::getInstance().getUiScale() << "\n";
@@ -705,6 +718,7 @@ void SettingsManager::writeDisplaySettings(std::ostream& out, const HudManager& 
     // Language pack by folder NAME (empty = English, "system" = follow Windows), for the same reason.
     out << Settings::Keys::Global::LANGUAGE << "=" << I18n::languageFolder() << "\n";
     out << "screenClamping=" << (UiConfig::getInstance().getScreenClamping() ? 1 : 0) << "\n";
+    out << "lockLayout=" << (UiConfig::getInstance().getLockLayout() ? 1 : 0) << "\n";
     out << "menuOnlyCursor=" << (UiConfig::getInstance().getMenuOnlyCursor() ? 1 : 0) << "\n";
     out << "togglesCollapsed=" << (hudManager.getToggleStripWidget().isCollapsed() ? 1 : 0) << "\n";
     // Companion window geometry (full-window rect). Written before displayTarget so
@@ -758,8 +772,10 @@ void SettingsManager::applyDisplayLine(const std::string& key, const std::string
             applyUnitSetting(hudManager.getFuelWidget().m_fuelUnit, value, stringToFuelUnit, fuelUnitToString);
         } else if (key == "tempUnit") {
             applyUnitSetting(UiConfig::getInstance().temperatureUnit(), value, stringToTempUnit, tempUnitToString);
+        } else if (key == "clockFormat") {
+            applyUnitSetting(hudManager.getClockWidget().m_format24h, value, stringToClockFormat, clockFormatToString);
         } else if (key == "format24h") {
-            hudManager.getClockWidget().setFormat24h(std::stoi(value) != 0);
+            applyLegacyClockFormat(hudManager.getClockWidget(), value);
         } else if (key == "shortTimeFormat") {
             PluginData::getInstance().setShortTimeFormat(std::stoi(value) != 0);
         } else if (key == "dropShadow") {
@@ -786,6 +802,8 @@ void SettingsManager::applyDisplayLine(const std::string& key, const std::string
             I18n::setLanguage(value);
         } else if (key == "screenClamping") {
             UiConfig::getInstance().setScreenClamping(std::stoi(value) != 0);
+        } else if (key == "lockLayout") {
+            UiConfig::getInstance().setLockLayout(std::stoi(value) != 0);
         } else if (key == "menuOnlyCursor") {
             UiConfig::getInstance().setMenuOnlyCursor(std::stoi(value) != 0);
         } else if (key == "togglesCollapsed") {

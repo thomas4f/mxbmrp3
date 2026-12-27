@@ -133,7 +133,7 @@ TEST_CASE("fmx names: the base name is the display name less its side") {
 }
 
 // ============================================================================
-// docs/tricks.md is GENERATED from fmx_types.h (the trick table, its base
+// docs/fmx-tricks.md is GENERATED from fmx_types.h (the trick table, its base
 // scores, axes, INI keys and thresholds), FmxConfig's defaults and the scoring
 // in fmx_scoring.h, then diffed against the committed copy, the way the
 // achievements overview and the spotter reference are. A trick added, renamed
@@ -358,9 +358,9 @@ std::string generateTricksDoc() {
 
 }  // namespace
 
-TEST_CASE("docs/tricks.md is current") {
+TEST_CASE("docs/fmx-tricks.md is current") {
     const std::string generated = generateTricksDoc();
-    const std::string path = std::string(MXB_DOCS_DIR) + "/tricks.md";
+    const std::string path = std::string(MXB_DOCS_DIR) + "/fmx-tricks.md";
     const std::string fresh = "/tmp/tricks.new.md";
     {
         std::ofstream out(fresh, std::ios::binary);
@@ -371,6 +371,6 @@ TEST_CASE("docs/tricks.md is current") {
     std::ostringstream ss;
     ss << in.rdbuf();
     CHECK_MESSAGE(ss.str() == generated,
-                  "docs/tricks.md is stale: a trick or a number changed and the generated overview "
+                  "docs/fmx-tricks.md is stale: a trick or a number changed and the generated overview "
                   "no longer matches. Review the diff, then: cp " << fresh << " " << path);
 }

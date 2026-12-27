@@ -1,3 +1,14 @@
 <!-- The site's own head snippet (replaces the Primer theme's, which only held
      an unused Google Analytics hook): one visit count, see assets/count.js. -->
+{%- if page.moved_to %}
+<!-- A page that moved keeps its old file as a stub (front matter moved_to:
+     the new page's name, beside it). The script carries a #section along;
+     the meta refresh covers a browser without scripts. No visit count here:
+     the page it forwards to counts the visit. tools/check_docs.py checks
+     that every moved_to names a page that exists. -->
+<link rel="canonical" href="{{ page.moved_to | append: '.html' }}">
+<meta http-equiv="refresh" content="0; url={{ page.moved_to | append: '.html' }}">
+<script>location.replace("{{ page.moved_to | append: '.html' }}" + location.hash);</script>
+{%- else %}
 <script src="{{ '/assets/count.js' | relative_url }}" defer></script>
+{%- endif %}

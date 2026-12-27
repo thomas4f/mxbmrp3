@@ -810,29 +810,13 @@ ShareSplit splitShare(const std::string& text, const SettingsManager::ProfileCac
 SettingsManager::ShareRead SettingsManager::readShare(const std::string& pasted, ShareInbox& out) const {
     out = ShareInbox();
     if (pasted.size() > ShareText::kMaxShareBytes) return ShareRead::TOO_BIG;
-    std::string text = ShareText::unwrap(pasted);
+    const std::string text = ShareText::unwrap(pasted);
     if (text.empty()) return ShareRead::EMPTY;
 
-    if (!ShareText::isShareText(text)) {
-        // One line that is not a share: a path to one, or nothing we read.
-        if (text.find('\n') != std::string::npos) return ShareRead::NOT_A_SHARE;
-        if (!ShareText::isSafeImportPath(text)) {
-            const bool looksLikePath = text.find('\\') != std::string::npos || text.find('/') != std::string::npos;
-            return looksLikePath ? ShareRead::BAD_PATH : ShareRead::NOT_A_SHARE;
-        }
-        const std::string path = ShareText::importPath(text);
-        // A mapped network drive is SMB under a letter: refused like a UNC path.
-        const char root[4] = {path[0], ':', '\\', '\0'};
-        if (GetDriveTypeA(root) == DRIVE_REMOTE) return ShareRead::BAD_PATH;
-        const DWORD attr = GetFileAttributesA(path.c_str());
-        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) return ShareRead::UNREADABLE;
-        if (attr & FILE_ATTRIBUTE_REPARSE_POINT) return ShareRead::BAD_PATH;   // a link could point anywhere
-        std::string file;
-        if (!readWholeFile(path, file, ShareText::kMaxShareBytes)) return ShareRead::UNREADABLE;
-        if (file.size() > ShareText::kMaxShareBytes) return ShareRead::TOO_BIG;
-        text = ShareText::unwrap(file);
-        if (!ShareText::isShareText(text)) return ShareRead::NOT_A_SHARE;
-    }
+    // Text only: a pasted path is never opened, so nothing a stranger writes can
+    // make the plugin read a file or reach another machine (a UNC path would open
+    // SMB to it). A downloaded share is opened and copied as text.
+    if (!ShareText::isShareText(text)) return ShareRead::NOT_A_SHARE;
 
     const ShareSplit s = splitShare(text, m_hudFactoryDefaults);
     out.name = s.name.empty() ? std::string("Shared") : s.name;

@@ -7,7 +7,7 @@ Controls, the settings menu, profiles, the INI file and the files the plugin kee
 ### Mouse
 - **Move Mouse** - Show mouse pointer and the Toggles strip (hides 3 seconds after the mouse stops, but not while it rests on the strip)
 - **Left Click** - Interact with settings menu and HUD elements
-- **Right Click & Drag** - Reposition elements (the one dragged last draws on top)
+- **Right Click & Drag** - Reposition elements (the one dragged last draws on top). **Lock layout** (Settings > General) switches dragging off, so nothing moves by accident
 - **Left Click a rider** - On the Map, Standings, Gap Bar, Dash, Event Log or Charts HUD, or the Standings deck, switch the spectate camera to that rider
 
 ### Keyboard Shortcuts
@@ -89,4 +89,4 @@ All of them are in `Documents\PiBoSo\[Game]\mxbmrp3\`, one folder per game.
 | `mxbmrp3_brapped_<year>.html` | Your Brapped page for that year (for example mxbmrp3_brapped_2026.html), written (and replaced) each time you open it from Settings |
 | `mxbmrp3_pb_traces.json` | Your all-time PB lap per track and bike, used by the Gap Bar and Lap Log's All-time PB gap reference |
 | `mxbmrp3_analytics.json` | Anonymous random install ID for the usage survey (see [Privacy](privacy.md)) |
-| `mxbmrp3_log.txt` | The plugin's log for the current session - worth attaching to a bug report |
+| `mxbmrp3_log.txt` | The plugin's log - worth attaching to a bug report. Each launch adds to it under a dated line, newest last; the oldest launches are dropped once it passes about 2 MB |

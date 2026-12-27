@@ -19,11 +19,13 @@
 //     left drag; the loading cover keeps one size as its log fills;
 //   - the visit count (count.js) loads and sends nothing off the public
 //     site; on the public site it sends one GoatCounter hit, the path only;
+//   - Share's Copy writes the browser's clipboard, and a paste on the page
+//     reaches Share's Paste;
 //   - WebGL2 draws the page (wasm/render_webgl.cpp), and the picture matches
 //     the software renderer's from the same plugin frame.
 // Exits 3 (SKIPPED, as CTest counts it) where Playwright is not installed.
 // ============================================================================
-/* global window, document, bootLines -- inside page.evaluate / waitForFunction, which run in the browser */
+/* global window, document, bootLines, navigator, DataTransfer, ClipboardEvent -- inside page.evaluate / waitForFunction, which run in the browser */
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -226,6 +228,42 @@ try {
       await p.click('#settings');
       await p.waitForTimeout(400);
       check(await menu() === 0, '?dev: the Settings button did not close the menu');
+    }
+    // Share on the browser's clipboard (shim/win_clipboard.h): Copy writes the
+    // system clipboard, and a paste on the page reaches Share's Paste.
+    if (!dev) {
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+      const copied = await p.evaluate(async () => {
+        if (Module._wasm_share_copy(0) !== 1) return '';
+        await new Promise((r) => setTimeout(r, 200));
+        return navigator.clipboard.readText();
+      });
+      check(/\r\nname=Tester\r\n/.test(copied), `${who}: Share's Copy did not reach the browser's clipboard`);
+      // Pastes with no key held (a Mac's Cmd+V): a share reaches Share's
+      // Paste, and a name, through the Ctrl+V the page sends on, the field
+      // being edited.
+      const paste = (text) => p.evaluate((t) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', t);
+        document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+      }, text);
+      await paste(copied);
+      check(await p.evaluate(() => Module._wasm_share_paste(0)) === 1, `${who}: a paste on the page did not reach Share's Paste`);
+      // Share > Name, clicked open as a player would, then the paste.
+      await p.evaluate(() => Module.ccall('wasm_show_settings', null, ['number', 'string'], [1, 'Share']));
+      await p.waitForTimeout(400);
+      const at = await p.evaluate(() => [0, 1].map((a) => Module.ccall('wasm_settings_region', 'number', ['string', 'number'], ['share.name', a])));
+      const box = await p.locator('#stage').boundingBox();
+      await p.mouse.click(box.x + at[0] * box.width, box.y + at[1] * box.height);
+      await p.waitForTimeout(300);
+      const opened = await p.evaluate(() => Module._wasm_text_capturing());
+      await paste('Rider42');
+      await p.waitForTimeout(300);
+      const shown = await p.evaluate(() => Module.ccall('wasm_frame_has_text', 'number', ['string'], ['Rider42']));
+      check(at[0] >= 0 && opened === 1 && shown === 1,
+        `${who}: a paste on the page did not reach Share's Name field (at ${at}, field open ${opened}, shown ${shown})`);
+      await p.keyboard.press('Escape');
+      await p.evaluate(() => Module.ccall('wasm_show_settings', null, ['number', 'string'], [0, '']));
     }
     check(errors.length === 0, `${who}: page errors: ${errors.join(' | ')}`);
     // Off the public site the visit count loads but sends nothing.

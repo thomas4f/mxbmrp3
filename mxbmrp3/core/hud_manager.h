@@ -289,6 +289,11 @@ public:
     // Mark all HUDs as needing rebuild (e.g., after color config change)
     void markAllHudsDirty();
 
+    // A drag that General > Lock layout refused (BaseHud::handleMouseInput):
+    // a card saying so, with the way to unlock, so dragging never reads as
+    // broken. hud_manager_input.cpp.
+    void announceLayoutLocked();
+
     // Appearance's UI scale (UiConfig::getUiScale): every HUD draws at its own
     // Scale times this. Positions are untouched, so a HUD grows from its origin
     // exactly as its own Scale does -- one rule for both, and a profile switch or

@@ -28,8 +28,8 @@
 
 using namespace PluginConstants;
 
-// A unit row's list (Speed, Fuel, Temp): System, which follows the Windows
-// region (core/unit_region.h), then the metric unit, then the other. Three
+// A unit row's list (Speed, Fuel, Temp, Clock format): System, which follows
+// Windows (core/unit_region.h), then the metric unit, then the other. Three
 // named states, so the row draws as a dropdown. A unit shows in many HUDs
 // (Speedo, Dash, decks, Session weather, tyre temps), so a step marks them all.
 template <typename E>
@@ -284,15 +284,14 @@ void SettingsHud::addDisplayChoices(SettingsLayoutContext& ctx, int labelChars) 
                             /*enabled=*/true, /*isOff=*/false, "appearance.temp_unit");
     }
 
-    // Clock format toggle
+    // Clock format: System (follows Windows' own time format), then 24h, 12h.
     {
         ClockWidget* clockWidget = ctx.parent->getClockWidget();
-        SettingsHud::CycleControl format = SettingsHud::CycleControl::onOff(
-            [clockWidget]() { return clockWidget && clockWidget->getFormat24h(); },
-            [clockWidget](bool on) { if (clockWidget) clockWidget->setFormat24h(on); }, clockWidget);
-        format.nameOf = [](int i) { return std::string(i == 1 ? "24h" : "12h"); };
-        ctx.addCycleControl(TR("Clock format"), format.nameOf(format.get()).c_str(), format, clockWidget,
-                            /*enabled=*/true, /*isOff=*/false, "appearance.clock_format");
+        if (clockWidget) {
+            const auto c = unitCycle(&clockWidget->m_format24h, true, "24h", false, "12h", clockWidget);
+            ctx.addCycleControl(TR("Clock format"), c.nameOf(c.get()).c_str(), c, clockWidget,
+                                /*enabled=*/true, /*isOff=*/false, "appearance.clock_format");
+        }
     }
 
     // Motion: HUDs fade and slide in and out (core/motion.h). Off / Subtle / Normal.

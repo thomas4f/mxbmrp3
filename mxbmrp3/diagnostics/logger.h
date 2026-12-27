@@ -13,6 +13,11 @@
 // The log stays OUT of AtomicFileWriter's atomic replace: it is append-only,
 // and rewriting the whole file per flush would cost more the longer the
 // session ran.
+//
+// ONE FILE ACROSS LAUNCHES: each launch appends under a dated header, and the
+// oldest whole sessions are dropped at launch once the file is past a cap
+// (logger.cpp, at SESSION_HEADER). The crash handler copies the file as it
+// is, earlier sessions included.
 // ============================================================================
 #pragma once
 

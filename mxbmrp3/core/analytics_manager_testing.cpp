@@ -93,6 +93,20 @@ void AnalyticsManager::testSeedAndReportCrash(const std::string& markerPath,
         j["av_type"] = "read";
         // ...and the address it tried to read (2.29.0), labelled as the handler does.
         j["av_addr"] = "null+0x28";
+        // ...and the memory at the crash (2.34.0), as the handler writes it; plus
+        // one hand-edited key as text, which must not reach the event.
+        j["mem_game_mb"] = 1700; j["mem_pc_commit_mb"] = 15900; j["mem_pc_commit_limit_mb"] = 16000;
+        j["mem_plugin_mb"] = "96";
+        // What the game was doing (2.35.0), as CrashContext renders it: numbers
+        // (ctx_riders negative-safe, a -1 means "the game never said") and text
+        // that must be re-cleaned on the way out. An unsafe char in a name and a
+        // numeric field smuggled as text both prove the re-clean / type guard.
+        j["ctx_event"] = 1; j["ctx_view"] = "spectate";
+        j["ctx_track"] = "cl\"ub";   // an unsafe char: must be re-cleaned to cl_ub
+        j["ctx_server_type"] = 1; j["ctx_event_type"] = 0; j["ctx_session"] = 3;
+        j["ctx_session_state"] = 2; j["ctx_change_s"] = 41;
+        j["ctx_riders"] = "22";       // a number smuggled as text: must be dropped
+        j["addons"] = "mxb_damage.dlo overhaul64.dlo";
         out << j.dump();
     } catch (...) { /* no marker → sendPendingCrashReport() no-ops */ }
     sendPendingCrashReport();

@@ -74,6 +74,7 @@ public:
         KEY_BRAPPED_READY,
         KEY_SETTINGS_WAY_BACK,
         KEY_SHARE,                // Settings > Share: copied / imported / refused
+        KEY_LAYOUT_LOCKED,        // a drag refused by General > Lock layout
         KEY_HOTKEY_BASE = 1000,
     };
 

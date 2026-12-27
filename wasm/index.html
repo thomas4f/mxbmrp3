@@ -209,6 +209,22 @@ addEventListener('keyup', function (e) {
   delete held[e.code];
   setTimeout(function () { if (!held[e.code]) key(vk, 0); }, Math.max(0, 40 - (performance.now() - t)));
 });
+// Ctrl+V stays the browser's, so the page gets the clipboard's text in a paste
+// event: it becomes the plugin's clipboard (shim/win_clipboard.h), ready for
+// Settings > Share's Paste, and a Ctrl+V sent on pastes it into the text field
+// the plugin is editing, as in the game.
+addEventListener('paste', function (e) {
+  if (typing(e) || !Module._wasm_clipboard_set) return;
+  var t = e.clipboardData && e.clipboardData.getData('text/plain');
+  if (t == null) return;
+  e.preventDefault();
+  Module.ccall('wasm_clipboard_set', null, ['string'], [t]);
+  // Ctrl held for it, as a Mac's Cmd+V holds none (and Cmd is not forwarded).
+  var ctrl = held.ControlLeft || held.ControlRight;
+  if (!ctrl) key(162, 1);
+  key(86, 1);
+  setTimeout(function () { key(86, 0); if (!ctrl) key(162, 0); }, 40);
+});
 addEventListener('blur', function () {
   for (var c in held) key(VK[c], 0);
   held = {};

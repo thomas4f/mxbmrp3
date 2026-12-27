@@ -64,6 +64,7 @@
 #include "event_recorder.h"
 #endif
 #include "crash_handler.h"
+#include "crash_context.h"
 #include <cstring>
 #include <vector>
 #include <windows.h>
@@ -157,6 +158,9 @@ void PluginManager::initialize(const char* savePath) {
     // minidump before the host dies. This doesn't prevent crashes — it
     // just gives us a .dmp to debug from.
     CrashHandler::install(savePath);
+    // Plugins loaded before this one; refreshed at each event start, when the
+    // game has loaded them all.
+    CrashContext::refreshAddons();
 
     // From here on we hold a process-wide unhandled-exception filter
     // pointing into this DLL. If init throws and the game unloads us

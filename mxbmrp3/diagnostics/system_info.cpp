@@ -169,6 +169,21 @@ std::string userLocale() {
     return s;
 }
 
+bool clock24h(const char* locale) {
+    // Locale names are ASCII, so widening byte by byte is safe. Null stays
+    // null: LOCALE_NAME_USER_DEFAULT, the one that carries the player's edits.
+    wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
+    if (locale) {
+        for (int i = 0; locale[i] && i + 1 < LOCALE_NAME_MAX_LENGTH; ++i) {
+            name[i] = static_cast<wchar_t>(locale[i] & 0x7F);
+        }
+    }
+    // LOCALE_ITIME: "0" = 12-hour with AM/PM, "1" = 24-hour.
+    wchar_t value[4] = {};
+    if (GetLocaleInfoEx(locale ? name : nullptr, LOCALE_ITIME, value, 4) <= 0) return true;
+    return value[0] != L'0';
+}
+
 unsigned logicalCores() {
     return static_cast<unsigned>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
 }

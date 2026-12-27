@@ -197,7 +197,7 @@ BaseHud* SettingsHud::renderTabShare(SettingsLayoutContext& ctx) {
     if (hud->m_shareInText.empty()) {
         ctx.addActionButton(TR("Paste"), SHARE_LABEL_CHARS, SettingsHud::ClickRegion::SHARE_PASTE,
                             SettingsLayoutContext::ButtonRole::Accent, true, "share.paste");
-        ctx.addInlineNote(TR("Copy their share first, or the path of a .txt file."));
+        ctx.addInlineNote(TR("Copy their share first."));
         return nullptr;
     }
     char from[96];
@@ -280,8 +280,6 @@ bool SettingsHud::handleClickTabShare(const ClickRegion& region) {
             }
             break;
         case SettingsManager::ShareRead::NOT_A_SHARE: refused = TR("The clipboard holds no share."); break;
-        case SettingsManager::ShareRead::BAD_PATH:    refused = TR("Only a .txt or .ini file on this PC."); break;
-        case SettingsManager::ShareRead::UNREADABLE:  refused = TR("That file could not be read."); break;
         case SettingsManager::ShareRead::TOO_BIG:     refused = TR("That is too big to be a share."); break;
         case SettingsManager::ShareRead::EMPTY:       refused = TR("The clipboard is empty."); break;
         }

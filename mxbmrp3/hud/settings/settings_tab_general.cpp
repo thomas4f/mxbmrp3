@@ -164,7 +164,7 @@ static void renderGeneralPreferences(SettingsLayoutContext& ctx, ColorConfig& co
     // The boxes (beginToggles), then the short choices side by side (beginColumns,
     // GENERAL_LABEL_CHARS); the controller row stays full width below them, since
     // its value is a device name.
-    ctx.beginToggles(4);
+    ctx.beginToggles(5);
     ctx.addToggleControl(TR("Auto-save"),
         SettingsHud::CycleControl::onOff(&UiConfig::getInstance(), &UiConfig::getAutoSave, &UiConfig::setAutoSave),
         true, "general.auto_save");
@@ -182,6 +182,9 @@ static void renderGeneralPreferences(SettingsLayoutContext& ctx, ColorConfig& co
     ctx.addToggleControl(TR("Screen clamp"),
         SettingsHud::CycleControl::onOff(&UiConfig::getInstance(), &UiConfig::getScreenClamping, &UiConfig::setScreenClamping),
         true, "general.screen_clamp");
+    ctx.addToggleControl(TR("Lock layout"),
+        SettingsHud::CycleControl::onOff(&UiConfig::getInstance(), &UiConfig::getLockLayout, &UiConfig::setLockLayout),
+        true, "general.lock_layout");
 
     // Live updates in races: one box for every reader -- the Standings HUD and
     // deck, the Position widget, Timing, the Dash and the rider markers' places,

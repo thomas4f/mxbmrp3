@@ -62,6 +62,12 @@ bool BaseHud::handleMouseInput(bool allowInput) {
     // Start dragging on RMB click within bounds
     if (rightButton.isClicked() && cursor.isValid && !m_bDragging) {
         if (isPointInBoundsAt(cursor.x, cursor.y, effOffX, effOffY)) {
+            // General > Lock layout: the drag never starts, and a card says why.
+            // The settings menu is a window, not layout, so it still moves.
+            if (UiConfig::getInstance().getLockLayout() && m_panelKind != PanelKind::Settings) {
+                HudManager::getInstance().announceLayoutLocked();
+                return false;
+            }
             m_bDragging = true;
             m_bDragCompanion = companion;
             m_fDragStartX = cursor.x;

@@ -304,15 +304,15 @@ public:
     std::string buildShareText(HudManager& hudManager, const std::string& name, uint32_t parts);
     // Saves a share as <savePath>\mxbmrp3\shared\<id>.txt; the path, or empty.
     std::string saveShareFile(const std::string& name, const std::string& text) const;
-    // A pasted clipboard, read: the share text itself, or a local path to one
-    // (ShareText::isSafeImportPath). `parts` = the parts it carries.
+    // A pasted clipboard, read: the share text itself, never a path to one.
+    // `parts` = the parts it carries.
     struct ShareInbox {
         std::string name;
         std::string text;
         uint32_t parts = 0;
         bool newer = false;   // written by a newer plugin: only the keys this one knows came in
     };
-    enum class ShareRead : uint8_t { OK, NOT_A_SHARE, BAD_PATH, UNREADABLE, TOO_BIG, EMPTY };
+    enum class ShareRead : uint8_t { OK, NOT_A_SHARE, TOO_BIG, EMPTY };
     ShareRead readShare(const std::string& pasted, ShareInbox& out) const;
     // Writes each ticked part of `in` as an imported preset and picks it, the
     // player's own kept first. Returns the parts that came in.

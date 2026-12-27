@@ -8,6 +8,7 @@
 #include "../core/plugin_data.h"
 #include "../core/plugin_constants.h"
 #include "../core/widget_constants.h"
+#include "../core/unit_region.h"
 
 class ClockWidget : public BaseHud {
 public:
@@ -36,14 +37,11 @@ public:
     }
     bool getUtcOnTop() const { return m_bUtcOnTop; }
 
-    // 24-hour format (false = 12-hour with AM/PM)
-    void setFormat24h(bool use24h) {
-        if (m_bFormat24h != use24h) {
-            m_bFormat24h = use24h;
-            setDataDirty();
-        }
-    }
-    bool getFormat24h() const { return m_bFormat24h; }
+    // 24-hour format (false = 12-hour with AM/PM): System (the default)
+    // follows Windows' own time format, or the one the player picked. The
+    // setting itself is open to the Appearance tab and the settings file.
+    bool getFormat24h() const { return m_format24h.resolve(UnitRegion::systemClock24h()); }
+    UnitSetting<bool> m_format24h;
 
 protected:
     void rebuildLayout() override;
@@ -59,5 +57,4 @@ private:
     // Configuration
     bool m_bShowUtc;     // Show UTC time as secondary line
     bool m_bUtcOnTop;    // Flip: UTC on top, local on bottom
-    bool m_bFormat24h;   // 24-hour format (vs 12-hour)
 };

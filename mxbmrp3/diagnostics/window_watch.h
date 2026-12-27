@@ -27,7 +27,7 @@
 //
 // Read-only: documented Windows calls about a window of our own process and
 // the monitor it is on. Nothing of the game's memory is read, nothing is
-// hooked, nothing is changed. docs/what-it-does.md lists it.
+// hooked, nothing is changed. docs/how-it-works.md lists it.
 //
 // Evaluated instead: nothing off the shelf reports this from inside a plugin;
 // the alternative was asking each player, which is what this replaces.

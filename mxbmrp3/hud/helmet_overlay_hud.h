@@ -37,6 +37,12 @@
 // with ~15% bleed on all sides recommended. The overlay translates and
 // rotates the quads within a small envelope (max ~15 deg tilt, ~8%
 // vibration). Bleed covers gaps from translation and rotation corners.
+// The shipped pieces are then cropped to the band that shows
+// (tools/tga_band.py): the game keeps each sprite in RAM padded to a power of
+// two, so a full 1920x1279 frame costs 16 MB even while the overlay is off,
+// and its band 4-8 MB. The crop records its place in the frame, and each
+// piece draws as that part of the frame's quad (core/tga_frame.h), so the
+// picture is unchanged. Uncropped art still draws as the whole frame.
 //
 // Hidden automatically during spectate/replay and when the player is crashed
 // (the game forces an external camera view during crashes).
@@ -46,6 +52,7 @@
 #include <cmath>
 
 #include "base_hud.h"
+#include "../core/tga_frame.h"
 
 // Strength is "active" when the rounded display percentage is non-zero.
 // Mirrors the UI's "Off" condition (round(strength*100) == 0) so settings
@@ -150,6 +157,17 @@ private:
 
     // Look up sprite index for a variant (0 if not found / variant == 0)
     static int resolveSpriteIndex(const char* baseName, int variant);
+
+    // A helmet piece's sprite and its place in the full frame, looked up again
+    // only when its variant changes (rebuildRenderData runs every frame).
+    struct PieceArt {
+        int variant = -1;  // the variant `sprite` and `frame` were resolved for
+        int sprite = 0;
+        TgaFrame frame;
+    };
+    static const PieceArt& resolvePiece(PieceArt& cache, const char* baseName, int variant);
+    PieceArt m_upperArt;
+    PieceArt m_lowerArt;
 
     // Emit a full-screen textured quad with the given transforms.
     // cosA/sinA are precomputed from the tilt angle (shared across all quads).

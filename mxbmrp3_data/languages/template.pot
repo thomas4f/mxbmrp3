@@ -429,6 +429,10 @@ msgid "Amber"
 msgstr ""
 
 msgctxt "tooltip"
+msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
+msgstr ""
+
+msgctxt "tooltip"
 msgid "Analog speedometer gauge showing current speed, with odometer and trip meter."
 msgstr ""
 
@@ -965,7 +969,7 @@ msgid "Clock format"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "Clock time format. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
+msgid "Clock time format. System follows Windows. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
 msgstr ""
 
 #. max 47 characters
@@ -1167,7 +1171,7 @@ msgid "Copy profile to"
 msgstr ""
 
 #. max 66 characters
-msgid "Copy their share first, or the path of a .txt file."
+msgid "Copy their share first."
 msgstr ""
 
 #. max 60 characters
@@ -2171,13 +2175,14 @@ msgctxt "tooltip"
 msgid "Gear, speed and revs, and whether you sit or stand."
 msgstr ""
 
-#. max 15 characters
+#. max 12 characters
 msgid "General"
 msgstr ""
 
 msgid "Getting faster"
 msgstr ""
 
+#. max 26 characters
 msgid "Ghost"
 msgstr ""
 
@@ -2288,6 +2293,10 @@ msgstr ""
 
 #. max 11 characters
 msgid "Heavy"
+msgstr ""
+
+#. max 26 characters
+msgid "Height color"
 msgstr ""
 
 msgctxt "tooltip"
@@ -2868,6 +2877,9 @@ msgstr ""
 msgid "Layout"
 msgstr ""
 
+msgid "Layout locked"
+msgstr ""
+
 #. max 60 characters
 msgid "Layouts"
 msgstr ""
@@ -2981,6 +2993,10 @@ msgstr ""
 
 #. max 48 characters
 msgid "Local Hero"
+msgstr ""
+
+#. max 26 characters
+msgid "Lock layout"
 msgstr ""
 
 msgctxt "tooltip"
@@ -3564,9 +3580,6 @@ msgstr ""
 msgid "Only %1 of riders get there."
 msgstr ""
 
-msgid "Only a .txt or .ini file on this PC."
-msgstr ""
-
 #. max 9 characters
 msgid "Opacity"
 msgstr ""
@@ -3874,6 +3887,9 @@ msgid "Playback speed for every callout. 1.00x is as recorded."
 msgstr ""
 
 msgid "Player"
+msgstr ""
+
+msgid "Player + Tracked"
 msgstr ""
 
 msgctxt "tooltip"
@@ -4259,7 +4275,7 @@ msgid "Readouts"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
+msgid "Reads a share from the clipboard."
 msgstr ""
 
 msgctxt "tooltip"
@@ -4314,6 +4330,10 @@ msgid "Reinstall it with mxbmrp3_data"
 msgstr ""
 
 msgid "Release Notes"
+msgstr ""
+
+#. max 26 characters
+msgid "Relief"
 msgstr ""
 
 #. max 10 characters
@@ -4869,6 +4889,14 @@ msgstr ""
 
 #. max 21 characters
 msgid "Setup, every setting"
+msgstr ""
+
+#. max 26 characters
+msgid "Shaded sides"
+msgstr ""
+
+msgctxt "tooltip"
+msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
 msgstr ""
 
 #. max 13 characters
@@ -5795,9 +5823,6 @@ msgstr ""
 msgid "Thanks"
 msgstr ""
 
-msgid "That file could not be read."
-msgstr ""
-
 msgid "That is too big to be a share."
 msgstr ""
 
@@ -5931,6 +5956,10 @@ msgid "The page template is missing. Reinstall the plugin."
 msgstr ""
 
 msgctxt "tooltip"
+msgid "The raised track stands on darker walls. Needs Relief, and Direct GL (General)."
+msgstr ""
+
+msgctxt "tooltip"
 msgid "The rider you fight, ahead or behind: gap and their laps."
 msgstr ""
 
@@ -5960,6 +5989,10 @@ msgstr ""
 
 msgctxt "tooltip"
 msgid "The tag a deck raises at its top right, like NEW BEST."
+msgstr ""
+
+msgctxt "tooltip"
+msgid "The tilted map rises and falls with the track's hills. Needs Follow and a Tilt above Off."
 msgstr ""
 
 msgctxt "tooltip"
@@ -6237,6 +6270,10 @@ msgctxt "tooltip"
 msgid "Total rider lines shown: the top-N plus a window centered on you."
 msgstr ""
 
+#. max 17 characters
+msgid "Trace"
+msgstr ""
+
 #. max 26 characters
 msgid "Track"
 msgstr ""
@@ -6271,6 +6308,9 @@ msgstr ""
 
 #. max 17 characters
 msgid "Track width"
+msgstr ""
+
+msgid "Tracked"
 msgstr ""
 
 #. max 60 characters
@@ -6422,6 +6462,9 @@ msgid "Unknown"
 msgstr ""
 
 msgid "Unknown error"
+msgstr ""
+
+msgid "Unlock in Settings > General"
 msgstr ""
 
 #. max 47 characters
@@ -6697,6 +6740,10 @@ msgid "When enabled, HUDs are clamped to stay within screen bounds when dragging
 msgstr ""
 
 msgctxt "tooltip"
+msgid "When enabled, HUDs cannot be dragged, so nothing moves by accident."
+msgstr ""
+
+msgctxt "tooltip"
 msgid "When enabled, HUDs snap to a grid when dragging."
 msgstr ""
 
@@ -6722,6 +6769,10 @@ msgstr ""
 
 msgctxt "tooltip"
 msgid "When to show: Always; Friends (one is in-game); or On join (briefly). Visible = master on/off."
+msgstr ""
+
+msgctxt "tooltip"
+msgid "Where riders rode this session, even off track: the Player, tracked riders in their colors, or both."
 msgstr ""
 
 msgctxt "tooltip"

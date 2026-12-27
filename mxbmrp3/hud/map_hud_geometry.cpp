@@ -146,6 +146,12 @@ void MapHud::worldToScreen(float worldX, float worldY, float& screenX, float& sc
     if (m_tiltMode != 0) tiltPoint(screenX, screenY);   // the tilted view (map_hud_view.cpp)
 }
 
+void MapHud::worldToScreenAt(float worldX, float worldY, float height, float& screenX, float& screenY,
+                             const RotationCache& rotation) const {
+    worldToScreenFlat(worldX, worldY, screenX, screenY, rotation);
+    if (m_tiltMode != 0) tiltPoint(screenX, screenY, reliefLift(height));
+}
+
 void MapHud::worldToScreenFlat(float worldX, float worldY, float& screenX, float& screenY, const RotationCache& rotation) const {
     // Normalize to world space using the same scale for both axes (preserves aspect ratio)
     float trackWidth = m_maxX - m_minX;

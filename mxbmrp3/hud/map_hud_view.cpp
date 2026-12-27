@@ -7,6 +7,9 @@
 //    per-point step at the end of worldToScreen, so the track, markers and
 //    riders all follow it and the output is still the same flat quads the
 //    engine draws.
+//  - RELIEF (Map > Relief, where the tilt applies): the tilted map rises and
+//    falls with the track's height (hud/track_height.h). A point's height is
+//    one more input to the tilt's projection, so it is still flat quads.
 //  - ADAPTIVE RANGE (Map > Adaptive range, zoomed only): the window Follow
 //    shows grows with speed. It only changes the zoom bounds, which every
 //    Follow rebuild recomputes anyway (they move with the rider).
@@ -17,6 +20,7 @@
 // ============================================================================
 #include "map_hud.h"
 #include "digit_roll.h"
+#include "../core/hud_manager.h"
 #include "../core/plugin_constants.h"
 #include "../core/plugin_data.h"
 
@@ -26,6 +30,9 @@
 // The tilted map: a ground point g half-heights below the centre (toward the
 // viewer) lands at y = g cos(TILT) k, and its offset across scales by
 // k = VIEW_DIST / (VIEW_DIST - g sin(TILT)): farther is smaller and closer.
+// A point standing `lift` half-heights above the ground (Relief) is that much
+// nearer the viewer along the ground's normal: it lands lift sin(TILT) higher
+// before the scale, and lift cos(TILT) closer.
 namespace {
 constexpr float VIEW_DIST = 3.0f;   // map half-heights
 // The rider (the zoom centre) drops below centre as the map lays down: this
@@ -41,13 +48,16 @@ constexpr float VIEW_MARGIN = 1.03f;
 constexpr float RW = 1920.0f, RH = 1080.0f;
 }  // namespace
 
-void MapHud::tiltPoint(float& screenX, float& screenY) const {
+void MapHud::tiltPoint(float& screenX, float& screenY, float lift) const {
     const float cx = m_fBaseMapWidth * m_fScale * 0.5f;
     const float cy = m_fBaseMapHeight * m_fScale * 0.5f;
     if (cy <= 0.0f) return;
     const float g = std::min((screenY - cy) / cy, m_tilt.gMax);
-    const float k = VIEW_DIST / (VIEW_DIST - g * m_tilt.sin);
-    const float y = g * m_tilt.cos * k;
+    // The same horizon guard as gMax, for a lifted point: never closer to the
+    // viewer than 0.8 of the way (lift 0 gives exactly the unlifted result).
+    const float toward = std::min(g * m_tilt.sin + lift * m_tilt.cos, 0.8f * VIEW_DIST);
+    const float k = VIEW_DIST / (VIEW_DIST - toward);
+    const float y = (g * m_tilt.cos - lift * m_tilt.sin) * k;
     screenX = cx + (screenX - cx) * k;
     screenY = cy + (y + m_tilt.drop) * cy;
 }
@@ -80,18 +90,63 @@ void MapHud::setTiltMode(int degrees) {
 // The tilt turns directions too: a heading drawn flat at angle a points along
 // (sin a, -cos a) in square screen units. Projecting a short step along it and
 // measuring the result gives the heading the tilted track actually runs.
-void MapHud::tiltHeading(float flatX, float flatY, float& cosYaw, float& sinYaw) const {
+void MapHud::tiltHeading(float flatX, float flatY, float& cosYaw, float& sinYaw, float lift) const {
     using PluginConstants::UI_ASPECT_RATIO;
     constexpr float STEP = 0.005f;
     float ax = flatX, ay = flatY;
     float bx = flatX + STEP * sinYaw / UI_ASPECT_RATIO, by = flatY - STEP * cosYaw;
-    tiltPoint(ax, ay);
-    tiltPoint(bx, by);
+    tiltPoint(ax, ay, lift);
+    tiltPoint(bx, by, lift);
     const float dx = (bx - ax) * UI_ASPECT_RATIO, dy = by - ay;
     const float len = std::sqrt(dx * dx + dy * dy);
     if (len < 1e-7f) return;   // past gMax both ends clamp; keep the flat heading
     sinYaw = dx / len;
     cosYaw = -dy / len;
+}
+
+// Shaded sides cost a quad per ribbon edge per step, which the game's own
+// renderer is paid for one by one: they draw only while Direct GL does the
+// drawing (switched on and not given up on). The companion window then shows
+// them too, as it shows whatever the HUD built.
+bool MapHud::reliefSidesDraw() const {
+    return m_bReliefSides && HudManager::getInstance().surfaceStacks(false);
+}
+
+float MapHud::heightAtTrackPos(float trackPos) const {
+    const float total = m_heights.total();
+    if (total <= 0.0f) return 0.0f;
+    // A track position counts from the S/F line; the profile from the data start.
+    const float sfOffset = (m_sfMeters > 0.0f) ? m_sfMeters : 0.0f;
+    return m_heights.at(trackPos * total + sfOffset);
+}
+
+// Relief for this rebuild, called once the tilt and the view are set. The lift
+// is measured from the track's height under the rider the map follows, so that
+// rider (the zoom centre) stays where the flat tilt puts them and the track
+// rises and falls around them.
+void MapHud::setReliefMode(const RotationCache& rotation) {
+    m_reliefScale = 0.0f;
+    m_reliefSidesNow = false;
+    if (!m_bRelief || m_tiltMode == 0 || !m_heights.hasRelief()) return;
+    const float cy = m_fBaseMapHeight * m_fScale * 0.5f;
+    if (cy <= 0.0f) return;
+    // One metre of ground in map half-heights: two flat points a metre apart,
+    // measured in the map's own units (y, with x brought to the same scale).
+    float ox, oy, ex, ey;
+    worldToScreenFlat(m_minX, m_minY, ox, oy, rotation);
+    worldToScreenFlat(m_minX + 1.0f, m_minY, ex, ey, rotation);
+    const float dx = (ex - ox) * PluginConstants::UI_ASPECT_RATIO, dy = ey - oy;
+    const float metre = std::sqrt(dx * dx + dy * dy) / cy;
+    if (!(metre > 0.0f) || !std::isfinite(metre)) return;
+    m_reliefScale = metre * RELIEF_EXAGGERATION;
+    const int displayRaceNum = PluginData::getInstance().getDisplayRaceNum();
+    for (const auto& pos : m_riderPositions) {
+        if (pos.raceNum == displayRaceNum) {
+            m_reliefRef = heightAtTrackPos(pos.trackPos);
+            break;
+        }
+    }
+    m_reliefSidesNow = reliefSidesDraw();
 }
 
 // The range this rebuild draws. The speed is the display rider's (the player's,

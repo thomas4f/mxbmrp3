@@ -66,6 +66,15 @@ std::string readFile(const std::string& path) {
     return out;
 }
 
+// The log's lines from THIS launch only. The file keeps earlier launches
+// (log_sessions_test.cpp), and the cases here share a save folder, so the whole
+// file would count an earlier case's cuts into this one's show.
+std::string readThisLaunch(const std::string& path) {
+    const std::string log = readFile(path);
+    const size_t at = log.rfind("\n==== Session ");
+    return at == std::string::npos ? log : log.substr(at + 1);
+}
+
 // Pull the "Director cut:" records out of a plugin log. The line looks like:
 //   [HH:MM:SS.mmm] [INFO] Director cut: t=12345ms #7 shot=battle cam=Trackside partner=9 reason=story
 // cam can contain spaces, so it's captured up to " partner="; reason (appended last) is
@@ -205,7 +214,7 @@ std::vector<Cut> runTape(PluginHost& host, const std::string& savePath,
     CHECK(applied >= minApplied);
     *outDurationMs = host.lastReplayTimeMs();
     // Read the log back while the session is still live (Logger flushes every line).
-    const std::string cuts = readFile(savePath + "mxbmrp3\\mxbmrp3_log.txt");
+    const std::string cuts = readThisLaunch(savePath + "mxbmrp3\\mxbmrp3_log.txt");
     host.shutdown();
     return parseCuts(cuts);
 }
@@ -490,14 +499,14 @@ TEST_CASE("director: an incident cuts in immediately, bypassing the min-shot flo
     host.directorSetNowMs(t); classify(); positions(false);   // acquire + seed
     for (int i = 0; i < 3; ++i) { t += 500; host.directorSetNowMs(t); positions(false); classify(); }
 
-    auto before = parseCuts(readFile(save + "mxbmrp3\\mxbmrp3_log.txt"));
+    auto before = parseCuts(readThisLaunch(save + "mxbmrp3\\mxbmrp3_log.txt"));
     REQUIRE(before.size() >= 1);
     const long long lastCutT = before.back().tMs;
 
     // #7 goes down 500 ms later — far under the 8 s min-shot floor.
     t += 500; host.directorSetNowMs(t); positions(true); classify();
 
-    auto after = parseCuts(readFile(save + "mxbmrp3\\mxbmrp3_log.txt"));
+    auto after = parseCuts(readThisLaunch(save + "mxbmrp3\\mxbmrp3_log.txt"));
     REQUIRE(after.size() > before.size());
     const Cut& inc = after.back();
     CHECK(inc.shot == "incident");

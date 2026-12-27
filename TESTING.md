@@ -290,6 +290,8 @@ game API is an integration test instead. The authoritative TU list is
 - `test_unit_region.cpp` - region -> units
 - `test_render_frame_buffer.cpp` - the plugin-worker-thread triple buffer: the producer never writes the displayed slot; `acquire()` returns the latest published frame
 - `test_crash_stack_format.cpp` - the crash handler's backtrace string formatting + the whole-frame `MAX_STACK_CHARS` budget
+- `test_crash_context.cpp` - the crash report's session-context + add-on fragment formatters (`CrashContext`): no-event short form, name sanitiser, add-on join, the all-or-nothing budget guards
+- `test_tga_frame.cpp` - a cropped sprite's place in its frame (`core/tga_frame.h`) + the shipped helmet pieces carry one
 - `pixel_text_test.cpp` - `core/pixel_text.h`, the missing-assets warning's quad alphabet.
 - `test_render_batch.cpp` - the GL/D3D11 shared batcher (`core/render_batch.h`).
 - `test_render_layers.cpp` - HUD stacking (`core/render_layers.h`).
@@ -299,7 +301,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_render_asset_decode_mips.cpp` - the glyph-atlas mip chain (`hudassets::buildFntMips`) all three renderers sample text from.
 - `test_hud_sw_assets.cpp` - malformed `.fnt`/`.tga` input to the same renderer's two binary parsers.
 - `test_fmx_levels.cpp` - FMX trick levels (Big Whip, Flat Whip): every threshold, word and the name length on the large row
-- `test_fmx_scoring.cpp` - FMX trick scoring (`core/fmx_manager` math), and `docs/tricks.md`, which it GENERATES from `core/fmx_types.h` and diffs against the committed copy
+- `test_fmx_scoring.cpp` - FMX trick scoring (`core/fmx_manager` math), and `docs/fmx-tricks.md`, which it GENERATES from `core/fmx_types.h` and diffs against the committed copy
 - `test_segment_cumulative.cpp` - cumulative custom-segment timing: a contiguous run aggregates like the official splits; on-sector identity; isolated-arc fallback
 - `test_blue_flag_detect.cpp` - the blue-flag/lapping proximity core (`core/blue_flag_detect.h`): wraparound, direction, backmarker-vs-lapper eligibility, stale samples, first-lapper-wins ordering.
 - `test_roost_detect.cpp` - `core/roost_detect.h`, the pairwise proximity core behind Roost.
@@ -318,6 +320,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_live_gap_engine.cpp` - the live gap core (`core/live_gap_engine.h`): steady gaps, one slot, a rider ahead, the line, staleness, what a trail forgets.
 - `test_marker_label.cpp` - the rider-marker label core (`hud/marker_label.h`) behind Map, Radar and Gap Bar.
 - `test_track_marker_layout.cpp` - the Map's marker pieces (`hud/track_marker_layout.h`): chequered start/finish, S1/S2/HS labels, and which labels give way when markers crowd.
+- `test_track_height.cpp` - the track's height along its centerline (`hud/track_height.h`): a segment's height is where it ENDS, closed-lap wrap, bad data.
 - `test_settings_serde.cpp` - the enum<->string pairs in `core/settings_serde.h` + `core/settings_serde_hud.h`: every enum setting's on-disk form.
 - `test_director_scoring.cpp` - the auto-director's story-score formulas (`core/director_scoring.h`).
 - `test_director_detect.cpp` - the overtake/drop edge detectors (`core/director_detect.h`).
@@ -382,6 +385,7 @@ game API is an integration test instead. The authoritative TU list is
 - `test_frame_time_stats.cpp` - `FrameTimeStats` (`core/frame_time_stats.h`): the profiler's whole-stint frame record.
 - `small_vec_test.cpp` - `SmallVec<T, N>` (`core/small_vec.h`): inline storage up to N, heap spill beyond, and the move paths.
 - `test_flat_int_map.cpp` - `FlatIntSet`/`FlatIntMap` (`core/flat_int_map.h`): std set/map semantics; a refill never reallocates.
+- `test_ride_trace.cpp` - `RideTrace` (`core/ride_trace.h`, the Map Trace): bounded points, within tolerance, warps never joined.
 - `test_engine_cull.cpp` - `core/engine_cull.h`: only pixel-less primitives leave the engine handoff.
 - `test_chart_run.cpp` - `hud/chart_run.h`: the quarter-pixel merge boundary.
 - `test_gap_chart_picks.cpp` - `hud/gap_chart_picks.h`: the Dash Gap chart's four lines keep the leader at every position, fill out from the rider, and stay in classification order.
@@ -576,12 +580,16 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `spotter_language_test.cpp` | Spotter follows the menus' language: shipped Swedish lines and words, runtime switch, a voice pack stays English |
 | `delta_trace_test.cpp` | Delta Trace: the reference line through laps, pits and sessions; no quad wound the way the game culls |
 | `map_lap_delta_test.cpp` | Map **lap delta** tint: green gaining, red losing; reset with a new session |
+| `map_ghost_test.cpp` | Map **ghost**: on the rider at the reference pace, ahead when slower, gone with the session |
 | `motion_test.cpp` | **Motion**: Off and settled frames are the frame drawn without it; hidden HUDs fade out, shown ones in, tab bodies on a switch; the Map's outline leads its fill |
 | `impact_vignette_test.cpp` | the **impact vignette** draws only for a hard hit, on, on track |
 | `glow_test.cpp` | the **glow** behind signal lights, its INI scales, live switch |
 | `helmet_lens_test.cpp` | the visor tint's **lens** profile |
+| `helmet_band_test.cpp` | each cropped **helmet piece** draws as its band of the frame's quad |
 | `digit_roll_test.cpp` | **Digit roll** on the gear and trip meter: steps roll, carries too, jumps and Off switch |
 | `map_view_test.cpp` | Map views: zoomed cut + fade, **Tilted**, flat at Full range |
+| `map_trace_test.cpp` | Map Trace: off draws nothing, quads bounded by ground covered, wound for the game, still map cached |
+| `map_height_test.cpp` | Map height options: Height color, Relief only on the tilted Follow map, Shaded sides only with Direct GL, wound for the game |
 | `map_render_test.cpp` | MapHud **world-ribbon cache is transparent** across views and detail; legacy `detail=` migration |
 | `theme_panel_padding_test.cpp` | **`[panel] padding-x/-y`** reaches the panel. |
 | `title_band_test.cpp` | **The caption row under every `[card]` switch combination**. |
@@ -616,6 +624,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `plugin_thread_teardown_test.cpp` | teardown with the worker **still running**: joins, drains inline, no hang |
 | `plugin_thread_flush_test.cpp` | `flush()` **terminates** when the worker never drains (`MXBMRP3_Test_PluginThreadSwallowBatches`). |
 | `analytics_wiring_test.cpp` | analytics **event wiring** via the dry-run seam (no network): which launch sends what |
+| `crash_context_test.cpp` | the crash report's **session-context runtime** (`CrashContext`): the fragment tracks the live session off real callbacks, a rider join is not a session change, and the add-on list excludes the plugin and stays safe |
 | `analytics_identity_test.cpp` | **a corrupt analytics file is repaired**, not carried for life |
 | `atomic_writer_test.cpp` | **the shared atomic writer**: whole writes, stale temps swept, fresh ones left alone. |
 | `http_test.cpp` | the **serving path**: the real HTTP server answers `/api/state` and it byte-matches the direct `snapshot()` |
@@ -630,6 +639,7 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `spotter_test.cpp` | the spotter cue pipeline through the real callbacks: race events -> enable/category gates -> composed text in the cue log (audio unasserted: Wine has no SAPI voice) |
 | `log_scrub_test.cpp`, `environment_report_test.cpp`, `memory_watch_test.cpp`, `plugin_heap_test.cpp` | log: no user folder; PC, modules, memory |
 | `source_notice_test.cpp` | the .dlo carries the plain-ASCII source notice, and the log repeats it |
+| `log_sessions_test.cpp` | the log keeps earlier launches; past its cap the oldest go whole |
 | `twitch_chat_test.cpp` | **Stream chat**, Twitch side: rendering, wrap, moderation, filters, role icons, `[StreamChat]` |
 | `youtube_chat_test.cpp` | **YouTube chat**, offline: mixed order, icons, statuses, `[YouTube]` |
 

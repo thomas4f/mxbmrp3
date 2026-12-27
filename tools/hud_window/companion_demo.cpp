@@ -139,6 +139,11 @@ int main(int argc, char** argv) {
     // in view and the arrow never draws. Renders the map alone (no settings menu) so
     // the panel is what the shot is of.
     bool mapLostMode = false;
+    // "maphills": the MAP alone, following the player on a stadium with nine
+    // 12 m hills -- the only scene with any height, so the only one Map > Height
+    // color / Relief / Shaded sides show on. Seed those and the tilt:
+    //   EXTRA_INI=$'[MapHud]\nscale=2.5\ntilt=40\nheightColor=1\nrelief=1\nreliefSides=1'
+    bool mapHillsMode = false;
     // "update": announces an available release so the Updates row wears its tag.
     // Screenshottable only this way -- the tag is driven by UpdateChecker's live
     // status, which a demo with no network never reaches.
@@ -213,6 +218,7 @@ int main(int argc, char** argv) {
         }
         if (std::string(argv[a]) == "dashtime") dashTimeMode = true;
         if (std::string(argv[a]) == "maplost") mapLostMode = true;
+        if (std::string(argv[a]) == "maphills") mapHillsMode = true;
         if (std::string(argv[a]) == "update")  updateMode = true;
         if (std::string(argv[a]) == "hudscroll" && a + 1 < argc) {
             hudScroll = argv[a + 1];
@@ -640,6 +646,19 @@ int main(int argc, char** argv) {
             fprintf(stderr, "maplost: pointer l=%.4f t=%.4f r=%.4f b=%.4f\n",
                     a.l, a.t, a.r, a.b);
         }
+    } else if (mapHillsMode) {
+        auto MapVisible = host.sym<void(*)(int)>("MXBMRP3_Test_MapSetVisible");
+        auto MapZoom    = host.sym<void(*)(int)>("MXBMRP3_Test_MapSetZoom");
+        std::vector<TrackSegmentRow> hills = stadium();
+        const double PI = 3.14159265358979323846;
+        for (size_t i = 0; i < hills.size(); ++i) {
+            hills[i].height = float(6.0 - 6.0 * std::cos(9.0 * 2.0 * PI * double(i + 1) / double(hills.size())));
+        }
+        host.trackCenterline(hills, { 10.0f, 480.0f, 950.0f, 0.0f });
+        if (MapVisible) MapVisible(1);
+        if (MapZoom)    MapZoom(1);
+        // On the centerline's start, at the foot of the first hill.
+        host.raceTrackPosition({ { .num = 4, .trackPos = 0.0f, .posX = 0.0f, .posZ = 0.0f, .yaw = 0.0f } });
     } else if (fmxMode) {
         // Fly a backflip and hold it in GRACE, which is where the stats strip is
         // frozen and fully populated: duration, distance across the ground,

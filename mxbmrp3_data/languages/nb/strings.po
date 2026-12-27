@@ -448,6 +448,10 @@ msgid "Amber"
 msgstr "Rav"
 
 msgctxt "tooltip"
+msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
+msgstr "Et ikon som kjører referanserunden midt i banen. Bruker referansen til Rundedelta."
+
+msgctxt "tooltip"
 msgid "Analog speedometer gauge showing current speed, with odometer and trip meter."
 msgstr "Analog speedometer som viser farten, med kilometerteller og tripteller."
 
@@ -943,8 +947,8 @@ msgid "Clock format"
 msgstr "Klokkeformat"
 
 msgctxt "tooltip"
-msgid "Clock time format. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
-msgstr "Klokkens tidsformat. 24t bruker 00:00-23:59, 12t bruker 1:00-12:59 AM/PM."
+msgid "Clock time format. System follows Windows. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
+msgstr "Klokkens tidsformat. System følger Windows. 24t bruker 00:00-23:59, 12t bruker 1:00-12:59 AM/PM."
 
 #. max 50 characters
 msgid "Close"
@@ -2890,6 +2894,10 @@ msgstr "Lokal"
 msgid "Local Hero"
 msgstr "Lokal Helt"
 
+#. max 26 characters
+msgid "Lock layout"
+msgstr "Lås oppsett"
+
 msgctxt "tooltip"
 msgid "Lock the director onto the current rider so it won't cut away. Press again to release."
 msgstr "Lås regien på gjeldende kjører så den ikke klipper bort. Trykk igjen for å slippe."
@@ -4534,6 +4542,10 @@ msgid "Shortest time on a shot before cutting away - the main pace dial. Raise i
 msgstr "Korteste tid på et klipp før det byttes - hovedtempoet. Høyere gir roligere klipping."
 
 msgctxt "tooltip"
+msgid "Where riders rode this session, even off track: the Player, tracked riders in their colors, or both."
+msgstr "Der kjørere har kjørt i økten, også utenfor banen: Spiller, fulgte kjørere i sine farger, eller begge."
+
+msgctxt "tooltip"
 msgid "Show S/F, sector markers and segment lines. Off leaves just the track and riders."
 msgstr "Vis S/F, sektormarkører og segmentlinjer. Av viser bare banen og kjørerne."
 
@@ -4686,6 +4698,15 @@ msgid "Show live gap to personal best below the current lap time."
 msgstr "Vis live avstand til PR under gjeldende rundetid."
 
 #. max 15 characters
+msgid "Trace"
+msgstr "Spor"
+
+msgid "Tracked"
+msgstr "Fulgte"
+
+msgid "Player + Tracked"
+msgstr "Spiller + fulgte"
+
 msgid "Show markers"
 msgstr "Vis markører"
 
@@ -5891,6 +5912,9 @@ msgstr "Ukjent"
 msgid "Unknown error"
 msgstr "Ukjent feil"
 
+msgid "Unlock in Settings > General"
+msgstr "Lås opp i Innstillinger > Generelt"
+
 #. max 47 characters
 msgid "Unlocked"
 msgstr "Låst opp"
@@ -6147,6 +6171,10 @@ msgstr "Ved krasj"
 msgctxt "tooltip"
 msgid "When enabled, HUDs are clamped to stay within screen bounds when dragging."
 msgstr "Når på, holdes HUD-er innenfor skjermen når du drar dem."
+
+msgctxt "tooltip"
+msgid "When enabled, HUDs cannot be dragged, so nothing moves by accident."
+msgstr "Når på, kan ikke HUD-er dras, så ingenting flyttes ved et uhell."
 
 msgctxt "tooltip"
 msgid "When enabled, HUDs snap to a grid when dragging."
@@ -6873,6 +6901,9 @@ msgstr "Brytere forblir på"
 msgid "Bind a settings key to switch it off"
 msgstr "Gi innstillingene en tast for å slå dem av"
 
+msgid "Layout locked"
+msgstr "Oppsett låst"
+
 msgid "Layouts"
 msgstr "Oppsett"
 
@@ -6968,9 +6999,6 @@ msgstr "På utklippstavlen og i mxbmrp3\\shared"
 msgid "On the clipboard. Paste it anywhere."
 msgstr "På utklippstavlen. Lim inn hvor som helst."
 
-msgid "Only a .txt or .ini file on this PC."
-msgstr "Bare en .txt- eller .ini-fil på denne PC-en."
-
 msgctxt "tooltip"
 msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
 msgstr "Deler som skal være med. Bare innstillinger: ingen hurtigtaster, kontoer, enheter eller grafikk."
@@ -6992,8 +7020,8 @@ msgid "Presets"
 msgstr "Forvalg"
 
 msgctxt "tooltip"
-msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
-msgstr "Leser en deling fra utklippstavlen: teksten, eller stien til en .txt-fil på denne PC-en."
+msgid "Reads a share from the clipboard."
+msgstr "Leser en deling fra utklippstavlen."
 
 msgid "Share"
 msgstr "Del"
@@ -7009,9 +7037,6 @@ msgstr "Deling importert"
 
 msgid "Share saved"
 msgstr "Deling lagret"
-
-msgid "That file could not be read."
-msgstr "Filen kunne ikke leses."
 
 msgid "That is too big to be a share."
 msgstr "For stort til å være en deling."
@@ -7053,8 +7078,29 @@ msgstr "Ta en annens"
 msgid "Settings only: no hotkeys, accounts, units or art."
 msgstr "Bare innstillinger: ingen taster, kontoer, enheter eller grafikk."
 
-msgid "Copy their share first, or the path of a .txt file."
-msgstr "Kopier delingen deres først, eller stien til en .txt-fil."
+msgid "Copy their share first."
+msgstr "Kopier delingen deres først."
 
 msgid "Each becomes a preset on its tab, beside your own."
 msgstr "Hver blir et forvalg på sin fane, ved siden av ditt eget."
+
+msgid "Height color"
+msgstr "Høydefarge"
+
+msgid "Relief"
+msgstr "Relieff"
+
+msgid "Shaded sides"
+msgstr "Skyggelagte sider"
+
+msgctxt "tooltip"
+msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
+msgstr "Banen skygges etter hvor høyt den ligger. Erstatter rundedeltaens farger når den er på."
+
+msgctxt "tooltip"
+msgid "The tilted map rises and falls with the track's hills. Needs Follow and a Tilt above Off."
+msgstr "Det vippede kartet stiger og synker med banens bakker. Krever Følg og en Vipping over Av."
+
+msgctxt "tooltip"
+msgid "The raised track stands on darker walls. Needs Relief, and Direct GL (General)."
+msgstr "Den hevede banen står på mørkere vegger. Krever Relieff og Direct GL (Generelt)."

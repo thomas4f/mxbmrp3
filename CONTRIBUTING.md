@@ -95,7 +95,7 @@ What we ask, so players can tell the projects apart:
 Why the name matters: it comes with a few limits. It works only through the
 game's plugin interface; it never reads race data out of the game's memory
 and never writes to it, never patches the game's code, never changes game
-files, and has no effect on physics ([how it works](docs/what-it-does.md)).
+files, and has no effect on physics ([how it works](docs/how-it-works.md)).
 It is free, with no paid tier, no locked features and no ads. A fork may
 choose differently, and that is fine, under its own name.
 

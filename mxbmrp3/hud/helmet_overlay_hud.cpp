@@ -109,6 +109,16 @@ int HelmetOverlayHud::resolveSpriteIndex(const char* baseName, int variant) {
     return AssetManager::getInstance().getSpriteIndex(baseName, variant);
 }
 
+const HelmetOverlayHud::PieceArt& HelmetOverlayHud::resolvePiece(PieceArt& cache, const char* baseName,
+                                                                int variant) {
+    if (cache.variant != variant) {
+        cache.variant = variant;
+        cache.sprite = resolveSpriteIndex(baseName, variant);
+        cache.frame = cache.sprite > 0 ? AssetManager::getInstance().getTextureFrame(cache.sprite) : TgaFrame{};
+    }
+    return cache;
+}
+
 void HelmetOverlayHud::addOverlayQuad(int spriteIndex,
                                       float baseLeft, float baseTop, float baseRight, float baseBottom,
                                       float cosA, float sinA, float pivotX, float pivotY,
@@ -345,27 +355,25 @@ void HelmetOverlayHud::rebuildRenderData() {
         fullScreen(lens, std::min(1.0f, opacity * LENS_EDGE_GAIN));
     };
 
+    // Helper: emit one helmet piece as its band's part of the frame's quad
+    // (the whole quad for an uncropped piece, see tga_frame.h).
+    auto emitPiece = [&](const PieceArt& art, float offsetY) {
+        if (art.sprite <= 0) return;
+        const TgaFrame& f = art.frame;
+        addOverlayQuad(art.sprite,
+                       TgaFrame::lerp(hL, hR, f.left), TgaFrame::lerp(hT, hB, f.top),
+                       TgaFrame::lerp(hL, hR, f.right), TgaFrame::lerp(hT, hB, f.bottom),
+                       cosT, sinT, pivotX, pivotY,
+                       std::clamp(offsetY, -MAX_HELMET_OFFSET_Y, MAX_HELMET_OFFSET_Y) + vibY, WHITE);
+    };
+
     // Helper: emit both helmet texture quads
     auto emitHelmet = [&]() {
         if (m_helmetEnabled && m_helmetLowerVariant > 0) {
-            const int sprite = resolveSpriteIndex(TEX_HELMET_LOWER, m_helmetLowerVariant);
-            if (sprite > 0) {
-                const float offsetY = std::clamp(m_helmetLowerOffsetY,
-                                                 -MAX_HELMET_OFFSET_Y, MAX_HELMET_OFFSET_Y);
-                addOverlayQuad(sprite, hL, hT, hR, hB,
-                               cosT, sinT, pivotX, pivotY,
-                               offsetY + vibY, WHITE);
-            }
+            emitPiece(resolvePiece(m_lowerArt, TEX_HELMET_LOWER, m_helmetLowerVariant), m_helmetLowerOffsetY);
         }
         if (m_helmetEnabled && m_helmetUpperVariant > 0) {
-            const int sprite = resolveSpriteIndex(TEX_HELMET_UPPER, m_helmetUpperVariant);
-            if (sprite > 0) {
-                const float offsetY = std::clamp(m_helmetUpperOffsetY,
-                                                 -MAX_HELMET_OFFSET_Y, MAX_HELMET_OFFSET_Y);
-                addOverlayQuad(sprite, hL, hT, hR, hB,
-                               cosT, sinT, pivotX, pivotY,
-                               offsetY + vibY, WHITE);
-            }
+            emitPiece(resolvePiece(m_upperArt, TEX_HELMET_UPPER, m_helmetUpperVariant), m_helmetUpperOffsetY);
         }
     };
 

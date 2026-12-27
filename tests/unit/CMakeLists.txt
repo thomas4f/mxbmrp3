@@ -35,6 +35,7 @@ set(MXB_UNIT_SOURCES
     test_youtube_chat.cpp
     test_hold_repeat.cpp
     test_flat_int_map.cpp
+    test_ride_trace.cpp
     test_engine_cull.cpp
     test_chart_run.cpp
     test_gap_chart_picks.cpp
@@ -54,6 +55,7 @@ set(MXB_UNIT_SOURCES
     test_analytics_redact.cpp
     test_log_scrub.cpp
     test_memory_watch.cpp
+    test_tga_frame.cpp
     test_module_census.cpp
     test_os_label.cpp
     test_window_watch.cpp
@@ -78,6 +80,7 @@ set(MXB_UNIT_SOURCES
     test_unit_region.cpp
     test_render_frame_buffer.cpp
     test_crash_stack_format.cpp
+    test_crash_context.cpp
     test_blue_flag_detect.cpp
     test_wrong_way_detect.cpp
     test_warp_detect.cpp
@@ -94,6 +97,7 @@ set(MXB_UNIT_SOURCES
     test_live_gap_engine.cpp
     test_marker_label.cpp
     test_track_marker_layout.cpp
+    test_track_height.cpp
     test_settings_serde.cpp
     test_director_scoring.cpp
     test_director_detect.cpp

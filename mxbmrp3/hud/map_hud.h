@@ -7,8 +7,11 @@
 #include "base_hud.h"
 #include "marker_label.h"
 #include "track_marker_layout.h"
+#include "track_height.h"
 #include "rider_flag_icons.h"
 #include "../core/lap_delta_profile.h"
+#include "map_hud_ribbon_keys.h"
+#include "../core/ride_trace.h"
 #include "hud_defaults.h"
 #include "../game/unified_types.h"
 #include "../core/i18n.h"
@@ -97,6 +100,17 @@ public:
     }
     bool getShowTrackMarkers() const { return m_bShowTrackMarkers; }
 
+    // Trace - lines of where riders have ridden this session, in world
+    // coordinates (not along the track), drawn on the map under the riders.
+    // Mainly for freeride. PLAYER is the rider the map follows (you, or whoever
+    // you spectate), as Standings' "Player" reference; TRACKED is every tracked
+    // rider on the server, each in their tracked colour. Off by default. The
+    // Player's line is recorded in every mode, Off included, so it is there
+    // when Trace is switched on; tracked riders only while the mode draws them.
+    enum class TraceMode : uint8_t { OFF = 0, PLAYER, TRACKED, PLAYER_TRACKED, COUNT };
+    void setTraceMode(TraceMode mode);
+    TraceMode getTraceMode() const { return m_traceMode; }
+
     // Rider color mode - how to color other riders on the map
     enum class RiderColorMode {
         UNIFORM = 0,        // Accent color for all riders
@@ -128,10 +142,11 @@ public:
         SERVER_BEST = 5
     };
     static constexpr int LAP_DELTA_COUNT = 6;
-    // The reference lap delta compares against (meaningless while OFF).
+    // The reference lap delta compares against, and the ghost rides: General's
+    // while Lap delta is OFF, so the ghost still has one.
     PbGapTracker::Ref lapDeltaReference() const {
         if (m_lapDelta == LapDelta::SERVER_BEST) return PbGapTracker::Ref::SERVER_BEST;
-        return HudDefaults::reference(m_lapDelta == LapDelta::DEFAULT,
+        return HudDefaults::reference(m_lapDelta == LapDelta::DEFAULT || m_lapDelta == LapDelta::OFF,
             static_cast<PbGapTracker::Ref>(static_cast<int>(m_lapDelta) - 1));
     }
     void setLapDelta(LapDelta mode) {
@@ -161,6 +176,54 @@ public:
     }
     int getTilt() const { return m_tiltDeg; }
 
+    // Height: the track's own height along its centerline, as the game sends it
+    // with the centerline (hud/track_height.h; nothing is learned from riders and
+    // no track file is read). Three independent switches, all off by default:
+    //  - Height colour: the fill shades toward light grey as the track
+    //    climbs, lowest point to highest. It takes the fill: the lap delta does
+    //    not tint while it is on (lapDeltaDraws).
+    //  - Relief: the tilted map rises and falls with the track. Only where Tilt
+    //    applies (Follow, Tilt above Off); the track, its markers, the riders
+    //    and the Trace follow it.
+    //  - Shaded sides: Relief's track stands on walls in the Muted colour. Each wall is a
+    //    quad the game's own renderer is paid for, so it draws only while
+    //    Direct GL does the drawing (reliefSidesDraw()).
+    // A track with under a metre of height (TrackHeightProfile) draws as before.
+    void setHeightColor(bool on) {
+        if (m_bHeightColor != on) {
+            m_bHeightColor = on;
+            setDataDirty();
+        }
+    }
+    bool getHeightColor() const { return m_bHeightColor; }
+
+    // Ghost: an icon where the reference lap was at this point of the display
+    // rider's lap, on the track's centre line (renderGhost). Follows Lap delta's
+    // reference (lapDeltaReference).
+    void setShowGhost(bool on) {
+        if (m_bShowGhost != on) {
+            m_bShowGhost = on;
+            setDataDirty();
+        }
+    }
+    bool getShowGhost() const { return m_bShowGhost; }
+    void setRelief(bool on) {
+        if (m_bRelief != on) {
+            m_bRelief = on;
+            setDataDirty();
+        }
+    }
+    bool getRelief() const { return m_bRelief; }
+    void setReliefSides(bool on) {
+        if (m_bReliefSides != on) {
+            m_bReliefSides = on;
+            setDataDirty();
+        }
+    }
+    bool getReliefSides() const { return m_bReliefSides; }
+    // Height drawn this many times its real size against the ground, so a hill
+    // of a few metres shows on a map a hundred metres across.
+    static constexpr float RELIEF_EXAGGERATION = 2.0f;
     // Track line width scale (percentage multiplier, 0.5-3.0)
     void setTrackWidthScale(float scale);
     float getTrackWidthScale() const { return m_fTrackWidthScale; }
@@ -325,6 +388,19 @@ public:
     friend int MXBMRP3_Test_MapViewQuadsImpl(float*, int*, int*, float*);
     // Test-only: the rotation the map turns by (test_hooks_map_view.cpp).
     friend float MXBMRP3_Test_MapRotationAngleImpl();
+    friend int MXBMRP3_Test_MapTraceStatsImpl(long long*, long long*, long long*, long long*, double*);
+    friend int MXBMRP3_Test_MapTracedRidersImpl();
+    // Test-only: the relief the last rebuild drew with (test_hooks_map_view.cpp).
+    friend int MXBMRP3_Test_MapHeightStatsImpl(float*, float*, float*, int*, int*);
+    friend float MXBMRP3_Test_MapLiftYImpl(int, float);
+    friend int MXBMRP3_Test_MapReliefRiderImpl(int, float*, float*);
+    friend int MXBMRP3_Test_MapGhostImpl(float*, float*, float*, float*, unsigned long*);
+    friend int MXBMRP3_Test_MapGhostPoseImpl(float*, float*, float*);
+    friend int MXBMRP3_Test_MapReliefSfImpl(float*, float*);
+    friend int MXBMRP3_Test_MapFillYImpl(unsigned long*, float*);
+    friend int MXBMRP3_Test_MapWallsOutsideImpl(int*);
+    friend int MXBMRP3_Test_MapTraceOffRibbonImpl(int*, int*, int*);
+    friend int MXBMRP3_Test_MapTraceHeightsImpl(int, float*, float*, float*);
 
 protected:
     void rebuildRenderData() override;
@@ -350,6 +426,7 @@ private:
     // Resolved world position for a single race marker, computed once on track update
     struct RaceMarker {
         bool valid = false;     // false if input was missing or out of range
+        float meters = 0.0f;    // along the centerline from the data start (its height: m_heights)
         float worldX = 0.0f;
         float worldY = 0.0f;
         float angleDeg = 0.0f;  // tangent angle at this point (heading along track)
@@ -419,7 +496,7 @@ private:
     // point, the gap's validity flips, the reference changes or a lap is
     // committed, and the stamp moves with it so the ribbon cache re-renders
     // exactly then.
-    LapDelta m_lapDelta = LapDelta::DEFAULT;
+    LapDelta m_lapDelta = LapDelta::OFF;
     LapDeltaProfile m_deltaProfile;
     LapDeltaRate m_deltaRate;
     int m_deltaPoint = -1;
@@ -446,15 +523,65 @@ private:
     };
     TiltView m_tilt;
     void setTiltMode(int degrees);   // m_tiltMode, and m_tilt when the angle changed
-    void tiltPoint(float& screenX, float& screenY) const;
+    // `lift`: how far the point stands above the map's ground, in map
+    // half-heights (Relief; 0 is the ground).
+    void tiltPoint(float& screenX, float& screenY, float lift = 0.0f) const;
     // A directional icon's heading (cos/sin as addRotatedSpriteQuad takes them)
     // turned to follow the tilt at flat screen point (flatX, flatY).
-    void tiltHeading(float flatX, float flatY, float& cosYaw, float& sinYaw) const;
+    void tiltHeading(float flatX, float flatY, float& cosYaw, float& sinYaw, float lift = 0.0f) const;
     // The world rect the map can show, grown by margin: the zoom bounds, or
     // tilted, the farther and wider ground the far half of the map shows.
     // Every world-space cull (track, markers) uses it, so they agree.
     void viewCullRect(const RotationCache& rotation, float margin,
                       float& minX, float& minY, float& maxX, float& maxY) const;
+
+    // Height (see setHeightColor). m_heights is built once per track. The relief
+    // values are per rebuild, like m_tiltMode: m_reliefScale is the lift in map
+    // half-heights per metre above m_reliefRef (the track's height under the
+    // rider the map follows, who therefore stays put), 0 when no relief draws.
+    bool m_bHeightColor = false;
+    bool m_bShowGhost = false;
+    bool m_bRelief = false;
+    bool m_bReliefSides = false;
+    TrackHeightProfile m_heights;
+    float m_reliefScale = 0.0f;
+    float m_reliefRef = 0.0f;
+    bool m_reliefSidesNow = false;
+    bool m_reliefSidesSeen = false;   // reliefSidesDraw() as update() last saw it
+#if defined(MXBMRP3_TEST_BUILD)
+    int m_reliefSideQuads = 0;      // wall quads the last ribbon build emitted
+    int m_reliefSidesFootCut = 0;   // walls it dropped for their foot alone (top on the map)
+    // Where the last rebuild drew its riders and the S/F marker's centre, and
+    // the track height it stood each on (fixed arrays: no allocation per frame).
+    struct TestRider { int raceNum; float x, y, height; };
+    TestRider m_testRiders[8] = {};
+    int m_testRiderCount = 0;
+    // Where the last rebuild drew the ghost, and in what colour.
+    bool m_testGhostDrawn = false;
+    float m_testGhostX = 0.0f, m_testGhostY = 0.0f;
+    unsigned long m_testGhostColor = 0;
+    float m_testGhostHeight = 0.0f, m_testGhostCos = 1.0f, m_testGhostSin = 0.0f;
+    float m_testSfY = 0.0f, m_testSfHeight = 0.0f;
+    bool m_testSfDrawn = false;
+#endif
+    // Height colour has something to show on this track.
+    bool heightColorDraws() const { return m_bHeightColor && m_heights.hasRelief(); }
+    // Lap delta colours the track: not while Height color is switched on. One
+    // fill carries one meaning (Thomas, 26 Dec): over a grey track a darker red
+    // would say "lower", not "losing less". Follows the SETTING, not whether the
+    // track has height, so it matches the greyed Lap delta row on every track.
+    bool lapDeltaDraws() const { return m_lapDelta != LapDelta::OFF && !m_bHeightColor; }
+    // Shaded sides draw: switched on, and Direct GL is the one drawing.
+    bool reliefSidesDraw() const;
+    // The relief for this rebuild (after setTiltMode): scale, reference, sides.
+    void setReliefMode(const RotationCache& rotation);
+    // The track's height at a track position (0..1 from the S/F line).
+    float heightAtTrackPos(float trackPos) const;
+    // The lift, in map half-heights, of a point `height` metres up.
+    float reliefLift(float height) const { return (height - m_reliefRef) * m_reliefScale; }
+    // Relief's walls under the ribbon's two edges (map_hud_track.cpp).
+    void renderReliefSides(const RotationCache& rotation, unsigned long color, float widthMultiplier,
+                           float clipLeft, float clipTop, float clipRight, float clipBottom);
 
     // Zoomed, the track runs off the map: the ribbon is cut exactly at the clip
     // rect and track, markers and riders fade out over the last stretch inside
@@ -501,80 +628,65 @@ private:
     // RULE: a new input to renderTrack()'s output goes
     // into TrackRibbonKey (screen quads) or WorldRibbonKey (world points) - the
     // wrong one, or neither, serves stale geometry. Pinned by map_render_test.cpp.
-    //
-    // Cached track-ribbon quads (outline + fill passes of renderTrack).
-    // The ribbon re-tessellates the whole centerline with per-sample trig on
-    // every rebuild, but its inputs only change when the VIEW changes - with
-    // rotation/zoom off they are identical across the rider-position rebuilds
-    // that dominate (every RaceTrackPosition callback), so the previous quads
-    // are reused. In rotate-to-player / zoom mode the key changes every
-    // rebuild and this degrades to a pass-through (no benefit, no harm).
-    // The key must cover EVERY input that affects the emitted quads: the
-    // view transform (worldToScreen + applyOffset + title offset), the clip
-    // rect, ribbon width/LOD, and the two colors. Track data changes
-    // invalidate explicitly via m_ribbonCacheValid in updateTrackData().
-    struct TrackRibbonKey {
-        float angle = 0.0f;                                  // Rotation
-        float minX = 0.0f, maxX = 0.0f, minY = 0.0f, maxY = 0.0f;  // Render bounds (zoom-overridden)
-        float trackScale = 0.0f, baseMapWidth = 0.0f, baseMapHeight = 0.0f;
-        float scale = 0.0f;                                  // m_fScale
-        // The map area's origin inside the panel (m_fContentDX/DY). An INPUT to
-        // renderTrack's output, so it belongs here: it moves with the theme's frame,
-        // card and title terms, none of which the other fields can stand in for.
-        float contentDX = 0.0f, contentDY = 0.0f;
-        float offsetX = 0.0f, offsetY = 0.0f;                // Effective HUD offset (zoom-adjusted)
-        float clipLeft = 0.0f, clipTop = 0.0f, clipRight = 0.0f, clipBottom = 0.0f;
-        float trackWidthScale = 0.0f;
-        float outlineWidthScale = 0.0f;
-        float zoomDistance = 0.0f;   // m_fRangeNow at the rebuild
-        float detailScale = 0.0f;
-        bool adaptiveDetail = false;
-        float detailBaseline = 0.0f;
-        bool zoomEnabled = false;
-        bool showOutline = false;
-        bool showTitle = false;
-        unsigned long outlineColor = 0;
-        unsigned long fillColor = 0;
-        // Lap delta: the fill pass is tinted from m_deltaRate (whose stamp moves
-        // whenever it is rebuilt), in these two colours.
-        bool lapDelta = false;
-        int deltaStamp = 0;
-        unsigned long gainColor = 0;
-        unsigned long lossColor = 0;
-        int tilt = 0;   // m_tiltMode (degrees) at the rebuild
-
-        bool operator==(const TrackRibbonKey& o) const {
-            return angle == o.angle
-                && minX == o.minX && maxX == o.maxX && minY == o.minY && maxY == o.maxY
-                && trackScale == o.trackScale
-                && baseMapWidth == o.baseMapWidth && baseMapHeight == o.baseMapHeight
-                && scale == o.scale
-                && contentDX == o.contentDX && contentDY == o.contentDY
-                && offsetX == o.offsetX && offsetY == o.offsetY
-                && clipLeft == o.clipLeft && clipTop == o.clipTop
-                && clipRight == o.clipRight && clipBottom == o.clipBottom
-                && trackWidthScale == o.trackWidthScale
-                && outlineWidthScale == o.outlineWidthScale
-                && zoomDistance == o.zoomDistance
-                && detailScale == o.detailScale
-                && adaptiveDetail == o.adaptiveDetail
-                && detailBaseline == o.detailBaseline
-                && zoomEnabled == o.zoomEnabled
-                && showOutline == o.showOutline
-                && showTitle == o.showTitle
-                && outlineColor == o.outlineColor
-                && fillColor == o.fillColor
-                && lapDelta == o.lapDelta
-                && deltaStamp == o.deltaStamp
-                && gainColor == o.gainColor
-                && lossColor == o.lossColor
-                && tilt == o.tilt;
-        }
-    };
+    // The two keys and their rules: map_hud_ribbon_keys.h.
+    using TrackRibbonKey = map_hud_ribbon::TrackRibbonKey;
     TrackRibbonKey m_ribbonKey;
     std::vector<SPluginQuad_t> m_ribbonQuads;
     size_t m_ribbonOutlineQuads = 0;   // how many of m_ribbonQuads are the outline pass (first)
     bool m_ribbonCacheValid = false;
+
+    // The Trace (map_hud_trace.cpp). Recorded in updateRiderPositions (one cheap
+    // distance test per traced rider per frame), drawn after the track markers.
+    // Every traced rider has a slot holding a fine trace and a coarse one for a
+    // zoomed-out view (a piece longer than TRACE_COARSE_STEP metres), all taking
+    // points from one pool. The drawn quads are cached on the ribbon's view key
+    // plus the pool's version, so a still view (no rotate, no follow) copies them;
+    // a moving view rebuilds them, bounded by the quad cap (newest first, see
+    // buildTraceQuads) rather than by the session length.
+    TraceMode m_traceMode = TraceMode::OFF;
+    int m_traceSessionGen = -1;   // SessionData::sessionGeneration the traces belong to
+    static constexpr float TRACE_COARSE_STEP = 4.0f;
+    static constexpr int MAX_TRACE_SLOTS = 50;   // one per race entry (static_assert in map_hud_trace.cpp)
+    struct TraceSlot {
+        int raceNum = -1;              // -1 = free
+        unsigned long color = 0;       // a tracked rider's colour; 0 = the trace colour
+        bool seen = false;             // still wanted at the last refresh
+        bool player = false;           // the Player at the last refresh (always recorded)
+        bool tracked = false;          // a tracked rider the mode draws (color is theirs)
+        char name[100] = {};           // whose line: a race number can pass to a new rider
+        RideTrace fine, coarse;
+        TrackHeightFollower height;    // the points' height, without off-track leaps
+        void clearLines() {
+            fine.clear();
+            coarse.clear();
+            height.reset();
+        }
+    };
+    TracePool m_tracePool;
+    std::array<TraceSlot, MAX_TRACE_SLOTS> m_traceSlots;
+    std::array<int8_t, MAX_TRACE_SLOTS> m_traceActive{};   // indices of used slots
+    int m_traceActiveCount = 0;
+    int m_traceDisplayRaceNum = -1;      // the Player at the last refresh
+    long long m_traceRefreshUs = -1;     // when the slots were last matched to riders
+    std::vector<SPluginQuad_t> m_traceQuads;
+    TrackRibbonKey m_traceKey;
+    unsigned m_traceVersion = 0;
+    unsigned long m_traceFingerprint = 0;   // who is traced, in what colour
+    bool m_traceCacheValid = false;
+    bool m_traceDrawnCoarse = false;     // which traces the cached quads came from
+    struct MapClip { float left, top, right, bottom; };
+    void clearTraces();
+    void refreshTraceSlots(int displayRaceNum);
+    unsigned long traceFingerprint() const;
+    void checkTraceSession();
+    void recordTrace();
+    void renderTrace(const RotationCache& rotation, const MapClip& clip, const TrackRibbonKey& key);
+    float traceDetail() const;   // Map > Detail relative to its default, for the trace
+    bool traceShows(const TraceSlot& slot) const;   // drawn in this mode (all slots record)
+    void buildTraceQuads(const RotationCache& rotation, const MapClip& clip, const RideTrace& trace,
+                         float minPieceMetres, unsigned long color, size_t maxQuads);
+    bool traceSegment(float ax, float ay, float bx, float by, float halfW, unsigned long color,
+                      const MapClip& clip);
 
     // World-space ribbon centerline cache: one sample point per ribbon vertex along
     // the WHOLE track (center position + unit perpendicular), in world meters. This
@@ -594,31 +706,16 @@ private:
     // m_worldRibbonValid in updateTrackData(). NOTE (maintenance invariant): if you
     // make the emitted world points depend on a NEW input, add it to WorldRibbonKey
     // — miss it and the ribbon serves stale geometry in rotate/zoom.
-    // center + UNIT perpendicular, and the sample's track position (0..1 from the
-    // S/F line, as the game's trackPos counts; from the data start when the track
-    // gave no S/F line) - what the lap delta colours by. The S/F offset is set by
-    // updateTrackData(), which also invalidates this cache, so it needs no key field.
-    struct WorldRibbonPoint { float cx, cy, upx, upy, pos; };
-    // Key fields: detail scale/baseline are FOLDED into the resolved lodSpacing
-    // (they act only through it), so they don't appear separately; adaptiveDetail
-    // also drives curveMinSteps, so it must be keyed in its own right.
-    struct WorldRibbonKey {
-        bool adaptiveDetail = false;
-        bool zoomEnabled = false;
-        bool lapDelta = false;   // subdivides straights, like zoom (only with a reference to tint by)
-        float lodSpacing = 0.0f;
-        bool operator==(const WorldRibbonKey& o) const {
-            return adaptiveDetail == o.adaptiveDetail && zoomEnabled == o.zoomEnabled
-                && lapDelta == o.lapDelta && lodSpacing == o.lodSpacing;
-        }
-    };
+    using WorldRibbonPoint = map_hud_ribbon::WorldRibbonPoint;
+    using WorldRibbonKey = map_hud_ribbon::WorldRibbonKey;
     std::vector<WorldRibbonPoint> m_worldRibbon;
     WorldRibbonKey m_worldRibbonKey;
     bool m_worldRibbonValid = false;
     // (Re)build m_worldRibbon for the current track/LOD if its key changed. Called
     // from renderTrack (twice per rebuild, for the outline+fill passes — the second
     // call is a cheap key-check hit).
-    void ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelta);
+    void ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelta, bool height);
+    void prepareWorldRibbon(bool lapDelta);
 
     // Calculate track bounds from segments
     void calculateTrackBounds();
@@ -638,7 +735,6 @@ private:
     struct SavedView {
         float minX, maxX, minY, maxY, baseMapWidth, baseMapHeight, trackScale;
     };
-    struct MapClip { float left, top, right, bottom; };
     void squareMapArea(float& squareWidth, float& squareHeight) const;
     SavedView saveView() const;
     void restoreView(const SavedView& v);
@@ -663,6 +759,10 @@ private:
     // Convert world coordinates to map screen coordinates
     // Uses pre-calculated rotation cache to avoid redundant trig in loops
     void worldToScreen(float worldX, float worldY, float& screenX, float& screenY, const RotationCache& rotation) const;
+    // The same for a point on the track `height` metres up: lifted by Relief
+    // while it draws, else the same point as worldToScreen.
+    void worldToScreenAt(float worldX, float worldY, float height, float& screenX, float& screenY,
+                         const RotationCache& rotation) const;
     // worldToScreen before the tilt (the same point when m_tiltMode is 0).
     void worldToScreenFlat(float worldX, float worldY, float& screenX, float& screenY, const RotationCache& rotation) const;
 
@@ -698,7 +798,8 @@ private:
 
     // A marker's frame for the boxes of track_marker_layout.h: its point, unit
     // vectors ahead and to the rider's right, and the track fill width (metres).
-    struct MarkerFrame { float x, y, fx, fy, rx, ry, width; };
+    // h: the track's height at the marker in metres (Relief lifts the marker with it).
+    struct MarkerFrame { float x, y, fx, fy, rx, ry, width, h; };
     MarkerFrame markerFrame(const RaceMarker& marker) const;
     // The track fill width in metres, as renderTrack draws it.
     float markerTrackWidth() const;
@@ -728,6 +829,7 @@ private:
         int leaderRaceNum = -1;
     };
     void renderRider(const Unified::TrackPositionData& pos, bool isLocalPlayer, const RiderPass& pass);
+    void renderGhost(const Unified::TrackPositionData& playerPos, const RiderPass& pass);
     unsigned long riderMarkerColor(const Unified::TrackPositionData& pos, const RaceEntryData& entry,
                                    const TrackedRiderConfig* trackedConfig, bool isLocalPlayer,
                                    const RiderPass& pass) const;

@@ -28,7 +28,7 @@
 // modules and glGetString/glGetIntegerv, which change no GL state. Nothing reads
 // the game's memory, nothing is hooked, and no other process is looked at. The
 // output is anonymous (file names and folder kinds only; see module_census.h).
-// docs/what-it-does.md lists it.
+// docs/how-it-works.md lists it.
 // ============================================================================
 #pragma once
 

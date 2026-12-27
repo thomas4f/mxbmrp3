@@ -24,6 +24,7 @@
 #include "analytics_spotter.h"
 #include "analytics_theme.h"
 #include "analytics_language.h"
+#include "crash_context.h"       // CrashContext::copySafe / MAX_VALUE_CHARS for re-cleaning marker text
 #include "i18n.h"
 #include "../hud/helmet_overlay_hud.h"
 #include "../hud/stream_chat_hud.h"
@@ -190,7 +191,20 @@ namespace {
 // 2.33.0 = added deck_<name> (one 0/1 per deck, from the same settings capture
 //          as hud_*/widget_*: SpeedDeck -> deck_speed), deck_count and
 //          feat_decks (the Decks master, like feat_widgets).
-constexpr const char* ANALYTICS_SDK_VERSION = "mxbmrp3-analytics@2.33.0";
+// 2.34.0 = the crash event carries the memory at the crash as numbers, in MB:
+//          mem_game_mb / mem_game_peak_mb (the game's commit charge, now and its
+//          launch high), mem_plugin_mb (this DLL's own heap), mem_pc_commit_mb /
+//          mem_pc_commit_limit_mb (the whole PC's commit against its limit) and
+//          mem_pc_ram_free_mb. Each absent where Windows gave no figure, and on
+//          older markers. Tells an out-of-memory crash from a null-pointer bug.
+// 2.35.0 = the crash event says what the game was doing: ctx_event (0/1, an
+//          event loaded), and with one ctx_view (track/spectate/replay),
+//          ctx_track (the track's folder id), ctx_server_type, ctx_event_type,
+//          ctx_session, ctx_session_state, ctx_riders (raw game numbers);
+//          ctx_change_s (seconds since the session last changed) and addons
+//          (the other plugins' .dlo names, space-separated). Pre-rendered on
+//          the game thread by CrashContext; absent on older markers.
+constexpr const char* ANALYTICS_SDK_VERSION = "mxbmrp3-analytics@2.35.0";
 
 // The two Aptabase ingest paths a queued POST can name.
 constexpr const wchar_t* PATH_EVENTS = L"/api/v0/events";
@@ -516,7 +530,8 @@ std::string AnalyticsManager::buildCustomEventBody(const std::string& eventName,
 }
 
 std::string AnalyticsManager::buildSessionEventBody(const std::string& eventName,
-        long long durationSec, const std::map<std::string, std::string>& extraProps) const {
+        long long durationSec, const std::map<std::string, std::string>& extraProps,
+        const std::map<std::string, long long>& numericProps) const {
     using nlohmann::json;
 
     json sys;
@@ -537,6 +552,8 @@ std::string AnalyticsManager::buildSessionEventBody(const std::string& eventName
     if (durationSec >= 0) p["duration_seconds"] = durationSec;
     // Extra string props (crash fault/code, crash-time plugin/game versions).
     for (const auto& kv : extraProps) if (!kv.second.empty()) p[kv.first] = kv.second;
+    // Numeric props (the crash's memory figures) as JSON NUMBERS, like duration.
+    for (const auto& kv : numericProps) p[kv.first] = kv.second;
 
     json event;
     event["timestamp"] = isoTimestamp();
@@ -620,6 +637,8 @@ void AnalyticsManager::sendPendingCrashReport() {
     }
 
     std::string fault, code, pluginVer, gameBuild, host, stack, stackFull, avType, avAddr;
+    std::string ctxView, ctxTrack, addons;
+    std::map<std::string, long long> memory;
     unsigned long long crashTime = 0;
     try {
         std::ifstream in(m_pendingCrashPath);
@@ -647,6 +666,33 @@ void AnalyticsManager::sendPendingCrashReport() {
             // The address it tried to touch (2.29.0), already labelled by the crash
             // handler. Absent on older markers or for other exceptions.
             avAddr = j.value("av_addr", "");
+            // Memory at the crash (2.34.0), whole MB. Only the keys the handler
+            // could fill, and only as numbers: a hand-edited marker can't smuggle
+            // text into a numeric prop.
+            for (const char* key : {"mem_game_mb", "mem_game_peak_mb", "mem_plugin_mb", "mem_pc_commit_mb",
+                                    "mem_pc_commit_limit_mb", "mem_pc_ram_free_mb"}) {
+                auto it = j.find(key);
+                if (it != j.end() && it->is_number_integer() && it->get<long long>() >= 0) {
+                    memory[key] = it->get<long long>();
+                }
+            }
+            // What the game was doing (2.35.0). The numbers are raw game values,
+            // where -1 means the game never said, so negatives pass; text is
+            // re-cleaned here, so a hand-edited marker sends only safe names.
+            for (const char* key : {"ctx_event", "ctx_server_type", "ctx_event_type", "ctx_session",
+                                    "ctx_session_state", "ctx_riders", "ctx_change_s"}) {
+                auto it = j.find(key);
+                if (it != j.end() && it->is_number_integer()) memory[key] = it->get<long long>();
+            }
+            auto cleanText = [&j](const char* key, bool allowSpace) {
+                const std::string raw = j.value(key, "");
+                char out[CrashContext::MAX_VALUE_CHARS + 1];
+                CrashContext::copySafe(out, sizeof(out), raw.c_str(), allowSpace);
+                return std::string(out);
+            };
+            ctxView = cleanText("ctx_view", false);
+            ctxTrack = cleanText("ctx_track", false);
+            addons = cleanText("addons", true);
         }
     } catch (const std::exception& e) {
         DEBUG_WARN_F("AnalyticsManager: unreadable crash marker: %s", e.what());
@@ -669,7 +715,11 @@ void AnalyticsManager::sendPendingCrashReport() {
                 {"host", host}, {"stack", stack}, {"av_type", avType},
                 {"av_addr", avAddr},
             };
-            std::string body = buildSessionEventBody("crash", duration, props);
+            // Only when the marker had them, so older reports stay as they were.
+            if (!ctxView.empty()) props["ctx_view"] = ctxView;
+            if (!ctxTrack.empty()) props["ctx_track"] = ctxTrack;
+            if (!addons.empty()) props["addons"] = addons;
+            std::string body = buildSessionEventBody("crash", duration, props, memory);
             // 2.22.0: the same fault once more, for the Errors page.
             std::string report = buildErrorReportBody(fault, code, avType, avAddr, gameBuild, pluginVer,
                                                       stackFull.empty() ? stack : stackFull);

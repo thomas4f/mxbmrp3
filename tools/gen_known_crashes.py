@@ -121,14 +121,34 @@ def offset_str(c, build, default_module):
     return f"`{mod}+{fmt_offset(off)}`" if off else "-"
 
 
+def caused_by_label(c):
+    """Who is at fault, as the short label in the crash tables. The crash's own
+    module is not the answer: a fault can land in the C runtime or a GPU driver
+    while the game handed it the bad data, and an injected hook can crash inside
+    the game's process. So the label is stated, never derived from the offset:
+    caused_by.label when the entry gives one, else its third_party owner, else
+    the game itself."""
+    return c.get("caused_by", {}).get("label") or c.get("third_party") or "MX Bikes"
+
+
+def caused_by_note(c):
+    note = c.get("caused_by", {}).get("note")
+    if not note:
+        sys.exit(f"error: crash '{c['id']}' has no caused_by.note. Every entry says who "
+                 "is at fault, so a crash that lands in another module never reads as "
+                 "that module's bug by default.")
+    return note
+
+
 def section(c, first):
     # One crash, described once: a third-party crash is identified by the culprit
     # module on the stack (`identify_by`), every other by its fault offset.
     label = "Identify by" if c.get("identify_by") else "Fault offset"
     return [f"### {c['name']}", "",
             f"**{label}:** {first}", "",
+            f"**Caused by:** {caused_by_note(c)}", "",
             f"**When:** {c.get('when', '')}", "",
-            f"**What to do:** {c.get('workaround') or NO_WORKAROUND}", ""]
+            f"**What to do:** {c.get('workaround') or c.get('no_workaround_note') or NO_WORKAROUND}", ""]
 
 
 def main():
@@ -188,8 +208,8 @@ def main():
         out += [f"*Current build: {build_label(latest, versions)}. Crashes in a shared component such as the "
                 "Visual C++ runtime have the same offset on every build. Older builds are "
                 "folded at the end.*", ""]
-    out += ["| Fault offset | Crash |", "|---|---|"]
-    out += [f"| {first[c['id']]} | {link(c)} |" for c in current]
+    out += ["| Fault offset | Crash | Caused by |", "|---|---|---|"]
+    out += [f"| {first[c['id']]} | {link(c)} | {caused_by_label(c)} |" for c in current]
     out.append("")
     for c in current:
         out += section(c, first[c["id"]])
@@ -213,8 +233,8 @@ def main():
                 "The crashes are the same ones described above.</summary>", ""]
         for b in older:
             out += [f"**{build_label(b, versions)}**", "",
-                    "| Fault offset | Crash |", "|---|---|"]
-            out += [f"| {offset_str(c, b, default_module)} | {link(c)} |"
+                    "| Fault offset | Crash | Caused by |", "|---|---|---|"]
+            out += [f"| {offset_str(c, b, default_module)} | {link(c)} | {caused_by_label(c)} |"
                     for c in game if b in c.get("builds", {})]
             out.append("")
         out += ["</details>", ""]

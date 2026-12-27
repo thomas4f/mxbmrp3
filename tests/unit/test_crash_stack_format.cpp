@@ -185,3 +185,29 @@ TEST_CASE("formatFrameList: a max-width frame (63-char module + 64-bit offset) s
     CHECK(s.find("ok.dll+0x5") != std::string::npos);
     CHECK(s.find("  ") == std::string::npos);   // single-space separators only
 }
+
+TEST_CASE("formatMemory: the crash-time memory figures, unknown ones left out") {
+    char buf[256];
+    CrashStack::Memory m;
+    CHECK(CrashStack::formatMemory(buf, sizeof(buf), m) == 0);
+    CHECK(std::string(buf).empty());   // nothing known: no fragment at all
+
+    m.gameMB = 1700; m.gamePeakMB = 1810; m.pluginMB = 96;
+    m.pcCommitMB = 15900; m.pcCommitLimitMB = 16000; m.pcRamFreeMB = 210;
+    CrashStack::formatMemory(buf, sizeof(buf), m);
+    CHECK(std::string(buf) ==
+          ",\"mem_game_mb\":1700,\"mem_game_peak_mb\":1810,\"mem_plugin_mb\":96,"
+          "\"mem_pc_commit_mb\":15900,\"mem_pc_commit_limit_mb\":16000,\"mem_pc_ram_free_mb\":210");
+
+    // One unknown (the plugin's count, off in a sanitizer build) drops only its key.
+    m.pluginMB = -1;
+    CrashStack::formatMemory(buf, sizeof(buf), m);
+    CHECK(std::string(buf).find("mem_plugin_mb") == std::string::npos);
+    CHECK(std::string(buf).find("\"mem_game_mb\":1700") != std::string::npos);
+
+    // A buffer too small for every key keeps whole keys only: still valid JSON
+    // once the caller closes the object.
+    char small[40];
+    CrashStack::formatMemory(small, sizeof(small), m);
+    CHECK(std::string(small) == ",\"mem_game_mb\":1700");
+}

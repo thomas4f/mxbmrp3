@@ -36,6 +36,12 @@ const char* cpuName(char* buf, size_t size);
 // "" when Windows has none.
 std::string userLocale();
 
+// Whether Windows shows the time of day in 24-hour form: for `locale`
+// ("en-US"), or, when it is null, for the player's own regional format with
+// any time format they set there by hand. What the Clock widget's System
+// choice follows (core/unit_region.h). True when Windows cannot say.
+bool clock24h(const char* locale);
+
 // Logical processors across every processor group.
 unsigned logicalCores();
 

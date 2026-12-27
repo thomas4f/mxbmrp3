@@ -5,13 +5,13 @@
 # toolchain: mingw 13-posix (runtime 11.0.1) / wine-9.0 (Ubuntu 9.0~repack-4build3)
 defaults tape_hash c8d45a81a9be1bf0
 defaults replay.frames 35519
-defaults replay.quads 4064539
+defaults replay.quads 4035324
 defaults replay.quads_max 269
 defaults replay.strings 786282
 defaults replay.strings_max 100
 defaults replay.glyphs 1755385
 defaults replay.sprite_switches 0
-defaults replay.engine_us_per_frame 123.2
+defaults replay.engine_us_per_frame 122.4
 defaults replay.draw_allocs 177
 defaults replay.draw_alloc_bytes 853455
 defaults replay.draw_alloc_frames 124
@@ -61,18 +61,18 @@ defaults cb.RunStop.alloc_bytes 90747
 defaults cb.RunTelemetry.calls 29600
 defaults cb.RunTelemetry.allocs 0
 defaults cb.RunTelemetry.alloc_bytes 0
-defaults heap.net_live_bytes 887432
+defaults heap.net_live_bytes 910192
 defaults http.snapshot_builds 0
-defaults frame_hash 78e9cdd2d8a24c46
+defaults frame_hash 94b67f74b239eb6a
 all tape_hash c8d45a81a9be1bf0
 all replay.frames 35519
-all replay.quads 71645485
+all replay.quads 71372405
 all replay.quads_max 3225
 all replay.strings 65870991
 all replay.strings_max 1958
-all replay.glyphs 283176705
+all replay.glyphs 282874899
 all replay.sprite_switches 4686867
-all replay.engine_us_per_frame 3510.1
+all replay.engine_us_per_frame 3500.9
 all replay.draw_allocs 196877
 all replay.draw_alloc_bytes 92474117
 all replay.draw_alloc_frames 2825
@@ -82,9 +82,9 @@ all idle.quads 1939654
 all idle.quads_max 1635
 all idle.strings 2285290
 all idle.strings_max 1909
-all idle.glyphs 11638590
+all idle.glyphs 11628982
 all idle.sprite_switches 154627
-all idle.engine_us_per_frame 3410.1
+all idle.engine_us_per_frame 3408.7
 all idle.draw_allocs 674
 all idle.draw_alloc_bytes 81870
 all idle.draw_alloc_frames 11
@@ -122,13 +122,13 @@ all cb.RunStop.alloc_bytes 90747
 all cb.RunTelemetry.calls 29600
 all cb.RunTelemetry.allocs 22384
 all cb.RunTelemetry.alloc_bytes 12730498
-all heap.net_live_bytes 3236294
+all heap.net_live_bytes 3304558
 all http.snapshot_builds 2160
-all frame_hash 41f515b996ffcf4b
+all frame_hash bb06bd40c6b34c33
 all HUD helmet_overlay rebuilds=37322 quads=0 strings=0
 all HUD impact_vignette rebuilds=0 quads=0 strings=0
 all HUD standings_hud rebuilds=10138 quads=150 strings=452
-all HUD map_hud rebuilds=34501 quads=219 strings=5
+all HUD map_hud rebuilds=34500 quads=219 strings=5
 all HUD radar_hud rebuilds=34499 quads=6 strings=4
 all HUD lap_log_hud rebuilds=32131 quads=41 strings=157
 all HUD friends_hud rebuilds=10021 quads=0 strings=0

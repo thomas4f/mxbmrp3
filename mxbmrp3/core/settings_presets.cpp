@@ -76,7 +76,9 @@ constexpr const char* MY_SETUP_FILENAME = "mxbmrp3_my_layout.ini";
 // (togglesCollapsed): a layout that keeps the strip small, as the shipped ones
 // do, folds it (Thomas, 21 Dec). Live updates (liveUpdates) belongs too: it
 // decides which order and gaps the Standings rows and decks draw, and a layout
-// built around live gaps wants them on (Thomas, 22 Dec).
+// built around live gaps wants them on (Thomas, 22 Dec). So does General's
+// reference lap (defaultReference), which every HUD on Default measures its
+// gaps, delta and ghost against (Thomas, 27 Dec).
 //
 // Two exceptions stay the player's although they draw (Thomas, 19 Dec): the
 // Helmet overlay, all of it, and whether the achievement card shows at all. A
@@ -93,7 +95,7 @@ const std::vector<PresetSection>& presetSections() {
     static const std::vector<PresetSection> kSections = {
         {"Display", {Settings::Keys::Global::PANEL_THEME, "uiScale", "dropShadow", "motion",
                      "glow", "glowIntensity", "glowWidth", "togglesCollapsed"}},
-        {"General", {"liveUpdates"}},
+        {"General", {"liveUpdates", "defaultReference"}},
         {"Colors", {}},
         {"Fonts", {}},
         {"Achievements", {"hudX", "hudY", "hudScale", "hudOpacity", "hudTitle", "hudTexture",

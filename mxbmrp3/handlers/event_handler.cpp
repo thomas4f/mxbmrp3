@@ -8,6 +8,7 @@
 #include "../core/plugin_data.h"
 #include "../core/plugin_utils.h"
 #include "../core/stats_manager.h"
+#include "../core/crash_context.h"
 #if GAME_HAS_DISCORD
 #include "../core/discord_manager.h"
 #endif
@@ -65,6 +66,8 @@ void Handlers::handleEventInit(Unified::VehicleEventData* psEventData) {
                                                   psEventData->category, psEventData->trackName);
     StatsManager::getInstance().setTankCapacity(psEventData->maxFuel);
     StatsManager::getInstance().exploration().onServerJoined(psEventData->serverName);   // empty offline
+    // The game has loaded every plugin by now: name them for a crash report.
+    CrashContext::refreshAddons();
 
     // Check if a RaceAddEntry with unactive=0 already arrived (spectate-first case)
     int pendingRaceNum = PluginData::getInstance().getPendingPlayerRaceNum();

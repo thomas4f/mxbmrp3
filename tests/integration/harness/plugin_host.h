@@ -311,6 +311,8 @@ public:
         m_anDrain      = sym<int(*)(char*, int)>("MXBMRP3_Test_AnalyticsDrainPending");
         m_anDrainErrors = sym<int(*)(char*, int)>("MXBMRP3_Test_AnalyticsDrainErrors");
         m_resolveFrame = sym<void(*)(unsigned long long, char*, int)>("MXBMRP3_Test_ResolveFrame");
+        m_crashCtxSnapshot = sym<void(*)(char*, int)>("MXBMRP3_Test_CrashContextSnapshot");
+        m_crashCtxRefreshAddons = sym<void(*)()>("MXBMRP3_Test_CrashContextRefreshAddons");
         m_extractInstall = sym<int(*)(const char*, const char*, int, char*, int)>("MXBMRP3_Test_ExtractAndInstall");
         m_updaterStepTrace = sym<int(*)(const char*, const char*, int, int, int*, int, int*, int)>("MXBMRP3_Test_UpdaterStepTrace");
         m_updaterChecksum = sym<int(*)(const char*, int, const char*, char*, int)>("MXBMRP3_Test_UpdaterChecksum");
@@ -1049,6 +1051,25 @@ public:
         m_draw(state, &nq, &q, &ns, &s);
         m_lastGameQuads = nq; m_lastGameStrings = ns;   // what draw() EMITTED to the game
         m_lastStringsPtr = s;
+        m_lastQuadsPtr = q;
+    }
+    // The quads the last draw() handed the game: corners (top-left, bottom-left,
+    // bottom-right, top-right, normalised screen units), sprite index, ABGR colour.
+    struct DrawnQuad { float pos[4][2]; int sprite; unsigned long color; };
+    std::vector<DrawnQuad> lastQuads() const {
+        // The game's SPluginQuad_t (mxb_api.h), mirrored like GameString below.
+        struct GameQuad { float m_aafPos[4][2]; int m_iSprite; unsigned long m_ulColor; };
+        static_assert(sizeof(GameQuad) == 40, "Draw quad layout differs from mxb_api.h");
+        std::vector<DrawnQuad> out;
+        const GameQuad* p = static_cast<const GameQuad*>(m_lastQuadsPtr);
+        for (int i = 0; p && i < m_lastGameQuads; ++i) {
+            DrawnQuad d{};
+            for (int c = 0; c < 4; ++c) { d.pos[c][0] = p[i].m_aafPos[c][0]; d.pos[c][1] = p[i].m_aafPos[c][1]; }
+            d.sprite = p[i].m_iSprite;
+            d.color = p[i].m_ulColor;
+            out.push_back(d);
+        }
+        return out;
     }
     // The strings the last draw() handed the game: text, top-left y, alpha (0..255), ABGR colour.
     struct DrawnText { std::string text; float x, y; int alpha; int justify; float size; unsigned long color; };   // justify: 0 left, 1 centre, 2 right
@@ -3713,6 +3734,15 @@ public:
         m_resolveFrame(addr, buf, (int)sizeof(buf));
         return buf;
     }
+    // The crash-report session-context fragment the SEH filter would copy, for
+    // the current game state (2.35.0). Empty string if the hook is absent.
+    std::string crashContextSnapshot() {
+        if (!m_crashCtxSnapshot) return {};
+        char buf[512] = {0};
+        m_crashCtxSnapshot(buf, (int)sizeof(buf));
+        return buf;
+    }
+    void crashContextRefreshAddons() { if (m_crashCtxRefreshAddons) m_crashCtxRefreshAddons(); }
     // Run the update extract/install pipeline against destDir with an in-memory
     // zip (bypasses the network download). 1=success, 0=failed, -1=hook missing;
     // err receives the plugin's error message.
@@ -4598,6 +4628,7 @@ private:
     int         m_lastGameQuads = 0;
     int         m_lastGameStrings = 0;
     void*       m_lastStringsPtr = nullptr;
+    void*       m_lastQuadsPtr = nullptr;
     void        (*m_getActiveTab)(char*, int) = nullptr;
     void        (*m_capturedSections)(char*, int) = nullptr;
     void        (*m_anPrime)() = nullptr;
@@ -4616,6 +4647,8 @@ private:
     int         (*m_anDrain)(char*, int) = nullptr;
     int         (*m_anDrainErrors)(char*,int) = nullptr;
     void        (*m_resolveFrame)(unsigned long long, char*, int) = nullptr;
+    void        (*m_crashCtxSnapshot)(char*, int) = nullptr;
+    void        (*m_crashCtxRefreshAddons)() = nullptr;
     int         (*m_extractInstall)(const char*, const char*, int, char*, int) = nullptr;
     int         (*m_updaterStepTrace)(const char*, const char*, int, int, int*, int, int*, int) = nullptr;
     int         (*m_updaterChecksum)(const char*, int, const char*, char*, int) = nullptr;

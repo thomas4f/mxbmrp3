@@ -12,12 +12,15 @@
 // presets; each frame is drawn by wasm/render.cpp and copied onto the canvas.
 // ============================================================================
 #include "plugin_host.h"
+#include "../mxbmrp3/core/share_clipboard.h"
 
 #include <emscripten.h>
 #include <sapi.h>
+#include <windows.h>   // the shim's clipboard text (shim/win_clipboard.h)
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -116,6 +119,22 @@ EM_JS(void, wasmOpenUrl, (const char* url), {
   if (typeof window !== 'undefined') window.open(u, '_blank', 'noopener'); else console.log('[wasm] link: ' + u);
 });
 
+// The clipboard (shim/win_clipboard.h). A copy goes to the browser's clipboard
+// from the click that made it; Module.clipboardText keeps it too, for the smoke
+// test, which runs under node with no clipboard. A read asks the browser for a
+// fresh copy, which comes back later through wasm_clipboard_set.
+EM_JS(void, wasmClipboardWrite, (const char* utf8), {
+  var t = UTF8ToString(utf8);
+  Module.clipboardText = t;
+  if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(t).catch(function (e) { console.warn('[wasm] clipboard write refused: ' + e); });
+});
+EM_JS(void, wasmClipboardRefresh, (), {
+  if (typeof navigator === 'undefined' || !navigator.clipboard || !navigator.clipboard.readText) return;
+  navigator.clipboard.readText().then(function (t) { Module.ccall('wasm_clipboard_set', null, ['string'], [t]); },
+                                      function () {});
+});
+
 // A written page (Brapped's) as a tab of its own: the bytes as a Blob URL. Under
 // node (the smoke test) it says how big the page was instead.
 EM_JS(void, wasmOpenHtml, (const unsigned char* data, int size), {
@@ -167,6 +186,16 @@ EM_JS(int, wasmBrowserLocale, (char* out, int cap), {
   return pick.length;
 });
 
+// Whether the browser shows the time in 24-hour form, for the shim's
+// GetLocaleInfoEx(LOCALE_ITIME): 1 = 24-hour (also when it cannot say), 0 = 12.
+EM_JS(int, wasmBrowserClock24h, (), {
+  try {
+    return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 ? 0 : 1;
+  } catch (e) {
+    return 1;
+  }
+});
+
 // Called from the page (wasm/index.html) and the smoke test (wasm/smoke.mjs).
 extern "C" {
 // A key, as a Windows virtual-key code the page maps from the physical key
@@ -216,6 +245,59 @@ EMSCRIPTEN_KEEPALIVE const char* wasm_locale() {
     for (; n > 0 && w[i] && i + 1 < static_cast<int>(sizeof(out)); ++i) out[i] = static_cast<char>(w[i]);
     out[i] = '\0';
     return out;
+}
+// The browser's clipboard text, from the page's paste event or a fresh read
+// (wasmClipboardRefresh): the text the plugin's next clipboard read gets.
+EMSCRIPTEN_KEEPALIVE void wasm_clipboard_set(const char* utf8) {
+    EmptyClipboard();
+    if (utf8) wasmClipText = utf8;
+}
+// The smoke test's clipboard round trip, through the plugin's own clipboard code
+// (core/share_clipboard.cpp) and the shim: Copy puts a real share on the page's
+// clipboard (Module.clipboardText), sent by "Tester" or, accented, "Se\xF1or"
+// (CP1252, as the plugin holds it); Paste reads back what the page set
+// (wasm_clipboard_set) and returns 1 when it is a share from that sender.
+EMSCRIPTEN_KEEPALIVE int wasm_share_copy(int accented) {
+    const char* name = accented ? "Se\xF1or" : "Tester";   // CP1252, as the plugin holds it
+    auto build = g.host->sym<int (*)(const char*, int, char*, int)>("MXBMRP3_Test_ShareBuild");
+    if (!build) return 0;
+    std::string text(static_cast<size_t>(build(name, 1, nullptr, 0)) + 1, '\0');
+    build(name, 1, &text[0], static_cast<int>(text.size()));
+    text.pop_back();
+    return ShareClipboard::writeText(text) ? 1 : 0;
+}
+EMSCRIPTEN_KEEPALIVE int wasm_share_paste(int accented) {
+    auto read = g.host->sym<int (*)(const char*, char*, int, int*, int*)>("MXBMRP3_Test_ShareRead");
+    std::string pasted;
+    if (!read || !ShareClipboard::readText(pasted, 1 << 20)) return 0;
+    char sender[128] = {};
+    if (read(pasted.c_str(), sender, sizeof(sender), nullptr, nullptr) != 0) return 0;
+    return std::string(sender) == (accented ? "Se\xF1or" : "Tester") ? 1 : 0;
+}
+// For the page test's Ctrl+V into a settings field, through the plugin's own
+// test hooks: a settings control's centre by tooltip id (axis 0 = x, 1 = y; -1
+// = none on screen), whether a field is taking keys, and whether the last
+// frame drew `text`.
+EMSCRIPTEN_KEEPALIVE float wasm_settings_region(const char* id, int axis) {
+    auto center = g.host->sym<int (*)(const char*, float*, float*)>("MXBMRP3_Test_SettingsRegionCenter");
+    float x = 0, y = 0;
+    if (!center || !center(id, &x, &y)) return -1.0f;
+    return axis ? y : x;
+}
+EMSCRIPTEN_KEEPALIVE int wasm_text_capturing() {
+    auto capturing = g.host->sym<int (*)()>("MXBMRP3_Test_HotkeyCapturing");
+    return capturing ? capturing() : 0;
+}
+EMSCRIPTEN_KEEPALIVE int wasm_frame_has_text(const char* text) {
+    auto str = g.host->sym<int (*)(int, int, char*, int, float*, float*, unsigned*)>("MXBMRP3_Test_FrameString");
+    if (!str || !text) return 0;
+    char buf[256];
+    const int n = str(0, -1, nullptr, 0, nullptr, nullptr, nullptr);
+    for (int i = 0; i < n; ++i) {
+        str(0, i, buf, sizeof(buf), nullptr, nullptr, nullptr);
+        if (std::strstr(buf, text)) return 1;
+    }
+    return 0;
 }
 // A HUD's visibility by harness id (-1 = unknown id).
 EMSCRIPTEN_KEEPALIVE int wasm_hud_visible(const char* id) { return g.host->hudVisible(id); }

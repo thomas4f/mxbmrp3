@@ -56,6 +56,16 @@ MapHud::MapHud()
       m_bAdaptiveDetail(true),
       m_fDetailBaseline(DEFAULT_DETAIL_BASELINE) {
 
+    // Every trace slot draws its points from the one pool (map_hud_trace.cpp).
+    // A full trace forgets its oldest riding, so each copy's limit is the
+    // history it can show: alone, the fine one holds ~30 km (about 17 laps of
+    // the 1.8 km track on the 5 Nov race tape), the coarse one, at half the
+    // blocks, ~36 km, more than the whole-track view's quad cap draws.
+    for (auto& slot : m_traceSlots) {
+        slot.fine.bind(m_tracePool);
+        slot.coarse.bind(m_tracePool, TRACE_COARSE_STEP, 1.5f, RideTrace::MAX_BLOCKS / 2);
+    }
+
     // One-time setup
     setDraggable(true);
     // Body card: this HUD draws a content BLOCK under its title, which is what the
@@ -86,6 +96,16 @@ void MapHud::update() {
         clearDataDirty();
         clearLayoutDirty();
         return;
+    }
+
+    // Shaded sides follow Direct GL, which the player can switch (and a driver
+    // can latch off) while nothing else about the map changes.
+    if (m_bReliefSides && m_bRelief) {
+        const bool sides = reliefSidesDraw();
+        if (sides != m_reliefSidesSeen) {
+            m_reliefSidesSeen = sides;
+            setDataDirty();
+        }
     }
 
     // Handle dirty flags using base class helper
@@ -130,7 +150,7 @@ bool MapHud::handlesDataType(DataChangeType dataType) const {
     return dataType == DataChangeType::Standings ||
            dataType == DataChangeType::SpectateTarget ||
            dataType == DataChangeType::TrackedRiders ||
-           (m_lapDelta != LapDelta::OFF &&
+           (lapDeltaDraws() &&
             (dataType == DataChangeType::SessionData || dataType == DataChangeType::LapLog));
 }
 
@@ -297,9 +317,23 @@ void MapHud::updateTrackData(int numSegments, const Unified::TrackSegment* segme
     m_bHasTrackData = true;
     m_ribbonCacheValid = false;   // Cached ribbon quads belong to the old track
     m_worldRibbonValid = false;   // Cached world centerline belongs to the old track
+    clearTraces();                // A trace belongs to the ground it was ridden on
 
     // Calculate track bounds and scale
     calculateTrackBounds();
+
+    // The height profile (Height colour, Relief). A lap that ends where it
+    // starts takes the data start's height from its last segment
+    // (hud/track_height.h); an open track (a straight rhythm) has none to take.
+    {
+        float totalLength = 0.0f;
+        for (const auto& s : m_trackSegments) totalLength += s.length;
+        float endX = 0.0f, endY = 0.0f, endAngle = 0.0f;
+        constexpr float CLOSED_WITHIN_METRES = 10.0f;
+        const bool closed = centerlinePositionAt(totalLength, endX, endY, endAngle) &&
+            std::hypot(endX - m_trackSegments[0].startX, endY - m_trackSegments[0].startY) < CLOSED_WITHIN_METRES;
+        m_heights.build(m_trackSegments.data(), static_cast<int>(m_trackSegments.size()), closed);
+    }
 
     // Resolve race markers (start/finish, splits, holeshot) to world coordinates.
     // Each entry is meters along the centerline; <=0 means "not present".
@@ -317,6 +351,7 @@ void MapHud::updateTrackData(int numSegments, const Unified::TrackSegment* segme
         // GP Bikes' raceData).
         for (int i = 0; i < RACE_MARKER_COUNT; ++i) {
             float meters = raceData[i];
+            m_raceMarkers[i].meters = meters;
             if (meters > 0.0f && centerlinePositionAt(meters,
                                                      m_raceMarkers[i].worldX,
                                                      m_raceMarkers[i].worldY,
@@ -381,6 +416,7 @@ void MapHud::updateRiderPositions(int numVehicles, const Unified::TrackPositionD
     // Copy rider positions (fast operation - runs at high frequency)
     // Use assign() for better performance - single allocation instead of multiple push_back calls
     m_riderPositions.assign(positions, positions + numVehicles);
+    recordTrace();   // the Player's line records even while Trace is Off
 
     // Mark data as dirty to trigger render update
     setDataDirty();
@@ -531,9 +567,14 @@ void MapHud::resetToDefaults() {
     m_bShowOutline = true;  // Enable outline by default
     m_fOutlineWidthScale = DEFAULT_OUTLINE_WIDTH_SCALE;
     m_bShowTrackMarkers = true;  // Show S/F, sector markers and segment lines by default
+    setTraceMode(TraceMode::OFF);
     m_riderColorMode = RiderColorMode::RELATIVE_POS;  // Default to relative position coloring
-    m_lapDelta = LapDelta::DEFAULT;
+    m_lapDelta = LapDelta::OFF;
     m_tiltDeg = 30;
+    m_bHeightColor = false;
+    m_bShowGhost = false;
+    m_bRelief = false;
+    m_bReliefSides = false;
     m_labelMode = LabelMode::RACE_NUM;
     m_labelAnchor = LabelAnchor::BELOW;
     m_riderShapeIndex = getShapeIndexByFilename(DEFAULT_RIDER_ICON);

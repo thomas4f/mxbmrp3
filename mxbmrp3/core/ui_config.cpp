@@ -18,6 +18,7 @@ void UiConfig::resetToDefaults() {
     m_bGridSnapping = true;
     setThemeName(std::string());   // the SETTER, so the theme generation bumps with it
     m_bScreenClamping = false;
+    m_bLockLayout = false;
     m_bMenuOnlyCursor = false;
     m_bAutoSave = true;
     m_temperatureUnit = UnitSetting<TemperatureUnit>();

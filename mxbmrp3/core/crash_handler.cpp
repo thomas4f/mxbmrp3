@@ -11,10 +11,13 @@
 #include "../diagnostics/logger.h"
 #include "plugin_constants.h"   // PLUGIN_VERSION (constant-initialized extern into .rdata, crash-safe)
 #include "crash_stack_format.h" // pure backtrace string formatting (no Win32)
+#include "crash_context.h"     // session + add-on fragments, pre-rendered on the game thread
 #include "../diagnostics/host_build_stamp.h"
+#include "../diagnostics/plugin_heap.h"  // PluginHeap::liveBytes (an atomic read, crash-safe)
 
 #include <windows.h>
 #include <dbghelp.h>
+#include <psapi.h>
 #include <cstdio>
 #include <cstring>
 
@@ -330,6 +333,39 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
             CrashStack::formatFrameList(stackFull, sizeof(stackFull), frames, nf, CrashStack::MAX_FULL_STACK_CHARS);
         }
 
+        // Memory at the crash (2.34.0): was the game, or the PC, out of it? An
+        // unchecked malloc that failed reads as a null pointer, so its stack looks
+        // like any null bug; the PC's commit charge against its limit tells them
+        // apart. Three Win32 queries into stack structs and one atomic read: no
+        // heap. Each figure stays unknown (-1) if its query fails.
+        CrashStack::Memory mem;
+        {
+            constexpr unsigned long long MB = 1024ULL * 1024ULL;
+            PROCESS_MEMORY_COUNTERS pmc{};
+            pmc.cb = sizeof(pmc);
+            if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+                mem.gameMB = static_cast<long long>(pmc.PagefileUsage / MB);
+                mem.gamePeakMB = static_cast<long long>(pmc.PeakPagefileUsage / MB);
+            }
+            if (PluginHeap::counted()) mem.pluginMB = PluginHeap::liveBytes() / static_cast<long long>(MB);
+            MEMORYSTATUSEX ms{};
+            ms.dwLength = sizeof(ms);
+            if (GlobalMemoryStatusEx(&ms)) {
+                // ullTotalPageFile is the commit LIMIT (RAM plus page files), and
+                // ullAvailPageFile what is left of it, despite the names.
+                mem.pcCommitLimitMB = static_cast<long long>(ms.ullTotalPageFile / MB);
+                mem.pcCommitMB = static_cast<long long>((ms.ullTotalPageFile - ms.ullAvailPageFile) / MB);
+                mem.pcRamFreeMB = static_cast<long long>(ms.ullAvailPhys / MB);
+            }
+        }
+        char memFrag[192];
+        CrashStack::formatMemory(memFrag, sizeof(memFrag), mem);
+
+        // What the game was doing (2.35.0): rendered on the game thread when it
+        // changed, so this only copies two strings and does one subtraction.
+        char ctxFrag[CrashContext::SESSION_FRAG_SIZE + CrashContext::ADDONS_FRAG_SIZE + 40];
+        CrashContext::copyForCrash(ctxFrag, sizeof(ctxFrag));
+
         char marker[MAX_PATH];
         int wM = snprintf(marker, sizeof(marker), "%s\\" MXB_USER_DIR_NAME "\\pending_crash.json", root);
         if (wM > 0 && wM < static_cast<int>(sizeof(marker))) {
@@ -354,12 +390,12 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
             if (stackFull[0])
                 snprintf(fullFrag, sizeof(fullFrag), ",\"stack_full\":\"%s\"", stackFull);
 
-            char bodyBuf[768 + CrashStack::MAX_FULL_STACK_CHARS + 24];
+            char bodyBuf[768 + sizeof(memFrag) + sizeof(ctxFrag) + CrashStack::MAX_FULL_STACK_CHARS + 24];
             int wB = snprintf(bodyBuf, sizeof(bodyBuf),
                 "{\"fault\":\"%s+0x%llx\",\"code\":\"0x%08lX\",\"plugin\":\"%s\","
-                "\"game_build\":\"0x%08lX\",\"host\":\"%s\",\"time\":%llu%s%s%s}",
+                "\"game_build\":\"0x%08lX\",\"host\":\"%s\",\"time\":%llu%s%s%s%s%s}",
                 modName, offset, static_cast<unsigned long>(code),
-                PluginConstants::PLUGIN_VERSION, gameBuild, hostExe, epoch, avFrag, stackFrag, fullFrag);
+                PluginConstants::PLUGIN_VERSION, gameBuild, hostExe, epoch, avFrag, memFrag, ctxFrag, stackFrag, fullFrag);
             if (wB > 0 && wB < static_cast<int>(sizeof(bodyBuf))) {
                 HANDLE hMarker = CreateFileA(marker, GENERIC_WRITE, 0, nullptr,
                                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

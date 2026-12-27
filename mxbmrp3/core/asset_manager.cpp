@@ -325,9 +325,18 @@ void AssetManager::discoverTextures() {
         texture.variants = variants;
         texture.firstSpriteIndex = spriteIndex;
 
-        // Read TGA dimensions for each variant to compute aspect ratios
+        // Read TGA dimensions for each variant to compute aspect ratios, and a
+        // cropped one's place in its frame (tools/tga_band.py) from its image ID.
         for (int v : variants) {
             std::string tgaPath = std::string(DISCOVERY_DIR) + "\\" + TEXTURES_SUBDIR + "\\" + baseName + "_" + std::to_string(v) + ".tga";
+            TgaFrame frame;
+            std::vector<uint8_t> prefix;
+            if (DataPack::readPrefix(tgaPath, tgaframe::MAX_PREFIX, prefix) &&
+                tgaframe::parseTgaFrame(prefix.data(), prefix.size(), frame)) {
+                DEBUG_INFO_F("AssetManager: Texture '%s_%d' is a band of its frame (%.3f,%.3f to %.3f,%.3f)",
+                    baseName.c_str(), v, frame.left, frame.top, frame.right, frame.bottom);
+            }
+            texture.frames.push_back(frame);
             int texW = 0, texH = 0;
             if (readTgaDimensions(tgaPath, texW, texH) && texH > 0) {
                 float aspect = static_cast<float>(texW) / static_cast<float>(texH);
@@ -870,6 +879,17 @@ float AssetManager::getTextureAspectRatio(int spriteIndex) const {
         }
     }
     return 0.0f;
+}
+
+TgaFrame AssetManager::getTextureFrame(int spriteIndex) const {
+    if (spriteIndex <= 0) return TgaFrame{};
+    for (const auto& texture : m_textures) {
+        const int offset = spriteIndex - texture.firstSpriteIndex;
+        if (offset >= 0 && offset < static_cast<int>(texture.frames.size())) {
+            return texture.frames[offset];
+        }
+    }
+    return TgaFrame{};
 }
 
 bool AssetManager::readTgaDimensions(const std::string& path, int& width, int& height) {

@@ -446,6 +446,10 @@ msgid "Amber"
 msgstr "Kehribar"
 
 msgctxt "tooltip"
+msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
+msgstr "Referans turunu pistin ortasından süren bir simge. Tur deltası'nın referansını kullanır."
+
+msgctxt "tooltip"
 msgid "Analog speedometer gauge showing current speed, with odometer and trip meter."
 msgstr "Anlık hızı gösteren analog hız göstergesi; kilometre sayacı ve trip sayacı ile."
 
@@ -941,8 +945,8 @@ msgid "Clock format"
 msgstr "Saat biçimi"
 
 msgctxt "tooltip"
-msgid "Clock time format. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
-msgstr "Saat biçimi. 24s 00:00-23:59, 12s 1:00-12:59 ÖÖ/ÖS kullanır."
+msgid "Clock time format. System follows Windows. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
+msgstr "Saat biçimi. Sistem, Windows'u izler. 24s 00:00-23:59, 12s 1:00-12:59 ÖÖ/ÖS kullanır."
 
 #. max 50 characters
 msgid "Close"
@@ -2888,6 +2892,10 @@ msgstr "Yerel"
 msgid "Local Hero"
 msgstr "Yerel Kahraman"
 
+#. max 26 characters
+msgid "Lock layout"
+msgstr "Düzen kilidi"
+
 msgctxt "tooltip"
 msgid "Lock the director onto the current rider so it won't cut away. Press again to release."
 msgstr "Yönetmeni geçerli sürücüye kilitle, başkasına geçmesin. Bırakmak için tekrar bas."
@@ -4532,6 +4540,10 @@ msgid "Shortest time on a shot before cutting away - the main pace dial. Raise i
 msgstr "Bir çekimde kesmeden önceki en kısa süre - ana tempo ayarı. Kesmeleri yavaşlatmak için artır."
 
 msgctxt "tooltip"
+msgid "Where riders rode this session, even off track: the Player, tracked riders in their colors, or both."
+msgstr "Sürücülerin geçtiği yerler, pist dışı da: Oyuncu, izlenenler kendi renklerinde, ya da ikisi."
+
+msgctxt "tooltip"
 msgid "Show S/F, sector markers and segment lines. Off leaves just the track and riders."
 msgstr "Başlangıç/bitiş, sektör işaretleri ve bölüm çizgilerini göster. Kapalı: yalnız pist ve sürücüler."
 
@@ -4684,6 +4696,15 @@ msgid "Show live gap to personal best below the current lap time."
 msgstr "Geçerli tur süresinin altında kişisel en iyiye canlı farkı göster."
 
 #. max 15 characters
+msgid "Trace"
+msgstr "İz"
+
+msgid "Tracked"
+msgstr "İzlenenler"
+
+msgid "Player + Tracked"
+msgstr "Oyuncu + izlenenler"
+
 msgid "Show markers"
 msgstr "İşaret göster"
 
@@ -5889,6 +5910,9 @@ msgstr "Bilinmiyor"
 msgid "Unknown error"
 msgstr "Bilinmeyen hata"
 
+msgid "Unlock in Settings > General"
+msgstr "Ayarlar > Genel'den kilidi aç"
+
 #. max 47 characters
 msgid "Unlocked"
 msgstr "Açıldı"
@@ -6145,6 +6169,10 @@ msgstr "Kazadayken"
 msgctxt "tooltip"
 msgid "When enabled, HUDs are clamped to stay within screen bounds when dragging."
 msgstr "Açıkken HUD'lar sürüklenirken ekran sınırları içinde tutulur."
+
+msgctxt "tooltip"
+msgid "When enabled, HUDs cannot be dragged, so nothing moves by accident."
+msgstr "Açıkken HUD'lar sürüklenemez, böylece hiçbir şey yanlışlıkla kaymaz."
 
 msgctxt "tooltip"
 msgid "When enabled, HUDs snap to a grid when dragging."
@@ -6871,6 +6899,9 @@ msgstr "Anahtarlar açık kaldı"
 msgid "Bind a settings key to switch it off"
 msgstr "Kapatmak için ayarlara bir tuş ata"
 
+msgid "Layout locked"
+msgstr "Düzen kilitli"
+
 msgid "Layouts"
 msgstr "Düzenler"
 
@@ -6966,9 +6997,6 @@ msgstr "Panoda ve mxbmrp3\\shared içinde"
 msgid "On the clipboard. Paste it anywhere."
 msgstr "Panoda. İstediğin yere yapıştır."
 
-msgid "Only a .txt or .ini file on this PC."
-msgstr "Yalnızca bu PC'deki bir .txt ya da .ini dosyası."
-
 msgctxt "tooltip"
 msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
 msgstr "Paylaşıma konacak parçalar. Yalnızca ayarlar: kısayol, hesap, birim ya da grafik yok."
@@ -6990,8 +7018,8 @@ msgid "Presets"
 msgstr "Ön ayarlar"
 
 msgctxt "tooltip"
-msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
-msgstr "Panodan bir paylaşım okur: metnini ya da bu PC'deki bir .txt dosyasının yolunu."
+msgid "Reads a share from the clipboard."
+msgstr "Panodan bir paylaşım okur."
 
 msgid "Share"
 msgstr "Paylaş"
@@ -7007,9 +7035,6 @@ msgstr "Paylaşım alındı"
 
 msgid "Share saved"
 msgstr "Paylaşım kaydedildi"
-
-msgid "That file could not be read."
-msgstr "Dosya okunamadı."
 
 msgid "That is too big to be a share."
 msgstr "Paylaşım olamayacak kadar büyük."
@@ -7051,8 +7076,29 @@ msgstr "Başkasınınkini al"
 msgid "Settings only: no hotkeys, accounts, units or art."
 msgstr "Yalnızca ayarlar: kısayol, hesap, birim ya da grafik yok."
 
-msgid "Copy their share first, or the path of a .txt file."
-msgstr "Önce paylaşımını kopyala ya da bir .txt dosya yolunu."
+msgid "Copy their share first."
+msgstr "Önce paylaşımını kopyala."
 
 msgid "Each becomes a preset on its tab, beside your own."
 msgstr "Her biri sekmesinde, seninkinin yanında ön ayar olur."
+
+msgid "Height color"
+msgstr "Yükseklik rengi"
+
+msgid "Relief"
+msgstr "Kabartma"
+
+msgid "Shaded sides"
+msgstr "Gölgeli kenarlar"
+
+msgctxt "tooltip"
+msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
+msgstr "Pist yüksekliğine göre gölgelenir. Açıkken tur deltası renklerinin yerini alır."
+
+msgctxt "tooltip"
+msgid "The tilted map rises and falls with the track's hills. Needs Follow and a Tilt above Off."
+msgstr "Eğik harita pistin tepeleriyle yükselip alçalır. İzle ve Kpl üstü bir Eğim gerekir."
+
+msgctxt "tooltip"
+msgid "The raised track stands on darker walls. Needs Relief, and Direct GL (General)."
+msgstr "Yükselen pist koyu duvarlar üstünde durur. Kabartma ve Direct GL (Genel) gerekir."

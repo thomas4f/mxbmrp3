@@ -18,6 +18,7 @@
 #if GAME_HAS_HTTP_SERVER
 #include "http_server.h"  // Direct include for web overlay updates
 #endif
+#include "crash_context.h"  // crash-time session context (all games)
 #include "../diagnostics/logger.h"
 #include "../diagnostics/timer.h"
 #include <algorithm>
@@ -833,6 +834,9 @@ void PluginData::addEventLogEntry(EventLogType type, const EventText& message, c
 
 // Direct call to HudManager and DiscordManager, no callback/observer overhead
 void PluginData::notifyHudManager(DataChangeType changeType) {
+    // Crash context tracks game state for the SEH filter and must stay current
+    // even before HudManager is up (and the HUD guard below returns early then).
+    CrashContext::onDataChanged(changeType);
     if (!HudManager::getInstance().isInitialized()) return;
     HudManager::getInstance().onDataChanged(changeType);
 #if GAME_HAS_DISCORD

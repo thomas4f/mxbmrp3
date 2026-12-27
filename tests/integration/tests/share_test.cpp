@@ -12,7 +12,8 @@
 //   - every value lands inside its slider's range, whatever the text said;
 //   - only what an import wrote can be removed, and a name never overwrites a
 //     preset the player made or the plugin ships;
-//   - Paste reads share text, or a local .txt/.ini path, and refuses the rest.
+//   - Paste reads share text only: a path, even to a real share file, is
+//     never opened (a UNC path would reach the sharer's machine over SMB).
 // ============================================================================
 #include "doctest.h"
 #include "integration_main.h"
@@ -34,7 +35,7 @@ namespace {
 constexpr int LAYOUT = 0, RUMBLE = 1, SPOTTER = 2, DIRECTOR = 3, HELMET = 4;
 constexpr int ALL = 0x1F;
 constexpr int MY_SETUP = 1, PRESET = 2, PRESET_CUSTOM = 3;
-constexpr int READ_OK = 0, NOT_A_SHARE = 1, BAD_PATH = 2, UNREADABLE = 3, TOO_BIG = 4;
+constexpr int READ_OK = 0, NOT_A_SHARE = 1, TOO_BIG = 2, EMPTY = 3;
 
 int bit(int part) { return 1 << part; }
 
@@ -415,7 +416,7 @@ TEST_CASE("share: Remove takes only what an import wrote, and a name never overw
     host.shutdown();
 }
 
-TEST_CASE("share: Paste reads share text or a local file, and refuses the rest") {
+TEST_CASE("share: Paste reads share text only, never a file it names") {
     LooseTreeGuard loose;
     const char* save = saveDir("paste");
     PluginHost host(dllPath());
@@ -433,20 +434,18 @@ TEST_CASE("share: Paste reads share text or a local file, and refuses the rest")
     CHECK(name == "Smoksta");
     CHECK(parts == bit(DIRECTOR));
 
-    // A file path, quoted as Explorer's "Copy as path" gives it.
+    // A path to a real share file, as Explorer's "Copy as path" gives it, is
+    // not opened: the paste is not share text, so it is refused as such.
     const std::string file = std::string(save) + "smoksta.txt";
     REQUIRE(ini::writeFile(file, text));
-    CHECK(share.read("\"" + file + "\"", &name) == READ_OK);
-    CHECK(name == "Smoksta");
+    CHECK(share.read("\"" + file + "\"") == NOT_A_SHARE);
+    CHECK(share.read(file) == NOT_A_SHARE);
+    CHECK(share.read("\\\\server\\share\\x.txt") == NOT_A_SHARE);
+    CHECK(share.read("https://example.com/x.txt") == NOT_A_SHARE);
 
     CHECK(share.read("hello there") == NOT_A_SHARE);
     CHECK(share.read("[Rumble]\nenabled=1\n") == NOT_A_SHARE);   // a settings file is not a share
-    CHECK(share.read("\\\\server\\share\\x.txt") == BAD_PATH);
-    CHECK(share.read("\\\\?\\C:\\x.txt") == BAD_PATH);
-    CHECK(share.read("C:\\Windows\\win.exe") == BAD_PATH);
-    CHECK(share.read("C:\\a\\..\\x.txt") == BAD_PATH);
-    CHECK(share.read("C:\\x.txt:stream") == BAD_PATH);
-    CHECK(share.read(std::string(save) + "missing.txt") == UNREADABLE);
+    CHECK(share.read("") == EMPTY);
     CHECK(share.read(std::string(300 * 1024, 'x')) == TOO_BIG);
 
     // Written by a newer plugin: what this one knows comes in.
@@ -623,7 +622,7 @@ TEST_CASE("share: a broken share is refused or partly read, never a crash") {
     for (size_t n = 0; n < good.size(); n += 7) {
         const std::string cut = good.substr(0, n);
         const int r = share.read(cut);
-        CHECK((r == READ_OK || r == NOT_A_SHARE || r == 5 /* EMPTY */ || r == BAD_PATH));
+        CHECK((r == READ_OK || r == NOT_A_SHARE || r == EMPTY));
     }
     uint32_t seed = 12345u;
     for (int i = 0; i < 200; ++i) {
@@ -661,5 +660,45 @@ TEST_CASE("share: with no free id the part is refused, never written over anothe
     Share share{host};
     CHECK(share.import("[Share]\nversion=1\nname=Taken\n\n[Director]\nholdSec=7\n", ALL) == 0);
     CHECK(ini::readFile(root + "taken-99\\director-preset.ini").find("holdSec=5") != std::string::npos);
+    host.shutdown();
+}
+
+TEST_CASE("share: the Map's height options travel with the layout") {
+    // They are per-HUD keys, so the layout part carries them like any other
+    // Map setting; pinned because a player who shares a hilly-map layout would
+    // otherwise hand over a flat one and nothing else would notice.
+    LooseTreeGuard loose;
+    const char* from = saveDir("height_from");
+    std::string text;
+    {
+        PluginHost host(dllPath());
+        startWith(host, from, {{"MapHud", "heightColor", "1"}, {"MapHud", "relief", "1"},
+                               {"MapHud", "reliefSides", "1"}});
+        text = Share{host}.build("Hills", bit(LAYOUT));
+        host.shutdown();
+    }
+    const ini::Map sent = ini::parse(text);
+    for (const char* k : {"heightColor", "relief", "reliefSides"}) {
+        CAPTURE(k);
+        REQUIRE(sent.count({"MapHud", k}));
+        CHECK(sent.at({"MapHud", k}) == "1");
+    }
+
+    const char* to = saveDir("height_to");
+    PluginHost host(dllPath());
+    startWith(host, to, {});
+    Share share{host};
+    CHECK(share.import(text, bit(LAYOUT)) == bit(LAYOUT));
+    REQUIRE(host.save());
+    const ini::Map got = ini::parse(ini::readFile(settingsPath(to)));
+    // A picked layout lands on every profile; the base section keeps the defaults.
+    for (const char* profile : {"MapHud:Practice", "MapHud:Race"}) {
+        for (const char* k : {"heightColor", "relief", "reliefSides"}) {
+            CAPTURE(profile);
+            CAPTURE(k);
+            REQUIRE(got.count({profile, k}));
+            CHECK(got.at({profile, k}) == "1");
+        }
+    }
     host.shutdown();
 }

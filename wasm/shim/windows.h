@@ -180,17 +180,30 @@ static inline DWORD GetTempPathA(DWORD, LPSTR) { return 0; }
 static inline DWORD GetTempPathW(DWORD, LPWSTR) { return 0; }
 static inline DWORD GetFullPathNameA(LPCSTR, DWORD, LPSTR, LPSTR*) { return 0; }
 static inline DWORD GetFullPathNameW(LPCWSTR, DWORD, LPWSTR, LPWSTR*) { return 0; }
-// UTF-8 <-> wchar_t (32 bits here, so one per code point) for CP_UTF8, the
-// only code page the plugin converts with: the spotter's words reach SAPI
-// through it (sapi.h). Windows' contract: a length of -1 counts the NUL, a
-// zero-sized output asks for the size, too small an output fails.
+// UTF-8 <-> wchar_t (32 bits here, so one per code point) for CP_UTF8, which
+// the spotter's words reach SAPI through (sapi.h), and CP1252, the plugin's own
+// text, which Share's clipboard converts with (shim/win_clipboard.h). Windows'
+// contract: a length of -1 counts the NUL, a zero-sized output asks for the
+// size, too small an output fails.
+// CP1252's 0x80-0x9F, where it differs from Latin-1 (0 = unassigned, as '?').
+static inline unsigned wasmCp1252High(unsigned char b) {
+    static const unsigned short k[32] = {
+        0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
+        0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178};
+    return (b >= 0x80 && b < 0xA0) ? (k[b - 0x80] ? k[b - 0x80] : '?') : b;
+}
 static inline int MultiByteToWideChar(UINT cp, DWORD, LPCSTR in, int inLen, LPWSTR out, int cap) {
-    if (cp != CP_UTF8 || !in) return 0;
+    if ((cp != CP_UTF8 && cp != 1252) || !in) return 0;
     const unsigned char* p = reinterpret_cast<const unsigned char*>(in);
     const unsigned char* end = p + (inLen < 0 ? std::strlen(in) + 1 : static_cast<size_t>(inLen));
     int n = 0;
     while (p < end) {
         unsigned c = *p++;
+        if (cp == 1252) {
+            if (cap > 0) { if (n >= cap) return 0; out[n] = static_cast<wchar_t>(wasmCp1252High(static_cast<unsigned char>(c))); }
+            ++n;
+            continue;
+        }
         int more = c < 0x80 ? 0 : c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : -1;
         if (more > 0) c &= 0x3F >> more;
         for (; more > 0 && p < end && (*p & 0xC0) == 0x80; --more) c = (c << 6) | (*p++ & 0x3F);
@@ -201,11 +214,19 @@ static inline int MultiByteToWideChar(UINT cp, DWORD, LPCSTR in, int inLen, LPWS
     return n;
 }
 static inline int WideCharToMultiByte(UINT cp, DWORD, LPCWSTR in, int inLen, LPSTR out, int cap, LPCSTR, LPBOOL) {
-    if (cp != CP_UTF8 || !in) return 0;
+    if ((cp != CP_UTF8 && cp != 1252) || !in) return 0;
     const size_t len = inLen < 0 ? std::wcslen(in) + 1 : static_cast<size_t>(inLen);
     int n = 0;
     for (size_t i = 0; i < len; ++i) {
         unsigned c = static_cast<unsigned>(in[i]);
+        if (cp == 1252) {   // one byte each; a character CP1252 lacks is '?'
+            unsigned char b = '?';
+            if (c < 0x80 || (c >= 0xA0 && c < 0x100)) b = static_cast<unsigned char>(c);
+            else for (unsigned h = 0x80; h < 0xA0; ++h) if (wasmCp1252High(static_cast<unsigned char>(h)) == c && c != '?') b = static_cast<unsigned char>(h);
+            if (cap > 0) { if (n >= cap) return 0; out[n] = static_cast<char>(b); }
+            ++n;
+            continue;
+        }
         if (c > 0x10FFFF || (c >= 0xD800 && c < 0xE000)) c = 0xFFFD;
         unsigned char b[4];
         const int k = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
@@ -313,6 +334,7 @@ static inline LONG RegEnumKeyExW(HKEY, DWORD, LPWSTR, LPDWORD, LPDWORD, LPWSTR, 
 #define CF_UNICODETEXT 13
 #define CF_TEXT 1
 #define GMEM_MOVEABLE 2
+#include "win_clipboard.h"  // Share and Ctrl+V on the browser's clipboard (see that header)
 #define THREAD_PRIORITY_BELOW_NORMAL (-1)
 #define THREAD_PRIORITY_LOWEST (-2)
 #define THREAD_PRIORITY_IDLE (-15)
@@ -335,16 +357,6 @@ static inline HRESULT CoCreateInstance(REFCLSID clsid, void*, DWORD, REFIID, LPV
     return S_OK;
 }
 static inline void CoTaskMemFree(LPVOID) {}
-static inline BOOL OpenClipboard(HWND) { return FALSE; }
-static inline BOOL CloseClipboard() { return TRUE; }
-static inline HANDLE GetClipboardData(UINT) { return nullptr; }
-static inline HANDLE SetClipboardData(UINT, HANDLE) { return nullptr; }
-static inline BOOL EmptyClipboard() { return FALSE; }
-static inline LPVOID GlobalLock(HGLOBAL) { return nullptr; }
-static inline BOOL GlobalUnlock(HGLOBAL) { return FALSE; }
-static inline HGLOBAL GlobalAlloc(UINT, SIZE_T) { return nullptr; }
-static inline HGLOBAL GlobalFree(HGLOBAL) { return nullptr; }
-static inline SIZE_T GlobalSize(HGLOBAL) { return 0; }
 // Share's paste (core/settings_share.cpp) refuses a mapped network drive; the
 // browser's virtual file system has none.
 #define DRIVE_FIXED 3
@@ -418,6 +430,17 @@ static inline int wasmLocaleName(LPWSTR b, int n) {
     return len + 1;   // with the terminator, as Windows counts
 }
 static inline WORD GetUserDefaultUILanguage() { return 0x0400; }   // LANG_USER_DEFAULT
+// The one locale fact the plugin asks for: 12- or 24-hour time (LOCALE_ITIME,
+// "0" / "1"), answered from the browser's own clock format whatever locale is
+// named (wasmBrowserClock24h, host.cpp). Anything else has no answer.
+#define LOCALE_ITIME 0x00000023
+extern "C" int wasmBrowserClock24h();   // host.cpp (EM_JS)
+static inline int GetLocaleInfoEx(LPCWSTR, DWORD type, LPWSTR b, int n) {
+    if (type != LOCALE_ITIME || n < 2) { if (n) b[0] = 0; return 0; }
+    b[0] = wasmBrowserClock24h() ? L'1' : L'0';
+    b[1] = 0;
+    return 2;   // with the terminator, as Windows counts
+}
 static inline int GetUserDefaultLocaleName(LPWSTR b, int n) { return wasmLocaleName(b, n); }
 static inline BOOL K32EnumProcessModules(HANDLE, HMODULE*, DWORD, LPDWORD n) { *n = 0; return FALSE; }
 static inline DWORD K32GetModuleBaseNameA(HANDLE, HMODULE, LPSTR, DWORD) { return 0; }

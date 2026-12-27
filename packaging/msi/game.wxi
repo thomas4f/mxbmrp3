@@ -20,6 +20,8 @@
                "existing installation" page is shown.
     G_HASDATA  Documents\PiBoSo\<game>\mxbmrp3 exists: the uninstall pages
                offer to delete it.
+    G_HASOPTOUT  this MSI's opt-out line is installed for this game (the
+               OptOut component's own registry value).
     G_RM       the Remove page's box: "1" = remove the plugin from this game.
                Its own property, not G_SEL: MSI keys check boxes by property,
                and G_SEL's box is the Games page's.
@@ -71,6 +73,11 @@
        only, like NSIS: the game's save path is configurable. -->
   <Property Id="$(var.G)_HASDATA">
     <DirectorySearch Id="$(var.G)DataDir" Path="[PersonalFolder]PiBoSo\$(var.DocsFolder)\mxbmrp3" Depth="0" AssignToProperty="yes" />
+  </Property>
+  <!-- The OptOut component's key path (end of this file): with Installed, "the
+       opt-out line is installed for this game". -->
+  <Property Id="$(var.G)_HASOPTOUT">
+    <RegistrySearch Root="HKLM" Key="Software\MXBMRP3" Name="$(var.G)OptOut" Type="raw" Bitness="always64" />
   </Property>
 
   <!-- Sequence="first": in the UI sequence when there is a UI, else in the
@@ -194,11 +201,26 @@
       <util:RemoveFolderEx Id="$(var.G)DataWipeFresh" Property="$(var.G)_WIPE_FRESH" Condition="$(var.G)_WIPE_FRESH" On="install" />
     </Component>
 
-    <!-- The analytics opt-out line, installed when the Privacy box was
-         unticked, or carried over from an earlier Setup when the page was not
-         answered (G_KEEPOPTOUT). "OR REMOVE" keeps an installed one removable
-         when ANALYTICS is back at its default during uninstall. -->
-    <Component Id="$(var.G)OptOut" Directory="$(var.G)PLUGINS" Bitness="always64" Condition="ANALYTICS&lt;&gt;&quot;1&quot; OR $(var.G)_KEEPOPTOUT OR REMOVE">
+    <!-- The analytics opt-out line. The condition names the ONLY ways one is
+         installed: the Privacy box was unticked (ANALYTICS), or an earlier
+         Setup's opt-out is carried over because the page was not answered
+         (G_KEEPOPTOUT, ReadEarlierOptOut).
+
+         Its third term installs nothing: it keeps an INSTALLED line this
+         component's while the product is maintained or uninstalled, when
+         ANALYTICS is back at its default. "Installed" is this product only,
+         so it is never true on a first install or in the new version of an
+         upgrade, and G_HASOPTOUT limits it to a game that has the line.
+         Windows Installer keeps an installed component enabled by itself
+         (the component is not Transitive, and must stay so); Wine's
+         msiexec re-evaluates the condition, and would orphan the registry
+         value on uninstall and drop a kept game's line when another game
+         is removed.
+
+         NEVER a property that an ordinary install sets: REMOVE stood here,
+         and the Games page sets it. The story is in test_msi.ps1, case 10. -->
+    <Component Id="$(var.G)OptOut" Directory="$(var.G)PLUGINS" Bitness="always64"
+               Condition="ANALYTICS&lt;&gt;&quot;1&quot; OR $(var.G)_KEEPOPTOUT OR (Installed AND $(var.G)_HASOPTOUT)">
       <RegistryValue Root="HKLM" Key="Software\MXBMRP3" Name="$(var.G)OptOut" Type="integer" Value="1" KeyPath="yes" />
       <IniFile Id="$(var.G)PrefOptOut" Action="addLine" Directory="$(var.G)PLUGINS" Name="mxbmrp3_install.ini" Section="Install" Key="analyticsOptOut" Value="1" />
     </Component>

@@ -14,5 +14,6 @@ and picking it in Settings > Spotter.
 
 How to reword the callouts, mute them, add alternates, or record your own
 voice, with every callout and variable you can use:
-https://github.com/thomas4f/mxbmrp3/blob/main/docs/spotter.md. Baking recorded
-packs needs the source tree: `tools/spottergen/` documents the audio contract.
+https://github.com/thomas4f/mxbmrp3/blob/main/docs/spotter-voice.md.
+Baking recorded packs needs the source tree: `tools/spottergen/` documents
+the audio contract.

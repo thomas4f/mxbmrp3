@@ -118,10 +118,12 @@ private:
 
     // Build a one-event body carrying a NUMERIC duration_seconds (so Aptabase can
     // sum/avg playtime - buildCustomEventBody only sends string props) plus any extra
-    // string props (crash fault/code, crash-time plugin/game versions). Used for the
-    // session_end and crash events.
+    // string props (crash fault/code, crash-time plugin/game versions) and NUMERIC
+    // ones (the crash's memory figures, 2.34.0). Used for the session_end and crash
+    // events.
     std::string buildSessionEventBody(const std::string& eventName, long long durationSec,
-                                      const std::map<std::string, std::string>& extraProps) const;
+                                      const std::map<std::string, std::string>& extraProps,
+                                      const std::map<std::string, long long>& numericProps = {}) const;
 
     // If the crash handler left a pending_crash.json marker from a previous launch,
     // queue a "crash" event (fault module+offset, code, recovered duration) under

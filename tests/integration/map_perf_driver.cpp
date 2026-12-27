@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>
+#include <math.h>
 
 // --- plugin API structs (match perf_driver.cpp / vendor/piboso/mxb_api.h) ---
 struct SPluginsBikeEvent_t {
@@ -137,6 +138,72 @@ static void runScenario(Stat& out, int frames) {
             }
         }
         RaceTrackPosition(RIDERS, g_pos, (int)sizeof(g_pos[0]));
+        int nq = 0, ns = 0; void *q, *s;
+        uint64_t t0 = nowUs();
+        Draw(0, &nq, &q, &ns, &s);
+        out.add((double)(nowUs() - t0));
+        g_lastNq = nq; g_lastNs = ns;
+    }
+    qsort(out.us, out.n, sizeof(double), cmp);
+}
+
+// --- Map > Trace: riders riding laps of the centreline -----------------------
+// runScenario's positions jump metres a frame across the whole map, which the
+// Trace keeps as straight strokes of two points: no measure of a real line.
+// Here every rider rides the centreline (built from the same segments as the
+// map, about 0.25 m a frame at 60 fps x 15 m/s, faster while filling), each lap
+// on a slightly different line, so the trace holds what a long session holds.
+static float* g_lineX = nullptr;
+static float* g_lineZ = nullptr;
+static int g_lineN = 0;                 // one sample per metre
+static double g_ridden[PERF_RIDERS];    // metres each rider has ridden
+
+static void buildRideLine(const SPluginsTrackSegment_t* segs, int n, float total) {
+    g_lineN = (int)total;
+    g_lineX = (float*)calloc((size_t)g_lineN + 1, sizeof(float));
+    g_lineZ = (float*)calloc((size_t)g_lineN + 1, sizeof(float));
+    double x = segs[0].m_afStart[0], z = segs[0].m_afStart[1];
+    double heading = segs[0].m_fAngle * 3.14159265358979 / 180.0;
+    double along = 0.0;
+    int out = 0;
+    for (int i = 0; i < n && out <= g_lineN; ++i) {
+        const double len = segs[i].m_fLength;
+        const double turn = (segs[i].m_iType != 0 && segs[i].m_fRadius != 0.0f) ? 1.0 / segs[i].m_fRadius : 0.0;
+        for (double d = 0.0; d < len; d += 0.25) {
+            const double step = (len - d < 0.25) ? len - d : 0.25;
+            heading += turn * step;
+            x += sin(heading) * step;
+            z += cos(heading) * step;
+            along += step;
+            while (out <= g_lineN && out <= along) { g_lineX[out] = (float)x; g_lineZ[out] = (float)z; ++out; }
+        }
+    }
+    for (; out <= g_lineN; ++out) { g_lineX[out] = (float)x; g_lineZ[out] = (float)z; }
+}
+
+static void rideFrame(float metres) {
+    for (int r = 0; r < RIDERS; ++r) {
+        g_ridden[r] += metres * (1.0 + 0.004 * r);
+        const double s = g_ridden[r] + 37.0 * r;
+        const int lap = (int)(s / g_lineN);
+        const int i = (int)s % g_lineN;
+        const int j = (i + 1) % g_lineN;
+        const float dx = g_lineX[j] - g_lineX[i], dz = g_lineZ[j] - g_lineZ[i];
+        const float len = sqrtf(dx * dx + dz * dz) + 1e-6f;
+        // A different line each lap, up to 3 m either side, wandering within it.
+        const float lateral = 3.0f * sinf(0.9f * lap + 0.37f * r + (float)i * 0.013f);
+        g_pos[r].m_fPosX = g_lineX[i] - dz / len * lateral;
+        g_pos[r].m_fPosZ = g_lineZ[i] + dx / len * lateral;
+        g_pos[r].m_fTrackPos = (float)i / (float)g_lineN;
+        g_pos[r].m_fYaw = atan2f(dx, dz) * 57.2958f;
+    }
+    RaceTrackPosition(RIDERS, g_pos, (int)sizeof(g_pos[0]));
+}
+
+static void rideScenario(Stat& out, int frames) {
+    out.init(frames);
+    for (int i = 0; i < frames; ++i) {
+        rideFrame(0.25f);
         int nq = 0, ns = 0; void *q, *s;
         uint64_t t0 = nowUs();
         Draw(0, &nq, &q, &ns, &s);
@@ -336,6 +403,56 @@ int main(int argc, char** argv) {
             free(s.us);
         }
         MapRotate(0); MapPct(100);
+    }
+
+    // Map > Trace on a long session: every rider tracked (Player + Tracked, the
+    // most it draws), twelve laps each ridden first, then measured riding on.
+    // Follow (rotate + zoom) rebuilds the trace every frame; the whole-track
+    // rotate view draws the coarse copy. The game's own renderer then pays per
+    // quad (about 0.94 us each, measured on the owner's PC: ARCHITECTURE.md,
+    // Direct GL), which no headless run can see: the quads per frame are printed
+    // with that estimate beside them.
+    auto MapTrace  = (PFN_MapI)S("MXBMRP3_Test_MapSetTrace");
+    auto TrackRider = (int (*)(const char*))S("MXBMRP3_Test_TrackRider");
+    auto TraceStats = (int (*)(long long*, long long*, long long*, long long*, double*))S("MXBMRP3_Test_MapTraceStats");
+    if (MapTrace && TrackRider && TraceStats && MapPct) {
+        printf("\n--- Map > Trace, 50 riders tracked, after 12 laps each (riding the centreline) ---\n");
+        buildRideLine(segs, SEGS, trackLen);
+        for (int i = 0; i < RIDERS; ++i) { char n[16]; snprintf(n, sizeof(n), "Rider %02d", i + 1); TrackRider(n); }
+        struct TraceCase { const char* name; int rotate, zoom, pct, trace; };
+        const TraceCase CASES[] = {
+            { "Follow, trace off",            1, 1,  50, 0 },
+            { "Follow, Detail 50%",           1, 1,  50, 3 },
+            { "Follow, Detail 200%",          1, 1, 200, 3 },
+            { "whole track rotating, 50%",    1, 0,  50, 3 },
+            { "whole track rotating, 200%",   1, 0, 200, 3 },
+        };
+        MapAdaptive(1);
+        bool filled = false;
+        for (const TraceCase& c : CASES) {
+            MapRotate(c.rotate); MapZoom(c.zoom); MapPct(c.pct);
+            if (c.trace != 0 && !filled) {
+                MapTrace(c.trace);   // the tracked riders start empty (the Player records all along)
+                const int fillFrames = (int)(12.0 * g_lineN / 4.0);
+                for (int i = 0; i < fillFrames; ++i) {
+                    rideFrame(4.0f);
+                    if (i % 8 == 0) { int nq, ns; void *q, *st; Draw(0, &nq, &q, &ns, &st); }
+                }
+                filled = true;
+            }
+            Stat st; TraceStats(nullptr, nullptr, nullptr, nullptr, nullptr);
+            rideScenario(st, FRAMES / 4);
+            long long draws = 0, builds = 0, quads = 0, points = 0; double us = 0.0;
+            const int held = TraceStats(&draws, &builds, &quads, &points, &us);
+            report(c.name, st, baseAvg);
+            if (draws > 0) {
+                const double perFrame = (double)quads / (double)draws;
+                printf("    trace: %.0f quads/frame (game renderer ~%.0f us), %.1f us/frame to build, %lld/%lld frames rebuilt, %d points held\n",
+                       perFrame, perFrame * 0.94, us / (double)draws, builds, draws, held);
+            }
+            free(st.us);
+        }
+        MapTrace(0); MapRotate(0); MapZoom(0); MapPct(100);
     }
 
     printf("\nBudget = %.0f us/frame (480fps). Baseline map-off Draw avg = %.1f us.\n", BUDGET_US, baseAvg);

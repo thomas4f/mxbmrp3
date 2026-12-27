@@ -583,7 +583,7 @@ std::string generateReference() {
        << "- `mxbmrp3_data/spotters/default/spotter.ini` - the shipped pack,\n"
           "  which is the wording itself. Every key below has a row in it, so it\n"
           "  is also the worked example; copy that folder to edit it.\n"
-       << "- `docs/spotter.md` - the guide: what it calls and how to set it up,\n"
+       << "- `docs/spotter-voice.md` - the guide: what it calls and how to set it up,\n"
           "  then the authoring half (optional groups, alternates, fallbacks,\n"
           "  recorded packs, the chunk mixer and `[Mix] gap_ms`).\n\n"
        << "<sub>Generated from `mxbmrp3/core/spotter_cue_pack.h` (`allCueKeys()`) and "
@@ -620,7 +620,7 @@ std::string generateReference() {
           "arrive as words, and some of them ALREADY CARRY their direction\n"
           "(`{gap_to_best_lap}` says \"quicker\", `{gap_to_ahead}` does not),\n"
           "so a template that adds the word itself reads \"up three tenths\n"
-          "quicker\". These are the values `spotter-pack-render.md` uses.\n\n"
+          "quicker\". These are the values `shipped-spotter-pack-rendered.md` uses.\n\n"
           "**Every variable works in every cue.** They are read from the live\n"
           "race at the moment a cue fires, not carried by the event that fired\n"
           "it, so any callout can ask for your position or the gap ahead. One\n"
@@ -728,9 +728,9 @@ std::string generatePackRender() {
 
 }  // namespace
 
-TEST_CASE("docs/spotter-pack-render.md is current") {
+TEST_CASE("docs/shipped-spotter-pack-rendered.md is current") {
     const std::string generated = generatePackRender();
-    const std::string path = std::string(MXB_DOCS_DIR) + "/spotter-pack-render.md";
+    const std::string path = std::string(MXB_DOCS_DIR) + "/shipped-spotter-pack-rendered.md";
 
     const std::string fresh = "/tmp/spotter-pack-render.new.md";
     {
@@ -745,7 +745,7 @@ TEST_CASE("docs/spotter-pack-render.md is current") {
     std::ostringstream ss;
     ss << in.rdbuf();
     CHECK_MESSAGE(ss.str() == generated,
-                  "docs/spotter-pack-render.md is stale. READ THE DIFF - it is "
+                  "docs/shipped-spotter-pack-rendered.md is stale. READ THE DIFF - it is "
                   "what the spotter now says, in both columns, and a reworded "
                   "row that reads as a fragment with its values missing shows "
                   "up there and nowhere else. Then: cp " << fresh << " " << path);

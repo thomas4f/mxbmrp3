@@ -2982,6 +2982,7 @@ def selftest():
     _gen = os.path.join(REPO_ROOT, "tools", "gen_known_crashes.py")
     _cat = {"module": "mxbikes.exe", "build_versions": {"0x6A21833D": "beta21e"},
             "crashes": [{"id": "x", "name": "X", "match": {"bytes": "00", "av": "READ"},
+                         "caused_by": {"note": "MX Bikes itself."},
                          "builds": {"0x6A21833D": "+0x1", "0x6F000001": "+0x2"}}]}
     with open(os.path.join(_gd, "c.json"), "w") as f:
         json.dump(_cat, f)
@@ -2994,6 +2995,18 @@ def selftest():
         json.dump(_cat, f)
     assert subprocess.run([sys.executable, _gen, os.path.join(_gd, "c.json"), os.path.join(_gd, "c.md")],
                           capture_output=True).returncode == 0, "a catalogue of public builds must generate"
+    # Every entry states who is at fault: an entry without caused_by.note stops the
+    # generator, so a crash landing in another module never reads as that module's.
+    with open(os.path.join(_gd, "c.md"), encoding="utf-8") as f:
+        assert "| `mxbikes.exe+0x0000000000000001` | [X](#x) | MX Bikes |" in f.read(), \
+            "the crash table's Caused by column defaults to MX Bikes"
+    del _cat["crashes"][0]["caused_by"]
+    with open(os.path.join(_gd, "c.json"), "w") as f:
+        json.dump(_cat, f)
+    _run = subprocess.run([sys.executable, _gen, os.path.join(_gd, "c.json"), os.path.join(_gd, "c.md")],
+                          capture_output=True, text=True)
+    assert _run.returncode != 0 and "caused_by" in _run.stderr, \
+        "an entry that does not say who is at fault must stop the crash-page generator"
     # The public-build check: a named build hardly anyone runs is called out.
     _ub = pd.DataFrame({"game_build": ["0x6A21833D"] * UNPROVEN_BUILD_CRASHES + ["0x6B09C7BA"] * 3})
     assert unproven_builds(_ub, {"0x6A21833D": "beta21e", "0x6b09c7ba": "beta21g", "0x60000000": "x"}) == \

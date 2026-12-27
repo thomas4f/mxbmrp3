@@ -13,7 +13,10 @@
 #
 # Silent (/qn) runs drive the same property logic the dialogs set (each
 # dialog choice IS a public property, listed in mxbmrp3.wxs), so this covers
-# everything but the pages themselves, which are checked by hand.
+# everything but the pages themselves, which are checked by hand. ONE dialog
+# choice is more than its property: the Games page also sets each game's
+# feature, which reaches the install as ADDLOCAL and REMOVE. Case 10 passes
+# those too.
 # ============================================================================
 param(
     [Parameter(Mandatory)] [string] $Msi,
@@ -260,6 +263,7 @@ Hasnt "$gpb\mxbmrp3_gpb.dlo"              'GP Bikes removed'
 Hasnt "$gpbData"                          'GP Bikes data deleted'
 Has   "$mxb\mxbmrp3.dlo"                  'MX Bikes kept'
 Has   "$mxbData\mxbmrp3.ini"              'MX Bikes data kept'
+Check ((Prefs $mxb) -notmatch 'analyticsOptOut') 'removing one game writes no opt-out for the game kept'
 Check (@(Arp).Count -eq 1)                'still listed in Add/Remove Programs'
 
 # The Remove page's boxes (running the .msi again): reduced UI runs the UI sequence (where they are
@@ -404,6 +408,50 @@ Hasnt "$uiGpb\plugins\mxbmrp3_gpb.dlo"     'GP Bikes removed'
 Hasnt "$gpbData"                            'GP Bikes data deleted (box ticked, confirmed)'
 Has   "$mxbData\mxbmrp3.ini"                'MX Bikes data kept (MX Bikes was not being removed)'
 Check (@(Arp).Count -eq 0)                  'Add/Remove Programs entry gone'
+
+Write-Host '== 10. installed as the Games page installs: a game left unticked'
+# THE BUG THIS PINS (1.36 to 1.38.3; nearly every install from 1.38.0, when
+# the MSI became the only installer): an ordinary install with the Privacy box
+# TICKED wrote analyticsOptOut=1, and the plugin switched the usage survey off.
+# The OptOut component's condition (game.wxi) ended in "OR REMOVE", meant to
+# keep an installed line removable at uninstall. But REMOVE is not only an
+# uninstall's property: the Games page's Next publishes Remove for every game
+# left unticked (game_next.wxi), so the install itself arrives with
+# REMOVE=GPB,KRP, and the condition was true for the game being installed.
+# Most players own one of the three games, so most were opted out.
+#
+# No case here saw it, because a silent run passes GPB_SEL=0 and no feature
+# list: the property without the feature state. So this case passes both, the
+# way the wizard hands them to the install.
+function OptOutValue([string] $g) {
+    $k = Get-ItemProperty -Path 'HKLM:\Software\MXBMRP3' -ErrorAction SilentlyContinue
+    return ($k -and $null -ne $k.PSObject.Properties["${g}OptOut"])
+}
+$asMxbOnly = @("MXB_DIR=`"$uiMxb\plugins\`"", 'GPB_SEL=0', 'KRP_SEL=0', 'PRIVACY_ASKED=1',
+               'ADDLOCAL=Common,NsisPartial,MXB', 'REMOVE=GPB,KRP')
+Install 'install MX Bikes, two games unticked, box ticked' $asMxbOnly
+Has   "$uiMxb\plugins\mxbmrp3.dlo"         'MX Bikes installed'
+Hasnt "$uiGpb\plugins\mxbmrp3_gpb.dlo"     'GP Bikes not installed (unticked)'
+$p = Prefs "$uiMxb\plugins"
+Check ($p -match "(?m)^stamp=$([regex]::Escape($Version))\s*$") 'mxbmrp3_install.ini written'
+Check ($p -notmatch 'analyticsOptOut') 'unticked games do not opt the installed game out'
+Check (-not (OptOutValue 'MXB'))            'and no opt-out component is installed'
+Uninstall 'uninstall'
+
+# The other half, which "OR REMOVE" was there for: a line that IS installed
+# goes with its game, and only with its game.
+Install 'install two games, one unticked, box unticked' @("MXB_DIR=`"$uiMxb\plugins\`"", "GPB_DIR=`"$uiGpb\plugins\`"", 'KRP_SEL=0',
+    'PRIVACY_ASKED=1', 'ANALYTICS=0', 'ADDLOCAL=Common,NsisPartial,MXB,GPB', 'REMOVE=KRP')
+Check ((Prefs "$uiMxb\plugins") -match '(?m)^analyticsOptOut=1\s*$') 'box unticked: MX Bikes opted out'
+Check ((Prefs "$uiGpb\plugins") -match '(?m)^analyticsOptOut=1\s*$') 'box unticked: GP Bikes opted out'
+Install 'remove GP Bikes, keep MX Bikes' @('REMOVE=GPB')
+Hasnt "$uiGpb\plugins\mxbmrp3_install.ini" "GP Bikes' prefs removed with it"
+Check (-not (OptOutValue 'GPB'))            "GP Bikes' opt-out component removed with it"
+Check ((Prefs "$uiMxb\plugins") -match '(?m)^analyticsOptOut=1\s*$') "the kept game's opt-out stays"
+Check (OptOutValue 'MXB')                   'and stays installed'
+Uninstall 'uninstall'
+Hasnt "$uiMxb\plugins\mxbmrp3_install.ini" 'prefs removed on uninstall'
+Hasnt 'HKLM:\Software\MXBMRP3'             'no opt-out component left behind (registry key removed)'
 
 Remove-Item -Recurse -Force 'C:\MxbmrpTest', "$docs\PiBoSo" -ErrorAction SilentlyContinue
 Write-Host "== $($script:fails) failure(s)"

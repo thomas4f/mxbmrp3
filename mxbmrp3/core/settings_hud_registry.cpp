@@ -273,8 +273,13 @@ void SettingsManager::cap_MapHud(const HudManager& hudManager, SettingsManager::
         settings["showOutline"] = std::to_string(hud.getShowOutline() ? 1 : 0);
         settings["outlineWidthScale"] = std::to_string(hud.getOutlineWidthScale());
         settings["showTrackMarkers"] = std::to_string(hud.getShowTrackMarkers() ? 1 : 0);
+        settings["traceMode"] = std::to_string(static_cast<int>(hud.getTraceMode()));
         settings["lapDelta"] = std::to_string(static_cast<int>(hud.getLapDelta()));
         settings["tilt"] = std::to_string(hud.getTilt());
+        settings["heightColor"] = std::to_string(hud.getHeightColor() ? 1 : 0);
+        settings["ghost"] = std::to_string(hud.getShowGhost() ? 1 : 0);
+        settings["relief"] = std::to_string(hud.getRelief() ? 1 : 0);
+        settings["reliefSides"] = std::to_string(hud.getReliefSides() ? 1 : 0);
         settings["riderColorMode"] = riderColorModeToString(hud.getRiderColorMode());
         settings["trackWidthScale"] = std::to_string(hud.getTrackWidthScale());
         settings["labelMode"] = labelModeToString(hud.getLabelMode());
@@ -308,10 +313,19 @@ void SettingsManager::app_MapHud(HudManager& hudManager, const SettingsManager::
                     hud.setOutlineWidthScale(*v);
                 }
                 if (auto v = readBool(settings, "showTrackMarkers")) hud.setShowTrackMarkers(*v);
+                if (auto v = readInt(settings, "traceMode")) {
+                    if (*v >= 0 && *v < static_cast<int>(MapHud::TraceMode::COUNT)) {
+                        hud.setTraceMode(static_cast<MapHud::TraceMode>(*v));
+                    }
+                }
                 if (auto v = readInt(settings, "lapDelta")) {
                     if (*v >= 0 && *v < MapHud::LAP_DELTA_COUNT) hud.setLapDelta(static_cast<MapHud::LapDelta>(*v));
                 }
                 if (auto v = readInt(settings, "tilt")) hud.setTilt(*v);
+                if (auto v = readBool(settings, "heightColor")) hud.setHeightColor(*v);
+                if (auto v = readBool(settings, "ghost")) hud.setShowGhost(*v);
+                if (auto v = readBool(settings, "relief")) hud.setRelief(*v);
+                if (auto v = readBool(settings, "reliefSides")) hud.setReliefSides(*v);
                 if (auto v = readStr(settings, "riderColorMode")) hud.setRiderColorMode(stringToRiderColorMode(*v));
                 if (auto v = readFloat(settings, "trackWidthScale")) hud.setTrackWidthScale(validateTrackWidthScale(*v));
                 if (auto v = readStr(settings, "labelMode")) hud.setLabelMode(stringToLabelMode(*v));

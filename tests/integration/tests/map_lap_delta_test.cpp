@@ -15,6 +15,7 @@
 //   - over the line the previous lap stays on ahead of the rider: early in
 //     lap 3 more of the track is tinted than lap 2's half lap was, and in
 //     the pits all of lap 2 shows (more again: no gap ahead of the rider)
+//   - Height color switched on takes the fill: no tint until it is off again
 //   - a new session drops the reference, and the tint with it
 //   - with a reference, the outline and the fill share one world ribbon: a
 //     rotating view re-walks the track zero times a frame, not twice (1.32
@@ -126,6 +127,22 @@ TEST_CASE("map lap delta: tints the stretch ridden, green where gaining, red whe
     CHECK(on.losing > 5);
     // Shades follow the pace rather than two flat colours.
     CHECK(on.distinct > 12);
+
+    // Height color takes the fill: while it is switched on the lap delta does
+    // not tint (one fill, one meaning: over a track shaded by height a darker
+    // red would read as "lower", not "losing less"), and it is back when off.
+    {
+        auto Height = host.sym<void (*)(int, int, int)>("MXBMRP3_Test_MapSetHeight");
+        REQUIRE(Height);
+        Height(1, 0, 0);
+        const Read shaded = frame();
+        CHECK(shaded.gaining == 0);
+        CHECK(shaded.losing == 0);
+        Height(0, 0, 0);
+        const Read back = frame();
+        CHECK(back.gaining == on.gaining);
+        CHECK(back.losing == on.losing);
+    }
 
     // Rotate-to-player: every frame is a screen-ribbon miss. The world ribbon
     // (the arc walk) stays cached, shared by the outline and the tinted fill.

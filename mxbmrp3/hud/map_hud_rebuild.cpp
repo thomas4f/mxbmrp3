@@ -225,13 +225,21 @@ MapHud::TrackRibbonKey MapHud::makeRibbonKey(const RotationCache& rotation, cons
     ribbonKey.showTitle = m_bShowTitle;
     ribbonKey.outlineColor = outlineColor;
     ribbonKey.fillColor = fillColor;
-    ribbonKey.lapDelta = m_lapDelta != LapDelta::OFF && refreshDeltaRate();
+    ribbonKey.lapDelta = lapDeltaDraws() && refreshDeltaRate();
     if (ribbonKey.lapDelta) {
         ribbonKey.deltaStamp = m_deltaStamp;
         ribbonKey.gainColor = this->getColor(ColorSlot::POSITIVE);
         ribbonKey.lossColor = this->getColor(ColorSlot::NEGATIVE);
     }
     ribbonKey.tilt = m_tiltMode;
+    ribbonKey.heightColor = heightColorDraws();
+    if (ribbonKey.heightColor) ribbonKey.highColor = trackHeightHighColor(fillColor, this->getColor(ColorSlot::MUTED));
+    ribbonKey.reliefScale = m_reliefScale;
+    if (m_reliefScale != 0.0f) {
+        ribbonKey.reliefRef = m_reliefRef;
+        ribbonKey.reliefSides = m_reliefSidesNow;
+        if (ribbonKey.reliefSides) ribbonKey.wallColor = this->getColor(ColorSlot::MUTED);
+    }
     return ribbonKey;
 }
 
@@ -252,11 +260,28 @@ size_t MapHud::addTrackRibbon(const RotationCache& rotation, const MapClip& clip
 #if defined(MXBMRP3_TEST_BUILD)
         ++g_mapRibbonMiss;
 #endif
+#if defined(MXBMRP3_TEST_BUILD)
+        m_reliefSidesFootCut = 0;
+#endif
+        if (ribbonKey.reliefSides) {
+            // Relief's walls, under everything of the track, in the palette's
+            // Muted colour: the player's own pick for what stands back, and
+            // visible whatever the track's colours are (a darkened fill was
+            // black on black with the outline off). They hang from the
+            // outline's edge where there is one, else from the fill's.
+            const float wallWidth = m_bShowOutline ? effectiveOutlineMultiplier() : 1.0f;
+            prepareWorldRibbon(ribbonKey.lapDelta);
+            renderReliefSides(rotation, ribbonKey.wallColor, wallWidth, clip.left, clip.top, clip.right, clip.bottom);
+        }
+#if defined(MXBMRP3_TEST_BUILD)
+        m_reliefSideQuads = static_cast<int>(m_quads.size() - quadsBeforeTrack);
+#endif
         if (m_bShowOutline) {
             renderTrack(rotation, ribbonKey.outlineColor, effectiveOutlineMultiplier(),
                         clip.left, clip.top, clip.right, clip.bottom, ribbonKey.lapDelta);  // White outline
-            m_ribbonOutlineQuads = m_quads.size() - quadsBeforeTrack;
         }
+        // Everything under the fill: the walls and the outline.
+        m_ribbonOutlineQuads = m_quads.size() - quadsBeforeTrack;
         renderTrack(rotation, ribbonKey.fillColor, 1.0f,
                     clip.left, clip.top, clip.right, clip.bottom, ribbonKey.lapDelta, /*tint=*/true);  // Black fill
         m_ribbonQuads.assign(m_quads.begin() + quadsBeforeTrack, m_quads.end());
@@ -296,6 +321,11 @@ void MapHud::rebuildRenderData() {
     m_quads.clear();
     clearStrings();
     m_riderClickRegions.clear();
+#if defined(MXBMRP3_TEST_BUILD)
+    m_testRiderCount = 0;
+    m_testSfDrawn = false;
+    m_testGhostDrawn = false;
+#endif
 
     // Don't render until we have track data
     // TrackCenterline callback fires during track load, before first render
@@ -415,6 +445,7 @@ void MapHud::rebuildRenderData() {
     // This gives natural "outline on sides only" effect at boundaries
     // The view (map_hud_view.cpp), from here to the end of the rebuild only.
     setTiltMode(usingZoom ? m_tiltDeg : 0);
+    setReliefMode(rotation);
     m_fadeEdges = usingZoom;
     m_fadeClip[0] = clipLeft; m_fadeClip[1] = clipTop; m_fadeClip[2] = clipRight; m_fadeClip[3] = clipBottom;
     unsigned long outlineColor = this->getColor(ColorSlot::PRIMARY);
@@ -454,6 +485,9 @@ void MapHud::rebuildRenderData() {
     auto profRidersStart = ProfClock::now();
 #endif
 
+    // The Trace: on the track and its markers, under the riders.
+    renderTrace(rotation, clip, ribbonKey);
+
     // Render rider positions last, on top of the track and all markers; within
     // renderRiders the local player is drawn last of all so the player's own icon is
     // the most visible element.
@@ -483,6 +517,7 @@ void MapHud::rebuildRenderData() {
     logQuadCountOnce(trackQuads);
 
     m_tiltMode = 0;   // drawing done: layout (and anything else) sees the flat map
+    m_reliefScale = 0.0f;
     m_fadeEdges = false;
 
     // --- ZOOM MODE: Restore original values ---

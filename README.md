@@ -7,7 +7,7 @@
 A free, [open-source](https://github.com/thomas4f/mxbmrp3) plugin for MX Bikes, GP Bikes, and Kart Racing Pro with customizable on-screen displays, immersion features, social tools, and streaming/broadcasting overlays.
 
 ![Most HUDs, widgets and decks, in four themes](assets/hud-showcase.png)
-*Most HUDs, widgets and decks, cut diagonally through four themes: Carbon Dark, Modern Light, Retro Dark and Cabinet Dark. Every element is customizable - see [Tips & Tricks](docs/tips.md) for setup ideas.*
+*Most HUDs, widgets and decks, cut diagonally through four themes: Carbon Dark, Modern Light, Retro Dark and Cabinet Dark. Every element is customizable - see [Tips & Tricks](docs/tips-and-tricks.md) for setup ideas.*
 
 ## Download
 
@@ -27,7 +27,7 @@ A free, [open-source](https://github.com/thomas4f/mxbmrp3) plugin for MX Bikes, 
 
 ## How It Works
 
-MXBMRP3 works only through the game's plugin interface: it never reads or writes the game's memory, patches its code or changes its files. Only the update check and the anonymous usage survey go online by default. [How MXBMRP3 works](docs/what-it-does.md) lists every feature, what it uses and whether it goes online.
+MXBMRP3 works only through the game's plugin interface: it never reads or writes the game's memory, patches its code or changes its files. Only the update check and the anonymous usage survey go online by default. [How MXBMRP3 works](docs/how-it-works.md) lists every feature, what it uses and whether it goes online.
 
 ## Get Started
 
@@ -44,13 +44,13 @@ MXBMRP3 works only through the game's plugin interface: it never reads or writes
 <!-- The <a id> anchors keep links to the sections that moved into docs/ landing here: shipped builds' mxbmrp3_data\README.txt opens #modding, and older links elsewhere may use the rest. check_docs.py keeps the ones shipped builds open. -->
 - <a id="controls"></a><a id="configuration"></a><a id="advanced-settings"></a>[Settings](docs/settings.md) - controls, the settings menu, profiles, the INI file and the files the plugin keeps
 - <a id="huds-widgets--decks"></a>[HUDs, Widgets & Decks](docs/huds-widgets-decks.md) - every display the plugin draws
-- <a id="more-features"></a>[More Features](docs/features.md) - web overlay, languages, achievements, spotter, auto-director, companion window, records, segment timing, friends
-- <a id="tips--tricks"></a>[Tips & Tricks](docs/tips.md) - streaming setup, INI tweaks, getting the most FPS, game settings that pair with the plugin
+- <a id="more-features"></a>[More Features](docs/more-features.md) - web overlay, languages, achievements, spotter, auto-director, companion window, records, segment timing, friends
+- <a id="tips--tricks"></a>[Tips & Tricks](docs/tips-and-tricks.md) - streaming setup, INI tweaks, getting the most FPS, game settings that pair with the plugin
 - <a id="modding"></a>[Modding](docs/modding.md) - themes, packs, textures, fonts, icons, languages and the web overlay's files
 - <a id="troubleshooting"></a><a id="feedback--issues"></a>[Troubleshooting](docs/troubleshooting.md) - common problems, and how to report a bug or a crash
-- <a id="uninstallation"></a>[Uninstallation](docs/uninstall.md) - removing the plugin, installed with Setup or from the ZIP, and your settings
+- <a id="uninstallation"></a>[Uninstallation](docs/uninstallation.md) - removing the plugin, installed with Setup or from the ZIP, and your settings
 - [Privacy](docs/privacy.md) - what the usage survey sends, and what it never does
-- [How MXBMRP3 works](docs/what-it-does.md) - what each feature uses, and whether it goes online
+- [How MXBMRP3 works](docs/how-it-works.md) - what each feature uses, and whether it goes online
 
 <a id="development"></a>Everything, guides for each feature and the developer docs included: [the documentation index](docs/README.md).
 

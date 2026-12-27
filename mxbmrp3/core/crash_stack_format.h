@@ -140,4 +140,41 @@ inline int formatFrameList(char* out, size_t outSize, const Frame* frames, int c
     return static_cast<int>(pos);
 }
 
+// Memory at the moment of the crash, in whole MB, as the marker's JSON fragment
+// (",\"mem_game_mb\":1700,..." - each key with a leading comma, or "" when every
+// figure is unknown). A figure < 0 is unknown and its key is left out. Whether
+// the game was out of memory is the question these answer: an out-of-memory
+// crash (an unchecked malloc read as null) looks like any null-pointer bug from
+// its stack alone, and the PC's commit charge against its limit is what tells
+// them apart. Pinned by tests/unit/test_crash_stack_format.cpp.
+struct Memory {
+    long long gameMB = -1;         // the process's commit charge now
+    long long gamePeakMB = -1;     // ...and its highest this launch
+    long long pluginMB = -1;       // what this DLL holds (PluginHeap)
+    long long pcCommitMB = -1;     // the whole PC's commit charge
+    long long pcCommitLimitMB = -1;// ...and its limit (RAM + page file)
+    long long pcRamFreeMB = -1;    // physical memory free
+};
+
+inline int formatMemory(char* out, size_t outSize, const Memory& m) {
+    if (!out || outSize == 0) return 0;
+    out[0] = '\0';
+    const struct { const char* key; long long v; } rows[] = {
+        {"mem_game_mb", m.gameMB}, {"mem_game_peak_mb", m.gamePeakMB},
+        {"mem_plugin_mb", m.pluginMB}, {"mem_pc_commit_mb", m.pcCommitMB},
+        {"mem_pc_commit_limit_mb", m.pcCommitLimitMB}, {"mem_pc_ram_free_mb", m.pcRamFreeMB},
+    };
+    size_t used = 0;
+    for (const auto& r : rows) {
+        if (r.v < 0) continue;
+        const int w = snprintf(out + used, outSize - used, ",\"%s\":%lld", r.key, r.v);
+        if (w < 0 || static_cast<size_t>(w) >= outSize - used) {
+            out[used] = '\0';  // whole keys only, like formatFrameList's whole frames
+            break;
+        }
+        used += static_cast<size_t>(w);
+    }
+    return static_cast<int>(used);
+}
+
 }  // namespace CrashStack

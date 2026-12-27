@@ -438,4 +438,16 @@ TEST_CASE("Settings serde: unit settings write SYSTEM or the picked unit") {
     UnitSetting<TemperatureUnit> temp;
     applyUnitSetting(temp, "FAHRENHEIT", stringToTempUnit, tempUnitToString);
     CHECK(std::string(unitSettingToString(temp, tempUnitToString)) == "FAHRENHEIT");
+
+    // The Clock's format is one too: true = 24-hour.
+    UnitSetting<bool> clock;
+    CHECK(std::string(unitSettingToString(clock, clockFormatToString)) == "SYSTEM");
+    applyUnitSetting(clock, "12H", stringToClockFormat, clockFormatToString);
+    CHECK_FALSE(clock.followSystem);
+    CHECK_FALSE(clock.chosen);
+    CHECK(std::string(unitSettingToString(clock, clockFormatToString)) == "12H");
+    applyUnitSetting(clock, "24H", stringToClockFormat, clockFormatToString);
+    CHECK(clock.chosen);
+    applyUnitSetting(clock, "1", stringToClockFormat, clockFormatToString);
+    CHECK(clock.followSystem);
 }

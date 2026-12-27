@@ -512,6 +512,16 @@ void HudManager::keepWayIntoSettings(uint8_t settingsKey) {
     SystemMessages::getInstance().post(t);
 }
 
+void HudManager::announceLayoutLocked() {
+    SystemMessages::Toast t;
+    snprintf(t.title, sizeof(t.title), "%s", TR("Layout locked"));
+    snprintf(t.detail, sizeof(t.detail), "%s", TR("Unlock in Settings > General"));
+    snprintf(t.icon, sizeof(t.icon), "lock");
+    t.key = SystemMessages::KEY_LAYOUT_LOCKED;
+    t.tab = SettingsHud::TAB_GENERAL;
+    SystemMessages::getInstance().post(t);
+}
+
 // A HUD switched OFF by its hotkey vanishes, which leaves a player wondering
 // what they pressed, so it gets a card naming the HUD and the way back. One
 // switched ON appears, which is its own confirmation: no card, and a "hidden"

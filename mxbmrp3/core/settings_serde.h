@@ -64,8 +64,18 @@ namespace Settings {
         return defaultVal;
     }
 
-    // UnitSetting (speed, fuel, temperature): "SYSTEM" follows the Windows
-    // region; anything else is the picked unit's own name, as the converters
+    // The Clock widget's format, as a UnitSetting's value: true = 24-hour.
+    inline const char* clockFormatToString(bool format24h) { return format24h ? "24H" : "12H"; }
+
+    inline bool stringToClockFormat(const std::string& str, bool defaultVal = true) {
+        if (str == "24H") return true;
+        if (str == "12H") return false;
+        DEBUG_WARN_F("Unknown clock format '%s', using default", str.c_str());
+        return defaultVal;
+    }
+
+    // UnitSetting (speed, fuel, temperature, clock format): "SYSTEM" follows
+    // Windows; anything else is the picked unit's own name, as the converters
     // write it. An unknown name falls back to System, the default.
     template <typename E>
     inline const char* unitSettingToString(const UnitSetting<E>& setting, const char* (*toString)(E)) {

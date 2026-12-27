@@ -687,7 +687,8 @@ def check_docs_index(failures):
     index = open(os.path.join(REPO, "docs", "README.md"), encoding="utf-8").read()
     linked = set(re.findall(r"\]\(([\w.-]+\.md)(?:#[^)]*)?\)", index))
     for name in sorted(os.listdir(os.path.join(REPO, "docs"))):
-        if name.endswith(".md") and name != "README.md" and name not in linked:
+        if (name.endswith(".md") and name != "README.md" and name not in linked
+                and f"docs/{name}" not in LEGACY_REDIRECT_STUBS):
             failures.append(
                 f"docs/{name} is not linked from docs/README.md, the documentation "
                 "index. Add a line for it.")
@@ -838,6 +839,18 @@ def check_tooltip_ids_resolve(failures):
 # or repurposed while still existing.
 LEGACY_REDIRECT_STUBS = {
     "analytics/REPORT.md": "usage_survey/",
+    # Docs pages renamed so the address matches the title. Forum posts, MXB
+    # Facts and bookmarks link the old address, and every build released before
+    # the rename ships mxbmrp3_data/spotters/README.md linking
+    # blob/main/docs/spotter.md. On the site, _includes/head-custom.html
+    # forwards a page that has moved_to.
+    "docs/what-it-does.md": "moved_to: how-it-works\n",
+    "docs/features.md": "moved_to: more-features\n",
+    "docs/spotter.md": "moved_to: spotter-voice\n",
+    "docs/tricks.md": "moved_to: fmx-tricks\n",
+    "docs/tips.md": "moved_to: tips-and-tricks\n",
+    "docs/uninstall.md": "moved_to: uninstallation\n",
+    "docs/spotter-pack-render.md": "moved_to: shipped-spotter-pack-rendered\n",
 }
 
 
@@ -863,6 +876,14 @@ def check_legacy_redirect_stubs(failures):
             failures.append(
                 f"check_legacy_redirect_stubs: {rel} no longer names {target}. It "
                 f"exists only to send old links somewhere, so it has to say where.")
+            continue
+        # A moved_to stub forwards on the site, so its target page must exist.
+        if target.startswith("moved_to: "):
+            dest = os.path.join(os.path.dirname(rel), target[len("moved_to: "):].strip() + ".md")
+            if not os.path.exists(os.path.join(REPO, dest)):
+                failures.append(
+                    f"check_legacy_redirect_stubs: {rel} forwards to {dest}, which "
+                    f"does not exist. Point moved_to at the page's current name.")
 
 
 # The tint every icon SVG carries, so the generated docs draw it in the same
@@ -909,9 +930,9 @@ def check_icon_svgs_carry_the_fill(failures):
 # invisible HTML comment, and a comment plus a duplicate footer.
 GENERATED_DOCS = (
     "docs/achievements.md",
-    "docs/tricks.md",
+    "docs/fmx-tricks.md",
     "docs/spotter-reference.md",
-    "docs/spotter-pack-render.md",
+    "docs/shipped-spotter-pack-rendered.md",
     "crash_analysis/KNOWN_GAME_CRASHES.md",
     "usage_survey/REPORT.md",
 )

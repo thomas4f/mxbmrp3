@@ -18,6 +18,70 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-12-27
+
+The Map draws where you have ridden, shows the track's hills and a ghost
+of your reference lap, and Share trades layouts and tunes as text.
+It is the first stable release since 1.38.0, so the 1.38.1 and 1.38.2
+changes below come with it.
+
+### Added
+- **Trace** on the Map (Settings > Map > Trace, off by default): lines of
+  where riders have ridden this session, off the track too, fading as they
+  get older. Trace the Player, your tracked riders in their colours, or
+  both. Mainly for freeride. A busy map shows the most recent laps, Relief
+  lifts the lines with the track, and spectating another rider starts the
+  Player's line afresh. Your own line is kept while Trace is off, so it is
+  there when you switch it on (#1121, #1138).
+- **Height color**, **Relief** and **Shaded sides** on the Map (Settings >
+  Map, all off by default), from the track heights the game sends. Height
+  color shades the track by how high it is, toward a tint of your Muted
+  color, in place of the lap delta colors. Relief makes the tilted Follow
+  map rise and fall with the hills. Shaded sides stands that track on
+  walls in your Muted color, with Direct GL on only (#1127).
+- **Ghost** on the Map (Settings > Map > Ghost, off by default): an icon
+  where your reference lap was at this point of the lap, as on the Gap
+  Bar. It rides the middle of the track and follows Lap delta's reference
+  (#1139).
+- **Lock layout** (Settings > General, off by default): ticked, a
+  right-click drag no longer moves a HUD, widget or deck, so nothing
+  shifts by accident while you ride. A message says how to unlock (#1124).
+
+### Changed
+- Layouts now set the reference lap too (Settings > General): thomas4f's
+  uses the all-time PB, the others the session PB. thomas4f's also turns
+  on Ghost, Height color and Relief on the Map (#1141).
+- **Lap delta** on the Map (Settings > Map) is now off by default on new
+  installs and after a reset; a setup you already have keeps its choice
+  (#1141).
+- **Clock format** (Settings > Appearance) gains **System**, the new
+  default: the Clock widget reads 12- or 24-hour as Windows does. A
+  12-hour pick stays; a clock left on 24-hour now follows Windows (#1123).
+- **Log**: mxbmrp3_log.txt now keeps earlier launches instead of starting
+  over each time, each under a dated line, so a bug report still holds the
+  launch where the problem showed. The oldest launches are dropped once
+  the file passes about 2 MB; the running one is never cut (#1126).
+- The game holds about 40 MB less memory for the plugin: the helmet
+  overlay's art, loaded even with the overlay off, now stores only the
+  parts that show. It looks the same (#1110).
+- A crash report (with anonymous statistics on) now says how much memory
+  the game, the plugin and the PC were using when it crashed, so crashes
+  from running out of memory can be told apart (docs/privacy.md, #1111).
+- A crash report now also says what the game was doing - track loaded or
+  not, on track or spectating, the session, the rider count, and the other
+  plugins loaded - so a crash that hits a whole server can be told from
+  one PC's and a bystander plugin ruled out (docs/privacy.md, #1118).
+- Share's Paste now reads only a share copied as text, no longer the path
+  of a file: open a downloaded share and copy its text instead (#1119).
+
+### Fixed
+- The installer switched the usage survey off although its Privacy box was
+  left ticked, whenever a game on its Games page was left unticked. It
+  stays off where that happened; Settings > General > Usage survey turns
+  it back on (#1128).
+- A three-digit race number ran into the rider's name on the Standings
+  deck; the name now starts a character later (#1133).
+
 ## [1.38.2] - 2026-12-24
 
 Share trades layouts and tunes between players: copy yours out as

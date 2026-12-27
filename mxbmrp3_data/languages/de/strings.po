@@ -444,6 +444,10 @@ msgid "Amber"
 msgstr "Bernstein"
 
 msgctxt "tooltip"
+msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
+msgstr "Ein Symbol, das die Referenzrunde in der Streckenmitte fährt. Nutzt die Referenz von Runden-Delta."
+
+msgctxt "tooltip"
 msgid "Analog speedometer gauge showing current speed, with odometer and trip meter."
 msgstr "Analoger Tacho mit aktueller Geschwindigkeit, Kilometerzähler und Tageszähler."
 
@@ -939,8 +943,8 @@ msgid "Clock format"
 msgstr "Uhrformat"
 
 msgctxt "tooltip"
-msgid "Clock time format. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
-msgstr "Uhrzeitformat. 24h nutzt 00:00-23:59, 12h nutzt 1:00-12:59 AM/PM."
+msgid "Clock time format. System follows Windows. 24h uses 00:00-23:59, 12h uses 1:00-12:59 AM/PM."
+msgstr "Uhrzeitformat. System folgt Windows. 24h nutzt 00:00-23:59, 12h nutzt 1:00-12:59 AM/PM."
 
 #. max 50 characters
 msgid "Close"
@@ -2886,6 +2890,10 @@ msgstr "Lokal"
 msgid "Local Hero"
 msgstr "Lokalheld"
 
+#. max 26 characters
+msgid "Lock layout"
+msgstr "Layout fest"
+
 msgctxt "tooltip"
 msgid "Lock the director onto the current rider so it won't cut away. Press again to release."
 msgstr "Sperrt die Regie auf den aktuellen Fahrer, damit sie nicht wegschneidet. Erneut drücken löst."
@@ -4530,6 +4538,10 @@ msgid "Shortest time on a shot before cutting away - the main pace dial. Raise i
 msgstr "Kürzeste Zeit pro Szene vor dem Schnitt - das Haupttempo. Höher = langsamere Schnitte."
 
 msgctxt "tooltip"
+msgid "Where riders rode this session, even off track: the Player, tracked riders in their colors, or both."
+msgstr "Wo Fahrer in der Session fuhren, auch neben der Strecke: Spieler, verfolgte in ihrer Farbe, oder beides."
+
+msgctxt "tooltip"
 msgid "Show S/F, sector markers and segment lines. Off leaves just the track and riders."
 msgstr "Zeigt S/Z, Sektormarker und Abschnittslinien. Aus lässt nur Strecke und Fahrer."
 
@@ -4682,6 +4694,15 @@ msgid "Show live gap to personal best below the current lap time."
 msgstr "Zeigt den Live-Abstand zur persönlichen Bestzeit unter der aktuellen Rundenzeit."
 
 #. max 15 characters
+msgid "Trace"
+msgstr "Spur"
+
+msgid "Tracked"
+msgstr "Verfolgte"
+
+msgid "Player + Tracked"
+msgstr "Spieler + verfolgte"
+
 msgid "Show markers"
 msgstr "Marker zeigen"
 
@@ -5887,6 +5908,9 @@ msgstr "Unbekannt"
 msgid "Unknown error"
 msgstr "Unbekannter Fehler"
 
+msgid "Unlock in Settings > General"
+msgstr "Entsperren in Optionen > Allgemein"
+
 #. max 47 characters
 msgid "Unlocked"
 msgstr "Freigeschaltet"
@@ -6143,6 +6167,10 @@ msgstr "Nach Sturz"
 msgctxt "tooltip"
 msgid "When enabled, HUDs are clamped to stay within screen bounds when dragging."
 msgstr "An: HUDs bleiben beim Ziehen innerhalb des Bildschirms."
+
+msgctxt "tooltip"
+msgid "When enabled, HUDs cannot be dragged, so nothing moves by accident."
+msgstr "An: HUDs lassen sich nicht ziehen, so verrutscht nichts versehentlich."
 
 msgctxt "tooltip"
 msgid "When enabled, HUDs snap to a grid when dragging."
@@ -6869,6 +6897,9 @@ msgstr "Schalter bleiben an"
 msgid "Bind a settings key to switch it off"
 msgstr "Lege eine Taste für die Optionen fest, um sie auszuschalten"
 
+msgid "Layout locked"
+msgstr "Layout gesperrt"
+
 msgid "Layouts"
 msgstr "Layouts"
 
@@ -6964,9 +6995,6 @@ msgstr "In der Zwischenablage und mxbmrp3\\shared"
 msgid "On the clipboard. Paste it anywhere."
 msgstr "In der Zwischenablage. Überall einfügen."
 
-msgid "Only a .txt or .ini file on this PC."
-msgstr "Nur eine .txt- oder .ini-Datei auf diesem PC."
-
 msgctxt "tooltip"
 msgid "Parts to put in the share. Settings only: no hotkeys, accounts, units or art."
 msgstr "Teile für die Freigabe. Nur Einstellungen: keine Hotkeys, Konten, Einheiten oder Grafiken."
@@ -6988,8 +7016,8 @@ msgid "Presets"
 msgstr "Vorlagen"
 
 msgctxt "tooltip"
-msgid "Reads a share from the clipboard: its text, or the path of a .txt file on this PC."
-msgstr "Liest eine Freigabe aus der Zwischenablage: ihren Text oder den Pfad einer .txt auf diesem PC."
+msgid "Reads a share from the clipboard."
+msgstr "Liest eine Freigabe aus der Zwischenablage."
 
 msgid "Share"
 msgstr "Teilen"
@@ -7005,9 +7033,6 @@ msgstr "Freigabe importiert"
 
 msgid "Share saved"
 msgstr "Freigabe gespeichert"
-
-msgid "That file could not be read."
-msgstr "Die Datei ließ sich nicht lesen."
 
 msgid "That is too big to be a share."
 msgstr "Zu groß für eine Freigabe."
@@ -7049,8 +7074,29 @@ msgstr "Fremde übernehmen"
 msgid "Settings only: no hotkeys, accounts, units or art."
 msgstr "Nur Einstellungen: keine Hotkeys, Konten, Einheiten, Grafik."
 
-msgid "Copy their share first, or the path of a .txt file."
-msgstr "Kopiere zuerst die Freigabe oder den Pfad einer .txt."
+msgid "Copy their share first."
+msgstr "Kopiere zuerst die Freigabe."
 
 msgid "Each becomes a preset on its tab, beside your own."
 msgstr "Jedes wird eine Vorlage auf seinem Tab, neben deiner."
+
+msgid "Height color"
+msgstr "Höhenfarbe"
+
+msgid "Relief"
+msgstr "Relief"
+
+msgid "Shaded sides"
+msgstr "Schattierte Seiten"
+
+msgctxt "tooltip"
+msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
+msgstr "Die Strecke wird nach ihrer Höhe schattiert. Ersetzt dabei die Farben des Runden-Deltas."
+
+msgctxt "tooltip"
+msgid "The tilted map rises and falls with the track's hills. Needs Follow and a Tilt above Off."
+msgstr "Die geneigte Karte hebt und senkt sich mit der Strecke. Braucht Folgen und eine Neigung über Aus."
+
+msgctxt "tooltip"
+msgid "The raised track stands on darker walls. Needs Relief, and Direct GL (General)."
+msgstr "Die erhöhte Strecke steht auf dunkleren Wänden. Braucht Relief und Direct GL (Allgemein)."
