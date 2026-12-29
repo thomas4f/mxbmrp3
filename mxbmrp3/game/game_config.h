@@ -218,6 +218,15 @@
     #define GAME_HAS_HTML_UI 0
 #endif
 
+// Outside riders: another plugin's riders joined to the game's field, from a
+// shared memory block in the format we own (sdk/mxbmrp3_outside_riders.h).
+// MX Bikes only: the block carries MX Bikes struct layouts.
+#if defined(GAME_MXBIKES)
+    #define GAME_HAS_OUTSIDE_RIDERS 1
+#else
+    #define GAME_HAS_OUTSIDE_RIDERS 0
+#endif
+
 // Callback-tape recorder (writes the raw PiBoSo callback stream to a .tape for
 // headless replay in the test harness). MX Bikes only: the tape format is the
 // MX Bikes SPlugins* struct layout and the integration harness (tape.h) replays

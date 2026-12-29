@@ -113,6 +113,24 @@ bool SystemMessages::takeReplacement(int key, Toast& out) {
     return false;
 }
 
+bool SystemMessages::takeAnswer(Toast& out) {
+    for (auto it = m_toasts.begin(); it != m_toasts.end(); ++it) {
+        if (answersPlayer(it->key)) {
+            out = *it;
+            m_toasts.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool SystemMessages::hasAnswer() const {
+    for (const Toast& t : m_toasts) {
+        if (answersPlayer(t.key)) return true;
+    }
+    return false;
+}
+
 bool SystemMessages::consumeCancel(int key) {
     if (key == KEY_NONE || m_cancelledKey != key) return false;
     m_cancelledKey = KEY_NONE;

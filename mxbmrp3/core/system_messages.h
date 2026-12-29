@@ -103,6 +103,19 @@ public:
     // True once per cancel() of `key`: the widget ends the card showing it.
     bool consumeCancel(int key);
 
+    // A toast with `key` answers something the player just did (a hotkey, a
+    // menu action, a refused drag), so it is only useful while that is fresh:
+    // it shows even while toasts wait for a race (hud/toast_hold.h).
+    static bool answersPlayer(int key) {
+        return key >= KEY_HOTKEY_BASE || key == KEY_PROFILE_SWITCH || key == KEY_SETTINGS_RELOADED ||
+               key == KEY_PROFILE_COPIED || key == KEY_TAB_RESET || key == KEY_SHARE ||
+               key == KEY_LAYOUT_LOCKED;
+    }
+    // The oldest queued toast that answersPlayer(), popped into `out`; false
+    // when none is queued. The rest keep their order.
+    bool takeAnswer(Toast& out);
+    bool hasAnswer() const;
+
     bool isEnabled() const { return m_enabled; }
     void setEnabled(bool on);
 
@@ -194,11 +207,14 @@ public:
     int welcomeState() const { return m_welcome == Welcome::Owed ? 0 : 1; }
     void setWelcomeState(int v) { m_welcome = v == 0 ? Welcome::Owed : Welcome::Done; }
 
-#if defined(MXBMRP3_TEST_BUILD)
+    // Test-only. Declared in EVERY build so the class reads the same in every
+    // file: under an #if, a file that included this without the define saw a
+    // different class (an ODR violation in the unit binary, which links
+    // test_i18n.cpp too). testReset() is defined only under MXBMRP3_TEST_BUILD,
+    // so a shipping call still fails, at link time.
     void testReset();
     // Runs the shown clock on without waiting it out.
     void testAdvanceStartupShown(float ms) { m_startupShownMs += ms; }
-#endif
 
 private:
     SystemMessages() = default;

@@ -534,6 +534,7 @@ int HudManager::profilableHudCount() const {
 void HudManager::registerHud(std::unique_ptr<BaseHud> hud, const char* harnessId) {
     if (hud) {
         hud->setHarnessId(harnessId);
+        hud->settleOpacityDefault();
         m_huds.push_back(std::move(hud));
     }
 }
@@ -644,6 +645,11 @@ void HudManager::markAllHudsDirty() {
 void HudManager::setUiScale(float scale) {
     UiConfig::getInstance().setUiScale(scale);
     for (auto& hud : m_huds) if (hud) hud->applyUiScale();
+}
+
+void HudManager::setDefaultOpacity(float opacity) {
+    UiConfig::getInstance().setDefaultOpacity(opacity);
+    for (auto& hud : m_huds) if (hud) hud->applyDefaultOpacity();
 }
 
 void HudManager::rebuildAllIfDirty() {

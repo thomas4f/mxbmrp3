@@ -58,7 +58,7 @@ void stagePreset(const std::string& id, const std::string& text) {
 const char* ALPHA =
     "[Settings]\nversion=13\n\n"
     "[pack]\nname=Alpha\n\n"
-    "[Display]\ndropShadow=0\nuiScale=0.9\nspeedUnit=KMH\nlanguage=sv\n\n"
+    "[Display]\ndropShadow=0\nuiScale=0.9\nopacity=0.6\nspeedUnit=KMH\nlanguage=sv\n\n"
     "[Fonts]\ntitle=RobotoMono-Bold\n\n"
     "[General]\nautoSave=0\ndefaultReference=1\nliveUpdates=1\n\n"
     "[Achievements]\nvisible=0\n\n"
@@ -85,7 +85,7 @@ const char* saveDir(const char* name) {
 // look keys. What My layout must restore exactly.
 ini::Map layoutOf(const ini::Map& m) {
     static const std::set<std::string> lookDisplay = {
-        "panelTheme", "uiScale", "dropShadow", "motion", "glow", "glowIntensity", "glowWidth",
+        "panelTheme", "uiScale", "opacity", "dropShadow", "motion", "glow", "glowIntensity", "glowWidth",
         "togglesCollapsed"};
     static const std::set<std::string> lookGeneral = {"liveUpdates", "defaultReference"};
     static const std::set<std::string> lookAchievements = {
@@ -147,6 +147,9 @@ TEST_CASE("presets: a pick lays the preset over the defaults and keeps the playe
     CHECK(std::stof(A.at({"StandingsHud:Race", "offsetY"})) == doctest::Approx(0.321f));
     CHECK(A.at({"Display", "dropShadow"}) == "0");
     CHECK(A.at({"Display", "uiScale"}) == "0.9");
+    // Appearance > Opacity is the layout's look, and moves the HUDs following it.
+    CHECK(A.at({"Display", "opacity"}) == "0.6");
+    CHECK(host.hudOpacity("standings_hud") == doctest::Approx(0.6f));
     CHECK(A.at({"Fonts", "title"}) == "RobotoMono-Bold");
     // The player's own choices: untouched though the preset names them.
     CHECK(A.at({"Display", "speedUnit"}) == D.at({"Display", "speedUnit"}));
@@ -178,6 +181,7 @@ TEST_CASE("presets: a pick lays the preset over the defaults and keeps the playe
         const ini::Map B = ini::parse(ini::readFile(iniPath));
         CHECK(B.at({"General", "liveUpdates"}) == "0");
         CHECK(B.at({"General", "defaultReference"}) == "0");
+        CHECK(B.at({"Display", "opacity"}) == D.at({"Display", "opacity"}));
     }
     REQUIRE(host.presetApply("alpha"));
 
@@ -525,6 +529,10 @@ TEST_CASE("presets: every shipped preset applies as itself, at this settings ver
         CHECK(shipped.count({"ToggleStripWidget", "visible"}) == 1);
         if (shipped.count({"ToggleStripWidget", "visible"})) CHECK(shipped.at({"ToggleStripWidget", "visible"}) == "1");
         CHECK(shipped.count({"Display", "togglesCollapsed"}) == 1);
+        // One setup for every session (Thomas, 28 Dec): Auto-switch ships off,
+        // so a layout's Race or Qualify sections would go unseen by most players.
+        for (const auto& e : shipped)
+            CHECK_MESSAGE(e.first.first.find(':') == std::string::npos, e.first.first);
 
         REQUIRE(host.presetApply(id.c_str()));
         CHECK(host.presetState() == PRESET);
@@ -778,6 +786,10 @@ TEST_CASE("presets: a settings file written out as a preset (tools/presets/make_
         REQUIRE_MESSAGE(!text.empty(), "cannot read " << from);
         host.writeSettingsFile(saveWin, text);
         host.loadSettings(saveWin);
+        // A shipped layout is one setup for every session, the player's Practice
+        // one: Auto-switch ships off, so that is the one most players would see.
+        host.switchProfile(0);
+        host.copyProfileToAll();
         // A shipped layout is for every player, and the companion window is one
         // player's second monitor: its place and on/off stay out, or picking the
         // layout decouples those HUDs there for everyone. (My layout keeps them:

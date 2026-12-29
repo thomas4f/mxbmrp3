@@ -11,6 +11,7 @@
 #include "roost_detect.h"
 #include "stats_manager.h"
 #include "spotter_manager.h"
+#include "outside_riders_reader.h"
 #include "plugin_utils.h"
 #include "ui_config.h"
 #include "xinput_reader.h"
@@ -179,8 +180,11 @@ void PluginData::updateTrackPosition(int raceNum, float trackPos, int numLaps, b
             // is the only place the transition exists — a consumer reading
             // the counter would have to keep its own previous value, which is
             // the state this already owns.
-            SpotterManager::getInstance().onRiderCrash(
-                raceNum, getDisplayRaceNum(), getSessionElapsedTime());
+            // Not for another plugin's riders: the spotter does not speak of them
+            if (!OutsideRiders::isOutside(raceNum)) {
+                SpotterManager::getInstance().onRiderCrash(
+                    raceNum, getDisplayRaceNum(), getSessionElapsedTime());
+            }
         }
         data.prevCrashedState = crashed;
 
@@ -332,7 +336,10 @@ bool PluginData::isRiderExcludedFromDetection(const StandingsData& standing) con
     return state == static_cast<int>(Unified::EntryState::DNS) ||
            state == static_cast<int>(Unified::EntryState::Retired) ||
            state == static_cast<int>(Unified::EntryState::DSQ) ||
-           standing.pit == 1;
+           standing.pit == 1 ||
+           // Another plugin's rider is drawn, not on the track: never a hazard
+           // or a blue flag (core/outside_riders_reader.h)
+           OutsideRiders::isOutside(standing.raceNum);
 }
 
 bool PluginData::isRiderSpectatable(int raceNum) const {
@@ -340,6 +347,9 @@ bool PluginData::isRiderSpectatable(int raceNum) const {
     auto it = m_standings.find(raceNum);
     // No standings row = not in the classification the spectate list is built from.
     if (it == m_standings.end()) return false;
+    // Another plugin's rider is not in the game's world: the game can't spectate it
+    const RaceEntryData* entry = getRaceEntry(raceNum);
+    if (entry && entry->outside) return false;
     // Stated directly rather than layered on isRiderExcludedFromDetection(). That predicate
     // agrees with this one today, but it answers a different question — who is eligible to
     // be flagged as a HAZARD — and reusing it makes only its pit clause load-bearing here

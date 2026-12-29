@@ -40,6 +40,7 @@ The plugin interface covers race data and drawing. Some features need more than 
 | Controller (hotkeys, Gamepad widget, rumble) | Reads your controller through Windows (XInput); vibrates it only when Rumble is on | No | Reading on; rumble and widget off |
 | Companion window | A separate window the plugin draws itself, for a second monitor | No | Off |
 | Direct GL (experimental) | Draws the HUD into the game's frame itself instead of through the plugin interface's draw calls, and puts back every setting it touches | No | Off |
+| Outside riders | Riders another plugin invents (an offline race against computed riders), read-only from the shared memory that plugin publishes in [our format](outside-riders.md). Drawn with a muted name; never counted by stats, achievements, records or the spotter. The plugin never loads or runs that plugin | No | On while such a plugin publishes, you ride alone offline (MX Bikes) |
 | Achievements | Your own stats, on your PC | Only tiers reached, with the usage survey | On (MX Bikes) |
 
 For the files the plugin keeps, see [Data Files](settings.md#data-files).

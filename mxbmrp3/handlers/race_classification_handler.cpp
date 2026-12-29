@@ -5,6 +5,7 @@
 #include "race_classification_handler.h"
 #include "../core/handler_singleton.h"
 #include "../diagnostics/logger.h"
+#include "../core/outside_riders_reader.h"
 #include "../core/plugin_data.h"
 #include "../core/spotter_manager.h"
 #include "../core/plugin_utils.h"
@@ -67,7 +68,12 @@ void Handlers::handleRaceClassification(
         // The same pass reads each starter's class for Underdog and Above
         // Your Weight (core/class_underdog.h): at the drop, because a rider who
         // leaves before the flag takes their class with them.
-        if (pluginData.isPlayerRunning()) {
+        // NOR WITH ANOTHER PLUGIN'S RIDERS IN THE FIELD: not a real race
+        // (core/outside_riders_reader.h). Gated here (the holeshot arms only
+        // here) and at the three finish paths - the flag below, RACE_OVER,
+        // RunDeinit - which are the only places a race, a win, Charger or the
+        // fastest lap is credited. Pinned by outside_riders_test.cpp.
+        if (pluginData.isPlayerRunning() && !OutsideRiders::seenThisEvent()) {
             const int playerNum = pluginData.getPlayerRaceNum();
             int starters = 0;
             int otherMx1 = 0;
@@ -124,7 +130,8 @@ void Handlers::handleRaceClassification(
         // backstop for a player who pits before the field settles.
         StatsManager& stats = StatsManager::getInstance();
         if (!stats.raceFinishRecorded() && pluginData.isRaceSession() &&
-            pluginData.isPlayerRunning() && pluginData.isRaceFieldSettled()) {
+            pluginData.isPlayerRunning() && pluginData.isRaceFieldSettled() &&
+            !OutsideRiders::seenThisEvent()) {
             stats.tryRecordRaceFinish(pluginData);
         }
     }

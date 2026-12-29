@@ -180,21 +180,38 @@ public:
     // Return "" (the default) to opt out — callers fall back to text rendering.
     virtual const char* getIconName() const { return ""; }
 
+    // This HUD's own opacity: it stops following Appearance > Opacity (below).
     void setBackgroundOpacity(float opacity) {
-        // Clamp opacity to valid range [min, 1.0] - min is 0 for most HUDs, but some
-        // (widgets that always draw foreground content) floor it so the slider can't reach a misleading 0%
-        if (opacity < m_fMinBackgroundOpacity) opacity = m_fMinBackgroundOpacity;
-        if (opacity > 1.0f) opacity = 1.0f;
-
-        // Round to nearest 1% increment to avoid floating point precision issues
-        opacity = std::round(opacity * 100.0f) / 100.0f;
-
-        if (m_fBackgroundOpacity != opacity) {
-            m_fBackgroundOpacity = opacity;
-            setDataDirty();
-        }
+        m_bOpacityFollows = false;
+        storeOpacity(opacity);
     }
     float getBackgroundOpacity() const { return m_fBackgroundOpacity; }
+
+    // FOLLOWING APPEARANCE > OPACITY. A HUD that ships at the shared opacity
+    // (SettingsLimits::DEFAULT_OPACITY) follows UiConfig::getDefaultOpacity() until
+    // its own slider moves it off; moved back onto it, it follows again
+    // (setOwnOpacity). Which HUDs can is decided once, at registration, from what
+    // the constructor set (settleOpacityDefault). Saved as backgroundOpacity=default.
+    bool followsDefaultOpacity() const { return m_bOpacityFollows; }
+    void settleOpacityDefault() {
+        m_bOpacityCanFollow = m_fBackgroundOpacity == PluginConstants::SettingsLimits::DEFAULT_OPACITY;
+        m_bOpacityFollows = m_bOpacityCanFollow;
+        applyDefaultOpacity();
+    }
+    void followDefaultOpacity() {
+        if (!m_bOpacityCanFollow) return;
+        m_bOpacityFollows = true;
+        applyDefaultOpacity();
+    }
+    void applyDefaultOpacity() {
+        if (m_bOpacityFollows) storeOpacity(UiConfig::getInstance().getDefaultOpacity());
+    }
+    // The HUD's own slider.
+    void setOwnOpacity(float opacity) {
+        const float shared = UiConfig::getInstance().getDefaultOpacity();
+        if (m_bOpacityCanFollow && std::round(opacity * 100.0f) == std::round(shared * 100.0f)) followDefaultOpacity();
+        else setBackgroundOpacity(opacity);
+    }
 
     // Nothing this panel's background draws would be visible.
     //
@@ -1954,6 +1971,20 @@ public:
     bool m_bShowTitle;
     float m_fBackgroundOpacity;  // 0.0 (fully transparent) to 1.0 (fully opaque)
     float m_fMinBackgroundOpacity = 0.0f;  // Lower bound for the opacity slider (most HUDs allow full transparency; raised for widgets that always render foreground content)
+    bool m_bOpacityFollows = false;    // mt-plain: game thread only. See followsDefaultOpacity().
+    bool m_bOpacityCanFollow = false;  // mt-plain: game thread only. See settleOpacityDefault().
+    // Clamped to [min, 1.0] -- min is 0 for most HUDs, but widgets that always draw
+    // foreground content floor it so the slider can't reach a misleading 0% -- and
+    // rounded to 1% to keep float noise out of the saved value.
+    void storeOpacity(float opacity) {
+        if (opacity < m_fMinBackgroundOpacity) opacity = m_fMinBackgroundOpacity;
+        if (opacity > 1.0f) opacity = 1.0f;
+        opacity = std::round(opacity * 100.0f) / 100.0f;
+        if (m_fBackgroundOpacity != opacity) {
+            m_fBackgroundOpacity = opacity;
+            setDataDirty();
+        }
+    }
     bool m_bShowBackgroundTexture;  // If true and texture exists, render sprite background
     int m_iBackgroundTextureIndex;  // 1-based sprite index (0 = no texture)
 

@@ -255,7 +255,7 @@ static void addDisplayToggles(SettingsLayoutContext& ctx) {
 void SettingsHud::addDisplayChoices(SettingsLayoutContext& ctx, int labelChars) {
     // The rest of Display side by side: short labels and short values. The
     // count is the rows below; one short and the last row lands on the next.
-    ctx.beginColumns(2, 6, labelChars);
+    ctx.beginColumns(2, 7, labelChars);
 
     // Speed, fuel and temperature units: System (follows the Windows region),
     // then the metric unit, then the other.
@@ -327,6 +327,18 @@ void SettingsHud::addDisplayChoices(SettingsLayoutContext& ctx, int labelChars) 
             s_dragPending = -1.0f;
         };
         ctx.addSteppedControl(TR("UI scale"), scaleValue, uiScale, nullptr, true, false, "appearance.ui_scale");
+    }
+
+    // Opacity: the background of every HUD whose own Opacity says Default
+    // (BaseHud::followsDefaultOpacity). Applied live, as a HUD's own slider is.
+    {
+        char opacityValue[8];
+        snprintf(opacityValue, sizeof(opacityValue), "%d%%",
+                 static_cast<int>(std::lround(UiConfig::getInstance().getDefaultOpacity() * 100.0f)));
+        SettingsHud::SteppedControl opacity = SettingsHud::SteppedControl::accessor(
+                [] { return UiConfig::getInstance().getDefaultOpacity(); },
+                [](float v) { HudManager::getInstance().setDefaultOpacity(v); }, 0.01f, 0.0f, 1.0f, nullptr);
+        ctx.addSteppedControl(TR("Opacity"), opacityValue, opacity, nullptr, true, false, "appearance.opacity");
     }
 
     ctx.endColumns();

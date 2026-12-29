@@ -18,6 +18,55 @@ file; their wording is preserved too.
 
 ## [Unreleased]
 
+## [1.39.1] - 2026-12-29
+
+The Map marks crashes, shows the way back and colors your Trace by
+speed. One Opacity sets every HUD, and messages wait until you stop.
+
+### Added
+- **Outside riders** (MX Bikes): another plugin can show riders it makes
+  up, such as computed rivals in an offline race, in your Standings,
+  decks, Event Log, Map and Radar, looking just like the game's own
+  riders. Only while you race alone and never in a replay, and they never
+  count for stats, records, achievements, Discord or the spotter. Plugin
+  authors: see docs/outside-riders.md and the sample plugin in sdk/
+  (#1134).
+- **Map** shows the way after a crash: a short run of moving arrows
+  along the track from where you are, until you are back on the track or
+  riding its way. Also when you leave the pits. It follows Track markers
+  (#1148).
+- **Crash marks** on the Map (Settings > Map > Crash marks, off by
+  default): a small red X wherever you crashed this session, or the rider
+  you spectate. Their size is `crashMarkSize` under `[MapHud]` in
+  mxbmrp3_settings.ini (#1156, #1158).
+- **Opacity** (Settings > Appearance > Display) sets the background of
+  every HUD at once. A HUD's own Opacity says Default while it follows;
+  move its slider to give it a value of its own. HUDs you already changed
+  keep theirs (#1153).
+- **Trace color** on the Map (Settings > Map > Trace color): draw the
+  Trace in each rider's color as before, by speed (red slow, green fast),
+  or by lap delta (green where gaining, red where losing), for you and
+  your tracked riders alike. Tracked riders are measured against their
+  own laps (#1160).
+- **Laps** for the Map's Trace (Settings > Map > Laps): all of them, the
+  latest two, or each rider's best lap this session. Where there are no
+  laps, as in freeride, the Trace shows everything (#1160).
+
+### Changed
+- Achievements and messages wait while you ride and show once you stop
+  for two seconds or take the flag, so nothing covers the track. A
+  hotkey's own message still shows at once. Untick Show when stopped
+  (Settings > Achievements) to see them at once (#1152).
+- The Aiden and thomas4f layouts are one setup for every session, as
+  Lynds and Smoksta already were: what you see in practice is what you
+  get in a race. thomas4f's Map tilts to 40 degrees (was 30) and shows
+  crash marks (#1151, #1155, #1159).
+- The Map's **Lap delta** moved from the track to the Trace: the track
+  keeps one color (or Height color), and the old Lap delta setting is
+  gone, so pick Trace color > Lap delta to get it back. Its reference is
+  now the Map's **Gap reference**, which the Ghost follows too (#1160).
+- Updated vendored cpp-httplib to 0.73.0
+
 ## [1.39.0] - 2026-12-27
 
 Your Map now traces your lines, shows the hills and races a ghost of your

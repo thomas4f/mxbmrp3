@@ -299,6 +299,9 @@ public:
     // exactly as its own Scale does -- one rule for both, and a profile switch or
     // a reset never has to undo a move.
     void setUiScale(float scale);
+    // Appearance's Opacity (UiConfig::getDefaultOpacity): the background of every
+    // HUD that follows it (BaseHud::followsDefaultOpacity) is refreshed to it.
+    void setDefaultOpacity(float opacity);
 
     // Rebuild all dirty HUDs immediately (without full update logic)
     // Use after batch settings changes to ensure quads are updated before render

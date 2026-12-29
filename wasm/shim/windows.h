@@ -518,3 +518,10 @@ static inline int ChoosePixelFormat(HDC, const PIXELFORMATDESCRIPTOR*) { return 
 static inline BOOL SetPixelFormat(HDC, int, const PIXELFORMATDESCRIPTOR*) { return FALSE; }
 static inline LRESULT SendMessageW(HWND, UINT, WPARAM, LPARAM) { return 0; }
 static inline BOOL PostMessageW(HWND, UINT, WPARAM, LPARAM) { return FALSE; }
+// Outside riders (core/outside_riders_reader.cpp): no other plugin shares the page, so no block ever opens
+#define FILE_MAP_READ 4
+typedef struct { PVOID BaseAddress, AllocationBase; DWORD AllocationProtect; SIZE_T RegionSize; DWORD State, Protect, Type; } MEMORY_BASIC_INFORMATION;
+static inline HANDLE OpenFileMappingA(DWORD, BOOL, LPCSTR) { return nullptr; }
+static inline LPVOID MapViewOfFile(HANDLE, DWORD, DWORD, DWORD, SIZE_T) { return nullptr; }
+static inline SIZE_T VirtualQuery(LPCVOID, MEMORY_BASIC_INFORMATION*, SIZE_T) { return 0; }
+static inline BOOL UnmapViewOfFile(LPCVOID) { return FALSE; }

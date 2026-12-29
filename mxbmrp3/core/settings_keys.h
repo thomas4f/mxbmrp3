@@ -35,6 +35,9 @@ namespace Settings {
             // anything else = that theme by name. See BaseHud::THEME_NONE.
             constexpr const char* THEME = "theme";
             constexpr const char* BG_OPACITY = "backgroundOpacity";
+            // BG_OPACITY's value for a HUD that follows Appearance > Opacity
+            // (BaseHud::followsDefaultOpacity) rather than a number of its own.
+            constexpr const char* OPACITY_FOLLOWS_DEFAULT = "default";
             constexpr const char* SCALE = "scale";
             constexpr const char* OFFSET_X = "offsetX";
             constexpr const char* OFFSET_Y = "offsetY";
@@ -615,6 +618,8 @@ namespace Settings {
         namespace Map {
             constexpr Setting DETAIL_BASELINE = {"detailBaseline",
                 "Density multiplier the 20-200% Detail scale multiplies (0.25-4.0, default 1.0)"};
+            constexpr Setting CRASH_MARK_SIZE = {"crashMarkSize",
+                "Crash mark size, of the rider marker's (0.25-2.0, default 0.75)"};
         }
 
         // SessionChartsHud settings

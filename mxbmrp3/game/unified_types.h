@@ -352,6 +352,7 @@ struct RaceEntryData {
     char vehicleShortName[NAME_BUFFER_SIZE];
     char category[NAME_BUFFER_SIZE];
     bool inactive;                  // Left the event
+    bool outside;                   // Another plugin's rider, not the game's (core/outside_riders.h)
     int numberOfGears;
     int maxRPM;
 

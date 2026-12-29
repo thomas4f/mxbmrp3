@@ -8,8 +8,8 @@
 #ifndef CPPHTTPLIB_HTTPLIB_H
 #define CPPHTTPLIB_HTTPLIB_H
 
-#define CPPHTTPLIB_VERSION "0.72.0"
-#define CPPHTTPLIB_VERSION_NUM "0x004800"
+#define CPPHTTPLIB_VERSION "0.73.0"
+#define CPPHTTPLIB_VERSION_NUM "0x004900"
 
 #ifdef _WIN32
 #if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0A00
@@ -36,7 +36,7 @@
 
 // Whether a Server starts with set_keep_alive_parking(true).
 #ifndef CPPHTTPLIB_KEEPALIVE_PARKING
-#define CPPHTTPLIB_KEEPALIVE_PARKING false
+#define CPPHTTPLIB_KEEPALIVE_PARKING true
 #endif
 
 #ifndef CPPHTTPLIB_KEEPALIVE_TIMEOUT_CHECK_INTERVAL_USECOND
@@ -1655,6 +1655,16 @@ private:
       return 0;
     }
 
+    // Single-character writes come here, not to xsputn()
+    int_type overflow(int_type ch) override {
+      if (traits_type::eq_int_type(ch, traits_type::eof())) {
+        return traits_type::not_eof(ch);
+      }
+      auto c = traits_type::to_char_type(ch);
+      if (sink_.write(&c, 1)) { return ch; }
+      return traits_type::eof();
+    }
+
   private:
     DataSink &sink_;
   };
@@ -1943,6 +1953,41 @@ namespace detail {
 // `Response` stores one.
 enum class EncodingType { None = 0, Gzip, Brotli, Zstd };
 
+// A content provider together with the releaser of the resource it reads. The
+// releaser runs exactly once, so the pair can be moved but not copied, and a
+// moved-from object is always empty.
+class OwnedContentProvider {
+public:
+  OwnedContentProvider() = default;
+  OwnedContentProvider(const OwnedContentProvider &) = delete;
+  OwnedContentProvider &operator=(const OwnedContentProvider &) = delete;
+  OwnedContentProvider(OwnedContentProvider &&rhs) noexcept { swap(rhs); }
+  OwnedContentProvider &operator=(OwnedContentProvider &&rhs) noexcept {
+    // The old resource is released last; it may own `rhs`.
+    OwnedContentProvider tmp(std::move(rhs));
+    swap(tmp);
+    return *this;
+  }
+  ~OwnedContentProvider() { release(); }
+
+  void release() {
+    ContentProviderResourceReleaser fn;
+    fn.swap(releaser);
+    if (fn) { fn(success); }
+  }
+
+  ContentProvider provider;
+  ContentProviderResourceReleaser releaser;
+  bool success = false;
+
+private:
+  void swap(OwnedContentProvider &rhs) noexcept {
+    provider.swap(rhs.provider);
+    releaser.swap(rhs.releaser);
+    std::swap(success, rhs.success);
+  }
+};
+
 } // namespace detail
 
 struct Response {
@@ -1971,44 +2016,38 @@ struct Response {
   size_t get_trailer_value_count(const std::string &key) const;
 
   void set_redirect(const std::string &url, int status = StatusCode::Found_302);
-  void set_content(const char *s, size_t n, const std::string &content_type);
-  void set_content(const std::string &s, const std::string &content_type);
-  void set_content(std::string &&s, const std::string &content_type);
+  // The strings are taken by value because a setter discards the old content,
+  // which they may refer to.
+  void set_content(const char *s, size_t n, std::string content_type);
+  void set_content(std::string s, std::string content_type);
 
   void set_content_provider(
-      size_t length, const std::string &content_type, ContentProvider provider,
+      size_t length, std::string content_type, ContentProvider provider,
       ContentProviderResourceReleaser resource_releaser = nullptr);
 
   void set_content_provider(
-      const std::string &content_type, ContentProviderWithoutLength provider,
+      std::string content_type, ContentProviderWithoutLength provider,
       ContentProviderResourceReleaser resource_releaser = nullptr);
 
   void set_chunked_content_provider(
-      const std::string &content_type, ContentProviderWithoutLength provider,
+      std::string content_type, ContentProviderWithoutLength provider,
       ContentProviderResourceReleaser resource_releaser = nullptr);
 
-  void set_file_content(const std::string &path,
-                        const std::string &content_type);
-  void set_file_content(const std::string &path);
+  void set_file_content(std::string path, std::string content_type);
+  void set_file_content(std::string path);
 
   Response() = default;
-  Response(const Response &) = default;
-  Response &operator=(const Response &) = default;
+  // Not copyable: bind a reference (`const auto &r = *res;`) or move instead.
+  Response(const Response &) = delete;
+  Response &operator=(const Response &) = delete;
   Response(Response &&) = default;
   Response &operator=(Response &&) = default;
-  ~Response() {
-    if (content_provider_resource_releaser_) {
-      content_provider_resource_releaser_(content_provider_success_);
-    }
-  }
+  ~Response() = default;
 
   // private members...
   size_t content_length_ = 0;
-  ContentProvider content_provider_;
-  ContentProviderResourceReleaser content_provider_resource_releaser_;
   bool is_chunked_content_provider_ = false;
   bool is_file_content_provider_ = false;
-  bool content_provider_success_ = false;
   std::string file_content_path_;
   std::string file_content_content_type_;
 
@@ -2018,6 +2057,11 @@ struct Response {
   // `apply_ranges()` for a chunked content provider. `EncodingType::None`
   // for every other kind of response.
   detail::EncodingType content_coding_ = detail::EncodingType::None;
+
+  // Must stay the last member: a move assignment then takes everything else
+  // from the source before it releases the old resource, which may own the
+  // source, and the releaser runs while the other members are still alive.
+  detail::OwnedContentProvider owned_provider_;
 };
 
 enum class Error {
@@ -2129,6 +2173,11 @@ public:
   virtual void shutdown() = 0;
 
   virtual void on_idle() {}
+
+  // The most tasks it can run at once. 0 keeps set_keep_alive_parking() off,
+  // and a task then serves one connection to its end. Otherwise a connection
+  // may be enqueued again each time its next request arrives.
+  virtual size_t max_threads() const { return 0; }
 };
 
 class ThreadPool final : public TaskQueue {
@@ -2141,6 +2190,7 @@ public:
 
   bool enqueue(std::function<void()> fn) override;
   void shutdown() override;
+  size_t max_threads() const override { return max_thread_count_; }
 
 private:
   void worker(bool is_dynamic);
@@ -2433,8 +2483,9 @@ public:
   template <class Rep, class Period>
   Server &set_idle_interval(const std::chrono::duration<Rep, Period> &duration);
 
-  // Keeps idle keep-alive connections in an event loop instead of a worker
-  // thread each. Call it before listen(). See README for what changes.
+  // Once the connections outnumber the threads, keeps idle ones in an event
+  // loop instead of a worker thread each. On by default. Call it before
+  // listen(). See README for what changes.
   Server &set_keep_alive_parking(bool on);
 
   Server &set_payload_max_length(size_t length);
@@ -2517,6 +2568,7 @@ protected:
   struct KeepAliveConnection;
   struct ParkingState;
   std::unique_ptr<ParkingState> parking_;
+  ParkingState *parking() const;
   bool keep_alive_parking_ = false;
   bool idle_interval_set_ = false;
 
@@ -2585,7 +2637,7 @@ private:
   bool parking_loop(TaskQueue &task_queue);
   bool admit_accepted_socket(socket_t sock) const;
   struct PlainConnection;
-  void resume_connection(std::shared_ptr<KeepAliveConnection> conn);
+  bool serve_turn(std::shared_ptr<KeepAliveConnection> conn, bool readable);
   bool abandon_listen_socket();
 
   bool routing(Request &req, Response &res, Stream &strm,
@@ -2634,7 +2686,7 @@ private:
                          ContentReceiver multipart_receiver) const;
 
   virtual bool process_and_close_socket(socket_t sock);
-  // The connection that parking_loop() keeps for a socket it has accepted.
+  // The connection that serves an accepted socket, with or without parking.
   virtual std::shared_ptr<KeepAliveConnection>
   new_keep_alive_connection(socket_t sock);
 
@@ -3163,14 +3215,43 @@ protected:
   size_t socket_requests_in_flight_ = 0;
   std::thread::id socket_requests_are_from_thread_ = std::thread::id();
   bool socket_should_be_closed_when_request_is_done_ = false;
+  // Follows a cross-host redirect of the request in flight
+  ClientImpl *redirect_client_ = nullptr;
 
-  // Set by stop(), cleared as a send() or an open_stream() starts. Its waits
-  // poll it: shutdown() does not reach a connection being opened, nor wake a
-  // read on Windows.
-  std::atomic<bool> stop_requested_{false};
+  // stop() ends the calls made before it, so each compares the count with the
+  // one it started with. Its waits poll that: shutdown() does not reach a
+  // connection being opened, nor wake a read on Windows.
+  std::atomic<size_t> stop_count_{0};
+  // These two are of the call that holds request_mutex_
+  size_t stop_count_at_start_ = 0;
+  size_t request_lock_depth_ = 0;
+  // Set on a redirect_client_, for a stop() made before it sends its request
+  std::function<bool()> redirecting_call_stopped_;
   std::function<bool()> stop_interrupt() const {
-    return [this] { return stop_requested_.load(); };
+    auto at_start = stop_count_at_start_;
+    return [this, at_start] {
+      return stop_count_ != at_start ||
+             (redirecting_call_stopped_ && redirecting_call_stopped_());
+    };
   }
+
+  // The only way to take request_mutex_. A call starts before it waits for the
+  // mutex, and the calls nested in it end with it.
+  class RequestLock {
+  public:
+    explicit RequestLock(ClientImpl &cli) : RequestLock(cli, cli.stop_count_) {}
+    RequestLock(ClientImpl &cli, size_t stop_count)
+        : cli_(cli), guard_(cli.request_mutex_) {
+      if (cli_.request_lock_depth_++ == 0) {
+        cli_.stop_count_at_start_ = stop_count;
+      }
+    }
+    ~RequestLock() { cli_.request_lock_depth_--; }
+
+  private:
+    ClientImpl &cli_;
+    std::lock_guard<std::recursive_mutex> guard_;
+  };
 
   std::atomic<size_t> tls_settings_version_{0};
 
@@ -3239,6 +3320,8 @@ protected:
   ErrorLogger error_logger_;
 
 private:
+  friend class sse::SSEClient;
+
   bool send_(Request &req, Response &res, Error &error);
   Result send_(Request &&req);
 
@@ -3258,6 +3341,9 @@ private:
                               Response &res, const std::string &path,
                               const std::string &location, Error &error);
   template <typename ClientType> void setup_redirect_client(ClientType &client);
+  bool send_redirect(ClientImpl &client, Request &req, Response &res,
+                     const std::string &path, const std::string &location,
+                     Error &error);
   bool handle_request(Stream &strm, Request &req, Response &res,
                       bool close_connection, Error &error);
   bool answers_auth_challenge(const Request &req, const Response &res,
@@ -3286,7 +3372,11 @@ private:
   virtual bool is_ssl() const;
 
   void transfer_socket_ownership_to_handle(StreamHandle &handle);
-  StreamHandle open_stream_(Request &req);
+  StreamHandle open_stream_(const std::string &method, const std::string &path,
+                            const Headers &headers, size_t stop_count,
+                            const std::string &body = {},
+                            const std::string &content_type = {});
+  StreamHandle open_stream_(Request &req, size_t stop_count);
   void add_credential_headers(Request &req);
   std::string proxy_target_prefix() const;
 
@@ -3532,6 +3622,7 @@ public:
   void set_error_logger(ErrorLogger error_logger);
 
 private:
+  friend class sse::SSEClient;
   std::unique_ptr<ClientImpl> cli_;
 
 #ifdef CPPHTTPLIB_SSL_ENABLED
@@ -3602,7 +3693,6 @@ public:
   int ssl_last_error() const { return last_ssl_error_; }
 
 private:
-  bool process_and_close_socket(socket_t sock) override;
   std::shared_ptr<KeepAliveConnection>
   new_keep_alive_connection(socket_t sock) override;
   struct TlsConnection;
@@ -4085,8 +4175,7 @@ private:
 
   PollerWaker waker_;
 
-  // fds_[0] is the waker's, which is always armed; tokens_[i] belongs to
-  // fds_[i].
+  // fds_[0] is the waker's, always armed; tokens_[i] belongs to fds_[i].
   std::vector<struct pollfd> fds_;
   std::vector<Token> tokens_;
   std::unordered_map<socket_t, size_t> index_;
@@ -4138,6 +4227,11 @@ private:
 
 // The best poller for this platform, or nullptr when it cannot be created.
 std::unique_ptr<Poller> make_poller();
+
+// The Poller::wait() timeout until `deadline`: -1 for time_point::max(),
+// otherwise whole milliseconds, rounded up and capped at INT_MAX.
+int poll_timeout_until(std::chrono::steady_clock::time_point deadline,
+                       std::chrono::steady_clock::time_point now);
 
 class BufferStream final : public Stream {
 public:
@@ -4777,7 +4871,8 @@ public:
   // Non-blocking start - runs in background thread
   void start_async();
 
-  // Stop the client (thread-safe)
+  // Stop the client (thread-safe). After a stop() from a callback, call it
+  // again from another thread before the next start_async().
   void stop();
 
 private:
@@ -4811,6 +4906,7 @@ private:
 
   // Async support
   std::thread async_thread_;
+  std::mutex async_thread_mutex_;
 };
 
 } // namespace sse
@@ -4830,8 +4926,10 @@ public:
             size_t max_event_length = CPPHTTPLIB_SSE_MAX_EVENT_LENGTH);
 
   // Returns false once the line and the event still waiting for their end
-  // exceed max_event_length. 0 means no limit.
-  bool parse(const char *buf, size_t n);
+  // exceed max_event_length. 0 means no limit. Once interrupted() is true
+  // after an event, the rest is dropped.
+  bool parse(const char *buf, size_t n,
+             const std::function<bool()> &interrupted = nullptr);
 
 private:
   void parse_line(const std::string &line);
@@ -5388,24 +5486,27 @@ inline SSEParser::SSEParser(std::string last_event_id, EventHandler on_event,
   msg_.id = std::move(last_event_id);
 }
 
-inline bool SSEParser::parse(const char *buf, size_t n) {
+inline bool SSEParser::parse(const char *buf, size_t n,
+                             const std::function<bool()> &interrupted) {
   // What is left in the buffer has no line ending
   auto search_pos = buffer_.size();
   buffer_.append(buf, n);
 
   // A line ends with \r\n, \n or \r per the SSE spec
+  auto is_eol = [](char c) { return c == '\r' || c == '\n'; };
+  const auto *begin = buffer_.data();
+  const auto *end = begin + buffer_.size();
   size_t line_start = 0;
-  size_t eol_pos;
 
-  while ((eol_pos = buffer_.find_first_of("\r\n", search_pos)) !=
-         std::string::npos) {
+  for (auto p = std::find_if(begin + search_pos, end, is_eol); p != end;
+       p = std::find_if(p + 1, end, is_eol)) {
+    auto eol_pos = static_cast<size_t>(p - begin);
     auto line = buffer_.substr(line_start, eol_pos - line_start);
     line_start = eol_pos + 1;
-    search_pos = line_start;
 
     // The \n of a \r\n may arrive in a later chunk than its \r
-    auto is_lf_of_crlf = after_cr_ && line.empty() && buffer_[eol_pos] == '\n';
-    after_cr_ = buffer_[eol_pos] == '\r';
+    auto is_lf_of_crlf = after_cr_ && line.empty() && *p == '\n';
+    after_cr_ = *p == '\r';
     if (is_lf_of_crlf) { continue; }
 
     // A UTF-8 BOM at the start of the stream is ignored per the SSE spec
@@ -5415,6 +5516,12 @@ inline bool SSEParser::parse(const char *buf, size_t n) {
     }
 
     parse_line(line);
+
+    // Only between events, so that none is lost after its id was reported
+    if (line.empty() && interrupted && interrupted()) {
+      buffer_.clear();
+      return true;
+    }
   }
 
   // Keep unprocessed data in buffer
@@ -5467,9 +5574,12 @@ inline void SSEParser::parse_line(const std::string &line) {
     msg_.data += value;
     has_data_ = true;
   } else if (field == "id") {
-    // An id that cannot be sent back as Last-Event-ID is ignored. Empty id is
-    // valid (clears the last event ID)
-    if (fields::is_field_value(value)) {
+    // An id that cannot be sent back as Last-Event-ID is ignored, including one
+    // that makes the header line longer than this library's server accepts.
+    // Empty id is valid (clears the last event ID)
+    constexpr auto line_overhead = str_len("Last-Event-ID: \r\n");
+    if (fields::is_field_value(value) &&
+        value.size() + line_overhead <= CPPHTTPLIB_HEADER_MAX_LENGTH) {
       msg_.id = value;
       has_id_ = true;
     }
@@ -5558,20 +5668,34 @@ inline void SSEClient::start() {
 }
 
 inline void SSEClient::start_async() {
+  std::lock_guard<std::mutex> lock(async_thread_mutex_);
   running_.store(true);
   async_thread_ = std::thread([this]() { run_event_loop(); });
 }
 
 inline void SSEClient::stop() {
-  running_.store(false);
+  std::thread worker;
+  {
+    std::lock_guard<std::mutex> lock(async_thread_mutex_);
+    running_.store(false);
+    // A callback cannot join its own thread.
+    if (async_thread_.get_id() != std::this_thread::get_id()) {
+      worker = std::move(async_thread_);
+    }
+  }
   client_.stop(); // Cancel any pending operations
-  if (async_thread_.joinable()) { async_thread_.join(); }
+  // Without the lock, since a callback may be calling stop() too.
+  if (worker.joinable()) { worker.join(); }
 }
 
 inline void SSEClient::run_event_loop() {
   auto reconnect_count = 0;
 
-  while (running_.load()) {
+  for (;;) {
+    // Before the check, so that a stop() after it ends the request
+    auto stop_count = client_.cli_->stop_count_.load();
+    if (!running_.load()) { break; }
+
     // Build headers, including Last-Event-ID if we have one
     Headers request_headers;
     {
@@ -5584,18 +5708,17 @@ inline void SSEClient::run_event_loop() {
 
     // Open streaming connection. An event stream has no end, so each event is
     // bounded instead of the whole body.
-    auto handle = client_.open_stream("GET", path_, {}, request_headers);
+    auto handle =
+        client_.cli_->open_stream_("GET", path_, request_headers, stop_count);
     handle.body_reader_.payload_max_length = 0;
-    // stop() ends a read that is waiting for the next event
-    if (handle.stream_) {
-      handle.stream_->set_read_interrupt([this] { return !running_.load(); });
-    }
+    auto interrupted = [this] { return !running_.load(); };
+    if (handle.stream_) { handle.stream_->set_read_interrupt(interrupted); }
     stream::Result result{std::move(handle)};
 
     // Connection error handling
     if (!result) {
       connected_.store(false);
-      if (on_error_) { on_error_(result.error()); }
+      if (running_.load() && on_error_) { on_error_(result.error()); }
 
       if (!should_reconnect(reconnect_count)) { break; }
       wait_for_reconnect();
@@ -5638,7 +5761,7 @@ inline void SSEClient::run_event_loop() {
     auto event_too_long = false;
 
     while (running_.load() && result.next()) {
-      if (!parser.parse(result.data(), result.size())) {
+      if (!parser.parse(result.data(), result.size(), interrupted)) {
         if (on_error_) { on_error_(Error::ExceedMaxPayloadSize); }
         event_too_long = true;
         break;
@@ -7375,37 +7498,36 @@ private:
   static const size_t read_buff_size_ = 1024l * 4;
 };
 
-inline bool keep_alive(const std::atomic<socket_t> &svr_sock, socket_t sock,
-                       time_t keep_alive_timeout_sec) {
+// Waits on the thread for the next request. 0 when keep_waiting() ended the
+// wait, negative on a stop, a timeout or an error.
+template <typename F>
+inline ssize_t keep_alive_while(const std::atomic<socket_t> &svr_sock,
+                                socket_t sock, time_t keep_alive_timeout_sec,
+                                F keep_waiting) {
   using namespace std::chrono;
 
   const auto interval_usec =
       CPPHTTPLIB_KEEPALIVE_TIMEOUT_CHECK_INTERVAL_USECOND;
 
   // Avoid expensive `steady_clock::now()` call for the first time
-  if (select_read(sock, 0, interval_usec) > 0) { return true; }
+  if (select_read(sock, 0, interval_usec) > 0) { return 1; }
 
   const auto start = steady_clock::now() - microseconds{interval_usec};
   const auto timeout = seconds{keep_alive_timeout_sec};
 
   while (true) {
-    if (svr_sock == INVALID_SOCKET) {
-      break; // Server socket is closed
-    }
-
+    if (svr_sock == INVALID_SOCKET) { return -1; }
+    if (!keep_waiting()) { return 0; }
     auto val = select_read(sock, 0, interval_usec);
-    if (val < 0) {
-      break; // Ssocket error
-    } else if (val == 0) {
-      if (steady_clock::now() - start > timeout) {
-        break; // Timeout
-      }
-    } else {
-      return true; // Ready for read
-    }
+    if (val != 0) { return val; }
+    if (steady_clock::now() - start > timeout) { return -1; }
   }
+}
 
-  return false;
+inline bool keep_alive(const std::atomic<socket_t> &svr_sock, socket_t sock,
+                       time_t keep_alive_timeout_sec) {
+  return keep_alive_while(svr_sock, sock, keep_alive_timeout_sec,
+                          [] { return true; }) > 0;
 }
 
 // Serves the requests of one connection while they come. A client may
@@ -7503,7 +7625,7 @@ inline void drain_and_close_socket(socket_t sock,
     const auto n = read_socket(sock, buf, sizeof(buf), CPPHTTPLIB_RECV_FLAGS);
     if (n <= 0) { break; }
     total += static_cast<size_t>(n);
-  } while (usec_left() > 0 && total < size_t(1024u * 1024u)); // bound #2
+  } while (total < size_t(1024u * 1024u) && usec_left() > 0); // bound #2
 
   shutdown_socket(sock);
   close_socket(sock);
@@ -8200,8 +8322,9 @@ inline bool create_socket_pair(socket_t sv[2]) {
     if (a != INVALID_SOCKET) { close_socket(a); }
     return false;
   }
-  sv[0] = a;
-  sv[1] = b;
+  // wake() writes to sv[1], so that is the end with TCP_NODELAY.
+  sv[0] = b;
+  sv[1] = a;
   return true;
 #else
 #ifdef SOCK_CLOEXEC
@@ -8461,6 +8584,18 @@ inline std::unique_ptr<Poller> make_poller() {
   if (poller) { return poller; }
 #endif
   return PollPoller::create();
+}
+
+inline int poll_timeout_until(std::chrono::steady_clock::time_point deadline,
+                              std::chrono::steady_clock::time_point now) {
+  using namespace std::chrono;
+  if (deadline == (steady_clock::time_point::max)()) { return -1; }
+  if (deadline <= now) { return 0; }
+  const auto left = deadline - now;
+  auto msec = duration_cast<milliseconds>(left);
+  if (msec < left) { msec += milliseconds(1); }
+  const auto cap = milliseconds((std::numeric_limits<int>::max)());
+  return static_cast<int>((std::min)(msec, cap).count());
 }
 
 inline bool bind_ip_address(socket_t sock, const std::string &host) {
@@ -8798,7 +8933,7 @@ find_content_type(const std::string &path,
       {"mpeg", "video/mpeg"},
       {"webm", "video/webm"},
 
-      {"mp3", "audio/mp3"},
+      {"mp3", "audio/mpeg"},
       {"mpga", "audio/mpeg"},
       {"weba", "audio/webm"},
       {"wav", "audio/wave"},
@@ -9739,6 +9874,13 @@ inline ReadContentResult read_content_with_length(
   return ReadContentResult::Success;
 }
 
+// A payload_max_length of 0 means no limit.
+inline bool exceeds_payload_max_length(size_t size, size_t n,
+                                       size_t payload_max_length) {
+  return payload_max_length > 0 &&
+         (size > payload_max_length || n > payload_max_length - size);
+}
+
 inline ReadContentResult
 read_content_without_length(Stream &strm, size_t payload_max_length,
                             ContentReceiverWithProgress out) {
@@ -9749,10 +9891,8 @@ read_content_without_length(Stream &strm, size_t payload_max_length,
     if (n == 0) { return ReadContentResult::Success; }
     if (n < 0) { return ReadContentResult::Error; }
 
-    // Check if adding this data would exceed the payload limit
-    if (payload_max_length > 0 &&
-        (r > payload_max_length ||
-         payload_max_length - r < static_cast<size_t>(n))) {
+    if (exceeds_payload_max_length(r, static_cast<size_t>(n),
+                                   payload_max_length)) {
       return ReadContentResult::PayloadTooLarge;
     }
 
@@ -9787,9 +9927,8 @@ inline ReadContentResult read_content_chunked(Stream &strm, T &x,
       return ReadContentResult::Success;
     }
 
-    if (payload_max_length > 0 &&
-        (total_len > payload_max_length ||
-         payload_max_length - total_len < static_cast<size_t>(n))) {
+    if (exceeds_payload_max_length(total_len, static_cast<size_t>(n),
+                                   payload_max_length)) {
       return ReadContentResult::PayloadTooLarge;
     }
 
@@ -9851,6 +9990,16 @@ inline bool has_conflicting_content_length(const Headers &headers) {
          get_header_value_u64(headers, "Content-Length", 0, 0) > 0;
 }
 
+// For a response, a connection closed early is a read error too
+inline Error response_read_error(const Stream &strm) {
+  return strm.get_error() == Error::Timeout ? Error::Timeout : Error::Read;
+}
+
+// A wait cut short by the read interrupt is no timeout
+inline Error wait_readable_error(const std::function<bool()> &interrupted) {
+  return interrupted && interrupted() ? Error::Read : Error::Timeout;
+}
+
 template <typename T, typename U>
 bool prepare_content_receiver(T &x, int &status,
                               ContentReceiverWithProgress receiver,
@@ -9883,9 +10032,8 @@ bool prepare_content_receiver(T &x, int &status,
               buf, n, [&](const char *buf2, size_t n2) {
                 // Guard against zip-bomb: check
                 // decompressed size against limit.
-                if (payload_max_length > 0 &&
-                    (decompressed_size >= payload_max_length ||
-                     n2 > payload_max_length - decompressed_size)) {
+                if (exceeds_payload_max_length(decompressed_size, n2,
+                                               payload_max_length)) {
                   exceed_payload_max_length = true;
                   return false;
                 }
@@ -10723,7 +10871,7 @@ public:
 
   void set_boundary(std::string &&boundary) {
     boundary_ = std::move(boundary);
-    dash_boundary_crlf_ = dash_ + boundary_ + crlf_;
+    dash_boundary_ = dash_ + boundary_;
     crlf_dash_boundary_ = crlf_ + dash_ + boundary_;
   }
 
@@ -10742,17 +10890,17 @@ public:
     while (buf_size() > 0) {
       switch (state_) {
       case 0: { // Initial boundary
-        auto pos = buf_find(dash_boundary_crlf_);
+        auto pos = buf_find(dash_boundary_);
         if (pos == buf_size()) {
           // Not found yet: keep only a possible partial boundary at the tail so
           // that a body which never contains the boundary cannot grow the
           // buffer (and get rescanned from the start) without bound.
-          auto keep = dash_boundary_crlf_.size() - 1;
+          auto keep = dash_boundary_.size() - 1;
           if (buf_size() > keep) { buf_erase(buf_size() - keep); }
           return true;
         }
-        buf_erase(pos + dash_boundary_crlf_.size());
-        state_ = 1;
+        buf_erase(pos + dash_boundary_.size());
+        state_ = 4;
         break;
       }
       case 1: { // New entry
@@ -10765,8 +10913,9 @@ public:
         // Resume where the last call stopped looking, so that a line arriving
         // a few bytes at a time is not searched from its start each time.
         auto pos = buf_find(crlf_, header_searched_);
-        if (pos > CPPHTTPLIB_HEADER_MAX_LENGTH) { return false; }
         while (pos < buf_size()) {
+          if (pos > CPPHTTPLIB_HEADER_MAX_LENGTH) { return false; }
+
           // Empty line
           if (pos == 0) {
             if (!header_callback(file_)) {
@@ -10850,6 +10999,7 @@ public:
         }
         if (state_ != 3) {
           // The CR of the CRLF may be the last byte so far.
+          if (buf_size() > CPPHTTPLIB_HEADER_MAX_LENGTH + 1) { return false; }
           header_searched_ = buf_size() > 0 ? buf_size() - 1 : 0;
           return true;
         }
@@ -10963,7 +11113,7 @@ private:
   const std::string dash_ = "--";
   const std::string crlf_ = "\r\n";
   std::string boundary_;
-  std::string dash_boundary_crlf_;
+  std::string dash_boundary_;
   std::string crlf_dash_boundary_;
 
   size_t state_ = 0;
@@ -11311,7 +11461,8 @@ inline bool is_partial_content(const Request &req, const Response &res) {
 
 inline bool range_error(Request &req, Response &res) {
   if (is_partial_content(req, res)) {
-    if (res.body.empty() && res.content_provider_ && res.content_length_ == 0) {
+    if (res.body.empty() && res.owned_provider_.provider &&
+        res.content_length_ == 0) {
       req.ranges.clear();
       res.status = StatusCode::OK_200;
       return false;
@@ -11500,7 +11651,7 @@ write_multipart_ranges_data(Stream &strm, const Request &req, Response &res,
       [&](const std::string &token) { strm.write(token); },
       [&](const std::string &token) { strm.write(token); },
       [&](size_t offset, size_t length) {
-        return write_content(strm, res.content_provider_, offset, length,
+        return write_content(strm, res.owned_provider_.provider, offset, length,
                              is_shutting_down);
       });
 }
@@ -12718,7 +12869,7 @@ inline std::string get_bearer_token_auth(const Request &req) {
 inline const char *status_message(int status) {
   switch (status) {
   case StatusCode::Continue_100: return "Continue";
-  case StatusCode::SwitchingProtocol_101: return "Switching Protocol";
+  case StatusCode::SwitchingProtocol_101: return "Switching Protocols";
   case StatusCode::Processing_102: return "Processing";
   case StatusCode::EarlyHints_103: return "Early Hints";
   case StatusCode::OK_200: return "OK";
@@ -12755,7 +12906,7 @@ inline const char *status_message(int status) {
   case StatusCode::Gone_410: return "Gone";
   case StatusCode::LengthRequired_411: return "Length Required";
   case StatusCode::PreconditionFailed_412: return "Precondition Failed";
-  case StatusCode::PayloadTooLarge_413: return "Payload Too Large";
+  case StatusCode::PayloadTooLarge_413: return "Content Too Large";
   case StatusCode::UriTooLong_414: return "URI Too Long";
   case StatusCode::UnsupportedMediaType_415: return "Unsupported Media Type";
   case StatusCode::RangeNotSatisfiable_416: return "Range Not Satisfiable";
@@ -13391,20 +13542,17 @@ namespace detail {
 // A response has one content source: `body`, a content provider, or a file.
 // Each content setter calls this so that the one called last wins.
 inline void clear_content_provider(Response &res) {
-  auto releaser = std::move(res.content_provider_resource_releaser_);
-  auto success = res.content_provider_success_;
+  auto old = std::move(res.owned_provider_);
 
   res.content_length_ = 0;
-  res.content_provider_ = nullptr;
-  res.content_provider_resource_releaser_ = nullptr;
   res.is_chunked_content_provider_ = false;
   res.is_file_content_provider_ = false;
-  res.content_provider_success_ = false;
   res.content_coding_ = EncodingType::None;
   res.file_content_path_.clear();
   res.file_content_content_type_.clear();
 
-  if (releaser) { releaser(success); }
+  // Not left to the destructor, where an exception would terminate.
+  old.release();
 }
 
 inline void clear_content(Response &res) {
@@ -13418,16 +13566,18 @@ inline void replace_status(Response &res, int status) {
 }
 
 // The Content-Type of the old content goes with it.
-inline void set_content_type(Response &res, const std::string &content_type) {
+inline void set_content_type(Response &res, std::string content_type) {
   res.headers.erase("Content-Type");
-  res.set_header("Content-Type", content_type);
+  if (fields::is_field_value(content_type)) {
+    res.headers.emplace("Content-Type", std::move(content_type));
+  }
 }
 
 // `body` is public, so it can be assigned directly after a provider or a file
 // was set. It came last, so it wins.
 inline void prefer_assigned_body(Response &res) {
   if (!res.body.empty() &&
-      (res.content_provider_ || !res.file_content_path_.empty())) {
+      (res.owned_provider_.provider || !res.file_content_path_.empty())) {
     clear_content_provider(res);
   }
 }
@@ -13454,7 +13604,7 @@ inline void set_framing_headers(const Request &req, Response &res,
 
   if (!body_allowed_for_status(res.status)) { return; }
 
-  if (res.content_provider_) {
+  if (res.owned_provider_.provider) {
     if (res.content_length_ == 0) {
       if (res.is_chunked_content_provider_) {
         res.set_header("Transfer-Encoding", "chunked");
@@ -13534,64 +13684,59 @@ inline void Response::set_redirect(const std::string &url, int stat) {
 }
 
 inline void Response::set_content(const char *s, size_t n,
-                                  const std::string &content_type) {
+                                  std::string content_type) {
   body.assign(s, n); // Before the releaser runs; it may own `s`.
   detail::clear_content_provider(*this);
-  detail::set_content_type(*this, content_type);
+  detail::set_content_type(*this, std::move(content_type));
 }
 
-inline void Response::set_content(const std::string &s,
-                                  const std::string &content_type) {
-  set_content(s.data(), s.size(), content_type);
-}
-
-inline void Response::set_content(std::string &&s,
-                                  const std::string &content_type) {
+inline void Response::set_content(std::string s, std::string content_type) {
   body = std::move(s);
   detail::clear_content_provider(*this);
-  detail::set_content_type(*this, content_type);
+  detail::set_content_type(*this, std::move(content_type));
 }
 
 inline void Response::set_content_provider(
-    size_t in_length, const std::string &content_type, ContentProvider provider,
+    size_t in_length, std::string content_type, ContentProvider provider,
     ContentProviderResourceReleaser resource_releaser) {
   detail::clear_content(*this);
-  detail::set_content_type(*this, content_type);
+  detail::set_content_type(*this, std::move(content_type));
 
   content_length_ = in_length;
-  if (in_length > 0) { content_provider_ = std::move(provider); }
-  content_provider_resource_releaser_ = std::move(resource_releaser);
+  if (in_length > 0) { owned_provider_.provider = std::move(provider); }
+  owned_provider_.releaser = std::move(resource_releaser);
 }
 
 inline void Response::set_content_provider(
-    const std::string &content_type, ContentProviderWithoutLength provider,
+    std::string content_type, ContentProviderWithoutLength provider,
     ContentProviderResourceReleaser resource_releaser) {
   detail::clear_content(*this);
-  detail::set_content_type(*this, content_type);
+  detail::set_content_type(*this, std::move(content_type));
 
-  content_provider_ = detail::ContentProviderAdapter(std::move(provider));
-  content_provider_resource_releaser_ = std::move(resource_releaser);
+  owned_provider_.provider =
+      detail::ContentProviderAdapter(std::move(provider));
+  owned_provider_.releaser = std::move(resource_releaser);
 }
 
 inline void Response::set_chunked_content_provider(
-    const std::string &content_type, ContentProviderWithoutLength provider,
+    std::string content_type, ContentProviderWithoutLength provider,
     ContentProviderResourceReleaser resource_releaser) {
-  set_content_provider(content_type, std::move(provider),
+  set_content_provider(std::move(content_type), std::move(provider),
                        std::move(resource_releaser));
   is_chunked_content_provider_ = true;
 }
 
-inline void Response::set_file_content(const std::string &path,
-                                       const std::string &content_type) {
+inline void Response::set_file_content(std::string path,
+                                       std::string content_type) {
   detail::clear_content(*this);
   headers.erase("Content-Type");
 
-  file_content_path_ = path;
-  file_content_content_type_ = content_type;
+  file_content_path_ = std::move(path);
+  file_content_content_type_ = std::move(content_type);
 }
 
-inline void Response::set_file_content(const std::string &path) {
-  set_file_content(path, std::string());
+inline void Response::set_file_content(std::string path) {
+  set_file_content(std::move(path), std::string());
 }
 
 // Result implementation
@@ -13936,6 +14081,9 @@ inline bool SocketStream::is_peer_alive() const {
 }
 
 inline ssize_t SocketStream::read(char *ptr, size_t size) {
+  // Describe only this read: the short read timeout of the Expect:
+  // 100-continue probe must not show up in a later failure.
+  error_ = Error::Success;
 #ifdef _WIN32
   size =
       (std::min)(size, static_cast<size_t>((std::numeric_limits<int>::max)()));
@@ -13958,7 +14106,7 @@ inline ssize_t SocketStream::read(char *ptr, size_t size) {
   }
 
   if (!ensure_readable()) {
-    error_ = Error::Timeout;
+    error_ = wait_readable_error(read_interrupted_);
     return -1;
   }
 
@@ -14535,6 +14683,8 @@ inline void SSLSocketStream::set_tls_error(const tls::TlsError &err) const {
 }
 
 inline ssize_t SSLSocketStream::read(char *ptr, size_t size) {
+  // Describe only this read, see SocketStream::read
+  error_ = Error::Success;
   if (tls::pending(session_) > 0) {
     tls::TlsError err;
     auto ret = tls::read(session_, ptr, size, err);
@@ -14565,6 +14715,7 @@ inline ssize_t SSLSocketStream::read(char *ptr, size_t size) {
           ret = tls::read(session_, ptr, size, err);
           if (ret >= 0) { return ret; }
         } else {
+          error_ = wait_readable_error(read_interrupted_);
           break;
         }
       }
@@ -14575,7 +14726,7 @@ inline ssize_t SSLSocketStream::read(char *ptr, size_t size) {
     }
     return ret;
   } else {
-    error_ = Error::Timeout;
+    error_ = wait_readable_error(read_interrupted_);
     return -1;
   }
 }
@@ -14807,34 +14958,38 @@ WebSocketSSLStream::set_read_interrupt(std::function<bool()> interrupted) {
  * Group 4: Server implementation
  */
 
-// A kept-alive connection that the event loop of set_keep_alive_parking()
-// owns while it is idle, and a worker owns while it serves a request. A
-// derived class adds the transport: the stream, and for TLS the session.
+// A connection served across its requests. With set_keep_alive_parking(), the
+// event loop owns it while it is parked, and a worker otherwise.
+// A derived class adds the transport: the stream, and for TLS the session.
 struct Server::KeepAliveConnection {
-  KeepAliveConnection(socket_t s, Server &server) : svr(server), sock(s) {}
+  KeepAliveConnection(socket_t s, Server &server);
   // Every owner closes it before letting go, which the transport hooks need;
   // this is only a net, which cannot reach them any more.
-  virtual ~KeepAliveConnection() {
-    if (sock != INVALID_SOCKET) { detail::drain_and_close_socket(sock, 0); }
-  }
+  virtual ~KeepAliveConnection();
 
   // On a worker before the first request, e.g. for a TLS handshake. False
-  // closes the connection. One that reads from the socket clears turn.woken.
+  // closes the connection. One that reads from the socket clears turn.readable.
   virtual bool open() { return true; }
   // Serves requests while they come: serve_on() with the transport's stream.
   virtual bool serve() = 0;
-  // Before it is parked. Nothing is buffered then.
+  // Before an open connection is parked. Nothing is buffered then.
   virtual void release_buffers() {}
   // Before the socket of an open connection is closed, e.g. to send TLS
   // close_notify.
   virtual void shut_down(bool /*graceful*/) {}
 
-  // On a worker, once the event loop has seen the socket readable. Afterwards
-  // turn.park tells whether it may be parked again.
-  bool resume() {
+  // On a worker. `readable` once the event loop has seen the socket readable.
+  // Afterwards turn.park tells whether it may be parked.
+  bool resume(bool readable) {
     turn = Turn();
+    turn.readable = readable;
     return svr.serve_guarded([this]() {
       if (!opened) {
+        // With parking, nothing is opened for a client that has sent nothing.
+        if (!wait_in_place) {
+          if (!wait_for_next_request()) { return false; }
+          turn.readable = true;
+        }
         detail::get_remote_ip_and_port(sock, remote_addr, remote_port);
         detail::get_local_ip_and_port(sock, local_addr, local_port);
         if (!open()) { return false; }
@@ -14852,19 +15007,19 @@ struct Server::KeepAliveConnection {
       shut_down(true);
     }
     detail::drain_and_close_socket(sock, 0);
-    sock = INVALID_SOCKET;
+    forget_socket();
   }
 
-  // From the worker that served it.
-  void close_served(bool graceful) {
+  // From the worker that served it, with what resume() returned.
+  void close_served(bool ok) {
     assert(sock != INVALID_SOCKET);
     if (opened) {
-      shut_down(graceful);
+      shut_down(ok && !turn.websocket_upgraded);
       detail::drain_and_close_socket(sock);
     } else {
       svr.close_unopened(sock);
     }
-    sock = INVALID_SOCKET;
+    forget_socket();
   }
 
   template <typename S>
@@ -14881,21 +15036,14 @@ struct Server::KeepAliveConnection {
         });
   }
 
-  bool wait_for_next_request() {
-    // The event loop saw the socket readable just before this ran.
-    if (turn.woken) {
-      turn.woken = false;
-      return true;
-    }
-    if (svr.is_stopping()) { return false; }
-    // Waiting here for a slow client would keep the worker from others.
-    turn.park = detail::select_read(sock, 0, 0) <= 0;
-    return !turn.park;
-  }
+  bool wait_for_next_request();
+  // Once the socket is closed. Not left to the destructor: the last task may be
+  // destroyed after `svr`.
+  void forget_socket();
 
   // A worker's time with it, from resume() until it is parked or closed.
   struct Turn {
-    bool woken = true;
+    bool readable = false;
     bool park = false;
     bool websocket_upgraded = false;
   };
@@ -14905,6 +15053,10 @@ struct Server::KeepAliveConnection {
   int remote_port = 0;
   int local_port = 0;
   bool opened = false; // by resume(), once open() has succeeded
+  // Waits for the next request on the worker, as without parking.
+  bool wait_in_place = false;
+  // Whether the last request came at once. Set by the event loop.
+  bool prompt = false;
   Turn turn;
   size_t served = 0;
   std::string remote_addr;
@@ -14933,8 +15085,27 @@ struct Server::ParkingState {
   using Token = detail::Poller::Token;
   using Connection = std::shared_ptr<KeepAliveConnection>;
 
-  // Kept for the Server's life, so that stop() can wake() it without a lock.
+  // Made by the first listen() rather than before it, since a poller cannot be
+  // shared with a fork()ed process. Then kept for the Server's life, so that
+  // stop() can wake() it without a lock.
   std::unique_ptr<detail::Poller> poller;
+
+  bool open_poller() {
+    if (!poller) {
+      poller = detail::make_poller();
+      poller_pid = current_pid();
+    }
+    return poller != nullptr;
+  }
+
+  static long current_pid() {
+#ifdef _WIN32
+    return 0; // no fork()
+#else
+    return static_cast<long>(getpid());
+#endif
+  }
+  std::atomic<long> poller_pid{0}; // 0 until open_poller()
 
   // The listening socket while parking_loop() watches it. Whichever of stop()
   // and parking_loop() takes it out of here decides who closes it, so that it
@@ -14954,11 +15125,45 @@ struct Server::ParkingState {
   bool give_back(Connection conn) {
     {
       std::lock_guard<std::mutex> guard(mutex);
-      if (closed) { return false; }
+      if (!running) { return false; }
       returned.push_back(std::move(conn));
     }
     poller->wake();
     return true;
+  }
+
+  // How long a worker waits for a prompt client before it parks the connection.
+  // Windows makes it about 16 ms.
+  static std::chrono::microseconds brief_wait() {
+    return std::chrono::microseconds(1000);
+  }
+
+  std::atomic<size_t> threads{0};     // TaskQueue::max_threads()
+  std::atomic<size_t> connections{0}; // KeepAliveConnections not closed yet
+  std::atomic<size_t> tasks{0};       // in the queue or running
+  std::atomic<size_t> waiting{0};     // those in the queue
+  // Whether the queue turned down the last task, for a queue that holds none.
+  std::atomic<bool> refused{false};
+
+  bool short_of_threads() const { return refused || tasks > threads; }
+  bool has_thread_for_each() const {
+    return !refused && connections + waiting <= threads;
+  }
+
+  template <typename F> bool enqueue(TaskQueue &task_queue, F fn) {
+    tasks++;
+    waiting++;
+    auto queued = task_queue.enqueue([this, fn]() {
+      waiting--;
+      fn();
+      tasks--;
+    });
+    if (!queued) {
+      waiting--;
+      tasks--;
+    }
+    refused = !queued;
+    return queued;
   }
 
   // The rest belongs to parking_loop(). A parked connection's token is its
@@ -15002,7 +15207,7 @@ struct Server::ParkingState {
     std::vector<Connection> left;
     {
       std::lock_guard<std::mutex> guard(mutex);
-      closed = true;
+      running = false;
       left.swap(returned);
     }
     for (auto &conn : parked) {
@@ -15021,7 +15226,7 @@ struct Server::ParkingState {
 
   std::mutex mutex;
   std::vector<Connection> returned;
-  bool closed = false;
+  std::atomic<bool> running{false}; // changed under `mutex`
 
   std::list<Connection> parked;
   std::list<Connection> backlog;
@@ -15383,13 +15588,7 @@ inline Server &Server::set_idle_interval(time_t sec, time_t usec) {
 
 inline Server &Server::set_keep_alive_parking(bool on) {
   // Never destroyed once made: stop() may use it from another thread.
-  if (on && !parking_) {
-    auto poller = detail::make_poller();
-    if (poller) {
-      parking_.reset(new ParkingState());
-      parking_->poller = std::move(poller);
-    }
-  }
+  if (on && !parking_) { parking_.reset(new ParkingState()); }
   keep_alive_parking_ = on;
   return *this;
 }
@@ -15475,9 +15674,10 @@ inline void Server::stop() noexcept {
   // bind_to_port() without listen_after_bind() still owns the descriptor. The
   // exchange is what makes this safe to call concurrently with the accept loop.
   socket_t sock = svr_sock_.exchange(INVALID_SOCKET);
-  if (sock != INVALID_SOCKET && !(parking_ && parking_->release_listen(sock))) {
+  if (sock != INVALID_SOCKET) {
     detail::shutdown_socket(sock);
-    detail::close_socket(sock);
+    auto st = parking();
+    if (!(st && st->release_listen(sock))) { detail::close_socket(sock); }
   }
   is_decommissioned = false;
 }
@@ -15601,7 +15801,8 @@ inline bool Server::write_response_core(Stream &strm, bool close_connection,
     res.set_header("Keep-Alive", s);
   }
 
-  if ((!res.body.empty() || res.content_length_ > 0 || res.content_provider_) &&
+  if ((!res.body.empty() || res.content_length_ > 0 ||
+       res.owned_provider_.provider) &&
       !res.has_header("Content-Type")) {
     res.set_header("Content-Type", "text/plain");
   }
@@ -15634,13 +15835,13 @@ inline bool Server::write_response_core(Stream &strm, bool close_connection,
       req.method != "HEAD" && detail::body_allowed_for_status(res.status);
   auto body_is_separate = false;
   auto provider_done = false;
-  if (send_body && !res.body.empty() && !res.content_provider_) {
+  if (send_body && !res.body.empty() && !res.owned_provider_.provider) {
     if (res.body.size() < CPPHTTPLIB_SEND_BUFSIZ) {
       bstrm.write(res.body.data(), res.body.size());
     } else {
       body_is_separate = true;
     }
-  } else if (send_body && res.content_provider_ &&
+  } else if (send_body && res.owned_provider_.provider &&
              res.is_file_content_provider_ &&
              res.content_length_ < CPPHTTPLIB_SEND_BUFSIZ) {
     // A small file is read into the same buffer. Other providers may produce
@@ -15664,12 +15865,12 @@ inline bool Server::write_response_core(Stream &strm, bool close_connection,
   }
 
   // Streaming body
-  if (send_body && res.content_provider_) {
+  if (send_body && res.owned_provider_.provider) {
     if (!provider_done &&
         !write_content_with_provider(strm, req, res, boundary, content_type)) {
       return false;
     }
-    res.content_provider_success_ = true;
+    res.owned_provider_.success = true;
   }
 
   return true;
@@ -15683,13 +15884,13 @@ Server::write_content_with_provider(Stream &strm, const Request &req,
 
   if (res.content_length_ > 0) {
     if (!detail::is_partial_content(req, res)) {
-      return detail::write_content(strm, res.content_provider_, 0,
+      return detail::write_content(strm, res.owned_provider_.provider, 0,
                                    res.content_length_, is_shutting_down);
     } else if (req.ranges.size() == 1) {
       auto offset_and_length = detail::get_range_offset_and_length(
           req.ranges[0], res.content_length_);
 
-      return detail::write_content(strm, res.content_provider_,
+      return detail::write_content(strm, res.owned_provider_.provider,
                                    offset_and_length.first,
                                    offset_and_length.second, is_shutting_down);
     } else {
@@ -15707,11 +15908,11 @@ Server::write_content_with_provider(Stream &strm, const Request &req,
         compressor = detail::make_unique<detail::nocompressor>();
       }
 
-      return detail::write_content_chunked(strm, res.content_provider_,
+      return detail::write_content_chunked(strm, res.owned_provider_.provider,
                                            is_shutting_down, *compressor);
     } else {
-      return detail::write_content_without_length(strm, res.content_provider_,
-                                                  is_shutting_down);
+      return detail::write_content_without_length(
+          strm, res.owned_provider_.provider, is_shutting_down);
     }
   }
 }
@@ -15739,9 +15940,8 @@ inline bool Server::read_content(Stream &strm, Request &req, Response &res) {
             // Limit decompressed body size to payload_max_length_ to protect
             // against "zip bomb" attacks where a small compressed payload
             // decompresses to a massive size.
-            if (payload_max_length_ > 0 &&
-                (req.body.size() >= payload_max_length_ ||
-                 n > payload_max_length_ - req.body.size())) {
+            if (detail::exceeds_payload_max_length(req.body.size(), n,
+                                                   payload_max_length_)) {
               return false;
             }
 
@@ -15808,7 +16008,10 @@ inline bool Server::read_content_core(
   detail::FormDataParser multipart_form_data_parser;
   ContentReceiverWithProgress out;
 
-  if (req.is_multipart_form_data()) {
+  // The Content-Type is up to the client, so the callbacks the handler passed
+  // decide how the body is read.
+  auto parse_multipart = multipart_header && req.is_multipart_form_data();
+  if (parse_multipart) {
     const auto &content_type = req.get_header_value("Content-Type");
     std::string boundary;
     if (!detail::parse_multipart_boundary(content_type, boundary)) {
@@ -15833,6 +16036,12 @@ inline bool Server::read_content_core(
     return true;
   }
 
+  if (!parse_multipart && !receiver) {
+    res.status = StatusCode::UnsupportedMediaType_415;
+    output_error_log(Error::MultipartParsing, &req);
+    return false;
+  }
+
   // A second read would start where the first one stopped, or in the next
   // request.
   if (req.body_read_started_) { return false; }
@@ -15854,12 +16063,10 @@ inline bool Server::read_content_core(
 
   req.body_consumed_ = true;
 
-  if (req.is_multipart_form_data()) {
-    if (!multipart_form_data_parser.is_valid()) {
-      res.status = StatusCode::BadRequest_400;
-      output_error_log(Error::MultipartParsing, &req);
-      return false;
-    }
+  if (parse_multipart && !multipart_form_data_parser.is_valid()) {
+    res.status = StatusCode::BadRequest_400;
+    output_error_log(Error::MultipartParsing, &req);
+    return false;
   }
 
   return true;
@@ -15899,8 +16106,10 @@ inline bool Server::handle_file_request(Request &req, Response &res) {
         // Relative, so "//dir" cannot name another host; "./" keeps a ':'
         // in the name from reading as a scheme.
         auto name = req.path.substr(req.path.rfind('/') + 1);
-        res.set_redirect("./" + encode_path_component(name) + "/",
-                         StatusCode::MovedPermanently_301);
+        auto location = "./" + encode_path_component(name) + "/";
+        auto query = detail::query_of(req.target);
+        if (!query.empty()) { location += "?" + query; }
+        res.set_redirect(location, StatusCode::MovedPermanently_301);
         return true;
       }
 
@@ -16108,8 +16317,10 @@ inline bool Server::listen_internal() {
   {
     std::unique_ptr<TaskQueue> task_queue(new_task_queue());
 
-    ret = keep_alive_parking_ && parking_ ? parking_loop(*task_queue)
-                                          : accept_loop(*task_queue);
+    auto st = keep_alive_parking_ ? parking() : nullptr;
+    ret = st && task_queue->max_threads() > 0 && st->open_poller()
+              ? parking_loop(*task_queue)
+              : accept_loop(*task_queue);
 
     task_queue->shutdown();
   }
@@ -16377,7 +16588,7 @@ Server::static_file_encoding(const Request &req, const Response &res,
 inline bool Server::apply_static_file_compression(const Request &req,
                                                   Response &res) const {
   auto type = res.content_coding_;
-  if (type == detail::EncodingType::None || !res.content_provider_) {
+  if (type == detail::EncodingType::None || !res.owned_provider_.provider) {
     return false;
   }
 
@@ -16387,7 +16598,7 @@ inline bool Server::apply_static_file_compression(const Request &req,
   output_pre_compression_log(req, res);
 
   std::string compressed;
-  if (!detail::compress_content_provider(res.content_provider_,
+  if (!detail::compress_content_provider(res.owned_provider_.provider,
                                          res.content_length_, *compressor,
                                          compressed)) {
     return false;
@@ -16396,7 +16607,7 @@ inline bool Server::apply_static_file_compression(const Request &req,
   res.body.swap(compressed);
 
   // The provider was consumed in full, so its releaser hears about a success.
-  res.content_provider_success_ = true;
+  res.owned_provider_.success = true;
   detail::clear_content_provider(res);
 
   res.set_header("Content-Encoding", detail::encoding_name(type));
@@ -16973,6 +17184,55 @@ Server::process_request(Stream &strm, const std::string &remote_addr,
 
 inline bool Server::is_valid() const { return !has_invalid_registration_; }
 
+inline Server::KeepAliveConnection::KeepAliveConnection(socket_t s,
+                                                        Server &server)
+    : svr(server), sock(s) {
+  if (svr.parking_) { svr.parking_->connections++; }
+}
+
+inline Server::KeepAliveConnection::~KeepAliveConnection() {
+  if (sock != INVALID_SOCKET) {
+    // No shutdown(): in a fork()ed process, the parent still serves it.
+    detail::close_socket(sock);
+    forget_socket();
+  }
+}
+
+inline void Server::KeepAliveConnection::forget_socket() {
+  sock = INVALID_SOCKET;
+  if (svr.parking_) { svr.parking_->connections--; }
+}
+
+inline bool Server::KeepAliveConnection::wait_for_next_request() {
+  if (wait_in_place) {
+    return detail::keep_alive(svr.svr_sock_, sock, svr.keep_alive_timeout_sec_);
+  }
+  // The socket was seen readable just before this ran.
+  if (turn.readable) {
+    turn.readable = false;
+    return true;
+  }
+  // A new connection's request may have arrived before the stop.
+  if (opened && svr.is_stopping()) { return false; }
+
+  auto &st = *svr.parking_;
+  // Nobody else needs the thread, so wait as without parking. An idle one also
+  // makes way for a waiting task, in case the queue is missing threads.
+  if (st.has_thread_for_each()) {
+    auto val = detail::keep_alive_while(
+        svr.svr_sock_, sock, svr.keep_alive_timeout_sec_,
+        [&] { return st.has_thread_for_each() && st.waiting == 0; });
+    if (val != 0) { return val > 0; }
+  }
+
+  // Waiting briefly saves the way through the event loop if the next request
+  // comes at once, but another connection may need the thread.
+  auto wait = prompt && !st.short_of_threads();
+  auto usec = wait ? ParkingState::brief_wait().count() : 0;
+  turn.park = detail::select_read(sock, 0, usec) <= 0;
+  return !turn.park;
+}
+
 // Unread data would make the close an RST, which on Windows discards the alert
 // a failed TLS handshake has just sent. A stop does not wait for the peer.
 inline void Server::close_unopened(socket_t sock) const {
@@ -16983,31 +17243,21 @@ inline void Server::close_unopened(socket_t sock) const {
   }
 }
 
+// Null without parking, and in a process fork()ed after the first listen():
+// what it inherits belongs to the event loop of its parent.
+inline Server::ParkingState *Server::parking() const {
+  auto ours = parking_ && (parking_->poller_pid == 0 ||
+                           parking_->poller_pid == ParkingState::current_pid());
+  return ours ? parking_.get() : nullptr;
+}
+
+// While parking_loop() runs, it may get the connection back instead of having
+// it closed.
 inline bool Server::process_and_close_socket(socket_t sock) {
-  std::string remote_addr;
-  int remote_port = 0;
-  detail::get_remote_ip_and_port(sock, remote_addr, remote_port);
-
-  std::string local_addr;
-  int local_port = 0;
-  detail::get_local_ip_and_port(sock, local_addr, local_port);
-
-  bool websocket_upgraded = false;
-  auto ret = serve_guarded([&]() {
-    return detail::process_server_socket(
-        svr_sock_, sock, keep_alive_max_count_, keep_alive_timeout_sec_,
-        read_timeout_sec_, read_timeout_usec_, write_timeout_sec_,
-        write_timeout_usec_,
-        [&](Stream &strm, bool close_connection, bool &connection_closed) {
-          return process_request(strm, remote_addr, remote_port, local_addr,
-                                 local_port, close_connection,
-                                 connection_closed, nullptr,
-                                 &websocket_upgraded);
-        });
-  });
-
-  detail::drain_and_close_socket(sock);
-  return ret;
+  auto conn = new_keep_alive_connection(sock);
+  auto st = parking();
+  conn->wait_in_place = !(st && st->running);
+  return serve_turn(std::move(conn), false);
 }
 
 // After accept() failed for good. Takes the descriptor out of svr_sock_
@@ -17024,9 +17274,8 @@ inline bool Server::abandon_listen_socket() {
   return true;
 }
 
-// Like accept_loop(), but a connection waiting for its next request sits in
-// the poller instead of keeping a worker. A worker serves a connection while it
-// has requests to read, then gives it back to this loop.
+// Like accept_loop(), but a worker may give back a connection that waits for
+// its next request, which then sits in the poller. See wait_for_next_request().
 inline bool Server::parking_loop(TaskQueue &task_queue) {
   using Clock = ParkingState::Clock;
   using Connection = ParkingState::Connection;
@@ -17040,8 +17289,9 @@ inline bool Server::parking_loop(TaskQueue &task_queue) {
   poller.wait(0, ready); // drops a wake() left from an earlier stop()
   {
     std::lock_guard<std::mutex> guard(st.mutex);
-    st.closed = false;
+    st.running = true;
   }
+  st.threads = task_queue.max_threads();
 
   // Publish the listening socket before checking that stop() has not taken it,
   // so that a stop() from now on leaves closing it to this loop.
@@ -17073,21 +17323,7 @@ inline bool Server::parking_loop(TaskQueue &task_queue) {
     }
   };
   auto dispatch = [&](const Connection &conn) {
-    return task_queue.enqueue([this, conn]() { resume_connection(conn); });
-  };
-  // The only way into the queue besides the backlog, which nothing overtakes.
-  // When the queue is full, a new connection is turned away, as accept_loop()
-  // does, and an established one waits in the backlog, since closing it would
-  // lose its request. A TaskQueue gives no sign when it has room again, so the
-  // backlog is retried every check_interval.
-  auto submit = [&](Connection conn) {
-    if (st.backlog.empty() && dispatch(conn)) { return; }
-    if (conn->opened) {
-      st.backlog.push_back(std::move(conn));
-      return;
-    }
-    conn->close_idle();
-    output_error_log(Error::ResourceExhaustion, nullptr);
+    return st.enqueue(task_queue, [this, conn]() { serve_turn(conn, true); });
   };
 
   std::vector<Connection> returned;
@@ -17098,16 +17334,10 @@ inline bool Server::parking_loop(TaskQueue &task_queue) {
           poller.arm(listen_sock, listen_token) ? never : now + check_interval;
     }
 
-    // At most a minute, which keeps the timeout below within an int.
-    auto until = (std::min)({st.next_deadline(), listen_rearm_at, next_idle,
-                             st.backlog.empty() ? never : now + check_interval,
-                             now + std::chrono::seconds(60)});
-    // Rounded up, so that the wait does not end just short of the deadline.
-    auto timeout = std::chrono::duration_cast<std::chrono::milliseconds>(
-        until - now + std::chrono::microseconds(999));
-    poller.wait(static_cast<int>((std::max)(timeout.count(),
-                                            std::chrono::milliseconds::rep(0))),
-                ready);
+    auto until =
+        (std::min)({st.next_deadline(), listen_rearm_at, next_idle,
+                    st.backlog.empty() ? never : now + check_interval});
+    poller.wait(detail::poll_timeout_until(until, now), ready);
     if (svr_sock_ != listen_sock) { break; }
     now = Clock::now();
 
@@ -17140,19 +17370,34 @@ inline bool Server::parking_loop(TaskQueue &task_queue) {
               break;
             }
             if (detail::is_accept_transient_error()) { continue; }
-            fatal = true;
+            fatal = svr_sock_ == listen_sock; // or stop() has shut it down
             break;
           }
           // Some platforms make it non-blocking like the listening socket.
           detail::set_nonblocking(sock, false);
           if (!admit_accepted_socket(sock)) { continue; }
-          park(new_keep_alive_connection(sock), now);
+          // Handed over at once, as by accept_loop(), since a subclass may
+          // serve the connection itself. When the queue is full, a new
+          // connection is turned away.
+          if (!st.backlog.empty() || !st.enqueue(task_queue, [this, sock]() {
+                process_and_close_socket(sock);
+              })) {
+            detail::drain_and_close_socket(sock, 0);
+            output_error_log(Error::ResourceExhaustion, nullptr);
+          }
           if (idle.count() > 0) { next_idle = now + idle; }
         }
         continue;
       }
 
-      submit(st.unpark(token));
+      // A connection taken in before waits for room in the queue, since closing
+      // it would lose its request. A TaskQueue gives no sign when it has room,
+      // so the backlog is retried every check_interval.
+      auto conn = st.unpark(token);
+      conn->prompt = conn->deadline - now > keep_alive - st.brief_wait();
+      if (!st.backlog.empty() || !dispatch(conn)) {
+        st.backlog.push_back(std::move(conn));
+      }
     }
     if (fatal) { break; }
 
@@ -17163,18 +17408,15 @@ inline bool Server::parking_loop(TaskQueue &task_queue) {
     }
   }
 
+  // Before the connections, which may be many: stop() has returned already.
+  poller.disarm(listen_sock);
+  // See ParkingState::listen_sock.
+  auto handed_over = st.listen_sock.exchange(INVALID_SOCKET) == INVALID_SOCKET;
+  if (handed_over) { detail::close_socket(listen_sock); }
+
   // A worker still serving a request closes its connection itself.
   st.close_all();
-  poller.disarm(listen_sock);
-
-  // See ParkingState::listen_sock.
-  if (st.listen_sock.exchange(INVALID_SOCKET) == INVALID_SOCKET) {
-    // stop() handed it over.
-    detail::shutdown_socket(listen_sock);
-    detail::close_socket(listen_sock);
-    return true;
-  }
-  return !(fatal && abandon_listen_socket());
+  return handed_over || !(fatal && abandon_listen_socket());
 }
 
 inline std::shared_ptr<Server::KeepAliveConnection>
@@ -17182,16 +17424,18 @@ Server::new_keep_alive_connection(socket_t sock) {
   return std::make_shared<PlainConnection>(sock, *this);
 }
 
-inline void
-Server::resume_connection(std::shared_ptr<KeepAliveConnection> conn) {
-  auto &st = *parking_;
+// Serves a connection until it ends or is to be parked. The event loop then
+// gets a parked one back if it runs; otherwise the connection is closed.
+inline bool Server::serve_turn(std::shared_ptr<KeepAliveConnection> conn,
+                               bool readable) {
   auto &c = *conn;
-  auto ret = c.resume();
+  auto ret = c.resume(readable);
   if (c.turn.park) {
-    c.release_buffers(); // it may stay idle for long
-    if (st.give_back(conn)) { return; }
+    if (c.opened) { c.release_buffers(); } // it may stay idle for long
+    if (parking_->give_back(conn)) { return true; }
   }
-  c.close_served(!c.turn.websocket_upgraded && ret);
+  c.close_served(ret);
+  return ret;
 }
 
 inline void Server::output_log(const Request &req, const Response &res) const {
@@ -17369,8 +17613,9 @@ inline bool ClientImpl::prepare_socket(
     std::unique_lock<std::mutex> &guard,
     std::chrono::time_point<std::chrono::steady_clock> start_time,
     Response &res, bool &success, Error &error) {
+  auto stopped = stop_interrupt();
   auto opened = true;
-  if (!socket_reusable()) {
+  if (!stopped() && !socket_reusable()) {
     Socket socket;
     guard.unlock();
     opened = ensure_socket_connection(socket, error);
@@ -17383,7 +17628,7 @@ inline bool ClientImpl::prepare_socket(
     socket_ = socket;
   }
 
-  if (stop_requested_) {
+  if (stopped()) {
     disconnect(/*gracefully=*/false);
     error = Error::Canceled;
     success = false;
@@ -17434,15 +17679,12 @@ inline bool ClientImpl::read_response_line(Stream &strm, const Request &req,
 }
 
 inline bool ClientImpl::send(Request &req, Response &res, Error &error) {
-  std::lock_guard<std::recursive_mutex> request_mutex_guard(request_mutex_);
+  RequestLock request_lock(*this);
   // A same-origin redirect and a digest retry send through here again. Only
   // the call the caller made reports a failure, once, with its request.
   auto outermost = send_depth_++ == 0;
   auto se = detail::scope_exit([&] { send_depth_--; });
-  if (outermost) {
-    error = Error::Success;
-    stop_requested_ = false;
-  }
+  if (outermost) { error = Error::Success; }
 
   auto ret = send_(req, res, error);
 #ifdef CPPHTTPLIB_SSL_ENABLED
@@ -17541,7 +17783,7 @@ inline Result ClientImpl::send_(Request &&req) {
   auto error = Error::Success;
 #ifdef CPPHTTPLIB_SSL_ENABLED
   // Hold the request lock until the Result has read this request's TLS error
-  std::lock_guard<std::recursive_mutex> request_mutex_guard(request_mutex_);
+  RequestLock request_lock(*this);
 #endif
   auto ret = send(req, *res, error);
 #ifdef CPPHTTPLIB_SSL_ENABLED
@@ -17603,36 +17845,45 @@ ClientImpl::open_stream(const std::string &method, const std::string &path,
                         const Params &params, const Headers &headers,
                         const std::string &body,
                         const std::string &content_type) {
+  return open_stream_(method,
+                      params.empty() ? path : append_query_params(path, params),
+                      headers, stop_count_, body, content_type);
+}
+
+inline ClientImpl::StreamHandle
+ClientImpl::open_stream_(const std::string &method, const std::string &path,
+                         const Headers &headers, size_t stop_count,
+                         const std::string &body,
+                         const std::string &content_type) {
   // Encode the target exactly like the buffered send path does, so that the
   // same `path` produces the same request line through either API.
-  auto raw_query_path =
-      params.empty() ? path : append_query_params(path, params);
-
   Request req;
   req.method = method;
-  req.path = detail::encode_request_target(raw_query_path, path_encode_);
+  req.path = detail::encode_request_target(path, path_encode_);
   req.headers = headers;
   req.body = body;
 
   prepare_default_headers(req, true, content_type);
 
-  auto handle = open_stream_(req);
+  auto handle = open_stream_(req, stop_count);
   // Like a buffered request, a stream that fails to open is reported once
   if (handle.error != Error::Success) { output_error_log(handle.error, &req); }
   return handle;
 }
 
-inline ClientImpl::StreamHandle ClientImpl::open_stream_(Request &req) {
+inline ClientImpl::StreamHandle ClientImpl::open_stream_(Request &req,
+                                                         size_t stop_count) {
   StreamHandle handle;
   handle.response = detail::make_unique<Response>();
   handle.error = Error::Success;
 
   handle.connection_ = detail::make_unique<ClientConnection>();
 
+  std::function<bool()> stopped;
   {
     // A request in flight uses socket_ without holding socket_mutex_
-    std::lock_guard<std::recursive_mutex> request_mutex_guard(request_mutex_);
-    if (send_depth_ == 0) { stop_requested_ = false; }
+    RequestLock request_lock(*this, stop_count);
+    stopped = stop_interrupt();
     std::unique_lock<std::mutex> guard(socket_mutex_);
 
     auto success = true;
@@ -17666,7 +17917,7 @@ inline ClientImpl::StreamHandle ClientImpl::open_stream_(Request &req) {
   auto &strm = *handle.stream_;
 
   // Only for the head, as the handle may outlive this client
-  strm.set_read_interrupt(stop_interrupt());
+  strm.set_read_interrupt(stopped);
   auto release_interrupt =
       detail::scope_exit([&] { strm.set_read_interrupt(nullptr); });
 
@@ -17713,7 +17964,7 @@ inline ClientImpl::StreamHandle ClientImpl::open_stream_(Request &req) {
   if (!read_response_line(strm, req, *handle.response) ||
       !detail::read_headers(strm, handle.response->headers,
                             CPPHTTPLIB_RESPONSE_HEADER_MAX_LENGTH)) {
-    handle.error = Error::Read;
+    handle.error = detail::response_read_error(strm);
     handle.response.reset();
     return handle;
   }
@@ -18252,7 +18503,7 @@ inline bool ClientImpl::create_redirect_client(
     // needed
 
     // Execute the redirect
-    return detail::redirect(redirect_client, req, res, path, location, error);
+    return send_redirect(redirect_client, req, res, path, location, error);
 #else
     // SSL not supported - set appropriate error
     error = Error::SSLConnection;
@@ -18266,8 +18517,24 @@ inline bool ClientImpl::create_redirect_client(
     setup_redirect_client(redirect_client);
 
     // Execute the redirect
-    return detail::redirect(redirect_client, req, res, path, location, error);
+    return send_redirect(redirect_client, req, res, path, location, error);
   }
+}
+
+inline bool ClientImpl::send_redirect(ClientImpl &client, Request &req,
+                                      Response &res, const std::string &path,
+                                      const std::string &location,
+                                      Error &error) {
+  auto let_stop_reach = [this](ClientImpl *redirect_client) {
+    std::lock_guard<std::mutex> guard(socket_mutex_);
+    redirect_client_ = redirect_client;
+  };
+
+  client.redirecting_call_stopped_ = stop_interrupt();
+  let_stop_reach(&client);
+  auto se = detail::scope_exit([&] { let_stop_reach(nullptr); });
+
+  return detail::redirect(client, req, res, path, location, error);
 }
 
 // New method for robust client setup (based on basic_manual_redirect.cpp
@@ -18664,10 +18931,9 @@ inline Result ClientImpl::send_with_content_provider_and_receiver(
 
   auto error = Error::Success;
 
-#ifdef CPPHTTPLIB_SSL_ENABLED
-  // Hold the request lock until the Result has read this request's TLS error
-  std::lock_guard<std::recursive_mutex> request_mutex_guard(request_mutex_);
-#endif
+  // From before the content provider runs until the Result has read this
+  // request's TLS error
+  RequestLock request_lock(*this);
   auto res = send_with_content_provider_and_receiver(
       req, body, content_length, std::move(content_provider),
       std::move(content_provider_without_length), content_type,
@@ -18792,7 +19058,7 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
        !read_response_line(strm, req, res, !expect_100_continue)) ||
       !detail::read_headers(strm, res.headers,
                             CPPHTTPLIB_RESPONSE_HEADER_MAX_LENGTH)) {
-    if (write_request_success) { error = Error::Read; }
+    if (write_request_success) { error = detail::response_read_error(strm); }
     return false;
   }
 
@@ -18812,7 +19078,7 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
       if (!read_response_line(strm, req, res) ||
           !detail::read_headers(strm, res.headers,
                                 CPPHTTPLIB_RESPONSE_HEADER_MAX_LENGTH)) {
-        error = Error::Read;
+        error = detail::response_read_error(strm);
         return false;
       }
     } else {
@@ -18871,9 +19137,8 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
                   [&](const char *buf, size_t n, size_t /*off*/,
                       size_t /*len*/) {
                     assert(res.body.size() + n <= res.body.max_size());
-                    if (payload_max_length_ > 0 &&
-                        (res.body.size() >= payload_max_length_ ||
-                         n > payload_max_length_ - res.body.size())) {
+                    if (detail::exceeds_payload_max_length(
+                            res.body.size(), n, payload_max_length_)) {
                       return false;
                     }
                     res.body.append(buf, n);
@@ -18930,7 +19195,7 @@ inline bool ClientImpl::process_request(Stream &strm, Request &req,
           case StatusCode::InternalServerError_500:
             error = Error::Compression;
             break;
-          default: error = Error::Read; break;
+          default: error = detail::response_read_error(strm); break;
           }
         }
         return false;
@@ -19753,7 +20018,8 @@ inline Result ClientImpl::Options(const std::string &path,
 inline void ClientImpl::stop() {
   std::lock_guard<std::mutex> guard(socket_mutex_);
 
-  stop_requested_ = true;
+  stop_count_++;
+  if (redirect_client_) { redirect_client_->stop(); }
 
   // If there is anything ongoing right now, the ONLY thread-safe thing we can
   // do is to shutdown_socket, so that threads using this socket suddenly
@@ -20735,9 +21001,9 @@ inline bool ssl_free_buffers_is_safe(unsigned long version) {
 } // namespace detail
 #endif
 
-// A connection that keep-alive parking keeps for SSLServer. The worker that
-// first resumes it runs the handshake, so one that has not sent its
-// ClientHello yet waits in the event loop like an idle connection.
+// The connection of SSLServer. The worker that opens it runs the handshake, so
+// with parking one that has not sent its ClientHello yet waits like an idle
+// connection.
 struct SSLServer::TlsConnection final : Server::KeepAliveConnection {
   TlsConnection(socket_t s, SSLServer &server)
       : KeepAliveConnection(s, server), ssl_svr(server) {}
@@ -20748,9 +21014,9 @@ struct SSLServer::TlsConnection final : Server::KeepAliveConnection {
     if (ssl_svr.is_stopping()) { return false; }
     session = ssl_svr.start_session(sock);
     if (!session) { return false; }
-    // The handshake has read what the event loop saw, so a client that sends
-    // nothing after it is parked instead of being waited for.
-    turn.woken = false;
+    // The handshake has read what made the socket readable, so the first
+    // request has to be waited for like any other.
+    turn.readable = false;
     return true;
   }
 
@@ -20835,46 +21101,6 @@ inline tls::session_t SSLServer::start_session(socket_t sock) {
   return session;
 }
 
-inline bool SSLServer::process_and_close_socket(socket_t sock) {
-  auto session = start_session(sock);
-  if (!session) {
-    close_unopened(sock);
-    return false;
-  }
-
-  // Use scope_exit to ensure cleanup on all paths (including exceptions)
-  bool ret = false;
-  bool websocket_upgraded = false;
-  auto cleanup = detail::scope_exit([&] {
-    tls::shutdown(session, !websocket_upgraded && ret);
-    tls::free_session(session);
-    detail::drain_and_close_socket(sock);
-  });
-
-  std::string remote_addr;
-  int remote_port = 0;
-  detail::get_remote_ip_and_port(sock, remote_addr, remote_port);
-
-  std::string local_addr;
-  int local_port = 0;
-  detail::get_local_ip_and_port(sock, local_addr, local_port);
-
-  ret = serve_guarded([&]() {
-    return detail::process_server_socket_ssl(
-        svr_sock_, session, sock, keep_alive_max_count_,
-        keep_alive_timeout_sec_, read_timeout_sec_, read_timeout_usec_,
-        write_timeout_sec_, write_timeout_usec_,
-        [&](Stream &strm, bool close_connection, bool &connection_closed) {
-          return process_request(
-              strm, remote_addr, remote_port, local_addr, local_port,
-              close_connection, connection_closed,
-              [&](Request &req) { req.ssl = session; }, &websocket_upgraded);
-        });
-  });
-
-  return ret;
-}
-
 inline bool SSLServer::update_certs_pem(const char *cert_pem,
                                         const char *key_pem,
                                         const char *client_ca_pem,
@@ -20947,9 +21173,9 @@ inline bool SSLClient::process_socket(
       write_timeout_sec_, write_timeout_usec_, max_timeout_msec_, start_time,
       [&](detail::SSLSocketStream &strm) {
         auto ret = callback(strm);
-        // A request that failed after the handshake reports Error::Read or
-        // Error::Write; keep the TLS error behind it, such as a fatal alert
-        // from the server, for Result::ssl_error() and ssl_backend_error()
+        // Keep the TLS error behind a request that failed after the handshake,
+        // such as a fatal alert from the server, for Result::ssl_error() and
+        // ssl_backend_error()
         const auto &tls_error = strm.tls_error();
         if (!ret && tls_error.code != tls::ErrorCode::Success) {
           last_ssl_error_ = static_cast<int>(tls_error.code);
@@ -25774,8 +26000,8 @@ inline void WebSocketClient::shutdown_and_close() {
   }
 }
 
-// The handshakes belong to establishing the connection, so an unset read
-// timeout leaves them bounded by the connection timeout instead of forever.
+// Without a read timeout, the proxy CONNECT, TLS and upgrade handshakes are
+// bounded by the connection timeout
 inline std::pair<time_t, time_t> WebSocketClient::handshake_timeout() const {
   if (read_timeout_sec_ == 0 && read_timeout_usec_ == 0) {
     return {connection_timeout_sec_, connection_timeout_usec_};
@@ -25786,12 +26012,7 @@ inline std::pair<time_t, time_t> WebSocketClient::handshake_timeout() const {
 inline bool WebSocketClient::create_stream(std::unique_ptr<Stream> &strm,
                                            Error &error, int &ssl_error,
                                            uint64_t &ssl_backend_error) {
-  // A read timeout of 0 means "wait forever", the way SO_RCVTIMEO reads it.
-  // The streams wait with poll(), where 0 instead means "return immediately",
-  // so they are given the negative poll uses for an unbounded wait.
-  auto unbounded = read_timeout_sec_ == 0 && read_timeout_usec_ == 0;
-  time_t strm_read_sec = unbounded ? -1 : read_timeout_sec_;
-  time_t strm_read_usec = unbounded ? 0 : read_timeout_usec_;
+  auto timeout = handshake_timeout();
 #ifdef CPPHTTPLIB_SSL_ENABLED
   if (is_ssl_) {
     // A plain flag rather than SSLClient::load_certs()'s call_once: connect()
@@ -25815,7 +26036,6 @@ inline bool WebSocketClient::create_stream(std::unique_ptr<Stream> &strm,
     options.server_certificate_verifier_set = server_certificate_verifier_set_;
 #endif
 
-    auto timeout = handshake_timeout();
     detail::ClientTlsSessionError tls_error;
     if (!detail::setup_client_tls_session(host_, tls_ctx_, tls_session_, sock_,
                                           server_certificate_verification_,
@@ -25828,7 +26048,7 @@ inline bool WebSocketClient::create_stream(std::unique_ptr<Stream> &strm,
     }
 
     strm = std::unique_ptr<Stream>(new detail::WebSocketSSLStream(
-        sock_, tls_session_, strm_read_sec, strm_read_usec, write_timeout_sec_,
+        sock_, tls_session_, timeout.first, timeout.second, write_timeout_sec_,
         write_timeout_usec_));
     return true;
   }
@@ -25838,7 +26058,7 @@ inline bool WebSocketClient::create_stream(std::unique_ptr<Stream> &strm,
   (void)ssl_backend_error;
 #endif
   strm = std::unique_ptr<Stream>(
-      new detail::SocketStream(sock_, strm_read_sec, strm_read_usec,
+      new detail::SocketStream(sock_, timeout.first, timeout.second,
                                write_timeout_sec_, write_timeout_usec_));
   return true;
 }
@@ -25910,8 +26130,9 @@ inline Result WebSocketClient::connect() {
   options.max_message_length = websocket_max_message_length_;
   ws_ = std::unique_ptr<WebSocket>(
       new WebSocket(std::move(strm), req, false, options));
-  // The stream was created with the timeout already; tell the WebSocket
-  // whether it came from the caller, so read() knows to report it as Timeout.
+  // Replace the handshake timeout. The setter marks it as set by the caller, so
+  // the flag must follow.
+  ws_->set_read_timeout(read_timeout_sec_, read_timeout_usec_);
   ws_->read_timeout_set_ = read_timeout_set_;
   return Result{Error::Success, upgrade.status, std::move(upgrade.headers)};
 }

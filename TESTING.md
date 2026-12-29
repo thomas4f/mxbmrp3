@@ -315,17 +315,18 @@ game API is an integration test instead. The authoritative TU list is
 - `test_pb_gap_tracker.cpp` - the live gap-to-PB engine (`core/pb_gap_tracker.h`).
 - `test_field_lap_traces.cpp` - per-rider lap traces and the server best (`core/field_lap_traces.h`): line order, keep checks, faster only, erase.
 - `test_hud_defaults.cpp` - a reference key's stored value: a saved Default stays Default, every reference round-trips.
-- `test_lap_delta_rate.cpp` - the Map's lap delta colouring (`LapDeltaRate` in `core/lap_delta_profile.h`) plus `PluginUtils::mixColor`.
+- `test_trace_colour.cpp` - the Map Trace's speed and lap delta colours (`hud/trace_colour.h`) plus `PluginUtils::mixColor`.
 - `test_pb_trace_store.cpp` - the persisted PB tables (`core/pb_trace_store.h`): round-trip with holes, malformed input refused alone, fastest lap per key, clear.
 - `test_live_gap_engine.cpp` - the live gap core (`core/live_gap_engine.h`): steady gaps, one slot, a rider ahead, the line, staleness, what a trail forgets.
 - `test_marker_label.cpp` - the rider-marker label core (`hud/marker_label.h`) behind Map, Radar and Gap Bar.
-- `test_track_marker_layout.cpp` - the Map's marker pieces (`hud/track_marker_layout.h`): chequered start/finish, S1/S2/HS labels, and which labels give way when markers crowd.
+- `test_track_marker_layout.cpp`, `test_track_way_hint.cpp`, `test_crash_marks.cpp` - Map track markers (`hud/track_marker_layout.h`): chequered S/F, S1/S2/HS labels and which give way when crowded; way-back trail, crash marks.
 - `test_track_height.cpp` - the track's height along its centerline (`hud/track_height.h`): a segment's height is where it ENDS, closed-lap wrap, bad data.
 - `test_settings_serde.cpp` - the enum<->string pairs in `core/settings_serde.h` + `core/settings_serde_hud.h`: every enum setting's on-disk form.
 - `test_director_scoring.cpp` - the auto-director's story-score formulas (`core/director_scoring.h`).
 - `test_director_detect.cpp` - the overtake/drop edge detectors (`core/director_detect.h`).
 - `test_camera_resolve.cpp` - spectate camera-name matching and role->index resolution (`handlers/camera_resolve.h`).
 - `test_standings_context_window.cpp` - the standings pagination (`hud/standings_context_window.h`): which slice(s) of the classification the table draws.
+- `test_outside_riders.cpp` - `core/outside_riders.h`: every way an outside riders block is refused, and the merge.
 - `test_records_window.cpp` - the records table's context window (`hud/records_window.h`): which slice of the fetched records surrounds the player's own PB.
 - `test_font_metrics.cpp` - `LayoutMetrics` measures and Turkish-slot ink, vs the shipped `.fnt`.
 - `test_font_codepage.cpp` - `core/font_codepage.h`: slots, conversion, Find fold.
@@ -571,24 +572,25 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `gamepad_layout_test.cpp` | the gamepad widget's button and stick placement against the artwork. |
 | `asset_pack_test.cpp` | An asset pack (gamepad pad, pit board) is selected **by name**, and an unknown name degrades **without forgetting**. |
 | `pack_skin_test.cpp` | a pack SKIN (`base = <pack>`) resolves missing sprites and geometry keys from its base pack. |
-| `gauges_migration_test.cpp` | Custom dial art drawn BEFORE gauges packs survives the upgrade. |
+| `gauges_migration_test.cpp` | Custom dial art from before gauges packs survives the upgrade |
 | `dash_test.cpp` | Dash: the shared notice, pages, the +/- cycle |
 | `now_playing_test.cpp` | Now Playing: widget, Dash page, controls, notice |
 | `default_positions_test.cpp`, `spotter_position_test.cpp` | Default spots clear of shipped-on HUDs; v11, v12 moves |
 | `units_region_test.cpp` | Units by region; v13 move |
 | `spotter_tricks_test.cpp` | Spotter Tricks/Achievements: Tricks off by default, named mid-air, landing, combo, crash, silent in races |
-| `spotter_language_test.cpp` | Spotter follows the menus' language: shipped Swedish lines and words, runtime switch, a voice pack stays English |
-| `delta_trace_test.cpp` | Delta Trace: the reference line through laps, pits and sessions; no quad wound the way the game culls |
-| `map_lap_delta_test.cpp` | Map **lap delta** tint: green gaining, red losing; reset with a new session |
-| `map_ghost_test.cpp` | Map **ghost**: on the rider at the reference pace, ahead when slower, gone with the session |
-| `motion_test.cpp` | **Motion**: Off and settled frames are the frame drawn without it; hidden HUDs fade out, shown ones in, tab bodies on a switch; the Map's outline leads its fill |
+| `spotter_language_test.cpp` | Spotter follows the menus' language: Swedish lines, runtime switch, voice packs stay English |
+| `delta_trace_test.cpp` | Delta Trace: the reference line through laps, pits and sessions; no quad the game culls |
+| `map_trace_colour_test.cpp` | Map **Trace color**: rider colour, lap delta (Player + tracked, own laps), speed |
+| `map_ghost_test.cpp` | Map **ghost**: on the rider at the reference pace, ahead when slower, gone with session |
+| `map_track_way_test.cpp`, `map_crash_marks_test.cpp` | Map **way-back trail**, **crash marks**: under riders, on/off |
+| `motion_test.cpp` | **Motion**: Off and settled frames match no Motion; hidden HUDs fade out, shown in, tab bodies on a switch; Map outline leads its fill |
 | `impact_vignette_test.cpp` | the **impact vignette** draws only for a hard hit, on, on track |
 | `glow_test.cpp` | the **glow** behind signal lights, its INI scales, live switch |
 | `helmet_lens_test.cpp` | the visor tint's **lens** profile |
 | `helmet_band_test.cpp` | each cropped **helmet piece** draws as its band of the frame's quad |
 | `digit_roll_test.cpp` | **Digit roll** on the gear and trip meter: steps roll, carries too, jumps and Off switch |
 | `map_view_test.cpp` | Map views: zoomed cut + fade, **Tilted**, flat at Full range |
-| `map_trace_test.cpp` | Map Trace: off draws nothing, quads bounded by ground covered, wound for the game, still map cached |
+| `map_trace_test.cpp` | Map Trace: off draws nothing, quads bounded by ground covered, wound for the game, cached |
 | `map_height_test.cpp` | Map height options: Height color, Relief only on the tilted Follow map, Shaded sides only with Direct GL, wound for the game |
 | `map_render_test.cpp` | MapHud **world-ribbon cache is transparent** across views and detail; legacy `detail=` migration |
 | `theme_panel_padding_test.cpp` | **`[panel] padding-x/-y`** reaches the panel. |
@@ -601,6 +603,8 @@ The runner auto-discovers them; this table is a full census, enforced by
 | `settings_layout_test.cpp` | **the settings panel's click-region surface as behaviour** (emission order, control regions, tooltip rows). |
 | `standings_layout_test.cpp` | **the plate number's two placement paths** (full rebuild, drag fast path) agree, and both are right |
 | `standings_show_mode_test.cpp` | Standings Show mode: each mode's crossings and hold |
+| `outside_riders_test.cpp` | another plugin's riders join a solo field and **never count** for stats |
+| `outside_example_test.cpp` | the SDK's **sample writer** plugin, loaded beside ours, fills every section and races |
 | `settings_button_theme_test.cpp` | **every settings-footer button is a themed button** (nine quads, not one). |
 | `stripchart_parity_test.cpp` | **per-primitive golden fingerprints of the four strip-chart HUDs**. |
 | `settings_fit_test.cpp` | **The settings panel is tall enough for every tab, and the same height on all of them.** |

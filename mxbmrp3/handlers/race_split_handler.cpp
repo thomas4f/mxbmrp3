@@ -3,6 +3,7 @@
 // Processes race split timing data for current lap tracking
 // ============================================================================
 #include "race_split_handler.h"
+#include "../core/outside_riders_reader.h"
 #include "opening_line.h"
 #include "../core/handler_singleton.h"
 #include "../diagnostics/logger.h"
@@ -73,8 +74,10 @@ void Handlers::handleRaceSplit(Unified::RaceSplitData* psRaceSplit) {
     // may resolve a pending behind-gap report), and the focused rider's is
     // also the sector cue. AFTER updateCurrentLapSplit, so the manager reads
     // this split rather than the previous one; gating lives in the manager.
-    SpotterManager::getInstance().onRaceSplit(raceNum, lapNum, splitIndex,
-                                              splitTime);
+    if (!OutsideRiders::isOutside(raceNum)) {
+        SpotterManager::getInstance().onRaceSplit(raceNum, lapNum, splitIndex,
+                                                  splitTime);
+    }
 
     // Update centralized lap timer anchor for real-time elapsed time calculation
     // This allows HUDs to show continuously ticking time from last split

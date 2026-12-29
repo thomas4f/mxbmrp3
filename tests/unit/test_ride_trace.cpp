@@ -317,5 +317,84 @@ TEST_CASE("TracePool: a height past what a point holds is held at the limit, and
     CHECK(TracePool::packHeight(1e9f) == 32767);
     CHECK(TracePool::packHeight(-1e9f) == -32768);
     CHECK(TracePool::packHeight(std::nanf("")) == 0);
-    CHECK(TracePool::heightOf({ 0.0f, 0.0f, false, TracePool::packHeight(12.34f) }) == doctest::Approx(12.3f));
+    TracePool::Point p{};
+    p.h = TracePool::packHeight(12.34f);
+    CHECK(TracePool::heightOf(p) == doctest::Approx(12.3f));
+}
+
+TEST_CASE("TracePool: speed and lap delta ride in the point, held at their limits") {
+    CHECK(TracePool::packSpeed(0.0f) == 0);              // unknown
+    CHECK(TracePool::packSpeed(0.4f) == 1);              // moving, however slowly
+    CHECK(TracePool::packSpeed(100.0f) == 50);
+    CHECK(TracePool::packSpeed(1e9f) == 255);
+    CHECK(TracePool::packSpeed(std::nanf("")) == 0);
+    CHECK(TracePool::packDelta(40.0f) == 10);
+    CHECK(TracePool::packDelta(-1e9f) == -63);
+    CHECK(TracePool::packDelta(1e9f) == 63);
+    CHECK(TracePool::packDelta(std::nanf("")) == TracePool::NO_DELTA);
+    TracePool::Point p{};
+    CHECK(p.delta() == TracePool::NO_DELTA);             // a zeroed point has none
+    for (int d : { -63, -1, 0, 1, 63, static_cast<int>(TracePool::NO_DELTA) }) {
+        p.setColour({ 200, static_cast<int8_t>(d) });
+        p.strokeStart = 1;
+        CHECK(p.delta() == d);
+        CHECK(p.speed == 200);
+        CHECK(p.strokeStart == 1);                       // the flag shares the byte
+    }
+}
+
+TEST_CASE("RideTrace: a straight keeps a point where the speed changes") {
+    TracePool pool;
+    RideTrace t;
+    t.bind(pool);
+    // 200 m dead straight: one piece at one speed ...
+    for (int i = 0; i <= 400; ++i) t.add(static_cast<float>(i) * 0.5f, 0.0f, 0.0f, { 30, 0 });
+    CHECK(t.size() == 2);
+    // ... while speeding up from 60 to 140 km/h keeps one about every 6 km/h.
+    RideTrace u;
+    u.bind(pool);
+    for (int i = 0; i <= 400; ++i) {
+        u.add(static_cast<float>(i) * 0.5f, 0.0f, 0.0f, { TracePool::packSpeed(60.0f + 0.2f * static_cast<float>(i)), 0 });
+    }
+    CHECK(u.size() >= 10);
+    CHECK(u.size() <= 20);
+    for (int i = 1; i < u.size(); ++i) CHECK(u[i].speed >= u[i - 1].speed);
+    // Gaining turning to losing does the same.
+    RideTrace v;
+    v.bind(pool);
+    for (int i = 0; i <= 400; ++i) v.add(static_cast<float>(i) * 0.5f, 0.0f, 0.0f, { 30, static_cast<int8_t>(i < 200 ? -10 : 10) });
+    CHECK(v.size() >= 3);
+    CHECK(v[v.size() - 1].delta() == 10);
+    CHECK(v[1].delta() == -10);
+}
+
+TEST_CASE("RideTrace: dropped() names a point for the trace's life, and a lap copies out whole") {
+    auto pool = std::make_unique<TracePool>();
+    RideTrace t, lap;
+    t.bind(*pool, RideTrace::MIN_STEP, RideTrace::TOLERANCE, 2);
+    lap.bind(*pool);
+    // A wiggle that keeps every sample a point, so the numbering is easy to follow.
+    float s = 0.0f;
+    auto step = [&]() { s += 2.0f; t.add(s, (static_cast<int>(s) % 4 == 0) ? 1.0f : -1.0f); };
+    for (int i = 0; i < 80; ++i) step();
+    CHECK(t.dropped() == 0);
+    const long long mark = t.dropped() + t.size();   // where the next lap begins
+    const float markX = s + 2.0f;
+    for (int i = 0; i < 70; ++i) step();
+    // Two blocks at most: the oldest went, and the count says how many points.
+    CHECK(t.dropped() > 0);
+    CHECK(t.dropped() % RideTrace::BLOCK == 0);
+    const int at = static_cast<int>(mark - t.dropped());
+    REQUIRE(at >= 0);
+    CHECK(t[at].x == doctest::Approx(markX));
+
+    lap.copyFrom(t, at, at + 20);
+    REQUIRE(lap.size() == 20);
+    CHECK(lap[0].strokeStart);
+    for (int i = 0; i < 20; ++i) CHECK(lap[i].x == t[at + i].x);
+    float hx, hy, hh;
+    CHECK_FALSE(lap.head(hx, hy, hh));   // a copy has no rider at its end
+
+    t.clear();
+    CHECK(t.dropped() == 0);
 }

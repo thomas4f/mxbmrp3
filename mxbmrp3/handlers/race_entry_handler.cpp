@@ -16,12 +16,14 @@ void Handlers::handleRaceAddEntry(Unified::RaceEntryData* psRaceAddEntry) {
         psRaceAddEntry->raceNum,
         psRaceAddEntry->name,
         psRaceAddEntry->vehicleName,
-        psRaceAddEntry->category
+        psRaceAddEntry->category,
+        psRaceAddEntry->outside
     );
 
     // Identify local player: first RaceAddEntry with inactive=false after EventInit is the player
     // This is more reliable than name matching since servers can modify rider names
-    if (!psRaceAddEntry->inactive) {
+    // (never another plugin's rider: those join only once the player is known)
+    if (!psRaceAddEntry->inactive && !psRaceAddEntry->outside) {
         if (PluginData::getInstance().isWaitingForPlayerEntry()) {
             // EventInit already fired - this is our entry
             PluginData::getInstance().setWaitingForPlayerEntry(false);

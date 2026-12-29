@@ -4,6 +4,7 @@
 // presence back for the Friends HUD (read + write).
 // ============================================================================
 #include "steam_friends_manager.h"
+#include "outside_riders_reader.h"
 #include "plugin_data.h"
 #include "plugin_utils.h"
 #include "seh_compat.h"
@@ -516,7 +517,7 @@ void SteamFriendsManager::updateLocalPresence() {
     inputs.online = session.isOnline();
     // >1 rider flips the unknown-serverType label to "Online" (GP Bikes / KRP), so a
     // rider joining/leaving must invalidate the fingerprint or the label would stick.
-    const int riderCount = static_cast<int>(pd.getRaceEntries().size());
+    const int riderCount = OutsideRiders::gameRiderCount();   // the game's own riders only
     inputs.multiRider = (riderCount > 1);
     inputs.lapsToGo = pd.getLeaderLapsToGo();
     inputs.timeSeconds = pd.getSessionClockTime() / 1000;

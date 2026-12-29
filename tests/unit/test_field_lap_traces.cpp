@@ -20,6 +20,7 @@
 #include "core/field_lap_traces.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 
 namespace {
@@ -66,11 +67,11 @@ TEST_CASE("a flagged lap is kept in both callback orders, stretched to the offic
     SUBCASE("RaceLap after the wrap") {
         lap(f, 7, 60000, now);
         // The sampled lap ran 60 000 ms wrap to wrap; the official time is 60 040.
-        CHECK(f.onLapCompleted(7, 60040, true, now + 30));
+        CHECK(f.onLapCompleted(7, 60040, true, true, now + 30));
     }
     SUBCASE("RaceLap before the wrap: held until the wrap closes the lap") {
         ride(f, 7, 0.001f, 0.995f, 60000, now);
-        CHECK_FALSE(f.onLapCompleted(7, 60040, true, now));
+        CHECK_FALSE(f.onLapCompleted(7, 60040, true, true, now));
         CHECK(ride(f, 7, 0.995f, 0.001f, 60000, now));
     }
     REQUIRE(f.best().lapTimeMs == 60040);
@@ -94,10 +95,10 @@ TEST_CASE("THE CHECKS: no lap that is not the flagged lap whole is kept") {
     SUBCASE("the first lap a rider is seen on has no seen start") {
         f.onSample(3, 0.2f, now);
         ride(f, 3, 0.2f, 0.001f, 60000, now);
-        CHECK_FALSE(f.onLapCompleted(3, 48000, true, now));
+        CHECK_FALSE(f.onLapCompleted(3, 48000, true, true, now));
     }
     SUBCASE("a lap replayed on join: the rider was never sampled") {
-        CHECK_FALSE(f.onLapCompleted(3, 60000, true, now));
+        CHECK_FALSE(f.onLapCompleted(3, 60000, true, true, now));
     }
     SUBCASE("a gap in the samples wider than the tracker's walk-back") {
         join(f, 3, 60000, now);
@@ -105,14 +106,14 @@ TEST_CASE("THE CHECKS: no lap that is not the flagged lap whole is kept") {
         // Out of the batches from 0.40 to 0.42 (2% of the lap) -- no samples.
         now += 1200;
         ride(f, 3, 0.42f, 0.001f, 60000, now);
-        CHECK_FALSE(f.onLapCompleted(3, 60000, true, now));
+        CHECK_FALSE(f.onLapCompleted(3, 60000, true, true, now));
     }
     SUBCASE("a gap within the walk-back is fine") {
         join(f, 3, 60000, now);
         ride(f, 3, 0.001f, 0.40f, 60000, now);
         now += 300;   // 0.5% of the lap
         ride(f, 3, 0.405f, 0.001f, 60000, now);
-        CHECK(f.onLapCompleted(3, 60000, true, now));
+        CHECK(f.onLapCompleted(3, 60000, true, true, now));
     }
     SUBCASE("a jump (reset to track) breaks the lap") {
         join(f, 3, 60000, now);
@@ -120,17 +121,17 @@ TEST_CASE("THE CHECKS: no lap that is not the flagged lap whole is kept") {
         now += STEP_MS;
         f.onSample(3, 0.44f, now);   // put back 6% of the lap
         ride(f, 3, 0.44f, 0.001f, 60000, now);
-        CHECK_FALSE(f.onLapCompleted(3, 63600, true, now));
+        CHECK_FALSE(f.onLapCompleted(3, 63600, true, true, now));
     }
     SUBCASE("wrap to wrap is not the official time") {
         join(f, 3, 60000, now);
         lap(f, 3, 60000, now);
-        CHECK_FALSE(f.onLapCompleted(3, 60000 + FieldLapTraces::MAX_TIME_ERROR_MS + 50, true, now));
+        CHECK_FALSE(f.onLapCompleted(3, 60000 + FieldLapTraces::MAX_TIME_ERROR_MS + 50, true, true, now));
     }
     SUBCASE("a RaceLap long after the wrap is not that lap's") {
         join(f, 3, 60000, now);
         lap(f, 3, 60000, now);
-        CHECK_FALSE(f.onLapCompleted(3, 60000, true, now + FieldLapTraces::MATCH_WINDOW_MS + 1));
+        CHECK_FALSE(f.onLapCompleted(3, 60000, true, true, now + FieldLapTraces::MATCH_WINDOW_MS + 1));
     }
 }
 
@@ -141,24 +142,24 @@ TEST_CASE("only a faster flagged lap replaces the kept one") {
     // before its laps: a rider left unsampled meanwhile would carry the wait.
     join(f, 1, 60000, now);
     lap(f, 1, 60000, now);
-    REQUIRE(f.onLapCompleted(1, 60000, true, now));
+    REQUIRE(f.onLapCompleted(1, 60000, true, true, now));
     join(f, 2, 59000, now);
 
     // Not flagged, or not valid: never a candidate, however fast.
     lap(f, 2, 59000, now);
-    CHECK_FALSE(f.onLapCompleted(2, 59000, false, now));
+    CHECK_FALSE(f.onLapCompleted(2, 59000, false, false, now));
     CHECK(f.best().raceNum == 1);
 
     // Flagged and faster: replaces it.
     lap(f, 2, 59000, now);
-    CHECK(f.onLapCompleted(2, 59000, true, now));
+    CHECK(f.onLapCompleted(2, 59000, true, true, now));
     CHECK(f.best().raceNum == 2);
     CHECK(f.best().lapTimeMs == 59000);
 
     // Flagged but slower than the kept one (the game would not flag it): kept as is.
     join(f, 1, 60000, now);
     lap(f, 1, 60000, now);
-    CHECK_FALSE(f.onLapCompleted(1, 60000, true, now));
+    CHECK_FALSE(f.onLapCompleted(1, 60000, true, true, now));
     CHECK(f.best().raceNum == 2);
 }
 
@@ -167,7 +168,7 @@ TEST_CASE("erase forgets a rider's lap, keeps the server best; clear drops both"
     std::int64_t now = 1000;
     join(f, 5, 60000, now);
     lap(f, 5, 60000, now);
-    REQUIRE(f.onLapCompleted(5, 60000, true, now));
+    REQUIRE(f.onLapCompleted(5, 60000, true, true, now));
 
     // A reused race number does not inherit the departed rider's lap in progress.
     ride(f, 5, 0.001f, 0.5f, 58000, now);
@@ -175,7 +176,7 @@ TEST_CASE("erase forgets a rider's lap, keeps the server best; clear drops both"
     CHECK(f.best().lapTimeMs == 60000);
     f.onSample(5, 0.5f, now);
     ride(f, 5, 0.5f, 0.001f, 58000, now);
-    CHECK_FALSE(f.onLapCompleted(5, 58000, true, now));   // its start was not seen
+    CHECK_FALSE(f.onLapCompleted(5, 58000, true, true, now));   // its start was not seen
 
     f.clear();
     CHECK(f.best().lapTimeMs == 0);
@@ -190,5 +191,63 @@ TEST_CASE("non-finite positions are ignored") {
     CHECK_FALSE(f.onSample(9, std::numeric_limits<float>::quiet_NaN(), now));
     CHECK_FALSE(f.onSample(9, std::numeric_limits<float>::infinity(), now));
     ride(f, 9, 0.3f, 0.001f, 60000, now);
-    CHECK(f.onLapCompleted(9, 60000, true, now));
+    CHECK(f.onLapCompleted(9, 60000, true, true, now));
+}
+
+TEST_CASE("each rider's own best and last lap: the Map Trace's lap delta for tracked riders") {
+    FieldLapTraces f;
+    std::int64_t now = 1000;
+    join(f, 4, 60000, now);
+    int gap = 0;
+    CHECK_FALSE(f.gapNow(4, FieldLapTraces::Against::OWN_BEST, &gap));   // no lap yet
+
+    // A valid 60 s lap the game does not flag as the overall best: it is the
+    // rider's own best, never the server best.
+    lap(f, 4, 60000, now);
+    int ownMs = 0;
+    std::int64_t closedAt = -1;
+    CHECK_FALSE(f.ownBest(4, &ownMs, &closedAt));
+    CHECK_FALSE(f.onLapCompleted(4, 60000, true, false, now));
+    CHECK(f.best().lapTimeMs == 0);
+    // Its time and the wrap that closed it, for the Map's Best lap.
+    REQUIRE(f.ownBest(4, &ownMs, &closedAt));
+    CHECK(ownMs == 60000);
+    CHECK(closedAt > 1000);
+    CHECK(closedAt <= now);
+    const std::int64_t firstClosed = closedAt;
+
+    // Half of a lap 10% slower: about 3 s behind their own best at half way,
+    // and the same against the last lap (which was that lap).
+    ride(f, 4, 0.001f, 0.5f, 66000, now);
+    REQUIRE(f.gapNow(4, FieldLapTraces::Against::OWN_BEST, &gap));
+    CHECK(gap > 2700);
+    CHECK(gap < 3300);
+    int last = 0;
+    REQUIRE(f.gapNow(4, FieldLapTraces::Against::LAST_LAP, &last));
+    CHECK(std::abs(last - gap) < 100);
+    CHECK_FALSE(f.gapNow(4, FieldLapTraces::Against::SERVER_BEST, &gap));   // none traced
+
+    // A slower lap does not replace the own best; an invalid faster one neither.
+    ride(f, 4, 0.5f, 0.001f, 66000, now);
+    f.onLapCompleted(4, 66000, true, false, now);
+    lap(f, 4, 50000, now);
+    f.onLapCompleted(4, 50000, false, false, now);
+    ride(f, 4, 0.001f, 0.5f, 60000, now);
+    REQUIRE(f.gapNow(4, FieldLapTraces::Against::OWN_BEST, &gap));
+    CHECK(std::abs(gap) < 300);    // level with the 60 s lap, not 10 s behind a 50 s one
+    REQUIRE(f.gapNow(4, FieldLapTraces::Against::LAST_LAP, &last));
+    CHECK(last > 4000);            // ... while the last lap (50 s, invalid or not) is ahead
+    REQUIRE(f.ownBest(4, &ownMs, &closedAt));
+    CHECK(ownMs == 60000);
+    CHECK(closedAt == firstClosed);   // still the first lap's wrap
+
+    // A valid faster lap is the new own best, and its wrap the one kept.
+    ride(f, 4, 0.5f, 0.001f, 60000, now);
+    lap(f, 4, 55000, now);
+    f.onLapCompleted(4, 55000, true, false, now);
+    REQUIRE(f.ownBest(4, &ownMs, &closedAt));
+    CHECK(ownMs == 55000);
+    CHECK(closedAt > firstClosed);
+
+    CHECK_FALSE(f.gapNow(99, FieldLapTraces::Against::OWN_BEST, &gap));   // never seen
 }

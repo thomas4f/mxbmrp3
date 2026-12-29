@@ -8,6 +8,10 @@
 
 namespace Handlers {
 
-void handleRaceTrackPosition(int iNumVehicles, Unified::TrackPositionData* pasRaceTrackPosition);
+// The first iNumGameVehicles rows are the game's own riders; any after them
+// are another plugin's (core/outside_riders_reader.h), which the stats and
+// the spotter never see.
+void handleRaceTrackPosition(int iNumVehicles, Unified::TrackPositionData* pasRaceTrackPosition,
+                             int iNumGameVehicles);
 
 }  // namespace Handlers

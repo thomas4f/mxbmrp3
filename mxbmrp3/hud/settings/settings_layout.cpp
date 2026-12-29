@@ -877,7 +877,7 @@ void SettingsLayoutContext::addFreezeControl(
 
 void SettingsLayoutContext::addReferenceControl(const char* label, bool* followDefault,
                                                PbGapTracker::Ref* ref, BaseHud* targetHud,
-                                               const char* tooltipId, bool* enabled) {
+                                               const char* tooltipId, bool* enabled, bool active) {
     using Ref = PbGapTracker::Ref;
     const char* const kNames[] = { N_("Off"), HudDefaults::defaultReferenceName(), PbGapTracker::refName(Ref::SESSION_PB),
         PbGapTracker::refName(Ref::ALLTIME_PB), PbGapTracker::refName(Ref::LAST_LAP), PbGapTracker::refName(Ref::SERVER_BEST) };
@@ -904,7 +904,7 @@ void SettingsLayoutContext::addReferenceControl(const char* label, bool* followD
     c.nameOf = [first, kNames](int i) { return std::string(I18n::tr(kNames[first + i])); };
     c.dirtyHud = targetHud;
     const bool off = enabled && !*enabled;
-    addCycleControl(label, I18n::tr(kNames[first + c.get()]), c, targetHud, true, off, tooltipId);
+    addCycleControl(label, I18n::tr(kNames[first + c.get()]), c, targetHud, active, off, tooltipId);
 }
 
 // The slider a SteppedControl draws as: the same target, bounds and step, set
@@ -1190,11 +1190,13 @@ void SettingsLayoutContext::addStandardHudControls(BaseHud* hud) {
 }
 
 // A HUD's background opacity (0-100%) and scale (10-300%), 1% a step: one pair of
-// descriptors for the rows and the Widgets table's cells.
+// descriptors for the rows and the Widgets table's cells. The opacity is the
+// HUD's OWN slider (BaseHud::setOwnOpacity): moved onto Appearance > Opacity's
+// value, a HUD that follows it by default follows it again.
 static SettingsHud::SteppedControl opacityStepper(BaseHud* hud) {
     return SettingsHud::SteppedControl::accessor(
         [hud]() { return hud->getBackgroundOpacity(); },
-        [hud](float v) { hud->setBackgroundOpacity(v); }, 0.01f, 0.0f, 1.0f, hud);
+        [hud](float v) { hud->setOwnOpacity(v); }, 0.01f, 0.0f, 1.0f, hud);
 }
 
 static SettingsHud::SteppedControl scaleStepper(BaseHud* hud) {
@@ -1203,10 +1205,14 @@ static SettingsHud::SteppedControl scaleStepper(BaseHud* hud) {
         [hud](float v) { hud->setScale(v); }, 0.01f, 0.1f, 3.0f, hud);
 }
 
+// Following Appearance > Opacity, the row says "Default" in the muted colour,
+// as a Theme row does; a table cell (four characters) mutes the number instead.
 void SettingsLayoutContext::addOpacityControl(BaseHud* hud, bool enabled) {
     char value[16];
-    snprintf(value, sizeof(value), "%d%%", static_cast<int>(std::round(hud->getBackgroundOpacity() * 100.0f)));
-    addSteppedControl(TR("Opacity"), value, opacityStepper(hud), hud, enabled, false, "common.opacity");
+    const bool follows = hud->followsDefaultOpacity();
+    if (follows) snprintf(value, sizeof(value), "%s", TR("Default"));
+    else snprintf(value, sizeof(value), "%d%%", static_cast<int>(std::round(hud->getBackgroundOpacity() * 100.0f)));
+    addSteppedControl(TR("Opacity"), value, opacityStepper(hud), hud, enabled, follows, "common.opacity");
 }
 
 void SettingsLayoutContext::addScaleControl(BaseHud* hud, bool enabled) {
@@ -1371,7 +1377,8 @@ void SettingsLayoutContext::addWidgetRow(
     int opacityPercent = static_cast<int>(std::round(hud->getBackgroundOpacity() * 100.0f));
     snprintf(opacityValue, sizeof(opacityValue), "%d%%", opacityPercent);
     cell(TR("Opacity"));
-    addInlineSteppedControl(cols.opacityX, opacityValue, 4, opacityStepper(hud), enableOpacity, "common.opacity");
+    addInlineSteppedControl(cols.opacityX, opacityValue, 4, opacityStepper(hud), enableOpacity, "common.opacity",
+                            hud->followsDefaultOpacity());
 
     // Scale (value and slider muted when disabled)
     char scaleValue[16];

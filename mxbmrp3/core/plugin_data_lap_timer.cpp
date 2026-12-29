@@ -217,8 +217,9 @@ void PluginData::recordFieldLapTraces(int numVehicles, const Unified::TrackPosit
 }
 
 void PluginData::onFieldLapCompleted(int raceNum, int lapTimeMs, bool lapValid, bool overallBest) {
+    // Every valid lap: it may be the rider's own best (the Map Trace's lap delta).
+    m_fieldLapTraces.onLapCompleted(raceNum, lapTimeMs, lapValid, overallBest, fieldTraceNowMs());
     if (!overallBest) return;
-    m_fieldLapTraces.onLapCompleted(raceNum, lapTimeMs, overallBest && lapValid, fieldTraceNowMs());
     // The overall best moved whether or not this lap could be traced: plant it,
     // or drop the trace of the lap it beat.
     plantServerBestReference();

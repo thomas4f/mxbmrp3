@@ -10,7 +10,9 @@
 # format migration runs on it) and written back out by the same code that keeps
 # a player's own layout as "My layout" (SettingsManager::buildPresetText) - only
 # what differs from this build's defaults, plus the place, size and on/off of
-# every HUD that shows. It rides on preset_test.cpp's last case, which reads the
+# every HUD that shows. One setup for every session: the file's Practice profile
+# is copied to the others first (Auto-switch ships off, so it is the one most
+# players see). It rides on preset_test.cpp's last case, which reads the
 # three MXBMRP3_PRESET_* variables below; see that file and
 # core/settings_presets.cpp.
 #

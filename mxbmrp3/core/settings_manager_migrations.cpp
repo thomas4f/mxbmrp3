@@ -371,3 +371,35 @@ void SettingsManager::migratePackVariants(int loadedVersion) {
                      migratedFill);
     }
 }
+
+// DEFAULT OPACITY (files written at version <= 13). A HUD that ships at 33% now
+// follows Appearance > Opacity, saved as backgroundOpacity=default
+// (BaseHud::followsDefaultOpacity). An older file spells that state as the
+// number, and the base section is written in full, so without this every HUD
+// would come back as its own 33% and never follow. Only a HUD whose factory
+// value is "default" moves, and only while it is still at 33%: one the player
+// set to anything else keeps its own. Acts on the caches before they are
+// applied, like the centre-anchor migration above.
+void SettingsManager::migrateDefaultOpacity(int loadedVersion) {
+    if (loadedVersion <= 0 || loadedVersion >= 14) return;
+    const auto collapse = [](ProfileCache& cache, const std::string& hud) {
+        const auto h = cache.find(hud);
+        if (h == cache.end()) return;
+        const auto v = h->second.find(Keys::Base::BG_OPACITY);
+        if (v == h->second.end()) return;
+        try {
+            const float opacity = std::stof(v->second);
+            if (std::fabs(opacity - PluginConstants::SettingsLimits::DEFAULT_OPACITY) < 0.005f) {
+                v->second = Keys::Base::OPACITY_FOLLOWS_DEFAULT;
+            }
+        } catch (const std::exception&) {
+            // Not a number (a hand edit): left as it is; the apply side rejects it.
+        }
+    };
+    for (const auto& [hud, factory] : m_hudFactoryDefaults) {
+        const auto f = factory.find(Keys::Base::BG_OPACITY);
+        if (f == factory.end() || f->second != Keys::Base::OPACITY_FOLLOWS_DEFAULT) continue;
+        collapse(m_hudDefaults, hud);
+        for (ProfileCache& profile : m_profileCache) collapse(profile, hud);
+    }
+}

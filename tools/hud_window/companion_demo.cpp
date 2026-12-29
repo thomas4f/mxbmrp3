@@ -165,8 +165,8 @@ int main(int argc, char** argv) {
     // say INVALID and PIT. Pair it with EXTRA_INI=$'[LapLogHud]\nvisible=1'.
     bool pitlapMode = false;
     // "deltatrace": a reference lap, a second one at a varying pace and a third
-    // under way, ridden on a simulated lap clock, with the Delta Trace shown and
-    // the Map's lap delta on (Session PB): the new lap drawing over the old.
+    // under way, ridden on a simulated lap clock, with the Delta Trace shown:
+    // the new lap drawing over the old.
     bool deltaMode = false;
     // "dash": a race under way for the Dash's pages - two laps ridden and a third
     // in progress on the simulated lap clock, rivals ahead and behind, revs,
@@ -327,10 +327,8 @@ int main(int argc, char** argv) {
         }
     } else if (deltaMode) {
         auto setNowUs = host.sym<void (*)(long long)>("MXBMRP3_Test_LapTimerSetNowUs");
-        auto mapLapDelta = host.sym<void (*)(int)>("MXBMRP3_Test_MapSetLapDelta");
-        if (setNowUs && mapLapDelta) {
+        if (setNowUs) {
             host.setHudVisible("delta_trace_hud", true);
-            mapLapDelta(1);
             host.trackCenterline(stadium(), { 10.0f, 480.0f, 950.0f, 0.0f });
             long long lapStart = 1000000000LL;
             int lapMs = 0;

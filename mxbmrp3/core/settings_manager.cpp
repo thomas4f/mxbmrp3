@@ -346,6 +346,7 @@ void SettingsManager::loadSettingsImpl(HudManager& hudManager, const char* saveP
     migrateCentreAnchors(loadedVersion, baseAnchorKeysInFile);
     migrateRadarCentreAnchor(loadedVersion, baseAnchorKeysInFile);
     migrateRowPitch(loadedVersion);
+    migrateDefaultOpacity(loadedVersion);
     migratePackVariants(loadedVersion);
 
     // DEFAULT POSITIONS (files written at version <= 10): see the function.

@@ -92,11 +92,13 @@ set(MXB_UNIT_SOURCES
     test_pb_gap_tracker.cpp
     test_field_lap_traces.cpp
     test_hud_defaults.cpp
-    test_lap_delta_rate.cpp
+    test_trace_colour.cpp
     test_pb_trace_store.cpp
     test_live_gap_engine.cpp
     test_marker_label.cpp
     test_track_marker_layout.cpp
+    test_track_way_hint.cpp
+    test_crash_marks.cpp
     test_track_height.cpp
     test_settings_serde.cpp
     test_director_scoring.cpp
@@ -104,6 +106,7 @@ set(MXB_UNIT_SOURCES
     test_cpp_js_parity.cpp
     test_camera_resolve.cpp
     test_standings_context_window.cpp
+    test_outside_riders.cpp
     test_lap_log_plan.cpp
     test_plate_geometry.cpp
     test_gamepad_geometry.cpp

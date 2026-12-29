@@ -59,6 +59,7 @@
 #include <cstdio>   // std::remove, snprintf
 #include <cstdlib>  // std::abs
 #include <fstream>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -863,6 +864,239 @@ TEST_CASE("achievements: a toast waits while the hide-all-HUDs hotkey keeps the 
     host.setHudsEnabled(true);
     host.draw();
     CHECK(host.achievementToastShowing());         // shown now, for its full duration
+    host.shutdown();
+}
+
+// While the player races, a toast waits until the bike stands still
+// (hud/toast_hold.h): an achievement card over the track mid-race is the
+// failure. It must still come once stopped, and a hotkey's own card must not
+// wait at all, since it answers the press.
+TEST_CASE("achievements: a toast waits while racing and shows once the bike stands still") {
+    cleanSaveDir();
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasMotion());
+    host.startup(kSaveWin);
+    host.eventInit("TestTrack", "Alice");
+    host.raceEvent("TestTrack");
+    host.session(RACE1, 5, /*lengthMs=*/0, /*state=*/16);
+    host.addEntry(10, "Alice");
+    host.runInit(RACE1);
+    host.runStart();
+
+    long long t = 1'000'000;
+    auto frame = [&](float speedMs) {
+        host.setMotionNowUs(t);
+        host.telemetry(speedMs, 3, static_cast<float>(t) / 1.0e6f);
+        host.drawWithState(0);                     // on track: draw() is the spectate view
+        t += 100'000;
+    };
+    frame(20.0f);
+    host.configReloaded();                         // Tinkerer Bronze, queued
+    REQUIRE(host.achievementToastsQueued() == 1u);
+    for (int i = 0; i < 30; ++i) frame(20.0f);     // 3 s at speed
+    CHECK_FALSE(host.achievementToastShowing());
+
+    // A hotkey's card answers the press, so it shows mid-race.
+    // (Standings ships off: on posts no card, off again posts "Standings hidden".)
+    REQUIRE(host.injectHotkey("standings"));
+    frame(20.0f);
+    REQUIRE(host.injectHotkey("standings"));
+    frame(20.0f);
+    CHECK(host.messageShowing() == "Standings hidden");
+    CHECK(host.achievementToastsQueued() == 1u);   // the achievement still waits behind it
+    for (int i = 0; i < 80; ++i) frame(20.0f);    // the hotkey card runs out
+    CHECK(host.messageShowing().empty());
+    CHECK_FALSE(host.achievementToastShowing());
+
+    // Stopped, but not yet two seconds: still waiting.
+    for (int i = 0; i < 15; ++i) frame(0.0f);
+    CHECK_FALSE(host.achievementToastShowing());
+    for (int i = 0; i < 10; ++i) frame(0.0f);
+    CHECK(host.achievementToastShowing());
+    host.runStop();
+    host.runDeinit();
+    host.shutdown();
+}
+
+// Show when stopped holds in every session, practice too (and unticked, the
+// next case, a toast shows at once while riding).
+TEST_CASE("achievements: practice holds a toast too") {
+    cleanSaveDir();
+    std::filesystem::create_directories("/tmp/mxbmrp3-tests/achievements/mxbmrp3");
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasMotion());
+    host.startup(kSaveWin);
+    host.eventInit("TestTrack", "Alice");
+    host.raceEvent("TestTrack");
+    constexpr int PRACTICE = 1;
+    host.session(PRACTICE, 0, /*lengthMs=*/480000, /*state=*/16);
+    host.addEntry(10, "Alice");
+    host.runInit(PRACTICE);
+    host.runStart();
+
+    long long t = 1'000'000;
+    auto frame = [&](float speedMs) {
+        host.setMotionNowUs(t);
+        host.telemetry(speedMs, 3, static_cast<float>(t) / 1.0e6f);
+        host.drawWithState(0);
+        t += 100'000;
+    };
+    frame(20.0f);
+    host.configReloaded();                         // Tinkerer Bronze, queued
+    for (int i = 0; i < 30; ++i) frame(20.0f);
+    CHECK_FALSE(host.achievementToastShowing());   // riding practice: held
+    for (int i = 0; i < 25; ++i) frame(0.0f);
+    CHECK(host.achievementToastShowing());         // stopped: shown
+    host.runStop();
+    host.runDeinit();
+    host.shutdown();
+}
+
+TEST_CASE("achievements: with Show when stopped off, a toast shows at once while riding") {
+    constexpr int PRACTICE = 1;
+    long long t = 1'000'000;
+    cleanSaveDir();
+    std::filesystem::create_directories("/tmp/mxbmrp3-tests/achievements/mxbmrp3");
+    ini::writeFile("/tmp/mxbmrp3-tests/achievements/mxbmrp3/mxbmrp3_settings.ini",
+                   "[Settings]\nversion=13\n\n[Achievements]\nvisible=1\nshowWhenStopped=0\n");
+    PluginHost off(dllPath());
+    REQUIRE(off.loaded());
+    off.startup(kSaveWin);
+    off.eventInit("TestTrack", "Alice");
+    off.raceEvent("TestTrack");
+    off.session(PRACTICE, 0, /*lengthMs=*/480000, /*state=*/16);
+    off.addEntry(10, "Alice");
+    off.runInit(PRACTICE);
+    off.runStart();
+    auto offFrame = [&](float speedMs) {
+        off.setMotionNowUs(t);
+        off.telemetry(speedMs, 3, static_cast<float>(t) / 1.0e6f);
+        off.drawWithState(0);
+        t += 100'000;
+    };
+    offFrame(20.0f);
+    off.configReloaded();
+    for (int i = 0; i < 3; ++i) offFrame(20.0f);
+    CHECK(off.achievementToastShowing());          // box off: shown while riding
+    off.runStop();
+    off.runDeinit();
+    off.shutdown();
+}
+
+// The hold ends with the player's race: taking the flag shows a held toast at
+// once, still at speed on the cool-down lap. Watching someone else (the
+// spectate view) never holds: the player is not riding.
+TEST_CASE("achievements: taking the flag shows a held toast, and spectating never holds") {
+    for (const bool spectate : {false, true}) {
+        CAPTURE(spectate);
+        cleanSaveDir();
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        REQUIRE(host.hasMotion());
+        host.startup(kSaveWin);
+        host.eventInit("TestTrack", "Alice");
+        host.raceEvent("TestTrack");
+        host.session(RACE1, 2, /*lengthMs=*/0, /*state=*/16);
+        host.addEntry(10, "Alice");
+        host.runInit(RACE1);
+        host.runStart();
+
+        long long t = 1'000'000;
+        auto frame = [&](float speedMs) {
+            host.setMotionNowUs(t);
+            host.telemetry(speedMs, 3, static_cast<float>(t) / 1.0e6f);
+            if (spectate) host.draw(); else host.drawWithState(0);
+            t += 100'000;
+        };
+        frame(20.0f);
+        host.configReloaded();                     // Tinkerer Bronze, queued
+        for (int i = 0; i < 30; ++i) frame(20.0f);
+        CHECK(host.achievementToastShowing() == spectate);   // held only while riding
+        if (!spectate) {
+            host.classify(RACE1, 120000, {ClassRow{10, 0, /*laps=*/2}}, 16, /*flush=*/false);   // the flag
+            for (int i = 0; i < 3; ++i) frame(20.0f);
+            CHECK(host.achievementToastShowing());             // shown at speed
+        }
+        host.runStop();
+        host.runDeinit();
+        host.shutdown();
+    }
+}
+
+// The session ending ends the hold too: a race over or cancelled while the
+// player is still on track and unflagged shows the held toast at speed.
+TEST_CASE("achievements: a race over or cancelled shows a held toast") {
+    for (const int ended : {512, 2048}) {
+        CAPTURE(ended);
+        cleanSaveDir();
+        PluginHost host(dllPath());
+        REQUIRE(host.loaded());
+        REQUIRE(host.hasMotion());
+        host.startup(kSaveWin);
+        host.eventInit("TestTrack", "Alice");
+        host.raceEvent("TestTrack");
+        host.session(RACE1, 5, /*lengthMs=*/0, /*state=*/16);
+        host.addEntry(10, "Alice");
+        host.runInit(RACE1);
+        host.runStart();
+
+        long long t = 1'000'000;
+        auto frame = [&](float speedMs) {
+            host.setMotionNowUs(t);
+            host.telemetry(speedMs, 3, static_cast<float>(t) / 1.0e6f);
+            host.drawWithState(0);
+            t += 100'000;
+        };
+        frame(20.0f);
+        host.configReloaded();                     // Tinkerer Bronze, queued
+        for (int i = 0; i < 30; ++i) frame(20.0f);
+        CHECK_FALSE(host.achievementToastShowing());
+        host.session(RACE1, 5, /*lengthMs=*/0, ended);
+        for (int i = 0; i < 3; ++i) frame(20.0f);
+        CHECK(host.achievementToastShowing());     // shown at speed
+        host.runStop();
+        host.runDeinit();
+        host.shutdown();
+    }
+}
+
+// At the gate (PRE_START) a stand never releases: a toast let out there would
+// still be up when the gate drops. It waits for the first stop after the drop.
+TEST_CASE("achievements: a toast posted at the gate waits through the start") {
+    cleanSaveDir();
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    REQUIRE(host.hasMotion());
+    host.startup(kSaveWin);
+    host.eventInit("TestTrack", "Alice");
+    host.raceEvent("TestTrack");
+    host.session(RACE1, 5, /*lengthMs=*/0, /*state=*/256);   // pre-start: at the gate
+    host.addEntry(10, "Alice");
+    host.runInit(RACE1);
+    host.runStart();
+
+    long long t = 1'000'000;
+    auto frame = [&](float speedMs) {
+        host.setMotionNowUs(t);
+        host.telemetry(speedMs, 3, static_cast<float>(t) / 1.0e6f);
+        host.drawWithState(0);
+        t += 100'000;
+    };
+    frame(0.0f);
+    host.configReloaded();                         // Tinkerer Bronze, queued
+    REQUIRE(host.achievementToastsQueued() == 1u);
+    for (int i = 0; i < 50; ++i) frame(0.0f);      // 5 s standing at the gate
+    CHECK_FALSE(host.achievementToastShowing());
+
+    host.session(RACE1, 5, /*lengthMs=*/0, /*state=*/16);    // the gate drops
+    for (int i = 0; i < 30; ++i) frame(20.0f);
+    CHECK_FALSE(host.achievementToastShowing());
+    for (int i = 0; i < 25; ++i) frame(0.0f);      // first stop
+    CHECK(host.achievementToastShowing());
+    host.runStop();
+    host.runDeinit();
     host.shutdown();
 }
 

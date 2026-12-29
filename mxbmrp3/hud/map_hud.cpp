@@ -64,6 +64,7 @@ MapHud::MapHud()
     for (auto& slot : m_traceSlots) {
         slot.fine.bind(m_tracePool);
         slot.coarse.bind(m_tracePool, TRACE_COARSE_STEP, 1.5f, RideTrace::MAX_BLOCKS / 2);
+        slot.best.bind(m_tracePool);   // one lap: small, so the pool takes from the others first
     }
 
     // One-time setup
@@ -145,13 +146,9 @@ bool MapHud::handleMouseInput(bool allowInput) {
 bool MapHud::handlesDataType(DataChangeType dataType) const {
     // Need to rebuild rider labels when standings/positions change
     // Also rebuild when tracked riders change (color/shape)
-    // With the lap delta on, a session change or cleared lap logs drop its
-    // reference laps: repaint even before the next position update arrives.
     return dataType == DataChangeType::Standings ||
            dataType == DataChangeType::SpectateTarget ||
-           dataType == DataChangeType::TrackedRiders ||
-           (lapDeltaDraws() &&
-            (dataType == DataChangeType::SessionData || dataType == DataChangeType::LapLog));
+           dataType == DataChangeType::TrackedRiders;
 }
 
 void MapHud::setTrackWidthScale(float scale) {
@@ -307,6 +304,9 @@ void MapHud::updateTrackData(int numSegments, const Unified::TrackSegment* segme
 
     DEBUG_INFO_F("MapHud: Received %d track segments", numSegments);
 
+    m_trackWay.reset();   // a new track: nobody is lost on it yet
+    m_crashMarks.clear(); // nor has anyone gone down on it
+
     // Copy track segments
     m_trackSegments.clear();
     m_trackSegments.reserve(numSegments);
@@ -328,6 +328,7 @@ void MapHud::updateTrackData(int numSegments, const Unified::TrackSegment* segme
     {
         float totalLength = 0.0f;
         for (const auto& s : m_trackSegments) totalLength += s.length;
+        m_centerlineLength = totalLength;
         float endX = 0.0f, endY = 0.0f, endAngle = 0.0f;
         constexpr float CLOSED_WITHIN_METRES = 10.0f;
         const bool closed = centerlinePositionAt(totalLength, endX, endY, endAngle) &&
@@ -417,6 +418,8 @@ void MapHud::updateRiderPositions(int numVehicles, const Unified::TrackPositionD
     // Use assign() for better performance - single allocation instead of multiple push_back calls
     m_riderPositions.assign(positions, positions + numVehicles);
     recordTrace();   // the Player's line records even while Trace is Off
+    updateTrackWay();
+    recordCrashMarks();   // recorded while the marks are off too, as the Trace
 
     // Mark data as dirty to trigger render update
     setDataDirty();
@@ -569,10 +572,15 @@ void MapHud::resetToDefaults() {
     m_bShowTrackMarkers = true;  // Show S/F, sector markers and segment lines by default
     setTraceMode(TraceMode::OFF);
     m_riderColorMode = RiderColorMode::RELATIVE_POS;  // Default to relative position coloring
-    m_lapDelta = LapDelta::OFF;
+    m_traceColour = TraceColour::RIDER;
+    m_traceLaps = TraceLaps::ALL;
+    m_reference = PbGapTracker::Ref::SESSION_PB;
+    m_referenceDefault = true;
     m_tiltDeg = 30;
     m_bHeightColor = false;
     m_bShowGhost = false;
+    m_bShowCrashMarks = false;
+    m_fCrashMarkSize = DEFAULT_CRASH_MARK_SIZE;
     m_bRelief = false;
     m_bReliefSides = false;
     m_labelMode = LabelMode::RACE_NUM;

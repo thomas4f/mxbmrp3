@@ -33,6 +33,21 @@
 // (TrackHeightFollower, hud/track_height.h). Pinned by map_height_test and
 // test_track_height.cpp.
 //
+// COLOUR. Map > Trace color: each rider's own colour (the Player in Accent,
+// tracked riders in theirs), or what each point holds (hud/trace_colour.h):
+// the speed ridden there, or how fast the rider was gaining or losing on the
+// Gap reference lap there. The Player's gap is the live gap the Gap Bar shows;
+// a tracked rider's is against their own session best or last lap, or the
+// server best (FieldLapTraces: other riders have no all-time PB). Every point
+// keeps both, so a change of colour recolours what is already ridden.
+//
+// LAPS. Map > Laps draws all, the latest (the lap in progress and the one
+// before it) or each rider's best. A lap starts where the rider's position
+// along the track wraps, marked by its point number (RideTrace::dropped());
+// the best is FieldLapTraces' own best for the rider (a valid lap ridden
+// whole), copied out of the fine trace when it is set, so the pool forgetting
+// old riding does not take it. No laps (freeride) or no best yet: all.
+//
 // The Player is drawn last, on top; the cap is shared between the riders.
 // Traces last one session: a new one (a restart too) or a new track clears them.
 // The Player's line is recorded in every mode, Off too, and a mode change
@@ -55,18 +70,21 @@
 #include "map_hud_internal.h"
 #include "../core/plugin_data.h"
 #include "../core/plugin_constants.h"
+#include "../core/lap_timer.h"
 #include "../core/tracked_riders_manager.h"
 #include "digit_roll.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
 
 using namespace PluginConstants;
 using namespace map_hud_detail;
 
 #if defined(MXBMRP3_TEST_BUILD)
-#include <chrono>
 // Read (and reset) by MXBMRP3_Test_MapTraceStats: quads drawn, points walked,
 // rebuilds that drew the trace, how many of them rebuilt the quads, and the time.
 long long g_mapTraceQuads = 0;
@@ -93,6 +111,7 @@ constexpr size_t MIN_RIDER_QUADS = 64;        // one rider's share, at least
 // Both at the default Detail (50%) and above; less Detail scales them down.
 constexpr float TRACE_DETAIL_MIN = 0.25f, TRACE_DETAIL_MAX = 4.0f;
 constexpr long long TRACE_REFRESH_US = 500000;   // slots matched to riders at most this often
+constexpr long long LAP_MATCH_MS = 200;          // a best lap's closing wrap, as FieldLapTraces saw it
 }  // namespace
 
 void MapHud::setTraceMode(TraceMode mode) {
@@ -197,6 +216,25 @@ void MapHud::refreshTraceSlots(int displayRaceNum) {
     }
     m_traceActiveCount = kept;
     m_traceDisplayRaceNum = displayRaceNum;
+    refreshTraceSpeedRange();
+}
+
+// Speed's scale, from the points of every line drawn: refreshed with the slots
+// (twice a second), not per frame. One walk over at most the pool's points.
+void MapHud::refreshTraceSpeedRange() {
+    if (m_traceColour != TraceColour::SPEED) return;
+    uint32_t hist[256] = {};
+    for (int k = 0; k < m_traceActiveCount; ++k) {
+        const TraceSlot& slot = m_traceSlots[static_cast<size_t>(m_traceActive[static_cast<size_t>(k)])];
+        if (!traceShows(slot)) continue;
+        int first = 0;
+        const RideTrace& drawn = traceDrawn(slot, false, first);
+        for (int i = first; i < drawn.size(); ++i) ++hist[drawn[i].speed];
+    }
+    int lo = 0, hi = 0;
+    if (!TraceColours::speedRange(hist, lo, hi)) lo = hi = 0;
+    m_traceSpeedLo = lo;
+    m_traceSpeedHi = hi;
 }
 
 // A new session (a restart too, or leaving the event) starts clean, as the lap
@@ -210,6 +248,47 @@ void MapHud::checkTraceSession() {
     }
 }
 
+// A wrap of the rider's place along the lap starts a lap; a new own best is
+// copied out (see LAPS). Tried once per best: a lap not found shows all.
+void MapHud::followTraceLaps(TraceSlot& slot, int raceNum, float trackPos, long long nowMs) {
+    if (!std::isfinite(trackPos)) return;
+    if (slot.lastTrackPos >= 0.0f && trackPos - slot.lastTrackPos < -PbGapTracker::WRAP_THRESHOLD) {
+        for (size_t i = slot.laps.size() - 1; i > 0; --i) slot.laps[i] = slot.laps[i - 1];
+        slot.laps[0] = { slot.fine.dropped() + slot.fine.size(), slot.coarse.dropped() + slot.coarse.size(), nowMs };
+        ++slot.lapsSeen;
+    }
+    slot.lastTrackPos = trackPos;
+    int bestMs = 0;
+    std::int64_t closedAtMs = -1;
+    if (!PluginData::getInstance().getFieldLapTraces().ownBest(raceNum, &bestMs, &closedAtMs)) bestMs = 0;
+    if (bestMs == slot.bestMs) return;
+    slot.bestMs = bestMs;
+    slot.best.clear();
+    if (bestMs == 0) return;
+    for (size_t i = 0; i + 1 < slot.laps.size(); ++i) {
+        const TraceSlot::LapStart& end = slot.laps[i];
+        const TraceSlot::LapStart& start = slot.laps[i + 1];
+        if (end.atMs < 0 || start.atMs < 0) break;
+        if (std::llabs(end.atMs - closedAtMs) > LAP_MATCH_MS) continue;
+        const long long dropped = slot.fine.dropped();
+        slot.best.copyFrom(slot.fine, static_cast<int>(std::max(0LL, start.fine - dropped)),
+                           static_cast<int>(std::max(0LL, end.fine - dropped)));
+        return;
+    }
+}
+
+const RideTrace& MapHud::traceDrawn(const TraceSlot& slot, bool coarse, int& first) const {
+    first = 0;
+    if (m_traceLaps == TraceLaps::BEST && slot.best.size() > 0) return slot.best;
+    const RideTrace& trace = coarse ? slot.coarse : slot.fine;
+    // Latest: from where the lap before this one began, once that is known.
+    if (m_traceLaps == TraceLaps::LATEST && slot.lapsSeen >= 2) {
+        const long long start = (coarse ? slot.laps[1].coarse : slot.laps[1].fine) - trace.dropped();
+        first = static_cast<int>(std::clamp(start, 0LL, static_cast<long long>(trace.size())));
+    }
+    return trace;
+}
+
 void MapHud::recordTrace() {
     checkTraceSession();
     const int displayRaceNum = PluginData::getInstance().getDisplayRaceNum();
@@ -221,6 +300,13 @@ void MapHud::recordTrace() {
     }
     if (m_traceActiveCount == 0) return;
     const PluginData& data = PluginData::getInstance();
+    const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        LapTimer::now().time_since_epoch()).count();
+    // The gap each point's lap delta follows (see COLOUR): one lookup per rider.
+    const PbGapTracker::Ref ref = reference();
+    const FieldLapTraces::Against against = ref == PbGapTracker::Ref::LAST_LAP ? FieldLapTraces::Against::LAST_LAP
+        : ref == PbGapTracker::Ref::SERVER_BEST ? FieldLapTraces::Against::SERVER_BEST
+        : FieldLapTraces::Against::OWN_BEST;
     bool renamed = false;
     for (const auto& pos : m_riderPositions) {
         for (int k = 0; k < m_traceActiveCount; ++k) {
@@ -235,8 +321,18 @@ void MapHud::recordTrace() {
             }
             const float height = slot.height.next(pos.posX, pos.posZ, pos.trackPos * m_heights.total(),
                                                   heightAtTrackPos(pos.trackPos), m_heights.total());
-            slot.fine.add(pos.posX, pos.posZ, height);
-            slot.coarse.add(pos.posX, pos.posZ, height);
+            int gapMs = 0;
+            bool hasGap = false;
+            if (pos.raceNum != displayRaceNum) {
+                hasGap = data.getFieldLapTraces().gapNow(pos.raceNum, against, &gapMs);
+            } else if (data.hasValidLiveGap(ref)) {
+                hasGap = true;
+                gapMs = data.getLiveGap(ref);
+            }
+            followTraceLaps(slot, pos.raceNum, pos.trackPos, nowMs);
+            const TracePool::Colour colour = slot.colour.next(pos.posX, pos.posZ, nowMs, pos.trackPos, hasGap, gapMs);
+            slot.fine.add(pos.posX, pos.posZ, height, colour);
+            slot.coarse.add(pos.posX, pos.posZ, height, colour);
             break;
         }
     }
@@ -251,6 +347,14 @@ void MapHud::recordTrace() {
 unsigned long MapHud::traceFingerprint() const {
     unsigned long f = this->getColor(ColorSlot::ACCENT) * 31ul + static_cast<unsigned long>(m_traceDisplayRaceNum);
     f = f * 1000003ul ^ static_cast<unsigned long>(traceDetail() * 1000.0f);   // Map > Detail
+    f = f * 1000003ul ^ static_cast<unsigned long>(m_traceColour);
+    f = f * 1000003ul ^ static_cast<unsigned long>(m_traceLaps);
+    if (m_traceColour == TraceColour::SPEED) f = f * 1000003ul ^ static_cast<unsigned long>(m_traceSpeedLo * 256 + m_traceSpeedHi);
+    if (m_traceColour != TraceColour::RIDER) {
+        for (ColorSlot s : { ColorSlot::MUTED, ColorSlot::NEGATIVE, ColorSlot::NEUTRAL, ColorSlot::POSITIVE }) {
+            f = f * 1000003ul ^ this->getColor(s);
+        }
+    }
     for (int k = 0; k < m_traceActiveCount; ++k) {
         const TraceSlot& slot = m_traceSlots[static_cast<size_t>(m_traceActive[static_cast<size_t>(k)])];
         f = f * 1000003ul ^ (static_cast<unsigned long>(slot.raceNum) * 2654435761ul) ^ slot.color;
@@ -293,14 +397,28 @@ bool MapHud::traceSegment(float ax, float ay, float bx, float by, float halfW,
     return true;
 }
 
+TraceColours::Palette MapHud::tracePalette() const {
+    return { this->getColor(ColorSlot::MUTED), this->getColor(ColorSlot::NEGATIVE),
+             this->getColor(ColorSlot::NEUTRAL), this->getColor(ColorSlot::POSITIVE) };
+}
+
+unsigned long MapHud::tracePieceColour(const TracePool::Colour& c, unsigned long riderColor,
+                                       const TraceColours::Palette& palette) const {
+    switch (m_traceColour) {
+        case TraceColour::SPEED: return TraceColours::bySpeed(c.speed, m_traceSpeedLo, m_traceSpeedHi, palette);
+        case TraceColour::LAP_DELTA: return TraceColours::byDelta(c.delta, palette);
+        default: return riderColor;
+    }
+}
+
 float MapHud::traceDetail() const {
     return std::clamp(m_fDetailScale * m_fDetailBaseline / DEFAULT_DETAIL_SCALE, TRACE_DETAIL_MIN, TRACE_DETAIL_MAX);
 }
 
-void MapHud::buildTraceQuads(const RotationCache& rotation, const MapClip& clip, const RideTrace& trace,
+void MapHud::buildTraceQuads(const RotationCache& rotation, const MapClip& clip, const RideTrace& trace, int first,
                              float minPieceMetres, unsigned long baseColor, size_t maxQuads) {
     const int n = trace.size();
-    if (n == 0) return;
+    if (n <= first) return;
     const float halfW = TRACE_HALF_WIDTH * m_fScale;
     // Piece ends are picked in WORLD cells, never screen ones, sized in whole
     // powers of two metres: what is drawn then does not change as the view
@@ -327,18 +445,20 @@ void MapHud::buildTraceQuads(const RotationCache& rotation, const MapClip& clip,
     };
 
     const size_t quadsBefore = m_quads.size();
+    const TraceColours::Palette palette = tracePalette();
     // Newest to oldest, a block at a time. `have` = an anchor (the newer end of
-    // the next piece) in this stroke.
+    // the next piece) in this stroke; the piece takes the anchor's colour.
     bool have = false;
     float anchorX = 0.0f, anchorY = 0.0f;
-    for (int b = (n - 1) / RideTrace::BLOCK; b >= 0; --b) {
+    TracePool::Colour anchorColour;
+    for (int b = (n - 1) / RideTrace::BLOCK; b >= first / RideTrace::BLOCK; --b) {
         const RideTrace::Box& box = trace.box(b);
         if (box.maxX < cullMinX || box.minX > cullMaxX || box.maxY < cullMinY || box.minY > cullMaxY) {
             have = false;   // the whole block is out of view
             continue;
         }
-        const int first = b * RideTrace::BLOCK;
-        for (int i = std::min(n, first + RideTrace::BLOCK) - 1; i >= first; --i) {
+        const int blockFirst = std::max(first, b * RideTrace::BLOCK);
+        for (int i = std::min(n, b * RideTrace::BLOCK + RideTrace::BLOCK) - 1; i >= blockFirst; --i) {
             const RideTrace::Point& p = trace[i];
 #if defined(MXBMRP3_TEST_BUILD)
             ++g_mapTracePoints;
@@ -356,13 +476,14 @@ void MapHud::buildTraceQuads(const RotationCache& rotation, const MapClip& clip,
                 toScreen(p, x, y);
                 // Older is fainter, and so is the last of what the cap lets
                 // through, so the line fades out instead of stopping short.
-                const float age = n > 1 ? static_cast<float>(i) / static_cast<float>(n - 1) : 1.0f;
+                const float age = n - 1 > first ? static_cast<float>(i - first) / static_cast<float>(n - 1 - first) : 1.0f;
                 const float budget = 1.0f - static_cast<float>(m_quads.size() - quadsBefore) / static_cast<float>(maxQuads);
                 const float fade = TRACE_OLDEST_FADE + (1.0f - TRACE_OLDEST_FADE) * std::min(age, budget);
 #if defined(MXBMRP3_TEST_BUILD)
                 const size_t quadsAtPiece = m_quads.size();
 #endif
-                traceSegment(anchorX, anchorY, x, y, halfW, fadeAlpha(baseColor, fade), clip);
+                traceSegment(anchorX, anchorY, x, y, halfW,
+                             fadeAlpha(tracePieceColour(anchorColour, baseColor, palette), fade), clip);
 #if defined(MXBMRP3_TEST_BUILD)
                 // On screen only: a piece the clip removed draws nothing.
                 if (m_quads.size() > quadsAtPiece && g_mapTraceDrawnCount < 8192) {
@@ -372,8 +493,10 @@ void MapHud::buildTraceQuads(const RotationCache& rotation, const MapClip& clip,
                 if (m_quads.size() - quadsBefore >= maxQuads) return;
                 anchorX = x;
                 anchorY = y;
+                anchorColour = p.colour();
             } else {
                 toScreen(p, anchorX, anchorY);
+                anchorColour = p.colour();
                 have = true;
             }
             if (p.strokeStart) have = false;   // the point before belongs to another stroke
@@ -431,7 +554,9 @@ void MapHud::renderTrace(const RotationCache& rotation, const MapClip& clip, con
                     if (!traceShows(slot) || (slot.raceNum == m_traceDisplayRaceNum) != (pass == 1)) continue;
                     if (m_quads.size() - before >= maxQuads) break;
                     const size_t room = std::min(share, maxQuads - (m_quads.size() - before));
-                    buildTraceQuads(rotation, clip, coarse ? slot.coarse : slot.fine, minPieceMetres,
+                    int first = 0;
+                    const RideTrace& drawn = traceDrawn(slot, coarse, first);
+                    buildTraceQuads(rotation, clip, drawn, first, minPieceMetres,
                                     slot.color ? slot.color : accent, room);
                 }
             }
@@ -445,15 +570,19 @@ void MapHud::renderTrace(const RotationCache& rotation, const MapClip& clip, con
     // Each rider's last stretch, from their newest point to the rider, which
     // moves every frame without changing the points.
     const float halfW = TRACE_HALF_WIDTH * m_fScale;
+    const TraceColours::Palette palette = tracePalette();
 #if defined(MXBMRP3_TEST_BUILD)
     g_mapTraceHeadFirst = static_cast<int>(m_quads.size());
 #endif
     for (int k = 0; k < m_traceActiveCount; ++k) {
         const TraceSlot& slot = m_traceSlots[static_cast<size_t>(m_traceActive[static_cast<size_t>(k)])];
         if (!traceShows(slot)) continue;
-        const RideTrace& drawn = m_traceDrawnCoarse ? slot.coarse : slot.fine;
+        int first = 0;
+        const RideTrace& drawn = traceDrawn(slot, m_traceDrawnCoarse, first);
+        if (&drawn == &slot.best) continue;   // a lap kept, not the riding now
         float hx, hy, hh;
-        if (drawn.size() == 0 || !drawn.head(hx, hy, hh)) continue;
+        TracePool::Colour headColour;
+        if (drawn.size() == 0 || !drawn.head(hx, hy, hh, &headColour)) continue;
         const RideTrace::Point& last = drawn[drawn.size() - 1];
         if (hx == last.x && hy == last.y) continue;
         float ax, ay, bx, by;
@@ -461,7 +590,7 @@ void MapHud::renderTrace(const RotationCache& rotation, const MapClip& clip, con
         worldToScreenAt(hx, hy, hh, bx, by, rotation);
         ax += m_fContentDX; ay += m_fContentDY; applyOffset(ax, ay);
         bx += m_fContentDX; by += m_fContentDY; applyOffset(bx, by);
-        traceSegment(ax, ay, bx, by, halfW, slot.color ? slot.color : accent, clip);
+        traceSegment(ax, ay, bx, by, halfW, tracePieceColour(headColour, slot.color ? slot.color : accent, palette), clip);
     }
 #if defined(MXBMRP3_TEST_BUILD)
     g_mapTraceHeadCount = static_cast<int>(m_quads.size()) - g_mapTraceHeadFirst;

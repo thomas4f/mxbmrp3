@@ -553,9 +553,11 @@ struct SettingsLayoutContext {
     // The reference-lap row the Gap Bar, Lap Log and Delta Trace tabs share:
     // Default (General's Reference, hud_defaults.h), then the three references
     // in the tracker's order. With `enabled`, "Off" comes first and switches the
-    // feature the reference belongs to (the Timing tab's Gap).
+    // feature the reference belongs to (the Timing tab's Gap). `active` false greys
+    // the row while nothing on the tab uses the reference (the Map's).
     void addReferenceControl(const char* label, bool* followDefault, PbGapTracker::Ref* ref,
-                             BaseHud* targetHud, const char* tooltipId, bool* enabled = nullptr);
+                             BaseHud* targetHud, const char* tooltipId, bool* enabled = nullptr,
+                             bool active = true);
 
     // An on/off row: a tick box and the label, the whole cell one click. Every
     // on/off in the menu is a two-state CycleControl (CycleControl::onOff and

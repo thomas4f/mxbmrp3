@@ -204,6 +204,9 @@ msgctxt "tooltip"
 msgid "A Twitch or YouTube icon on each line. Auto shows it while both are switched on."
 msgstr "Her satırda Twitch veya YouTube simgesi. Oto: ikisi de açıkken gösterir."
 
+msgid "Crash marks"
+msgstr "Kaza işaretleri"
+
 #, c-format
 msgid "GAINED %s"
 msgstr "KAZANDIN %s"
@@ -221,6 +224,10 @@ msgstr "ŞU AN"
 
 msgid "FINAL"
 msgstr "FİNAL"
+
+msgctxt "tooltip"
+msgid "An X, in the Negative color, wherever the rider the map follows crashed this session."
+msgstr "Haritanın izlediği sürücünün bu oturumda düştüğü her yerde Negatif renginde bir X."
 
 msgctxt "tooltip"
 msgid "Gear, speed and revs, and whether you sit or stand."
@@ -446,8 +453,8 @@ msgid "Amber"
 msgstr "Kehribar"
 
 msgctxt "tooltip"
-msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
-msgstr "Referans turunu pistin ortasından süren bir simge. Tur deltası'nın referansını kullanır."
+msgid "An icon riding the Gap reference lap along the track's middle."
+msgstr "Fark ref. turunu pistin ortasından süren bir simge."
 
 msgctxt "tooltip"
 msgid "Analog speedometer gauge showing current speed, with odometer and trip meter."
@@ -604,6 +611,10 @@ msgstr "Arka plan"
 msgctxt "tooltip"
 msgid "Background color for HUD panels."
 msgstr "HUD panellerinin arka plan rengi."
+
+msgctxt "tooltip"
+msgid "Background of every HUD whose Opacity says Default. Drag a HUD's own slider to set it apart."
+msgstr "Opaklığı Varsayılan olan her HUD'un arka planı. Ayrı ayarlamak için HUD'un kaydırıcısını sürükleyin."
 
 #, c-format
 msgctxt "tooltip"
@@ -994,10 +1005,6 @@ msgstr "Renkli geçişler"
 #. max 15 characters
 msgid "Colors"
 msgstr "Renkler"
-
-msgctxt "tooltip"
-msgid "Colours the track green where you gain and red where you lose. Default follows General."
-msgstr "Pisti kazandığın yerde yeşil, kaybettiğin yerde kırmızı boyar. Varsayılan Genel'i izler."
 
 #. max 15 characters
 msgid "Column headers"
@@ -2382,6 +2389,10 @@ msgstr "Darbe vinyeti"
 
 msgid "In Progress"
 msgstr "Sürüyor"
+
+msgctxt "tooltip"
+msgid "Toasts and messages wait while you ride, and show once the bike stands still. Hotkey messages show at once."
+msgstr "Bildirimler sürüş sırasında bekler, motor durunca çıkar. Kısayol mesajları hemen çıkar."
 
 msgctxt "deck"
 msgid "In Progress"
@@ -4144,7 +4155,7 @@ msgid "Rider lock on"
 msgstr "Sürücü kilidi açık"
 
 msgctxt "tooltip"
-msgid "Rider marker colors. Uniform uses same color, Brand uses bike colors, Position by relative pos."
+msgid "Rider marker colors. Uniform uses one color, Brand uses bike colors, Position your place against theirs."
 msgstr "Sürücü işaret renkleri. Tek tip aynı renk, Marka motor renkleri, Sıra göreli konuma göre."
 
 #. max 15 characters
@@ -4705,8 +4716,8 @@ msgstr "İzlenenler"
 msgid "Player + Tracked"
 msgstr "Oyuncu + izlenenler"
 
-msgid "Show markers"
-msgstr "İşaret göster"
+msgid "Track markers"
+msgstr "Pist işaretleri"
 
 #. max 15 characters
 msgid "Show mode"
@@ -4890,6 +4901,9 @@ msgstr "Piste varsayılan motor ayarıyla girince uyarı göster."
 msgctxt "tooltip"
 msgid "Show warning when riding in the wrong direction."
 msgstr "Ters yönde sürerken uyarı göster."
+
+msgid "Show when stopped"
+msgstr "Durunca göster"
 
 msgctxt "tooltip"
 msgid "Show your bike setup. The stock setup shows as Default in the warning colour."
@@ -5475,8 +5489,8 @@ msgid "Theme"
 msgstr "Tema"
 
 msgctxt "tooltip"
-msgid "Thickness of the track outline line."
-msgstr "Pist dış çizgisinin kalınlığı."
+msgid "How wide the track is drawn."
+msgstr "Pistin ne kadar geniş çizileceği."
 
 #. max 60 characters
 msgid "This is a demonstration, not a finished spotter."
@@ -6389,8 +6403,8 @@ msgid "Zoom"
 msgstr "Yakınlaştırma"
 
 msgctxt "tooltip"
-msgid "Zoom: how many meters of track Follow shows around you."
-msgstr "Yakınlaştırma: İzle'nin çevrende kaç metre pist gösterdiği."
+msgid "How many meters of track Follow shows around you."
+msgstr "İzle'nin çevrende kaç metre pist gösterdiği."
 
 #. max 60 characters
 msgid "ads, and every release is built from the public source."
@@ -7092,8 +7106,8 @@ msgid "Shaded sides"
 msgstr "Gölgeli kenarlar"
 
 msgctxt "tooltip"
-msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
-msgstr "Pist yüksekliğine göre gölgelenir. Açıkken tur deltası renklerinin yerini alır."
+msgid "Shades the track by how high it is: low parts in the track color, high parts light grey."
+msgstr "Pisti yüksekliğe göre gölgeler: alçak yerler pist renginde, yüksekler açık gri."
 
 msgctxt "tooltip"
 msgid "The tilted map rises and falls with the track's hills. Needs Follow and a Tilt above Off."
@@ -7102,3 +7116,27 @@ msgstr "Eğik harita pistin tepeleriyle yükselip alçalır. İzle ve Kpl üstü
 msgctxt "tooltip"
 msgid "The raised track stands on darker walls. Needs Relief, and Direct GL (General)."
 msgstr "Yükselen pist koyu duvarlar üstünde durur. Kabartma ve Direct GL (Genel) gerekir."
+
+msgid "Rider color"
+msgstr "Sürücü rengi"
+
+msgid "Trace color"
+msgstr "İz rengi"
+
+msgctxt "tooltip"
+msgid "Color the trace by rider, by speed (red slow, green fast), or by lap delta: green gains, red loses."
+msgstr "İz rengi: sürücü, hız (kırmızı yavaş, yeşil hızlı) ya da tur deltası: yeşil kazanç, kırmızı kayıp."
+
+msgid "Latest"
+msgstr "Son"
+
+msgctxt "tooltip"
+msgid "Which laps the trace shows: all, the latest two, or each rider's best this session."
+msgstr "İzin gösterdiği turlar: tümü, son ikisi ya da her sürücünün bu seanstaki en iyisi."
+
+msgid "Trace & Ghost"
+msgstr "İz ve hayalet"
+
+msgctxt "tooltip"
+msgid "The lap the Ghost rides and a Lap delta trace compares with. Default follows General."
+msgstr "Hayalet'in sürdüğü ve Tur deltası izinin karşılaştırdığı tur. Varsayılan Genel'i izler."

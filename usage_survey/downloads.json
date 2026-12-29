@@ -2,10 +2,16 @@
  "repo": "thomas4f/mxbmrp3",
  "releases": [
   {
+   "tag": "v1.39.0",
+   "published": "2026-12-27",
+   "prerelease": false,
+   "downloads": 709
+  },
+  {
    "tag": "v1.38.2",
    "published": "2026-12-24",
    "prerelease": true,
-   "downloads": 40
+   "downloads": 41
   },
   {
    "tag": "v1.38.1",
@@ -17,7 +23,7 @@
    "tag": "v1.38.0",
    "published": "2026-12-22",
    "prerelease": false,
-   "downloads": 1373
+   "downloads": 1434
   },
   {
    "tag": "v1.37.2",
@@ -35,7 +41,7 @@
    "tag": "v1.37.0",
    "published": "2026-12-11",
    "prerelease": false,
-   "downloads": 3591
+   "downloads": 3595
   },
   {
    "tag": "v1.36.2",

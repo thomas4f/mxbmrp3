@@ -55,7 +55,7 @@ public:
     void setSetupFileName(const char* setupFileName);
 
     // Race entry management
-    void addRaceEntry(int raceNum, const char* name, const char* bikeName, const char* category = "");
+    void addRaceEntry(int raceNum, const char* name, const char* bikeName, const char* category = "", bool outside = false);
     void removeRaceEntry(int raceNum);  // Also cleans up all per-rider data for this race number
     const std::unordered_map<int, RaceEntryData>& getRaceEntries() const { return m_raceEntries; }  // Collection (never null)
     const RaceEntryData* getRaceEntry(int raceNum) const;  // Per-rider (nullable)
@@ -113,7 +113,7 @@ public:
     const LapLogEntry* getOverallBestLap() const;
     const LapLogEntry* getPreviousOverallBestLap() const;
     void clearOverallBestLap() { m_overallBestLap.lapNum = -1; m_previousOverallBestLap.lapNum = -1; }
-    // Every rider's lap traced from the position batches, the overall best kept as the gap reference (field_lap_traces.h)
+    const FieldLapTraces& getFieldLapTraces() const { return m_fieldLapTraces; }   // every rider's lap traced, the overall best kept (field_lap_traces.h)
     void recordFieldLapTraces(int numVehicles, const Unified::TrackPositionData* positions);
     void onFieldLapCompleted(int raceNum, int lapTimeMs, bool lapValid, bool overallBest);
 

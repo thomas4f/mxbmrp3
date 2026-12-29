@@ -222,7 +222,7 @@ constexpr int kClickRegionTypeCount = 40;
 const char* const kShareGolden =
     "34:share.name;14:share.name;14:share.part;0:share.part;14:share.part;0:share.part;14:share.part;"
     "0:share.part;14:share.part;0:share.part;14:share.part;0:share.part;35:share.copy;36:share.paste;"
-    "8:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=66";
+    "8:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=67";
 
 }  // namespace
 
@@ -532,7 +532,7 @@ TEST_CASE("settings General tab: the emitted region sequence is unchanged") {
         "eneral.controller;28:general.controller;14:general.now_playing;14:general.steam_friends;14:general.w"
         "eb_server;0:general.web_server;6:general.web_port;14:general.web_port;14:general.auto_switch;0:gener"
         "al.auto_switch;14:general.copy_profile;28:general.copy_profile;3:general.reset_profile;4:general.res"
-        "et_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=85";
+        "et_all;8:-;1:-;13:-;30:find.field;33:brapped.open;typecount=40;strings=86";
 
     MESSAGE("General tab signature: " << sig);
     CHECK(sig == kGolden);
@@ -1610,4 +1610,52 @@ TEST_CASE("settings columns: every run on every tab emits the rows it declared")
                       tab << ": a beginColumns count does not match the rows that follow it");
     }
     host.shutdown();
+}
+
+// Map > Layout reads from a dial down to the switches that ride it. Mode greys
+// Range, Tilt and three of the switches, so it leads the section; before, the
+// switches came first and at Overview the greyed boxes sat above the Mode that
+// greyed them. Each column is one family: Range over Adaptive range on the
+// left, Tilt over Relief over Shaded sides on the right.
+TEST_CASE("settings: the Map's Layout puts each dial above the switches it greys") {
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup("Z:\\tmp\\mxbmrp3-tests\\settings_layout_map_order\\");
+    host.showSettings(true);
+    host.setActiveTab("Map");
+    host.draw();
+
+    auto at = [&](const char* id, float* x, float* y) {
+        const bool found = host.settingsRegionCenter(id, x, y);
+        CHECK_MESSAGE(found, id);
+        return found;
+    };
+    float modeX = 0, modeY = 0, rangeX = 0, rangeY = 0, tiltX = 0, tiltY = 0;
+    float adaptiveX = 0, adaptiveY = 0, rotateX = 0, rotateY = 0;
+    float reliefX = 0, reliefY = 0, sidesX = 0, sidesY = 0;
+    REQUIRE(at("map.mode", &modeX, &modeY));
+    REQUIRE(at("map.range", &rangeX, &rangeY));
+    REQUIRE(at("map.tilt", &tiltX, &tiltY));
+    REQUIRE(at("map.range_adaptive", &adaptiveX, &adaptiveY));
+    REQUIRE(at("map.rotation", &rotateX, &rotateY));
+    REQUIRE(at("map.relief", &reliefX, &reliefY));
+    REQUIRE(at("map.relief_sides", &sidesX, &sidesY));
+
+    // Mode opens the section: nothing it greys is above it.
+    CHECK(modeY < rangeY);
+    CHECK(modeY <= tiltY);
+    CHECK(modeY < adaptiveY);
+    CHECK(modeY < reliefY);
+    CHECK(modeY < sidesY);
+    // Left column: Range, then the switch that stretches it.
+    CHECK(rangeY < adaptiveY);
+    CHECK(adaptiveX < tiltX);
+    // Right column: Tilt, then Relief, then Relief's walls.
+    CHECK(tiltY < reliefY);
+    CHECK(reliefY < sidesY);
+    CHECK(reliefX > rangeX);
+    CHECK(sidesX > rangeX);
+    CHECK(rotateX < tiltX);
+
+    host.showSettings(false);
 }

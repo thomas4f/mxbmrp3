@@ -226,6 +226,9 @@ struct RaceEntryData {
     // copies rather than shortens. Mixed-class servers are what the column is for.
     char category[32];
     char categoryShort[8];
+    // Another plugin's rider (core/outside_riders.h): drawn like the game's,
+    // never counted by stats, achievements, Discord or the spotter
+    bool outside = false;
 
     RaceEntryData() : raceNum(-1), bikeAbbr(nullptr), brandName(""), bikeBrandColor(0) {
         name[0] = '\0';

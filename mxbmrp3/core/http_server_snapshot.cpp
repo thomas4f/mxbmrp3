@@ -458,6 +458,9 @@ void appendStandings(std::string& out, const SnapshotCtx& ctx) {
                 out += ",\"cat\":";
                 appendJsonString(out, entryIt->second.category);
             }
+            // Another plugin's rider, not the game's (core/outside_riders_reader.h);
+            // sent only when true, like "cat" only when set
+            if (entryIt->second.outside) out += ",\"outside\":true";
 
             // Brand color as CSS hex (e.g. "#ff6600") and brand name
             // In-game colors are stored as ABGR: R=bits[0:7], G=bits[8:15], B=bits[16:23]

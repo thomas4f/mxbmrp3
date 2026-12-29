@@ -79,6 +79,8 @@ public:
         m_hazCount  = sym<int(*)()>("MXBMRP3_Test_HazardRaceNumCount");
         m_takeATPB  = sym<int(*)()>("MXBMRP3_Test_TakeNewAllTimePB");
         m_spectatable = sym<int(*)(int)>("MXBMRP3_Test_IsRiderSpectatable");
+        m_outsideRiders = sym<void(*)(const void*, int)>("MXBMRP3_Test_OutsideRiders");
+        m_raceEntryKind = sym<int(*)(int)>("MXBMRP3_Test_RaceEntryKind");
         m_evtRegions  = sym<int(*)()>("MXBMRP3_Test_EventLogSpectateRegionCount");
         m_evtAutoHide = sym<void(*)(int,int)>("MXBMRP3_Test_EventLogSetAutoHide");
         m_chartSeries = sym<void(*)(int,int*)>("MXBMRP3_Test_ChartSeries");
@@ -167,6 +169,7 @@ public:
         m_setGlow = sym<void(*)(int,float,float)>("MXBMRP3_Test_SetGlow");
         m_setDevMode = sym<void(*)(int)>("MXBMRP3_Test_SetDeveloperMode");
         m_setHudOpacity = sym<int(*)(const char*,float)>("MXBMRP3_Test_SetHudOpacity");
+        m_hudOpacity    = sym<float(*)(const char*, float)>("MXBMRP3_Test_HudOpacity");
         m_setHudOffset = sym<int(*)(const char*,float,float)>("MXBMRP3_Test_SetHudOffset");
         m_toggleStripRow = sym<int(*)(int,float*,float*,int*,char*,int)>("MXBMRP3_Test_ToggleStripRow");
         m_toggleStripHover = sym<int(*)()>("MXBMRP3_Test_ToggleStripHoverRow");
@@ -778,8 +781,10 @@ public:
         if (m_removeEntry) m_removeEntry(&rm, (int)sizeof(rm));
     }
     // Send a full classification; row order is the finishing order (index 0 = P1).
+    // flush=false skips the draw after it, for a test that owns its draw view
+    // (draw() is the spectate view).
     void classify(int session, int sessionTimeMs, const std::vector<ClassRow>& rows,
-                  int sessionState = 16) {
+                  int sessionState = 16, bool flush = true) {
         std::vector<SPluginsRaceClassificationEntry_t> e(rows.size());
         for (size_t i = 0; i < rows.size(); ++i) {
             e[i] = SPluginsRaceClassificationEntry_t{};
@@ -794,7 +799,7 @@ public:
         hdr.m_iSessionTime = sessionTimeMs; hdr.m_iNumEntries = (int)rows.size();
         if (m_classify) m_classify(&hdr, (int)sizeof(hdr),
                                    e.data(), (int)sizeof(SPluginsRaceClassificationEntry_t));
-        draw();  // let the change flush through to the snapshot
+        if (flush) draw();  // let the change flush through to the snapshot
     }
 
     // RaceLap: a rider completed a lap. best: 0=neither, 1=personal best,
@@ -895,6 +900,12 @@ public:
     bool takeNewAllTimePB() { return m_takeATPB && m_takeATPB() != 0; }
     // The shared click-to-spectate gate (Standings/Map/Event Log/Session Charts).
     bool isRiderSpectatable(int raceNum) { return m_spectatable && m_spectatable(raceNum) != 0; }
+    // Another plugin's outside riders block (sdk/mxbmrp3_outside_riders.h): `bytes`
+    // stand in for the shared memory from the next frame; nullptr = the OS path.
+    bool hasOutsideRiders() const { return m_outsideRiders != nullptr; }
+    void outsideRiders(const void* bytes, int n) { if (m_outsideRiders) m_outsideRiders(bytes, n); }
+    // 1 = an outside rider's entry, 2 = the game's, 0 = none (-1: no hook)
+    int raceEntryKind(int raceNum) { return m_raceEntryKind ? m_raceEntryKind(raceNum) : -1; }
     // Event Log rows currently offering click-to-spectate.
     int eventLogSpectateRegionCount() { return m_evtRegions ? m_evtRegions() : -1; }
     // Put the Event Log into AUTO_HIDE with `durationMs` (0 = default).
@@ -1459,12 +1470,12 @@ public:
     // MapHud zoom toggle, read back after a settings load; see MXBMRP3_Test_MapZoomEnabled.
     bool mapZoomEnabled() { return m_mapZoom && m_mapZoom() != 0; }
     // The flat Overview map the map tests measure against: Mode Overview, no
-    // rotation, no tilt, no lap delta. The factory default became Follow /
-    // Rotate / 30 deg tilt / lap delta Default in 1.32; these tests pin the
-    // plain map's geometry, so they ask for it rather than inherit a default.
+    // rotation, no tilt, the Trace in rider colours. The factory default became
+    // Follow / Rotate / 30 deg tilt in 1.32; these tests pin the plain map's
+    // geometry, so they ask for it rather than inherit a default.
     void mapFlatOverview() {
         for (const char* name : { "MXBMRP3_Test_MapSetZoom", "MXBMRP3_Test_MapSetRotate",
-                                  "MXBMRP3_Test_MapSetTilt", "MXBMRP3_Test_MapSetLapDelta" }) {
+                                  "MXBMRP3_Test_MapSetTilt", "MXBMRP3_Test_MapSetTraceColour" }) {
             auto fn = sym<void(*)(int)>(name);
             // Throws, not REQUIRE: see readShippedPack() for why this header can't assert.
             if (!fn) throw std::runtime_error(std::string(name) + " not exported (test build?)");
@@ -1576,6 +1587,8 @@ public:
     void setDeveloperMode(bool on) { if (m_setDevMode) m_setDevMode(on ? 1 : 0); }
     // A named panel's background opacity; 0 means its background draws nothing, and
     // the plugin skips emitting it rather than emitting invisible quads.
+    // A HUD's opacity; own >= 0 first moves its own Opacity slider there.
+    float hudOpacity(const char* name, float own = -1.0f) { return m_hudOpacity ? m_hudOpacity(name, own) : -1.0f; }
     bool setHudOpacity(const char* name, float opacity) {
         return m_setHudOpacity && m_setHudOpacity(name, opacity) != 0;
     }
@@ -4155,6 +4168,8 @@ private:
     int         (*m_hazCount)() = nullptr;
     int         (*m_takeATPB)() = nullptr;
     int         (*m_spectatable)(int) = nullptr;
+    void        (*m_outsideRiders)(const void*, int) = nullptr;
+    int         (*m_raceEntryKind)(int) = nullptr;
     int         m_spectateSelect = -1;
     int         (*m_evtRegions)() = nullptr;
     void        (*m_evtAutoHide)(int,int) = nullptr;
@@ -4260,6 +4275,7 @@ private:
     void        (*m_setGlow)(int, float, float) = nullptr;
     void        (*m_setDevMode)(int) = nullptr;
     int         (*m_setHudOpacity)(const char*,float) = nullptr;
+    float       (*m_hudOpacity)(const char*, float) = nullptr;
     int         (*m_setHudOffset)(const char*,float,float) = nullptr;
     int         (*m_toggleStripRow)(int,float*,float*,int*,char*,int) = nullptr;
     int         (*m_hudSampled)(const char*) = nullptr;

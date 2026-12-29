@@ -48,7 +48,7 @@ defaults cb.RaceSplit.allocs 148
 defaults cb.RaceSplit.alloc_bytes 6672
 defaults cb.RaceTrackPosition.calls 35520
 defaults cb.RaceTrackPosition.allocs 153
-defaults cb.RaceTrackPosition.alloc_bytes 490808
+defaults cb.RaceTrackPosition.alloc_bytes 691608
 defaults cb.RaceVehicleData.calls 35520
 defaults cb.RaceVehicleData.allocs 0
 defaults cb.RaceVehicleData.alloc_bytes 0
@@ -61,20 +61,20 @@ defaults cb.RunStop.alloc_bytes 90747
 defaults cb.RunTelemetry.calls 29600
 defaults cb.RunTelemetry.allocs 0
 defaults cb.RunTelemetry.alloc_bytes 0
-defaults heap.net_live_bytes 910192
+defaults heap.net_live_bytes 1111392
 defaults http.snapshot_builds 0
-defaults frame_hash 94b67f74b239eb6a
+defaults frame_hash 5b014ff3ee4992fe
 all tape_hash c8d45a81a9be1bf0
 all replay.frames 35519
-all replay.quads 71372405
+all replay.quads 71378274
 all replay.quads_max 3225
-all replay.strings 65870991
+all replay.strings 65873347
 all replay.strings_max 1958
-all replay.glyphs 282874899
-all replay.sprite_switches 4686867
-all replay.engine_us_per_frame 3500.9
-all replay.draw_allocs 196877
-all replay.draw_alloc_bytes 92474117
+all replay.glyphs 282880187
+all replay.sprite_switches 4686899
+all replay.engine_us_per_frame 3501.1
+all replay.draw_allocs 196878
+all replay.draw_alloc_bytes 92474877
 all replay.draw_alloc_frames 2825
 all replay.draw_allocs_max 618
 all idle.frames 1201
@@ -109,7 +109,7 @@ all cb.RaceSplit.allocs 327
 all cb.RaceSplit.alloc_bytes 161145
 all cb.RaceTrackPosition.calls 35520
 all cb.RaceTrackPosition.allocs 153
-all cb.RaceTrackPosition.alloc_bytes 490808
+all cb.RaceTrackPosition.alloc_bytes 691608
 all cb.RaceVehicleData.calls 35520
 all cb.RaceVehicleData.allocs 0
 all cb.RaceVehicleData.alloc_bytes 0
@@ -122,9 +122,9 @@ all cb.RunStop.alloc_bytes 90747
 all cb.RunTelemetry.calls 29600
 all cb.RunTelemetry.allocs 22384
 all cb.RunTelemetry.alloc_bytes 12730498
-all heap.net_live_bytes 3304558
+all heap.net_live_bytes 3505958
 all http.snapshot_builds 2160
-all frame_hash bb06bd40c6b34c33
+all frame_hash 6c8095f766126e7f
 all HUD helmet_overlay rebuilds=37322 quads=0 strings=0
 all HUD impact_vignette rebuilds=0 quads=0 strings=0
 all HUD standings_hud rebuilds=10138 quads=150 strings=452

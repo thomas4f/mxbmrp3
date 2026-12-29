@@ -38,9 +38,9 @@ long long g_mapWorldRibbonBuilds = 0;
 
 // The world ribbon for this rebuild's view: resolves the detail settings to a
 // sample spacing and (re)builds m_worldRibbon when its inputs changed. Every
-// pass over the ribbon in one rebuild (walls, outline, fill) calls it with the
-// same lapDelta, so only the first can rebuild.
-void MapHud::prepareWorldRibbon(bool lapDelta) {
+// pass over the ribbon in one rebuild (walls, outline, fill) asks for the same
+// key, so only the first can rebuild.
+void MapHud::prepareWorldRibbon() {
     // Resolve detail scale/adaptive/baseline to ribbon subdivision spacing
     // (meters per quad). Quad density scales linearly with the 20-200% detail
     // scale (200% emits ~10x the quads of 20%), anchored by the INI-only
@@ -80,14 +80,14 @@ void MapHud::prepareWorldRibbon(bool lapDelta) {
     // rotate/zoom trigger (see WorldRibbonPoint in the header) so those modes only
     // pay the cheap transform below, not a full re-tessellation.
     // Height (colour or relief) changes along a straight too, so it subdivides
-    // them as the lap delta does. Both passes ask with the same value.
+    // them. Every pass asks with the same value.
     const bool heightDetail = heightColorDraws() || m_reliefScale != 0.0f;
-    ensureWorldRibbon(lodSpacing, curveMinSteps, lapDelta, heightDetail);
+    ensureWorldRibbon(lodSpacing, curveMinSteps, heightDetail);
 }
 
 void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor, float widthMultiplier,
                          float clipLeft, float clipTop, float clipRight, float clipBottom,
-                         bool lapDelta, bool tint) {
+                         bool tint) {
     if (m_trackSegments.empty()) {
         return;
     }
@@ -109,7 +109,7 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
     viewCullRect(rotation, effectiveWidthMeters * 2.0f, cullMinX, cullMinY, cullMaxX, cullMaxY);
 
     // (Re)build the view-independent world-space centerline for this LOD.
-    prepareWorldRibbon(lapDelta);
+    prepareWorldRibbon();
     // Zoomed, the outline fades out a little ahead of the fill (the square of
     // its fade), so it does not show through the fading fill as a lighter band.
     const bool outlinePass = widthMultiplier > 1.0f;
@@ -146,23 +146,14 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
     float prevLeftX = 0.0f, prevLeftY = 0.0f, prevRightX = 0.0f, prevRightY = 0.0f;
     bool hasPrevPoint = false;
 
-    // LAP DELTA: each quad takes the rate at its two ends, averaged, and blends
-    // the fill toward green (gaining) or red (losing) by it. The ribbon's samples
-    // are a few meters apart and the rate is interpolated between profile points,
-    // so the colour fades along the track rather than stepping.
-    const bool tintByDelta = lapDelta && tint;
-    const unsigned long gainColor = tintByDelta ? this->getColor(ColorSlot::POSITIVE) : 0;
-    const unsigned long lossColor = tintByDelta ? this->getColor(ColorSlot::NEGATIVE) : 0;
-    float prevRate = 0.0f;
-    bool prevHasRate = false;
     // HEIGHT COLOUR: the fill shades from the track colour at the lowest point
     // to trackHeightHighColor at the highest, a quad taking the height at its two
-    // ends, averaged. Lap delta does not tint while it is on (lapDeltaDraws).
+    // ends, averaged.
     const bool tintByHeight = tint && heightColorDraws();
     const unsigned long highColor = tintByHeight ? trackHeightHighColor(trackColor, this->getColor(ColorSlot::MUTED)) : 0;
     float prevHeight = 0.0f;
     // STRAIGHT RUNS: the ribbon samples a straight every lodSpacing meters (the
-    // zoom's clipping and the lap delta's per-quad colour need the cuts), so a
+    // zoom's clipping and the height's per-quad colour need the cuts), so a
     // run of whole, same-coloured quads along one straight is one rectangle
     // drawn in pieces. It is drawn as that one rectangle instead: the quad is
     // stretched to the new edge rather than a new one emitted. On a straight
@@ -195,21 +186,12 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
         applyOffset(screenLeftX, screenLeftY);
         applyOffset(screenRightX, screenRightY);
 
-        float curRate = 0.0f;
-        const bool curHasRate = tintByDelta && m_deltaRate.at(p.pos, curRate);
-
         if (hasPrevPoint) {
-            // The quad's colour: the track's, or blended by the lap delta.
+            // The quad's colour: the track's, or shaded by height.
             unsigned long color = trackColor;
             if (tintByHeight) {
                 color = PluginUtils::mixColor(trackColor, highColor,
                                               m_heights.fraction((prevHeight + p.h) * 0.5f));
-            }
-            if (prevHasRate || curHasRate) {
-                const float r = (prevHasRate && curHasRate) ? (prevRate + curRate) * 0.5f
-                              : (curHasRate ? curRate : prevRate);
-                color = PluginUtils::mixColor(color, r > 0.0f ? lossColor : gainColor,
-                                              LapDeltaRate::weight(r));
             }
             // A whole quad continuing the run's straight in its colour stretches the
             // run's quad instead of adding one (see STRAIGHT RUNS above).
@@ -283,8 +265,6 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
                 runUpx = p.upx; runUpy = p.upy;
             }
         }
-        prevRate = curRate;
-        prevHasRate = curHasRate;
         prevHeight = p.h;
         prevUpx = p.upx; prevUpy = p.upy;
 
@@ -302,11 +282,10 @@ void MapHud::renderTrack(const RotationCache& rotation, unsigned long trackColor
 // exact advanceAlongArc positions, same per-point heading), but unconditionally
 // (no view cull, no screen conversion) so the result depends only on the track
 // shape and LOD. renderTrack() then culls + transforms these per frame.
-void MapHud::ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelta, bool height) {
+void MapHud::ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool height) {
     WorldRibbonKey key;
     key.adaptiveDetail = m_bAdaptiveDetail;   // scale/baseline are folded into lodSpacing
     key.zoomEnabled = m_bZoomEnabled;
-    key.lapDelta = lapDelta;   // resolved (a reference to tint by), not the setting
     key.height = height;       // resolved too: something of Height draws on this track
     key.lodSpacing = lodSpacing;
     if (m_worldRibbonValid && key == m_worldRibbonKey) {
@@ -391,10 +370,10 @@ void MapHud::ensureWorldRibbon(float lodSpacing, int curveMinSteps, bool lapDelt
             float dy = std::cos(angleRad) * segment.length;
 
             // 1 quad when not zoomed (optimal); subdivide with LOD when zoomed for
-            // clean clipping at close range, and with the lap delta on, whose
+            // clean clipping at close range, and with height drawn, whose
             // colour is one per quad. Perpendicular is constant on a straight.
             int numSteps = 1;
-            if (m_bZoomEnabled || key.lapDelta || key.height) {
+            if (m_bZoomEnabled || key.height) {
                 numSteps = std::max(1, static_cast<int>(segment.length / lodSpacing));
             }
             for (int i = 0; i <= numSteps; ++i) {
@@ -730,15 +709,10 @@ void MapHud::renderSegmentMarkers(const RotationCache& rotation,
         return;
     }
 
-    float totalLength = 0.0f;
-    for (const auto& s : m_trackSegments) totalLength += s.length;
-    if (totalLength <= 0.0f) return;
-
-    float sfOffset = (m_sfMeters > 0.0f) ? m_sfMeters : 0.0f;
     unsigned long segColor = this->getColor(ColorSlot::ACCENT);  // accent = the player's own segments
     for (float pos : seg.points) {
-        float meters = std::fmod(pos * totalLength + sfOffset, totalLength);
-        if (meters < 0.0f) meters += totalLength;
+        float meters, totalLength;
+        if (!trackPosMeters(pos, meters, totalLength)) return;
         RaceMarker m;
         m.meters = meters;
         if (centerlinePositionAt(meters, m.worldX, m.worldY, m.angleDeg)) {
@@ -746,31 +720,4 @@ void MapHud::renderSegmentMarkers(const RotationCache& rotation,
             drawDirectionMarker(m, segColor, rotation, clipLeft, clipTop, clipRight, clipBottom);
         }
     }
-}
-
-// Lap delta: rebuild m_deltaRate from the gap profile when the rider has reached
-// the next profile point, the gap's validity flipped, the reference changed or
-// a lap was committed - a few times a second at most, never per frame.
-bool MapHud::refreshDeltaRate() {
-    const PluginData& pd = PluginData::getInstance();
-    const auto ref = lapDeltaReference();
-    const bool live = pd.hasValidLiveGap(ref);
-    const PbGapTracker& tracker = pd.getPbGapTracker();
-    const int point = static_cast<int>(tracker.trackPos() * PbGapTracker::NUM_POINTS) / LapDeltaProfile::STEP;
-    const unsigned lastLap = tracker.lastLapStamp();
-    if (point == m_deltaPoint && live == m_deltaLive && static_cast<int>(ref) == m_deltaRef &&
-        lastLap == m_deltaLastLap && m_deltaStamp != 0) {
-        return m_deltaRate.any;
-    }
-    m_deltaPoint = point;
-    m_deltaLastLap = lastLap;
-    m_deltaLive = live;
-    m_deltaRef = static_cast<int>(ref);
-    ++m_deltaStamp;
-    if (m_deltaProfile.sample(ref)) {
-        m_deltaRate.build(m_deltaProfile);
-    } else {
-        m_deltaRate = LapDeltaRate{};
-    }
-    return m_deltaRate.any;
 }

@@ -3,6 +3,7 @@
 // Processes race session lifecycle data (race session init/deinit)
 // ============================================================================
 #include "race_session_handler.h"
+#include "../core/outside_riders_reader.h"
 #include "../core/handler_singleton.h"
 #include "../diagnostics/logger.h"
 #include "../core/plugin_data.h"
@@ -213,7 +214,8 @@ void Handlers::handleRaceSessionState(Unified::RaceSessionStateData* psRaceSessi
     // finishing margin, the last-lap pass) are retried now too, not only at
     // RunDeinit where their toasts could not show either.
     if ((psRaceSessionState->sessionState & PluginConstants::SessionState::RACE_OVER) &&
-        PluginData::getInstance().isRaceSession() && PluginData::getInstance().isPlayerRunning()) {
+        PluginData::getInstance().isRaceSession() && PluginData::getInstance().isPlayerRunning() &&
+        !OutsideRiders::seenThisEvent()) {   // not a real race (race_classification_handler)
         StatsManager::getInstance().tryRecordRaceFinish(PluginData::getInstance(), /*final=*/true);
     }
 

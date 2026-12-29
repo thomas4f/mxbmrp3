@@ -850,11 +850,11 @@ Function ShowPrivacyPage
   ${NSD_CreateLabel} 0 0 300u 48u "$(MXB_PRIV_BODY)"
   Pop $R1
 
-  ; "Content you added" rather than the old "a theme or spotter voice": those
-  ; two are the only content types the ping mentions at all (as shipped-name /
+  ; "A theme, voice or language", not the broader "content you added": those
+  ; three are the only content types the ping names at all (as shipped-name /
   ; "custom" labels; pit boards, gauges, pads and fonts are never reported),
-  ; but the reader should not have to know that taxonomy for the promise to
-  ; cover everything they might make. Broader wording, same truth.
+  ; and since 1.39 a crash report lists the other plugins' file names, which
+  ; are content a player added too. The broad wording stopped being true.
   ${NSD_CreateLabel} 0 52u 300u 22u "$(MXB_PRIV_NEVER)"
   Pop $R1
 

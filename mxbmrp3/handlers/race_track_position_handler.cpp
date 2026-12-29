@@ -9,9 +9,11 @@
 #include "../core/spotter_manager.h"
 #include "../core/travel_heading.h"
 
-void Handlers::handleRaceTrackPosition(int iNumVehicles, Unified::TrackPositionData* pasRaceTrackPosition) {
+void Handlers::handleRaceTrackPosition(int iNumVehicles, Unified::TrackPositionData* pasRaceTrackPosition,
+                                       int iNumGameVehicles) {
     // Defensive null check and bounds validation
     if (!pasRaceTrackPosition || iNumVehicles <= 0) return;
+    const int numGame = iNumGameVehicles < 0 ? 0 : (iNumGameVehicles > iNumVehicles ? iNumVehicles : iNumGameVehicles);
 
     PluginData& pluginData = PluginData::getInstance();
 
@@ -51,8 +53,9 @@ void Handlers::handleRaceTrackPosition(int iNumVehicles, Unified::TrackPositionD
     // race-session early-return below: the spotter also calls practice and
     // qualifying (blue flags, hazards, riders closing). One bool test when
     // the spotter is disabled.
-    SpotterManager::getInstance().onTrackPositions(iNumVehicles,
-                                                   pasRaceTrackPosition);
+    // The game's riders only: another plugin's riders are not on the track
+    // to be called out (core/outside_riders_reader.h)
+    SpotterManager::getInstance().onTrackPositions(numGame, pasRaceTrackPosition);
 
     const SessionData& sessionData = pluginData.getSessionData();
     const bool inProgress =
@@ -68,7 +71,7 @@ void Handlers::handleRaceTrackPosition(int iNumVehicles, Unified::TrackPositionD
     // not moving is not riding (that half is in recordProximity, which is where
     // the speed is). Ended rather than paused, like every other gap here.
     if (inProgress && pluginData.isPlayerRunning()) {
-        pluginData.updateProximity(iNumVehicles, pasRaceTrackPosition);
+        pluginData.updateProximity(numGame, pasRaceTrackPosition);   // a stat: the game's riders only
     } else {
         pluginData.endProximity();
     }

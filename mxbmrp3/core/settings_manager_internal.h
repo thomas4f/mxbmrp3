@@ -49,7 +49,10 @@ inline constexpr const char* SETTINGS_FILENAME = "mxbmrp3_settings.ini";
 //    now the default; core/unit_region.h). A file still on all three old
 //    defaults (mph, litres, Celsius) moves to System; one where the player
 //    changed any unit keeps all three as they are.
-inline constexpr int SETTINGS_VERSION = 13;
+// 14: HUDs shipped at 33% follow Appearance > Opacity (backgroundOpacity=default).
+//    migrateDefaultOpacity() moves one still at 33% onto it; one the player set
+//    to anything else keeps its own value.
+inline constexpr int SETTINGS_VERSION = 14;
 
 // The on-disk shape has been stable since v4 (base [HudName] sections + sparse
 // [HudName:Profile] overrides). The load dispatch keys off THIS floor, not off

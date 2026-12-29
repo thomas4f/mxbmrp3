@@ -2697,6 +2697,17 @@ __declspec(dllexport) int MXBMRP3_Test_SetHudOpacity(const char* name, float opa
     return 0;
 }
 
+// A named panel's background opacity as drawn, or -1 for no such panel.
+// own >= 0 first moves its own Opacity slider there (BaseHud::setOwnOpacity).
+__declspec(dllexport) float MXBMRP3_Test_HudOpacity(const char* name, float own) {
+    for (const auto& hud : HudManager::getInstance().getHuds()) {
+        if (!hud || !name || std::strcmp(hud->getHarnessId(), name) != 0) continue;
+        if (own >= 0.0f) hud->setOwnOpacity(own);   // the HUD's own slider
+        return hud->getBackgroundOpacity();
+    }
+    return -1.0f;
+}
+
 // Reposition a named panel. Marks it LAYOUT-dirty, not data-dirty, so the next
 // update() takes the layout fast path (updateBackgroundQuadPosition) rather than a
 // full rebuild -- which is the path that rewrites the recorded background span.

@@ -29,6 +29,19 @@
 // of a metre in 16 bits, +-3.2 km), so the pool is no larger for it, and the
 // line simplification counts it: a straight over a hill keeps the hill.
 //
+// SPEED AND LAP DELTA. Each point also holds what the Map's Trace colour can
+// show there (TracePool::Colour): the rider's speed and how fast they were
+// gaining or losing on the reference lap. Both take the point's last spare
+// bits (the stroke flag shares a byte with the delta), and the simplification
+// keeps a point where either changes, so a straight the rider accelerates down
+// is several pieces, not one of the speed it ended at.
+//
+// LAPS. dropped() counts the points forgotten from the front, so dropped() +
+// i names point i for as long as the trace lives: the Map marks where each lap
+// began that way, and copyFrom() keeps a lap (a rider's best) as a trace of
+// its own, which the pool's dropping of old riding does not touch while it
+// stays small.
+//
 // A STROKE is a run of points drawn joined. A warp (reset to the track, a
 // respawn) starts a new one, so the trace never draws a line across ground
 // nobody rode.
@@ -38,6 +51,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 
 class RideTrace;
 
@@ -47,14 +61,45 @@ public:
     // shows a corner of the ground skips the blocks outside it without reading them.
     static constexpr int BLOCK = 64;
     static constexpr int BLOCKS = 256;          // 16,384 points, ~200 KB
-    static constexpr int MAX_TRACES = 128;      // traces that can draw from one pool
+    static constexpr int MAX_TRACES = 160;      // traces that can draw from one pool
+
+    // What a point can be coloured by. speed: km/h / SPEED_UNIT, 0 = unknown.
+    // delta: the gap's rate against the reference lap, ms per 1% of the lap /
+    // DELTA_UNIT, + losing, - gaining; NO_DELTA = none (no reference, no live gap).
+    struct Colour {
+        uint8_t speed = 0;
+        int8_t delta = NO_DELTA;
+    };
+    static constexpr float SPEED_UNIT = 2.0f;          // km/h per step (up to 508 km/h)
+    static constexpr float DELTA_UNIT = 4.0f;          // ms per 1% of the lap, per step (+-252)
+    static constexpr int8_t NO_DELTA = -64;            // outside the stored range
+    static constexpr int SPEED_TOLERANCE = 3;          // steps a simplified run may span (6 km/h)
+    static constexpr int DELTA_TOLERANCE = 3;          // steps (12 ms per 1%)
+    static uint8_t packSpeed(float kmh) {
+        if (!std::isfinite(kmh) || kmh <= 0.0f) return 0;
+        const float steps = std::round(kmh / SPEED_UNIT);
+        return static_cast<uint8_t>(steps < 1.0f ? 1.0f : (steps > 255.0f ? 255.0f : steps));
+    }
+    static int8_t packDelta(float msPerPercent) {
+        if (!std::isfinite(msPerPercent)) return NO_DELTA;
+        const float steps = std::round(msPerPercent / DELTA_UNIT);
+        return static_cast<int8_t>(steps < -63.0f ? -63.0f : (steps > 63.0f ? 63.0f : steps));
+    }
 
     struct Point {
         float x, y;
-        bool strokeStart;   // not joined to the point before it
-        int16_t h;          // ground height, tenths of a metre (heightOf())
+        uint8_t strokeStart : 1;   // not joined to the point before it
+        uint8_t deltaCode : 7;     // Colour::delta + 64
+        uint8_t speed;             // Colour::speed
+        int16_t h;                 // ground height, tenths of a metre (heightOf())
+        int8_t delta() const { return static_cast<int8_t>(static_cast<int>(deltaCode) - 64); }
+        Colour colour() const { return { speed, delta() }; }
+        void setColour(const Colour& c) {
+            speed = c.speed;
+            deltaCode = static_cast<uint8_t>(static_cast<int>(c.delta) + 64) & 0x7F;
+        }
     };
-    static_assert(sizeof(Point) == 12, "the height rides in the point's padding");
+    static_assert(sizeof(Point) == 12, "the height and colour ride in the point's padding");
     static constexpr float HEIGHT_UNIT = 0.1f;   // metres per step of Point::h
     static float heightOf(const Point& p) { return static_cast<float>(p.h) * HEIGHT_UNIT; }
     static int16_t packHeight(float metres) {
@@ -138,17 +183,31 @@ public:
         }
         m_blockCount = 0;
         m_count = 0;
+        m_dropped = 0;
         m_runCount = 0;
         m_breakNext = true;
         m_hasHead = false;
     }
 
+    // This trace becomes src's points [from, to) as they are (no simplifying
+    // again), the first starting a stroke. It takes no samples after: a copy.
+    void copyFrom(const RideTrace& src, int from, int to) {
+        clear();
+        if (!m_pool) return;
+        from = from < 0 ? 0 : from;
+        to = to > src.size() ? src.size() : to;
+        for (int i = from; i < to; ++i) {
+            const Point& p = src[i];
+            if (!push(p.x, p.y, p.h, i == from || p.strokeStart, p.colour())) break;
+        }
+    }
+
     // The next sample starts a new stroke.
     void breakStroke() { m_breakNext = true; m_runCount = 0; }
 
-    // One position sample, every frame, with the ground's height there (metres).
-    // Cheap when the rider has not moved far.
-    void add(float x, float y, float height = 0.0f) {
+    // One position sample, every frame, with the ground's height there (metres)
+    // and what the trace can be coloured by. Cheap when the rider has not moved far.
+    void add(float x, float y, float height = 0.0f, TracePool::Colour colour = {}) {
         if (!m_pool || !std::isfinite(x) || !std::isfinite(y)) return;
         if (m_hasHead) {
             const float hx = x - m_headX, hy = y - m_headY;
@@ -157,10 +216,11 @@ public:
         m_headX = x;
         m_headY = y;
         m_headH = height;
+        m_headColour = colour;
         m_hasHead = true;
 
         if (m_breakNext || m_count == 0) {
-            if (push(x, y, TracePool::packHeight(height), true)) m_breakNext = false;
+            if (push(x, y, TracePool::packHeight(height), true, colour)) m_breakNext = false;
             m_runCount = 0;
             return;
         }
@@ -170,9 +230,10 @@ public:
         const int16_t h = TracePool::packHeight(height);
 
         // Can the last point move here instead? Only while it is a free point
-        // (not a stroke's first) and every raw sample since the point before it
-        // stays near the longer line (a long run is checked on every other one).
-        if (!last.strokeStart && m_count >= 2) {
+        // (not a stroke's first), its colour is still this one's, and every raw
+        // sample since the point before it stays near the longer line (a long
+        // run is checked on every other one).
+        if (!last.strokeStart && m_count >= 2 && sameColour(last.colour(), colour)) {   // the run's colour
             const Point anchor = (*this)[m_count - 2];
             if (m_runCount == RUN_MAX) thinRun();
             m_run[m_runCount] = last;
@@ -181,17 +242,18 @@ public:
                 Point& p = at(m_count - 1);
                 p.x = x;
                 p.y = y;
-                p.h = h;
+                p.h = h;   // the colour stays the run's first, so drift cannot creep
                 grow(m_count - 1, x, y);
                 ++m_pool->m_version;
                 return;
             }
         }
         m_runCount = 0;
-        push(x, y, h, false);
+        push(x, y, h, false, colour);
     }
 
     int size() const { return m_count; }
+    long long dropped() const { return m_dropped; }   // points forgotten from the front (LAPS)
     const Point& operator[](int i) const {
         return m_pool->m_points[m_blocks[i / BLOCK]][i % BLOCK];
     }
@@ -200,11 +262,12 @@ public:
     int blockCount() const { return m_blockCount; }
     // The rider's latest sample, drawn from the last point so the line reaches
     // the rider rather than stopping up to a step short.
-    bool head(float& x, float& y, float& height) const {
+    bool head(float& x, float& y, float& height, TracePool::Colour* colour = nullptr) const {
         if (!m_hasHead || m_breakNext) return false;
         x = m_headX;
         y = m_headY;
         height = m_headH;
+        if (colour) *colour = m_headColour;
         return true;
     }
     float tolerance() const { return m_tol; }
@@ -216,7 +279,14 @@ private:
 
     // False only when no room could be made at all (a trace holding no block
     // while the pool is dry): the sample is dropped.
-    bool push(float x, float y, int16_t h, bool strokeStart) {
+    static bool sameColour(const TracePool::Colour& a, const TracePool::Colour& b) {
+        if ((a.speed == 0) != (b.speed == 0)) return false;
+        if ((a.delta == TracePool::NO_DELTA) != (b.delta == TracePool::NO_DELTA)) return false;
+        return std::abs(a.speed - b.speed) <= TracePool::SPEED_TOLERANCE
+            && std::abs(a.delta - b.delta) <= TracePool::DELTA_TOLERANCE;
+    }
+
+    bool push(float x, float y, int16_t h, bool strokeStart, const TracePool::Colour& colour) {
         if (m_count == m_blockCount * BLOCK) {
             if (m_blockCount == m_maxBlocks) dropOldest();
             if (m_count == m_blockCount * BLOCK) {
@@ -232,7 +302,12 @@ private:
             }
         }
         if (m_count % BLOCK == 0) m_pool->m_boxes[m_blocks[m_count / BLOCK]] = { x, y, x, y };
-        at(m_count) = { x, y, strokeStart, h };
+        Point& p = at(m_count);
+        p.x = x;
+        p.y = y;
+        p.strokeStart = strokeStart ? 1 : 0;
+        p.h = h;
+        p.setColour(colour);
         ++m_count;
         grow(m_count - 1, x, y);
         ++m_pool->m_version;
@@ -282,6 +357,7 @@ private:
         if (m_blockCount == 0) return;
         if (m_blockCount == 1) {
             const int keep = m_count / 2;
+            m_dropped += m_count - keep;
             for (int i = 0; i < keep; ++i) at(i) = (*this)[m_count - keep + i];
             m_count = keep;
             if (m_count > 0) {
@@ -294,6 +370,7 @@ private:
             for (int b = 1; b < m_blockCount; ++b) m_blocks[b - 1] = m_blocks[b];
             --m_blockCount;
             m_count -= BLOCK;
+            m_dropped += BLOCK;
         }
         if (m_count > 0) at(0).strokeStart = true;
         m_runCount = 0;
@@ -306,11 +383,13 @@ private:
     int m_blockCount = 0;
     int m_maxBlocks = MAX_BLOCKS;
     int m_count = 0;
+    long long m_dropped = 0;
     int m_runCount = 0;
     float m_step = MIN_STEP, m_tol = TOLERANCE;   // as bound; fixed for the trace's life
     bool m_breakNext = true;
     bool m_hasHead = false;
     float m_headX = 0.0f, m_headY = 0.0f, m_headH = 0.0f;
+    TracePool::Colour m_headColour;
 };
 
 inline int TracePool::alloc() {

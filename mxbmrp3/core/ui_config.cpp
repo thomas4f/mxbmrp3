@@ -4,6 +4,7 @@
 // ============================================================================
 #include "ui_config.h"
 #include "impact_vignette.h"
+#include "plugin_constants.h"
 
 UiConfig& UiConfig::getInstance() {
     static UiConfig instance;
@@ -27,6 +28,9 @@ void UiConfig::resetToDefaults() {
     m_defaultFreezeMs = 5000;
     m_bLiveUpdates = false;
     m_fUiScale = 1.0f;
+    static_assert(FACTORY_OPACITY == PluginConstants::SettingsLimits::DEFAULT_OPACITY,
+                  "Appearance > Opacity starts where the HUDs' own factory opacity does");
+    m_fDefaultOpacity = FACTORY_OPACITY;
     m_bSnapSegmentsToSplits = true;
     m_fSegmentSnapThreshold = 0.02f;
     m_holdRepeatFastMs = 50;

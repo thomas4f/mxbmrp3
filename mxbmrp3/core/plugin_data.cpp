@@ -19,6 +19,7 @@
 #include "http_server.h"  // Direct include for web overlay updates
 #endif
 #include "crash_context.h"  // crash-time session context (all games)
+#include "outside_riders_reader.h"
 #include "../diagnostics/logger.h"
 #include "../diagnostics/timer.h"
 #include <algorithm>
@@ -213,7 +214,7 @@ void PluginData::setSetupFileName(const char* setupFileName) {
     }
 }
 
-void PluginData::addRaceEntry(int raceNum, const char* name, const char* bikeName, const char* category) {
+void PluginData::addRaceEntry(int raceNum, const char* name, const char* bikeName, const char* category, bool outside) {
     // Validate input strings (defensive check for public API)
     if (!name || !bikeName) return;
     if (!category) category = "";
@@ -232,6 +233,10 @@ void PluginData::addRaceEntry(int raceNum, const char* name, const char* bikeNam
         bool bikeChanged = (strcmp(it->second.bikeName, bikeName) != 0);
         bool categoryChanged = (strncmp(it->second.category, category, sizeof(it->second.category) - 1) != 0);
 
+        if (it->second.outside != outside) {
+            it->second.outside = outside;
+            notifyHudManager(DataChangeType::RaceEntries);
+        }
         if (nameChanged || bikeChanged || categoryChanged) {
             // Update name
             strncpy_s(it->second.name, sizeof(it->second.name), name, sizeof(it->second.name) - 1);
@@ -270,7 +275,8 @@ void PluginData::addRaceEntry(int raceNum, const char* name, const char* bikeNam
     }
     else {
         // New entry - pass pre-computed abbreviation and color
-        m_raceEntries.emplace(raceNum, RaceEntryData(raceNum, name, bikeName, bikeAbbr, brandName, bikeBrandColor, category));
+        auto added = m_raceEntries.emplace(raceNum, RaceEntryData(raceNum, name, bikeName, bikeAbbr, brandName, bikeBrandColor, category));
+        added.first->second.outside = outside;
 
         // Player race number is cached directly in RaceAddEntry handler
         // No need to invalidate here - RaceAddEntry will call setPlayerRaceNum() if this is the player
@@ -692,6 +698,7 @@ void PluginData::clearTelemetryData() {
 void PluginData::clear() {
     m_sessionData.clear();
     m_raceEntries.clear();
+    OutsideRiders::onFieldCleared();   // its riders went with the field; it joins them again
     // Reset ALL registered per-rider state — the same PerRider<> registry
     // removeRaceEntry() iterates (standings, track positions, lap history,
     // position references, ...), so a full event exit can't leave a reused
@@ -826,8 +833,11 @@ void PluginData::addEventLogEntry(EventLogType type, const EventText& message, c
     const int focused = getDisplayRaceNum();
     // Elapsed, not the raw clock: cue-log timestamps must ascend (subtitle
     // ordering, transcripts) and the raw clock counts down in timed sessions.
-    SpotterManager::getInstance().onRaceEvent(type, raceNum, focused,
-                                              getSessionElapsedTime(), nums);
+    // Never of another plugin's rider: the spotter does not speak of them
+    if (!OutsideRiders::isOutside(raceNum)) {
+        SpotterManager::getInstance().onRaceEvent(type, raceNum, focused,
+                                                  getSessionElapsedTime(), nums);
+    }
 
     notifyHudManager(DataChangeType::EventLog);
 }

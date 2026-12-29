@@ -703,6 +703,7 @@ void SettingsManager::writeDisplaySettings(std::ostream& out, const HudManager& 
     out << "shortTimeFormat=" << (PluginData::getInstance().isShortTimeFormat() ? 1 : 0) << "\n";
     out << "dropShadow=" << (UiConfig::getInstance().getDropShadow() ? 1 : 0) << "\n";
     out << "uiScale=" << UiConfig::getInstance().getUiScale() << "\n";
+    out << "opacity=" << UiConfig::getInstance().getDefaultOpacity() << "\n";
     out << "motion=" << motionLevelToString(UiConfig::getInstance().getMotion()) << "\n";
     out << "glow=" << (UiConfig::getInstance().getGlow() ? 1 : 0) << "\n";
     // INI-only: the glow's look, as scales on every light's own tuning (0-3).
@@ -829,6 +830,9 @@ void SettingsManager::applyDisplayLine(const std::string& key, const std::string
         } else if (key == "uiScale") {
             const float v = std::stof(value);
             if (std::isfinite(v)) hudManager.setUiScale(v);
+        } else if (key == "opacity") {
+            const float v = std::stof(value);
+            if (std::isfinite(v)) hudManager.setDefaultOpacity(v);
         } else if (key == "displayTarget") {
             DisplayTarget target = stringToDisplayTarget(value);
             UiConfig::getInstance().setDisplayTarget(target);

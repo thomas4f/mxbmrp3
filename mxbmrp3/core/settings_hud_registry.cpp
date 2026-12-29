@@ -274,7 +274,9 @@ void SettingsManager::cap_MapHud(const HudManager& hudManager, SettingsManager::
         settings["outlineWidthScale"] = std::to_string(hud.getOutlineWidthScale());
         settings["showTrackMarkers"] = std::to_string(hud.getShowTrackMarkers() ? 1 : 0);
         settings["traceMode"] = std::to_string(static_cast<int>(hud.getTraceMode()));
-        settings["lapDelta"] = std::to_string(static_cast<int>(hud.getLapDelta()));
+        settings["traceColour"] = std::to_string(static_cast<int>(hud.getTraceColour()));
+        settings["traceLaps"] = std::to_string(static_cast<int>(hud.getTraceLaps()));
+        settings["reference"] = std::to_string(HudDefaults::storeReference(hud.m_referenceDefault, hud.m_reference));
         settings["tilt"] = std::to_string(hud.getTilt());
         settings["heightColor"] = std::to_string(hud.getHeightColor() ? 1 : 0);
         settings["ghost"] = std::to_string(hud.getShowGhost() ? 1 : 0);
@@ -295,6 +297,8 @@ void SettingsManager::cap_MapHud(const HudManager& hudManager, SettingsManager::
         settings["detailScale"] = std::to_string(hud.getDetailScale());
         settings["detailAdaptive"] = std::to_string(hud.getAdaptiveDetail() ? 1 : 0);
         settings[IniOnly::Map::DETAIL_BASELINE.key] = std::to_string(hud.getDetailBaseline());
+        settings["crashMarks"] = std::to_string(hud.getShowCrashMarks() ? 1 : 0);
+        settings[IniOnly::Map::CRASH_MARK_SIZE.key] = std::to_string(hud.getCrashMarkSize());
         cache[name] = std::move(settings);
 }
 
@@ -318,8 +322,14 @@ void SettingsManager::app_MapHud(HudManager& hudManager, const SettingsManager::
                         hud.setTraceMode(static_cast<MapHud::TraceMode>(*v));
                     }
                 }
-                if (auto v = readInt(settings, "lapDelta")) {
-                    if (*v >= 0 && *v < MapHud::LAP_DELTA_COUNT) hud.setLapDelta(static_cast<MapHud::LapDelta>(*v));
+                if (auto v = readInt(settings, "traceColour")) {
+                    if (*v >= 0 && *v < static_cast<int>(MapHud::TraceColour::COUNT)) hud.setTraceColour(static_cast<MapHud::TraceColour>(*v));
+                }
+                if (auto v = readInt(settings, "traceLaps")) {
+                    if (*v >= 0 && *v < static_cast<int>(MapHud::TraceLaps::COUNT)) hud.setTraceLaps(static_cast<MapHud::TraceLaps>(*v));
+                }
+                if (auto v = readInt(settings, "reference")) {
+                    HudDefaults::loadReference(*v, &hud.m_referenceDefault, &hud.m_reference);
                 }
                 if (auto v = readInt(settings, "tilt")) hud.setTilt(*v);
                 if (auto v = readBool(settings, "heightColor")) hud.setHeightColor(*v);
@@ -346,6 +356,10 @@ void SettingsManager::app_MapHud(HudManager& hudManager, const SettingsManager::
                 if (auto v = readBool(settings, "detailAdaptive")) hud.setAdaptiveDetail(*v);
                 if (auto v = readFloat(settings, IniOnly::Map::DETAIL_BASELINE.key, MapHud::DEFAULT_DETAIL_BASELINE)) {
                     hud.setDetailBaseline(*v);
+                }
+                if (auto v = readBool(settings, "crashMarks")) hud.setShowCrashMarks(*v);
+                if (auto v = readFloat(settings, IniOnly::Map::CRASH_MARK_SIZE.key, MapHud::DEFAULT_CRASH_MARK_SIZE)) {
+                    hud.setCrashMarkSize(*v);
                 }
 
                 // Anchor-based positioning. The anchor replaces offsetX/Y for this HUD,

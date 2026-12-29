@@ -202,6 +202,9 @@ msgctxt "tooltip"
 msgid "A Twitch or YouTube icon on each line. Auto shows it while both are switched on."
 msgstr "Um ícone de Twitch ou YouTube em cada linha. Auto mostra quando ambos estão ligados."
 
+msgid "Crash marks"
+msgstr "Marcas de queda"
+
 #, c-format
 msgid "GAINED %s"
 msgstr "GANHOU %s"
@@ -219,6 +222,10 @@ msgstr "ATUAL"
 
 msgid "FINAL"
 msgstr "FINAL"
+
+msgctxt "tooltip"
+msgid "An X, in the Negative color, wherever the rider the map follows crashed this session."
+msgstr "Um X, na cor Negativo, onde caiu nesta sessão o piloto que o mapa segue."
 
 msgctxt "tooltip"
 msgid "Gear, speed and revs, and whether you sit or stand."
@@ -444,8 +451,8 @@ msgid "Amber"
 msgstr "Âmbar"
 
 msgctxt "tooltip"
-msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
-msgstr "Um ícone que percorre a volta de referência pelo meio da pista. Usa a referência de Delta da volta."
+msgid "An icon riding the Gap reference lap along the track's middle."
+msgstr "Um ícone que percorre a volta da Ref. dif. pelo meio da pista."
 
 msgctxt "tooltip"
 msgid "Analog speedometer gauge showing current speed, with odometer and trip meter."
@@ -602,6 +609,10 @@ msgstr "Fundo"
 msgctxt "tooltip"
 msgid "Background color for HUD panels."
 msgstr "Cor de fundo dos painéis do HUD."
+
+msgctxt "tooltip"
+msgid "Background of every HUD whose Opacity says Default. Drag a HUD's own slider to set it apart."
+msgstr "Fundo de cada HUD cuja Opacid. diz Padrão. Arraste o controle de um HUD para ajustá-lo à parte."
 
 #, c-format
 msgctxt "tooltip"
@@ -992,10 +1003,6 @@ msgstr "Trocas em cor"
 #. max 15 characters
 msgid "Colors"
 msgstr "Cores"
-
-msgctxt "tooltip"
-msgid "Colours the track green where you gain and red where you lose. Default follows General."
-msgstr "Pinta a pista de verde onde você ganha e vermelho onde perde. Padrão segue Geral."
 
 #. max 15 characters
 msgid "Column headers"
@@ -2380,6 +2387,10 @@ msgstr "Vinheta impacto"
 
 msgid "In Progress"
 msgstr "Em Andamento"
+
+msgctxt "tooltip"
+msgid "Toasts and messages wait while you ride, and show once the bike stands still. Hotkey messages show at once."
+msgstr "Avisos e mensagens esperam enquanto você pilota, até a moto parar. Os de atalhos aparecem na hora."
 
 msgctxt "deck"
 msgid "In Progress"
@@ -4142,7 +4153,7 @@ msgid "Rider lock on"
 msgstr "Trava no piloto on"
 
 msgctxt "tooltip"
-msgid "Rider marker colors. Uniform uses same color, Brand uses bike colors, Position by relative pos."
+msgid "Rider marker colors. Uniform uses one color, Brand uses bike colors, Position your place against theirs."
 msgstr "Cores dos marcadores. Uniforme usa a mesma cor, Marca as cores da moto, Posição a posição relativa."
 
 #. max 15 characters
@@ -4703,8 +4714,8 @@ msgstr "Seguidos"
 msgid "Player + Tracked"
 msgstr "Piloto + seguidos"
 
-msgid "Show markers"
-msgstr "Mostrar marcas"
+msgid "Track markers"
+msgstr "Marcas da pista"
 
 #. max 15 characters
 msgid "Show mode"
@@ -4888,6 +4899,9 @@ msgstr "Alerta ao entrar na pista com o setup padrão da moto."
 msgctxt "tooltip"
 msgid "Show warning when riding in the wrong direction."
 msgstr "Alerta ao pilotar na direção errada."
+
+msgid "Show when stopped"
+msgstr "Mostrar parado"
 
 msgctxt "tooltip"
 msgid "Show your bike setup. The stock setup shows as Default in the warning colour."
@@ -5473,8 +5487,8 @@ msgid "Theme"
 msgstr "Tema"
 
 msgctxt "tooltip"
-msgid "Thickness of the track outline line."
-msgstr "Espessura da linha de contorno da pista."
+msgid "How wide the track is drawn."
+msgstr "A largura com que a pista é desenhada."
 
 #. max 60 characters
 msgid "This is a demonstration, not a finished spotter."
@@ -6387,8 +6401,8 @@ msgid "Zoom"
 msgstr "Zoom"
 
 msgctxt "tooltip"
-msgid "Zoom: how many meters of track Follow shows around you."
-msgstr "Zoom: quantos metros de pista o Seguir mostra ao seu redor."
+msgid "How many meters of track Follow shows around you."
+msgstr "Quantos metros de pista o Seguir mostra ao seu redor."
 
 #. max 60 characters
 msgid "ads, and every release is built from the public source."
@@ -7090,8 +7104,8 @@ msgid "Shaded sides"
 msgstr "Lados sombreados"
 
 msgctxt "tooltip"
-msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
-msgstr "A pista é sombreada conforme a altura. Substitui as cores do delta da volta."
+msgid "Shades the track by how high it is: low parts in the track color, high parts light grey."
+msgstr "Sombreia a pista conforme a altura: baixo na cor da pista, alto em cinza claro."
 
 msgctxt "tooltip"
 msgid "The tilted map rises and falls with the track's hills. Needs Follow and a Tilt above Off."
@@ -7100,3 +7114,27 @@ msgstr "O mapa inclinado sobe e desce com a pista. Requer Seguir e uma Inclinaç
 msgctxt "tooltip"
 msgid "The raised track stands on darker walls. Needs Relief, and Direct GL (General)."
 msgstr "A pista elevada assenta em paredes mais escuras. Requer Relevo e Direct GL (Geral)."
+
+msgid "Rider color"
+msgstr "Cor do piloto"
+
+msgid "Trace color"
+msgstr "Cor do rastro"
+
+msgctxt "tooltip"
+msgid "Color the trace by rider, by speed (red slow, green fast), or by lap delta: green gains, red loses."
+msgstr "Rastro por piloto, velocidade (vermelho lento, verde rápido) ou delta: verde ganha, vermelho perde."
+
+msgid "Latest"
+msgstr "Últimas"
+
+msgctxt "tooltip"
+msgid "Which laps the trace shows: all, the latest two, or each rider's best this session."
+msgstr "Que voltas o rastro mostra: todas, as duas últimas ou a melhor de cada piloto nesta sessão."
+
+msgid "Trace & Ghost"
+msgstr "Rastro e fantasma"
+
+msgctxt "tooltip"
+msgid "The lap the Ghost rides and a Lap delta trace compares with. Default follows General."
+msgstr "A volta que o Fantasma percorre e com a qual um Rastro em Delta da volta compara. Padrão segue Geral."

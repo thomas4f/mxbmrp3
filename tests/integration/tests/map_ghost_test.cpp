@@ -15,10 +15,10 @@
 //   - on Relief's raised track it stands on the height at its own spot, not
 //     the rider's
 //   - zoomed, a ghost outside the map's view is not drawn
-//   - with Lap delta Off it still rides General's reference
+//   - following Default it rides General's reference, as with Session PB named
 //   - a new session drops the reference, and the ghost with it
 // The lap timer is wall-clock anchored, so the clock is simulated through
-// MXBMRP3_Test_LapTimerSetNowUs, as map_lap_delta_test does.
+// MXBMRP3_Test_LapTimerSetNowUs, as map_trace_colour_test does.
 // Self-contained doctest; see run_tests.sh / TESTING.md.
 // ============================================================================
 #include "doctest.h"
@@ -75,7 +75,7 @@ TEST_CASE("map ghost: rides the reference lap on the track's centre line") {
     auto SetGhost    = host.sym<PFN_I>("MXBMRP3_Test_MapSetGhost");
     auto Ghost       = host.sym<PFN_Ghost>("MXBMRP3_Test_MapGhost");
     auto QuadsOf     = host.sym<PFN_QuadsOfColor>("MXBMRP3_Test_MapQuadsOfColor");
-    auto SetLapDelta = host.sym<PFN_I>("MXBMRP3_Test_MapSetLapDelta");
+    auto SetRef      = host.sym<PFN_I>("MXBMRP3_Test_MapSetReference");
     auto SetNowUs    = host.sym<PFN_LL>("MXBMRP3_Test_LapTimerSetNowUs");
     auto Visible     = host.sym<PFN_I>("MXBMRP3_Test_MapSetVisible");
     auto Pose        = host.sym<PFN_Pose>("MXBMRP3_Test_MapGhostPose");
@@ -83,7 +83,7 @@ TEST_CASE("map ghost: rides the reference lap on the track's centre line") {
     auto SetTilt     = host.sym<PFN_I>("MXBMRP3_Test_MapSetTilt");
     auto Height      = host.sym<void (*)(int, int, int)>("MXBMRP3_Test_MapSetHeight");
     auto Rider       = host.sym<int (*)(int, float*, float*)>("MXBMRP3_Test_MapReliefRider");
-    REQUIRE_MESSAGE((SetGhost && Ghost && QuadsOf && SetLapDelta && SetNowUs && Visible && Pose && Zoom
+    REQUIRE_MESSAGE((SetGhost && Ghost && QuadsOf && SetRef && SetNowUs && Visible && Pose && Zoom
                      && SetTilt && Height && Rider),
                     "test hooks not exported (test build?)");
 
@@ -94,7 +94,7 @@ TEST_CASE("map ghost: rides the reference lap on the track's centre line") {
     host.trackCenterline(circleTrack(), { SF_METERS, 800.0f, 1200.0f, 0.0f });
     Visible(1);
     host.mapFlatOverview();
-    SetLapDelta(4);   // Default: General's reference (Session PB)
+    SetRef(3);   // Default (HudDefaults::REFERENCE_FOLLOW): General's reference, Session PB
 
     host.runInit(RACE1);
     host.runStart();
@@ -205,8 +205,14 @@ TEST_CASE("map ghost: rides the reference lap on the track's centre line") {
     Zoom(0);
     CHECK(frame().drawn == 1);   // on the whole-track map it is back
 
-    // Lap delta Off: the ghost still rides General's reference.
-    SetLapDelta(0);
+    // Session PB named outright: the same lap, the same ghost. Server best,
+    // which this session has none of (no lap flagged the overall best): no
+    // ghost, so it rides the Gap reference, not a lap of its own choosing.
+    SetRef(0);
+    CHECK(frame().drawn == 1);
+    SetRef(4);   // stored Server best (HudDefaults::storeReference)
+    CHECK(frame().drawn == 0);
+    SetRef(3);
     CHECK(frame().drawn == 1);
 
     // A new session drops every reference: the ghost goes with it.

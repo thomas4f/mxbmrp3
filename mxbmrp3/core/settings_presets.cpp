@@ -93,7 +93,7 @@ struct PresetSection {
 
 const std::vector<PresetSection>& presetSections() {
     static const std::vector<PresetSection> kSections = {
-        {"Display", {Settings::Keys::Global::PANEL_THEME, "uiScale", "dropShadow", "motion",
+        {"Display", {Settings::Keys::Global::PANEL_THEME, "uiScale", "opacity", "dropShadow", "motion",
                      "glow", "glowIntensity", "glowWidth", "togglesCollapsed"}},
         {"General", {"liveUpdates", "defaultReference"}},
         {"Colors", {}},

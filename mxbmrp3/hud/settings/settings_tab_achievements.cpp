@@ -36,6 +36,7 @@
 #include "settings_layout.h"
 #include "../settings_hud.h"
 #include "../achievement_widget.h"
+#include "../toast_feed.h"
 #include "../../core/achievement_manager.h"
 #include "../../core/achievement_text.h"
 #include "../../core/achievements.h"
@@ -125,7 +126,7 @@ void SettingsHud::renderAchievementToasts(SettingsLayoutContext& ctx) {
 
     // The boxes, then two columns (beginColumns), like every HUD tab's
     // Appearance block.
-    ctx.beginToggles(widget ? 2 : 1);
+    ctx.beginToggles(widget ? 3 : 2);
 
     // Visible: the toast master, the tab list's own switch (tabToggleControl).
     ctx.addToggleControl(TR("Visible"),
@@ -135,6 +136,12 @@ void SettingsHud::renderAchievementToasts(SettingsLayoutContext& ctx) {
     if (widget) {
         ctx.addToggleControl(TR("Title"), SettingsHud::hudTitleToggle(widget), toastsOn, "common.title");
     }
+    // Show when stopped: the race hold (hud/toast_hold.h). Not greyed with the
+    // toasts off: it holds the plugin's messages too.
+    ctx.addToggleControl(TR("Show when stopped"),
+        SettingsHud::CycleControl::onOff(&ToastFeed::getInstance(), &ToastFeed::isShowWhenStopped,
+                                         &ToastFeed::setShowWhenStopped),
+        true, "achievements.show_when_stopped");
     ctx.endColumns();
     ctx.beginColumns(2, widget ? 4 : 1);
     if (widget) {

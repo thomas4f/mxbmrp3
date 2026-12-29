@@ -1,7 +1,7 @@
 // ============================================================================
 // core/test_hooks_lap_delta.cpp
-// The MXBMRP3_Test_* exports for the lap delta displays: the Map's lap delta
-// (its mode, and a count of the tinted track quads) and the Delta Trace HUD
+// The MXBMRP3_Test_* exports for the lap delta displays: the Map Trace's
+// colours (its mode, reference and how its quads lean) and the Delta Trace HUD
 // (points plotted, the previous lap, quad winding, the rider's marker and the
 // peak markers).
 //
@@ -24,53 +24,88 @@
 #include <cstdlib>
 #include <vector>
 
-// MapHud's lap delta: the track quads tinted away from the fill, how many
-// distinct colours they use, and how many lean green (gaining) and red (losing).
+// The Map Trace's colours: the trace quads leaning toward Positive (gaining,
+// or fast) and Negative (losing, or slow) against Muted, and how many distinct
+// colours they use.
 extern long long g_mapWorldRibbonBuilds;   // map_hud_track.cpp
 
-int MXBMRP3_Test_MapLapDeltaQuadsImpl(int* distinct, int* gaining, int* losing) {
+int MXBMRP3_Test_MapTraceTonesImpl(int* positive, int* negative, int* distinct) {
     const MapHud& map = HudManager::getInstance().getMapHud();
     const ColorConfig& cc = ColorConfig::getInstance();
-    const unsigned long fill = cc.getColor(ColorSlot::BACKGROUND);
-    const unsigned long outline = cc.getColor(ColorSlot::PRIMARY);
-    const unsigned long gain = cc.getColor(ColorSlot::POSITIVE);
-    const unsigned long loss = cc.getColor(ColorSlot::NEGATIVE);
+    const unsigned long muted = cc.getColor(ColorSlot::MUTED);
+    const unsigned long pos = cc.getColor(ColorSlot::POSITIVE);
+    const unsigned long neg = cc.getColor(ColorSlot::NEGATIVE);
     auto dist = [](unsigned long a, unsigned long b) {
         int d = 0;
         for (int sh = 0; sh < 24; sh += 8) d += std::abs(static_cast<int>((a >> sh) & 0xFF) - static_cast<int>((b >> sh) & 0xFF));
         return d;
     };
     std::vector<unsigned long> seen;
-    int tinted = 0, g = 0, l = 0;
-    for (const auto& q : map.m_ribbonQuads) {
-        if (q.m_iSprite != PluginConstants::SpriteIndex::SOLID_COLOR) continue;
-        const unsigned long c = q.m_ulColor;
-        if (c == fill || c == outline) continue;
-        const int dg = dist(c, gain), dl = dist(c, loss), df = dist(c, fill);
-        if (dg >= df && dl >= df) continue;        // not a blend toward either
-        ++tinted;
-        if (dg < dl) ++g; else ++l;
+    int p = 0, n = 0;
+    for (const auto& q : map.m_traceQuads) {
+        const unsigned long c = q.m_ulColor & 0x00FFFFFFul;   // the fade is in the alpha
+        const int dp = dist(c, pos), dn = dist(c, neg), dm = dist(c, muted);
+        if (dp < dm && dp < dn) ++p;
+        else if (dn < dm && dn < dp) ++n;
         if (std::find(seen.begin(), seen.end(), c) == seen.end()) seen.push_back(c);
     }
+    if (positive) *positive = p;
+    if (negative) *negative = n;
     if (distinct) *distinct = static_cast<int>(seen.size());
-    if (gaining) *gaining = g;
-    if (losing) *losing = l;
-    return tinted;
+    return static_cast<int>(map.m_traceQuads.size());
+}
+
+// A traced rider's laps: how many lap starts the Map has seen, and the own
+// best it holds (ms); returns the points of that best lap's copy, -1 = no slot.
+int MXBMRP3_Test_MapTraceLapsImpl(int raceNum, int* lapsSeen, int* bestMs) {
+    const MapHud& map = HudManager::getInstance().getMapHud();
+    for (int k = 0; k < map.m_traceActiveCount; ++k) {
+        const MapHud::TraceSlot& slot = map.m_traceSlots[static_cast<size_t>(map.m_traceActive[static_cast<size_t>(k)])];
+        if (slot.raceNum != raceNum) continue;
+        if (lapsSeen) *lapsSeen = slot.lapsSeen;
+        if (bestMs) *bestMs = slot.bestMs;
+        return slot.best.size();
+    }
+    return -1;
+}
+
+// Map > Trace color, Laps and Gap reference as held (the reference as stored),
+// for the save/load pin in map_trace_colour_test.
+void MXBMRP3_Test_MapTraceSettingsImpl(int* colour, int* laps, int* reference) {
+    const MapHud& map = HudManager::getInstance().getMapHud();
+    if (colour) *colour = static_cast<int>(map.getTraceColour());
+    if (laps) *laps = static_cast<int>(map.getTraceLaps());
+    if (reference) *reference = HudDefaults::storeReference(map.m_referenceDefault, map.m_reference);
 }
 
 extern "C" {
 
-// The Map's lap delta (map_lap_delta_test): set the mode (0 off, 1 session PB,
-// 2 all-time PB, 3 last lap), then count the track quads tinted away from the
-// fill, how many distinct colours they use, and how many lean green (gaining)
-// and red (losing).
-__declspec(dllexport) void MXBMRP3_Test_MapSetLapDelta(int mode) {
-    HudManager::getInstance().getMapHud().setLapDelta(static_cast<MapHud::LapDelta>(mode));
+// Map > Trace colour (0 Rider, 1 Speed, 2 Lap delta) and Map > Gap reference
+// as stored (HudDefaults::storeReference: REFERENCE_FOLLOW = Default).
+__declspec(dllexport) void MXBMRP3_Test_MapSetTraceColour(int colour) {
+    HudManager::getInstance().getMapHud().setTraceColour(static_cast<MapHud::TraceColour>(colour));
 }
-__declspec(dllexport) int MXBMRP3_Test_MapLapDeltaQuads(int* distinct, int* gaining, int* losing) {
-    return MXBMRP3_Test_MapLapDeltaQuadsImpl(distinct, gaining, losing);
+__declspec(dllexport) void MXBMRP3_Test_MapSetReference(int ref) {
+    bool followDefault = true;
+    PbGapTracker::Ref r = PbGapTracker::Ref::SESSION_PB;
+    HudDefaults::loadReference(ref, &followDefault, &r);
+    HudManager::getInstance().getMapHud().setGapReference(followDefault, r);
 }
-// How many times the Map has re-walked its world ribbon (map_lap_delta_test).
+// The trace quads of the last rebuild, and how they lean (see the Impl above).
+__declspec(dllexport) int MXBMRP3_Test_MapTraceLaps(int raceNum, int* lapsSeen, int* bestMs) {
+    return MXBMRP3_Test_MapTraceLapsImpl(raceNum, lapsSeen, bestMs);
+}
+__declspec(dllexport) void MXBMRP3_Test_MapTraceSettings(int* colour, int* laps, int* reference) {
+    MXBMRP3_Test_MapTraceSettingsImpl(colour, laps, reference);
+}
+// Map > Laps (0 All, 1 Latest, 2 Best).
+__declspec(dllexport) void MXBMRP3_Test_MapSetTraceLaps(int laps) {
+    HudManager::getInstance().getMapHud().setTraceLaps(static_cast<MapHud::TraceLaps>(laps));
+}
+__declspec(dllexport) int MXBMRP3_Test_MapTraceTones(int* positive, int* negative, int* distinct) {
+    return MXBMRP3_Test_MapTraceTonesImpl(positive, negative, distinct);
+}
+// How many times the Map has re-walked its world ribbon (map_trace_colour_test).
 __declspec(dllexport) long long MXBMRP3_Test_MapWorldRibbonBuilds() {
     return g_mapWorldRibbonBuilds;
 }

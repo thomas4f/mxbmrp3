@@ -24,6 +24,7 @@ Installation and the short privacy note are on the [front page](../README.md). E
 
 - [Modding](modding.md) - where your files go, panel themes, textures, gamepad, pit board and gauge packs, fonts, icons, language packs, and the web overlay's HTML/CSS/JS
 - [Language packs](../mxbmrp3_data/languages/README.md) - how a pack is laid out, and how to translate one
+- [Outside riders](outside-riders.md) - for plugin authors: showing riders your plugin invents in the HUDs
 
 ## How it works
 

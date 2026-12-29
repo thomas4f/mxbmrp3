@@ -11,6 +11,7 @@
 // ============================================================================
 
 #include "html_ui_bridge.h"
+#include "outside_riders_reader.h"
 #include "hud_manager.h"
 #include "../hud/gl_confirm_hud.h"
 #include "layout_config.h"
@@ -193,6 +194,7 @@ void HudManager::produceFrame(int iState) {
     // HTML-UI's settings page, republished when a setting changed another way
     // while it shows. One integer compare a frame; nothing without HTML-UI.
     HtmlUiBridge::tick();
+    OutsideRiders::tick();   // another plugin's riders, on the state thread (core/outside_riders_reader.h)
 
     // Track draw state for spectate-mode support. Done here (not in DrawHandler) so it
     // runs on whichever thread owns the render build — the game thread in sync mode,

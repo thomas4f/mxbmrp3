@@ -196,6 +196,53 @@ int MXBMRP3_Test_MapGhostPoseImpl(float* height, float* cosYaw, float* sinYaw) {
     return 1;
 }
 
+// The "this way" trail of the last rebuild: whether it is on (the hint's own
+// state), how many chevrons were drawn, their colour, and how many quads were
+// drawn after them (renderRiders draws the trail first: these are the riders),
+// the anchor it starts from, in centre-line metres (-1 with none), and the
+// nearest and farthest chevron drawn, in metres along the track past it,
+// then the run they move along (aheadM holds 3: where they sit depends on
+// the clock, so bound them by the run, not a number).
+int MXBMRP3_Test_MapTrackWayImpl(int* chevrons, unsigned long* color, int* iconsAfter, float* anchorM,
+                                 float* aheadM) {
+    const MapHud& map = HudManager::getInstance().getMapHud();
+    if (aheadM) for (int i = 0; i < 3; ++i) aheadM[i] = map.m_testTrackWayAheadM[i];
+    if (anchorM) *anchorM = map.m_trackWay.hasAnchor() ? map.m_trackWay.anchorM() : -1.0f;
+    if (chevrons) *chevrons = map.m_testTrackWayChevrons;
+    if (color) *color = map.m_testTrackWayColor;
+    if (iconsAfter) {
+        const size_t total = map.getQuads().size();
+        *iconsAfter = (map.m_testTrackWayChevrons > 0 && total >= map.m_testTrackWayEnd)
+                    ? static_cast<int>(total - map.m_testTrackWayEnd) : 0;
+    }
+    return map.m_trackWay.active() ? 1 : 0;
+}
+
+// The crash marks the last rebuild drew: how many (the return), the first
+// max/2 screen centres into xy, their colour, their size over the rider
+// marker's, how many quads were drawn after them (the riders on top), and
+// where the display rider was drawn (riderXY holds 2).
+int MXBMRP3_Test_MapCrashMarksImpl(float* xy, int max, unsigned long* color, float* size, int* quadsAfter,
+                                   float* riderXY) {
+    const MapHud& map = HudManager::getInstance().getMapHud();
+    const int n = std::min(map.m_testCrashMarks, 4);
+    for (int i = 0; i < n * 2 && i < max; ++i) xy[i] = map.m_testCrashMarkXY[i];
+    if (color) *color = map.m_testCrashMarkColor;
+    if (size) *size = map.m_testCrashMarkSize;
+    if (quadsAfter) {
+        const size_t total = map.getQuads().size();
+        *quadsAfter = (map.m_testCrashMarks > 0 && total >= map.m_testCrashMarkEnd)
+                    ? static_cast<int>(total - map.m_testCrashMarkEnd) : 0;
+    }
+    const int displayRaceNum = PluginData::getInstance().getDisplayRaceNum();
+    for (int i = 0; riderXY && i < map.m_testRiderCount; ++i) {
+        if (map.m_testRiders[i].raceNum != displayRaceNum) continue;
+        riderXY[0] = map.m_testRiders[i].x;
+        riderXY[1] = map.m_testRiders[i].y;
+    }
+    return map.m_testCrashMarks;
+}
+
 // The same for the start/finish marker's centre.
 int MXBMRP3_Test_MapReliefSfImpl(float* y, float* height) {
     const MapHud& map = HudManager::getInstance().getMapHud();
@@ -397,6 +444,22 @@ __declspec(dllexport) int MXBMRP3_Test_MapGhost(float* x, float* y, float* rider
 }
 __declspec(dllexport) int MXBMRP3_Test_MapGhostPose(float* height, float* cosYaw, float* sinYaw) {
     return MXBMRP3_Test_MapGhostPoseImpl(height, cosYaw, sinYaw);
+}
+__declspec(dllexport) int MXBMRP3_Test_MapTrackWay(int* chevrons, unsigned long* color, int* iconsAfter,
+                                                   float* anchorM, float* aheadM) {
+    return MXBMRP3_Test_MapTrackWayImpl(chevrons, color, iconsAfter, anchorM, aheadM);
+}
+// Map > Track markers (0 off, 1 on).
+__declspec(dllexport) void MXBMRP3_Test_MapSetTrackMarkers(int on) {
+    HudManager::getInstance().getMapHud().setShowTrackMarkers(on != 0);
+}
+__declspec(dllexport) int MXBMRP3_Test_MapCrashMarks(float* xy, int max, unsigned long* color, float* size,
+                                                    int* quadsAfter, float* riderXY) {
+    return MXBMRP3_Test_MapCrashMarksImpl(xy, max, color, size, quadsAfter, riderXY);
+}
+// Map's INI-only crashMarks (0 off, 1 on).
+__declspec(dllexport) void MXBMRP3_Test_MapSetCrashMarks(int on) {
+    HudManager::getInstance().getMapHud().setShowCrashMarks(on != 0);
 }
 __declspec(dllexport) void MXBMRP3_Test_MapSetGhost(int on) {
     HudManager::getInstance().getMapHud().setShowGhost(on != 0);

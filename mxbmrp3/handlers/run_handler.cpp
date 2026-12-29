@@ -3,6 +3,7 @@
 // Processes run lifecycle data (run init/deinit/start/stop)
 // ============================================================================
 #include "run_handler.h"
+#include "../core/outside_riders_reader.h"
 #include <cstring>
 #include "../core/handler_singleton.h"
 #include "../core/plugin_data.h"
@@ -12,6 +13,7 @@
 #include "../core/setup_name.h"
 #include "../core/settings_manager.h"
 #include "../hud/benchmark_widget.h"
+#include "../hud/map_hud.h"
 #include "../diagnostics/logger.h"
 
 void Handlers::handleRunInit(Unified::SessionData* psSessionData) {
@@ -48,6 +50,9 @@ void Handlers::handleRunInit(Unified::SessionData* psSessionData) {
     // the first entry of a session, when nothing is anchored.
     PluginData::getInstance().invalidateLapTimerAnchor(PluginData::getInstance().getPlayerRaceNum(),
                                                        /*rejoinedTrack=*/true);
+
+    // Leaving the pits: the Map shows which way the track runs until the player is on it.
+    if (HudManager::getInstance().isInitialized()) HudManager::getInstance().getMapHud().armTrackWay();
 
     // Start stats session tracking (pass session type so stats only reset on session change, not pit stops)
     StatsManager::getInstance().recordSessionStart(psSessionData->session);
@@ -109,8 +114,11 @@ void Handlers::handleRunDeinit() {
     // Clear player running flag
     PluginData::getInstance().setPlayerRunning(false);
 
-    // Record race finish if player actually completed the race
-    StatsManager::getInstance().tryRecordRaceFinish(PluginData::getInstance(), /*final=*/true);
+    // Record race finish if player actually completed the race (never one
+    // with another plugin's riders in it: race_classification_handler)
+    if (!OutsideRiders::seenThisEvent()) {
+        StatsManager::getInstance().tryRecordRaceFinish(PluginData::getInstance(), /*final=*/true);
+    }
     // ...and if they raced but did not finish, arm Rage Quit: counted only if
     // the race is gone before they finish (a pit stop is also a RunDeinit).
     {

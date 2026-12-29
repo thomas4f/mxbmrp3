@@ -66,7 +66,7 @@ The **Carousel** deck turns through Gap, Rival, Session, Inputs, Lap Log, Combo 
 | Icon | HUD | Description |
 |:----:|-----|-------------|
 | <img src="../assets/icons/hud-dash.svg" width="20" height="20" alt=""> | **Dash** | Pages through other HUDs (Dash + / Dash - hotkeys) and shows new notices |
-| <img src="../assets/icons/hud-map.svg" width="20" height="20" alt=""> | **Map** | Track map: riders (click to spectate), tiltable Follow view, lap delta colours |
+| <img src="../assets/icons/hud-map.svg" width="20" height="20" alt=""> | **Map** | Track map: riders (click to spectate), tiltable Follow view, traced lines by speed or lap delta |
 | <img src="../assets/icons/hud-notices.svg" width="20" height="20" alt=""> | **Notices** | Race status notices (wrong way, blue flag, PB alerts, last lap, finished) |
 | <img src="../assets/icons/hud-standings.svg" width="20" height="20" alt=""> | **Standings** | Race positions, gaps (optionally live between splits), status, tracked riders |
 | <img src="../assets/icons/hud-friends.svg" width="20" height="20" alt=""> | **Friends** | Steam friends in-game: their server/track and who's joined your session |

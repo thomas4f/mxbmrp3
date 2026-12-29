@@ -3,6 +3,7 @@
 // Processes race lap timing data for all riders
 // ============================================================================
 #include "race_lap_handler.h"
+#include "../core/outside_riders_reader.h"
 #include "../core/handler_singleton.h"
 #include "../diagnostics/logger.h"
 #include "../core/plugin_utils.h"
@@ -463,8 +464,11 @@ void Handlers::handleRaceLap(Unified::RaceLapData* psRaceLap) {
     //
     // Before setCurrentLapNumber/resetLapTimerForNewLap below, which move the
     // rider on to the lap they are now starting.
-    SpotterManager::getInstance().onRaceLapCompleted(
-        raceNum, psRaceLap->lapNum, lapTime, isLapValid, pitLap);
+    // (never about another plugin's rider: the spotter speaks of the game's world)
+    if (!OutsideRiders::isOutside(raceNum)) {
+        SpotterManager::getInstance().onRaceLapCompleted(
+            raceNum, psRaceLap->lapNum, lapTime, isLapValid, pitLap);
+    }
 
     // Initialize tracking for the next lap (clears splits, sets lap number)
     // After completing lap N, we're now on lap N+1, but the API gives us N

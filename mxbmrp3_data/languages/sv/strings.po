@@ -199,6 +199,9 @@ msgctxt "tooltip"
 msgid "A Twitch or YouTube icon on each line. Auto shows it while both are switched on."
 msgstr "En Twitch- eller YouTube-ikon på varje rad. Auto visar den när båda är påslagna."
 
+msgid "Crash marks"
+msgstr "Kraschmärken"
+
 #, c-format
 msgid "GAINED %s"
 msgstr "VANN %s"
@@ -216,6 +219,10 @@ msgstr "AKTUELL"
 
 msgid "FINAL"
 msgstr "FINAL"
+
+msgctxt "tooltip"
+msgid "An X, in the Negative color, wherever the rider the map follows crashed this session."
+msgstr "Ett X, i Negativ-färgen, där föraren som kartan följer kraschade i passet."
 
 msgctxt "tooltip"
 msgid "Gear, speed and revs, and whether you sit or stand."
@@ -441,8 +448,8 @@ msgid "Amber"
 msgstr "Bärnsten"
 
 msgctxt "tooltip"
-msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
-msgstr "En ikon som kör referensvarvet mitt i banan. Använder Varvdeltas referens."
+msgid "An icon riding the Gap reference lap along the track's middle."
+msgstr "En ikon som kör Gapreferensens varv mitt i banan."
 
 msgctxt "tooltip"
 msgid "Analog speedometer gauge showing current speed, with odometer and trip meter."
@@ -599,6 +606,10 @@ msgstr "Bakgrund"
 msgctxt "tooltip"
 msgid "Background color for HUD panels."
 msgstr "Bakgrundsfärg för HUD-paneler."
+
+msgctxt "tooltip"
+msgid "Background of every HUD whose Opacity says Default. Drag a HUD's own slider to set it apart."
+msgstr "Bakgrund för varje HUD vars Opacitet visar Standard. Dra en HUD:s eget reglage för att ställa in den separat."
 
 #, c-format
 msgctxt "tooltip"
@@ -989,10 +1000,6 @@ msgstr "Färgade byten"
 #. max 15 characters
 msgid "Colors"
 msgstr "Färger"
-
-msgctxt "tooltip"
-msgid "Colours the track green where you gain and red where you lose. Default follows General."
-msgstr "Färgar banan grön där du vinner tid och röd där du förlorar. Standard följer Allmänt."
 
 #. max 15 characters
 msgid "Column headers"
@@ -2377,6 +2384,10 @@ msgstr "Smällvinjett"
 
 msgid "In Progress"
 msgstr "Pågår"
+
+msgctxt "tooltip"
+msgid "Toasts and messages wait while you ride, and show once the bike stands still. Hotkey messages show at once."
+msgstr "Notiser och meddelanden väntar medan du kör, tills hojen står still. Kortkommandon visas direkt."
 
 msgctxt "deck"
 msgid "In Progress"
@@ -4139,7 +4150,7 @@ msgid "Rider lock on"
 msgstr "Förarlås på"
 
 msgctxt "tooltip"
-msgid "Rider marker colors. Uniform uses same color, Brand uses bike colors, Position by relative pos."
+msgid "Rider marker colors. Uniform uses one color, Brand uses bike colors, Position your place against theirs."
 msgstr "Färger på förarmarkörer. Enhetlig använder samma färg, Märke hojfärger, Position relativ placering."
 
 #. max 15 characters
@@ -4700,8 +4711,8 @@ msgstr "Följda"
 msgid "Player + Tracked"
 msgstr "Spelare + följda"
 
-msgid "Show markers"
-msgstr "Visa markörer"
+msgid "Track markers"
+msgstr "Banmarkörer"
 
 #. max 15 characters
 msgid "Show mode"
@@ -4885,6 +4896,9 @@ msgstr "Visa varning när du kör ut på banan med hojens standardinställning."
 msgctxt "tooltip"
 msgid "Show warning when riding in the wrong direction."
 msgstr "Visa varning när du kör åt fel håll."
+
+msgid "Show when stopped"
+msgstr "Visa vid stopp"
 
 msgctxt "tooltip"
 msgid "Show your bike setup. The stock setup shows as Default in the warning colour."
@@ -5470,8 +5484,8 @@ msgid "Theme"
 msgstr "Tema"
 
 msgctxt "tooltip"
-msgid "Thickness of the track outline line."
-msgstr "Tjocklek på banans konturlinje."
+msgid "How wide the track is drawn."
+msgstr "Hur bred banan ritas."
 
 #. max 60 characters
 msgid "This is a demonstration, not a finished spotter."
@@ -6384,8 +6398,8 @@ msgid "Zoom"
 msgstr "Zoom"
 
 msgctxt "tooltip"
-msgid "Zoom: how many meters of track Follow shows around you."
-msgstr "Zoom: hur många meter bana Följ visar runt dig."
+msgid "How many meters of track Follow shows around you."
+msgstr "Hur många meter bana Följ visar runt dig."
 
 #. max 60 characters
 msgid "ads, and every release is built from the public source."
@@ -7087,8 +7101,8 @@ msgid "Shaded sides"
 msgstr "Skuggade sidor"
 
 msgctxt "tooltip"
-msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
-msgstr "Banan skuggas efter hur högt den ligger. Ersätter varvdeltats färger när den är på."
+msgid "Shades the track by how high it is: low parts in the track color, high parts light grey."
+msgstr "Skuggar banan efter höjd: lågt i banans färg, högt i ljusgrått."
 
 msgctxt "tooltip"
 msgid "The tilted map rises and falls with the track's hills. Needs Follow and a Tilt above Off."
@@ -7097,3 +7111,27 @@ msgstr "Den lutade kartan stiger och sjunker med banans backar. Kräver Följ oc
 msgctxt "tooltip"
 msgid "The raised track stands on darker walls. Needs Relief, and Direct GL (General)."
 msgstr "Den upphöjda banan står på mörkare väggar. Kräver Relief och Direct GL (Allmänt)."
+
+msgid "Rider color"
+msgstr "Förarfärg"
+
+msgid "Trace color"
+msgstr "Spårfärg"
+
+msgctxt "tooltip"
+msgid "Color the trace by rider, by speed (red slow, green fast), or by lap delta: green gains, red loses."
+msgstr "Färga spåret efter förare, fart (rött långsamt, grönt snabbt) eller varvdelta: grönt vinner, rött förlorar."
+
+msgid "Latest"
+msgstr "Senaste"
+
+msgctxt "tooltip"
+msgid "Which laps the trace shows: all, the latest two, or each rider's best this session."
+msgstr "Vilka varv spåret visar: alla, de två senaste eller varje förares bästa under passet."
+
+msgid "Trace & Ghost"
+msgstr "Spår och spöke"
+
+msgctxt "tooltip"
+msgid "The lap the Ghost rides and a Lap delta trace compares with. Default follows General."
+msgstr "Varvet som Spöket kör och ett Varvdelta-spår jämför med. Standard följer Allmänt."

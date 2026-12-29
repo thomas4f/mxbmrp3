@@ -3,6 +3,7 @@
 // Discord Rich Presence integration using Discord IPC protocol
 // ============================================================================
 #include "discord_manager.h"
+#include "outside_riders_reader.h"
 #include "plugin_data.h"
 #include "plugin_utils.h"
 #include "thread_start.h"
@@ -584,7 +585,7 @@ void DiscordManager::updateSnapshot() {
     next.sessionNumLaps = session.sessionNumLaps;
     next.eventType      = session.eventType;
     next.serverType     = session.serverType;
-    next.riderCount     = static_cast<int>(pd.getRaceEntries().size());
+    next.riderCount     = OutsideRiders::gameRiderCount();   // the game's own riders only
     next.sessionTimeMs  = pd.getSessionClockTime();
     // Absolute countdown end (wall-clock) captured here, so the Discord thread can
     // drop the timer once real time passes it - robust even if this snapshot then

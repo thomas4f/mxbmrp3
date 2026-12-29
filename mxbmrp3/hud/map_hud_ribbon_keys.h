@@ -41,12 +41,6 @@ struct TrackRibbonKey {
     bool showTitle = false;
     unsigned long outlineColor = 0;
     unsigned long fillColor = 0;
-    // Lap delta: the fill pass is tinted from m_deltaRate (whose stamp moves
-    // whenever it is rebuilt), in these two colours.
-    bool lapDelta = false;
-    int deltaStamp = 0;
-    unsigned long gainColor = 0;
-    unsigned long lossColor = 0;
     int tilt = 0;   // m_tiltMode (degrees) at the rebuild
     // Height: the fill's colour ramp, and the relief the points are lifted by.
     bool heightColor = false;
@@ -77,10 +71,6 @@ struct TrackRibbonKey {
             && showTitle == o.showTitle
             && outlineColor == o.outlineColor
             && fillColor == o.fillColor
-            && lapDelta == o.lapDelta
-            && deltaStamp == o.deltaStamp
-            && gainColor == o.gainColor
-            && lossColor == o.lossColor
             && tilt == o.tilt
             && heightColor == o.heightColor
             && highColor == o.highColor
@@ -103,12 +93,11 @@ struct WorldRibbonPoint { float cx, cy, upx, upy, pos, h; };
 struct WorldRibbonKey {
     bool adaptiveDetail = false;
     bool zoomEnabled = false;
-    bool lapDelta = false;   // subdivides straights, like zoom (only with a reference to tint by)
     bool height = false;     // subdivides straights too: Height colours or lifts per quad
     float lodSpacing = 0.0f;
     bool operator==(const WorldRibbonKey& o) const {
         return adaptiveDetail == o.adaptiveDetail && zoomEnabled == o.zoomEnabled
-            && lapDelta == o.lapDelta && height == o.height && lodSpacing == o.lodSpacing;
+            && height == o.height && lodSpacing == o.lodSpacing;
     }
 };
 

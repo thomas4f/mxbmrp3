@@ -384,6 +384,20 @@ void MapHud::renderRiders(const RotationCache& rotation,
     // In a race, the leader wears the crown (looked up once, not per rider)
     pass.leaderRaceNum = pluginData.isRaceSession() ? runningLeader : -1;
 
+#if defined(MXBMRP3_TEST_BUILD)
+    m_testTrackWayChevrons = 0;
+    m_testCrashMarks = 0;
+    m_testCrashMarkEnd = 0;
+#endif
+    // The "this way" trail first, so every rider draws on top of it.
+    if (m_bShowTrackMarkers && m_trackWay.active()) {
+        for (const auto& pos : m_riderPositions) {
+            if (pos.raceNum == displayRaceNum) { renderTrackWay(pos, pass); break; }
+        }
+    }
+    // The crash marks next (map_hud_crash.cpp), under every rider too.
+    if (m_bShowCrashMarks) renderCrashMarks(pass);
+
     // First pass: render all other riders (not local player)
     for (const auto& pos : m_riderPositions) {
         if (pos.raceNum == displayRaceNum) continue;  // Skip player, render last
@@ -419,21 +433,15 @@ void MapHud::renderRiders(const RotationCache& rotation,
 // faded at the map's edge like any other rider.
 void MapHud::renderGhost(const Unified::TrackPositionData& playerPos, const RiderPass& pass) {
     const PluginData& pluginData = PluginData::getInstance();
-    const PbGapTracker::Ref ref = lapDeltaReference();
+    const PbGapTracker::Ref ref = reference();
     if (!pluginData.hasValidLiveGap(ref)) return;
     const float progress = pluginData.getPbGhostProgress(ref);
     if (!(progress >= 0.0f && progress <= 1.0f)) return;
     const RaceEntryData* entry = pluginData.getRaceEntry(playerPos.raceNum);
     if (!entry) return;
 
-    // A track position counts from the S/F line, the centerline from its data
-    // start (as renderSegmentMarkers maps the segment lines).
-    float totalLength = 0.0f;
-    for (const auto& s : m_trackSegments) totalLength += s.length;
-    if (totalLength <= 0.0f) return;
-    const float sfOffset = (m_sfMeters > 0.0f) ? m_sfMeters : 0.0f;
-    float meters = std::fmod(progress * totalLength + sfOffset, totalLength);
-    if (meters < 0.0f) meters += totalLength;
+    float meters, totalLength;
+    if (!trackPosMeters(progress, meters, totalLength)) return;
     float worldX, worldY, headingDeg;
     if (!centerlinePositionAt(meters, worldX, worldY, headingDeg)) return;
 

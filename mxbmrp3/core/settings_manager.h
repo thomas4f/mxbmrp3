@@ -546,6 +546,7 @@ private:
     void migrateCentreAnchors(int loadedVersion, const std::set<std::string>& baseAnchorKeysInFile);
     void migrateRadarCentreAnchor(int loadedVersion, const std::set<std::string>& baseAnchorKeysInFile);
     void migrateRowPitch(int loadedVersion);
+    void migrateDefaultOpacity(int loadedVersion);
     void migratePackVariants(int loadedVersion);
     // The v11 migration: default-off HUDs still on their pre-1.33 default spot move
     // to the new one (hud/default_slots.h). See settings_default_positions.cpp.

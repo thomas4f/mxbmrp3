@@ -160,6 +160,15 @@ public:
         m_fUiScale = !(s == s) ? 1.0f : (s < UI_SCALE_MIN) ? UI_SCALE_MIN : (s > UI_SCALE_MAX) ? UI_SCALE_MAX : s;
     }
 
+    // DEFAULT OPACITY (Appearance > Opacity): the background of every HUD that
+    // follows it (BaseHud::followsDefaultOpacity). Changed through
+    // HudManager::setDefaultOpacity, which refreshes the followers. 1% steps.
+    float getDefaultOpacity() const { return m_fDefaultOpacity; }
+    void setDefaultOpacity(float o) {
+        m_fDefaultOpacity = !(o == o) ? FACTORY_OPACITY
+                                      : std::round(std::clamp(o, 0.0f, 1.0f) * 100.0f) / 100.0f;
+    }
+
     DisplayTarget getDisplayTarget() const { return m_displayTarget; }
     void setDisplayTarget(DisplayTarget target) { m_displayTarget = target; }
 
@@ -351,6 +360,10 @@ private:
     int m_defaultFreezeMs = 5000;           // FreezeDuration::DEFAULT_MS
     bool m_bLiveUpdates = false;  // Official gaps and order by default
     float m_fUiScale = 1.0f;                // UI scale: 100%
+    // SettingsLimits::DEFAULT_OPACITY, spelled out: plugin_constants.h reaches
+    // this header through asset_manager.h. ui_config.cpp asserts they match.
+    static constexpr float FACTORY_OPACITY = 0.33f;
+    float m_fDefaultOpacity = FACTORY_OPACITY;
     DisplayTarget m_displayTarget = DisplayTarget::IN_GAME;  // HUD in the game by default
     bool m_bSnapSegmentsToSplits = true;    // Snap segment boundaries to nearby splits by default
     float m_fSegmentSnapThreshold = 0.02f;  // Snap distance: 2% of the lap

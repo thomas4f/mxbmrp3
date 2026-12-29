@@ -21,6 +21,7 @@
 #include "../hud/helmet_overlay_hud.h"
 #include "../hud/dash_hud.h"
 #include "../hud/achievement_widget.h"
+#include "../hud/toast_feed.h"
 #include "../diagnostics/logger.h"
 #include "../game/game_config.h"
 #if GAME_HAS_RECORDER
@@ -612,6 +613,7 @@ void SettingsManager::writeAchievementsSettings(std::ostream& out, const HudMana
     // visibility, and the harness isolates HUDs by rewriting every visible= key.
     out << "visible=" << (ach.isToastsEnabled() ? 1 : 0) << "\n";
     out << "toastMs=" << ach.getToastDurationMs() << "\n";
+    out << "showWhenStopped=" << (ToastFeed::getInstance().isShowWhenStopped() ? 1 : 0) << "\n";
     if (const AchievementWidget* hud = hudManager.getAchievementWidget()) {
         out << "hudX=" << hud->getOffsetX() << "\n";
         out << "hudY=" << hud->getOffsetY() << "\n";
@@ -644,6 +646,8 @@ void SettingsManager::applyAchievementsLine(const std::string& key, const std::s
             ach.setToastsEnabled(std::stoi(value) != 0);
         } else if (key == "toastMs") {
             ach.setToastDurationMs(std::stoi(value));
+        } else if (key == "showWhenStopped") {
+            ToastFeed::getInstance().setShowWhenStopped(std::stoi(value) != 0);
         } else if (key == "devToast") {
             ach.setDevToastEnabled(std::stoi(value) != 0);
         } else if (key == "devScale") {

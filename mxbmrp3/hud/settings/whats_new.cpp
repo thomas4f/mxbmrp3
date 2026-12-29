@@ -27,7 +27,9 @@ namespace {
 // Trace, Height color, Relief and Ghost, Lock layout, the Clock's System
 // format, and the pre-releases' Session Bike and Setup rows and Share tab,
 // re-marked 1.39 so they tag for them too. Shaded sides rides on Relief's
-// mark. 1.38's Layouts and spotter Language rows are pruned.
+// mark. 1.38's Layouts and spotter Language rows are pruned. 1.39.1 adds
+// the Map's Crash marks, Trace color, Laps and Gap reference, Appearance's
+// Opacity and Achievements' Show when stopped.
 //
 // Prestige is the table's one Gate::Unlocked row: it is not new in a release,
 // it is new the moment a player trades their ladder for it, and the row it
@@ -45,6 +47,12 @@ const Marker kMarkers[] = {
     { SettingsHud::TAB_SESSION,      "session.bike",             "1.39" },
     { SettingsHud::TAB_SESSION,      "session.setup",            "1.39" },
     { SettingsHud::TAB_SHARE,        "share.name",               "1.39" },
+    { SettingsHud::TAB_MAP,          "map.crash_marks",          "1.39.1" },
+    { SettingsHud::TAB_MAP,          "map.trace_color",          "1.39.1" },
+    { SettingsHud::TAB_MAP,          "map.trace_laps",           "1.39.1" },
+    { SettingsHud::TAB_MAP,          "map.reference",            "1.39.1" },
+    { SettingsHud::TAB_APPEARANCE,   "appearance.opacity",       "1.39.1" },
+    { SettingsHud::TAB_ACHIEVEMENTS, "achievements.show_when_stopped", "1.39.1" },
     { SettingsHud::TAB_WIDGETS,      "widgets.prestige",         nullptr, Gate::Unlocked },
 };
 

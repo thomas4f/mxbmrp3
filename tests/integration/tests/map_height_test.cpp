@@ -4,8 +4,8 @@
 // the one height the game sends with each centerline segment:
 //   - HEIGHT COLOR: the fill shades from the track's colour to light grey as
 //     the track climbs. Off, or on a track with no height, the fill is one
-//     colour. (That it takes the fill from the lap delta is pinned in
-//     map_lap_delta_test.cpp, which has the laps a delta needs.)
+//     colour. (That the Trace's lap delta colours stay as they are with it on
+//     is pinned in map_trace_colour_test.cpp, which has the laps a delta needs.)
 //   - RELIEF: the tilted Follow map rises and falls with the track. It needs
 //     the tilt: at Overview, or with Tilt Off, the ribbon is the flat one.
 //   - SHADED SIDES: Relief's track stands on walls. Only with Direct GL on,

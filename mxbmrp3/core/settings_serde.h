@@ -504,7 +504,8 @@ namespace Settings {
         // missing. An untouched HUD still follows Appearance: its profile value equals the
         // base value and the diff drops it.
         settings[THEME] = hud.getThemeOverride();
-        settings[BG_OPACITY] = std::to_string(hud.getBackgroundOpacity());
+        settings[BG_OPACITY] = hud.followsDefaultOpacity() ? std::string(OPACITY_FOLLOWS_DEFAULT)
+                                                           : std::to_string(hud.getBackgroundOpacity());
         settings[SCALE] = std::to_string(hud.getOwnScale());
         if (includePosition) {
             settings[OFFSET_X] = std::to_string(hud.getOffsetX());
@@ -808,7 +809,8 @@ namespace Settings {
                     hud.setThemeOverride(value);
                     sawTheme = true;
                 } else if (key == BG_OPACITY) {
-                    hud.setBackgroundOpacity(validateOpacity(parseFiniteFloat(value)));
+                    if (value == OPACITY_FOLLOWS_DEFAULT) hud.followDefaultOpacity();
+                    else hud.setBackgroundOpacity(validateOpacity(parseFiniteFloat(value)));
                 } else if (key == SCALE) {
                     hud.setScale(validateScale(parseFiniteFloat(value)));
                 } else if (key == OFFSET_X) {

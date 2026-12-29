@@ -303,7 +303,7 @@ msgstr ""
 msgid "Achievement toasts appear here"
 msgstr ""
 
-#. max 15 characters
+#. max 12 characters
 msgid "Achievements"
 msgstr ""
 
@@ -429,7 +429,11 @@ msgid "Amber"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "An icon riding the reference lap along the track's middle. Uses Lap delta's reference."
+msgid "An X, in the Negative color, wherever the rider the map follows crashed this session."
+msgstr ""
+
+msgctxt "tooltip"
+msgid "An icon riding the Gap reference lap along the track's middle."
 msgstr ""
 
 msgctxt "tooltip"
@@ -586,6 +590,10 @@ msgstr ""
 
 msgctxt "tooltip"
 msgid "Background color for HUD panels."
+msgstr ""
+
+msgctxt "tooltip"
+msgid "Background of every HUD whose Opacity says Default. Drag a HUD's own slider to set it apart."
 msgstr ""
 
 #, c-format
@@ -1017,16 +1025,16 @@ msgctxt "tooltip"
 msgid "Color of the tint."
 msgstr ""
 
+msgctxt "tooltip"
+msgid "Color the trace by rider, by speed (red slow, green fast), or by lap delta: green gains, red loses."
+msgstr ""
+
 #. max 26 characters
 msgid "Colored moves"
 msgstr ""
 
 #. max 17 characters
 msgid "Colors"
-msgstr ""
-
-msgctxt "tooltip"
-msgid "Colours the track green where you gain and red where you lose. Default follows General."
 msgstr ""
 
 #. max 26 characters
@@ -1219,6 +1227,10 @@ msgid "Crash 13 times in one session"
 msgstr ""
 
 msgid "Crash counter hits 99"
+msgstr ""
+
+#. max 26 characters
+msgid "Crash marks"
 msgstr ""
 
 #, c-format
@@ -2465,6 +2477,10 @@ msgctxt "tooltip"
 msgid "How long to hold the split/lap time and its gaps after a split. Off shows no gaps. Default follows General."
 msgstr ""
 
+msgctxt "tooltip"
+msgid "How many meters of track Follow shows around you."
+msgstr ""
+
 msgid "How many times did you crash?"
 msgstr ""
 
@@ -2478,6 +2494,10 @@ msgstr ""
 
 msgctxt "tooltip"
 msgid "How responsive vibration is to small bumps."
+msgstr ""
+
+msgctxt "tooltip"
+msgid "How wide the track is drawn."
 msgstr ""
 
 msgid "IDEAL"
@@ -2794,7 +2814,6 @@ msgctxt "tooltip"
 msgid "Lap chart: running order over the laps, one row per rider. Shows overtakes."
 msgstr ""
 
-#. max 17 characters
 msgid "Lap delta"
 msgstr ""
 
@@ -2868,6 +2887,9 @@ msgstr ""
 
 #. max 26 characters
 msgid "Last lap time"
+msgstr ""
+
+msgid "Latest"
 msgstr ""
 
 msgid "Launch the game via Steam"
@@ -4474,6 +4496,9 @@ msgstr ""
 msgid "Rider Markers"
 msgstr ""
 
+msgid "Rider color"
+msgstr ""
+
 msgctxt "tooltip"
 msgid "Rider line colours: a hue per position, or bike brand colour."
 msgstr ""
@@ -4485,7 +4510,7 @@ msgid "Rider lock on"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "Rider marker colors. Uniform uses same color, Brand uses bike colors, Position by relative pos."
+msgid "Rider marker colors. Uniform uses one color, Brand uses bike colors, Position your place against theirs."
 msgstr ""
 
 #. max 17 characters
@@ -4896,7 +4921,7 @@ msgid "Shaded sides"
 msgstr ""
 
 msgctxt "tooltip"
-msgid "Shades the track by how high it is. Takes the place of the Lap delta colors while on."
+msgid "Shades the track by how high it is: low parts in the track color, high parts light grey."
 msgstr ""
 
 #. max 13 characters
@@ -5108,10 +5133,6 @@ msgctxt "tooltip"
 msgid "Show live gap to personal best below the current lap time."
 msgstr ""
 
-#. max 26 characters
-msgid "Show markers"
-msgstr ""
-
 #. max 17 characters
 msgid "Show mode"
 msgstr ""
@@ -5301,6 +5322,10 @@ msgstr ""
 
 msgctxt "tooltip"
 msgid "Show warning when riding in the wrong direction."
+msgstr ""
+
+#. max 26 characters
+msgid "Show when stopped"
 msgstr ""
 
 msgctxt "tooltip"
@@ -5938,6 +5963,10 @@ msgid "The lap Gap Bar, Lap Log, Delta Trace, Timing and the map's Lap delta com
 msgstr ""
 
 msgctxt "tooltip"
+msgid "The lap the Ghost rides and a Lap delta trace compares with. Default follows General."
+msgstr ""
+
+msgctxt "tooltip"
 msgid "The lap, its delta held at each split, last and best."
 msgstr ""
 
@@ -6007,10 +6036,6 @@ msgid "The trick mix is every trick you landed, by kind. Your best chain is your
 msgstr ""
 
 msgid "Theme"
-msgstr ""
-
-msgctxt "tooltip"
-msgid "Thickness of the track outline line."
 msgstr ""
 
 msgctxt "tooltip"
@@ -6125,6 +6150,10 @@ msgstr ""
 
 #. max 60 characters
 msgid "Toasts"
+msgstr ""
+
+msgctxt "tooltip"
+msgid "Toasts and messages wait while you ride, and show once the bike stands still. Hotkey messages show at once."
 msgstr ""
 
 msgctxt "tooltip"
@@ -6274,6 +6303,14 @@ msgstr ""
 msgid "Trace"
 msgstr ""
 
+#. max 60 characters
+msgid "Trace & Ghost"
+msgstr ""
+
+#. max 17 characters
+msgid "Trace color"
+msgstr ""
+
 #. max 26 characters
 msgid "Track"
 msgstr ""
@@ -6288,6 +6325,10 @@ msgstr ""
 
 msgctxt "tooltip"
 msgid "Track detail 20-200%. Higher = smoother ribbon, more quads = more CPU/GPU cost."
+msgstr ""
+
+#. max 26 characters
+msgid "Track markers"
 msgstr ""
 
 #. max 26 characters
@@ -6792,6 +6833,10 @@ msgid "Which deck of the turn shows, in its title tab."
 msgstr ""
 
 msgctxt "tooltip"
+msgid "Which laps the trace shows: all, the latest two, or each rider's best this session."
+msgstr ""
+
+msgctxt "tooltip"
 msgid "Which pack's wording and clips to use. 'default' is the shipped one."
 msgstr ""
 
@@ -7011,10 +7056,6 @@ msgstr ""
 
 #. max 25 characters
 msgid "Zoom"
-msgstr ""
-
-msgctxt "tooltip"
-msgid "Zoom: how many meters of track Follow shows around you."
 msgstr ""
 
 msgid "a 10K"

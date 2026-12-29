@@ -25,6 +25,7 @@
 #include "ini.h"
 
 #include <cstdio>   // std::remove
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -173,5 +174,76 @@ TEST_CASE("settings apply: the gap bar's legacy integer labelMode loads and is r
                       "name Map and Radar write -- the two spellings never converge");
     }
 
+    host.shutdown();
+}
+
+// APPEARANCE > OPACITY (UiConfig::getDefaultOpacity). A HUD shipped at 33%
+// follows it, saved as backgroundOpacity=default; one the player set keeps its
+// own; one shipped at another value (the Map at 0%, the Toggles strip at 100%)
+// never follows.
+// A file from before (v13) spells "follows" as 0.33, in a base section written
+// in full, so the migration must read 0.33 as Default -- else no upgrader's HUD
+// would ever follow the new row.
+TEST_CASE("settings apply: HUDs at 33% follow Appearance > Opacity, and an older file's 0.33 does too") {
+    const char* saveWin = "Z:\\tmp\\mxbmrp3-tests\\settings_apply_opacity\\";
+    const std::string iniPath =
+        "Z:\\tmp\\mxbmrp3-tests\\settings_apply_opacity\\mxbmrp3\\mxbmrp3_settings.ini";
+
+    std::filesystem::create_directories("/tmp/mxbmrp3-tests/settings_apply_opacity/mxbmrp3");
+    PluginHost host(dllPath());
+    REQUIRE(host.loaded());
+    host.startup(saveWin);
+    host.save();
+    const ini::Map D = ini::parse(ini::readFile(iniPath));
+    CHECK(D.at({"Display", "opacity"}) == "0.33");
+    CHECK(D.at({"StandingsHud", "backgroundOpacity"}) == "default");
+    CHECK(D.at({"TimingHud", "backgroundOpacity"}) == "default");
+    CHECK(std::stof(D.at({"MapHud", "backgroundOpacity"})) == doctest::Approx(0.0f));   // ships at 0%
+    CHECK(D.at({"ToggleStripWidget", "backgroundOpacity"}) == "1.000000");   // ships at 100%: its own
+
+    // The row moves every follower and nothing else; Map has its own value.
+    host.writeSettingsFile(saveWin, "[Settings]\nversion=14\n\n[Display]\nopacity=0.6\n\n"
+                                    "[MapHud]\nbackgroundOpacity=0.5\n");
+    host.loadSettings(saveWin);
+    CHECK(host.hudOpacity("standings_hud") == doctest::Approx(0.6f));
+    CHECK(host.hudOpacity("map_hud") == doctest::Approx(0.5f));
+    CHECK(host.hudOpacity("toggle_strip_widget") == doctest::Approx(1.0f));
+    host.save();
+    const ini::Map A = ini::parse(ini::readFile(iniPath));
+    CHECK(A.at({"StandingsHud", "backgroundOpacity"}) == "default");
+    CHECK(std::stof(A.at({"MapHud", "backgroundOpacity"})) == doctest::Approx(0.5f));
+
+    // The HUD's own slider: off the shared value it has its own (in the active
+    // profile's section); dragged back onto it, it follows again, so the
+    // profile no longer differs from the base's default.
+    CHECK(host.hudOpacity("timing_hud", 0.45f) == doctest::Approx(0.45f));
+    host.save();
+    CHECK(std::stof(ini::parse(ini::readFile(iniPath)).at({"TimingHud:Practice", "backgroundOpacity"})) ==
+          doctest::Approx(0.45f));
+    CHECK(host.hudOpacity("timing_hud", 0.6f) == doctest::Approx(0.6f));
+    host.save();
+    CHECK(ini::parse(ini::readFile(iniPath)).count({"TimingHud:Practice", "backgroundOpacity"}) == 0u);
+
+    // An upgrader's file: every base section carries the number. 33% follows,
+    // the player's 50% stays, the card's 66% stays its own.
+    host.writeSettingsFile(saveWin, "[Settings]\nversion=13\n\n[Display]\nopacity=0.8\n\n"
+                                    "[StandingsHud]\nbackgroundOpacity=0.330000\n\n"
+                                    "[MapHud]\nbackgroundOpacity=0.500000\n\n"
+                                    "[TimingHud]\nbackgroundOpacity=0.400000\n\n"
+                                    "[StandingsHud:Race]\nbackgroundOpacity=0.330000\n\n"
+                                    "[MapHud:Race]\nbackgroundOpacity=0.330000\n");
+    host.loadSettings(saveWin);
+    CHECK(host.hudOpacity("standings_hud") == doctest::Approx(0.8f));
+    CHECK(host.hudOpacity("map_hud") == doctest::Approx(0.5f));
+    host.save();
+    const ini::Map U = ini::parse(ini::readFile(iniPath));
+    CHECK(U.at({"StandingsHud", "backgroundOpacity"}) == "default");
+    CHECK(std::stof(U.at({"MapHud", "backgroundOpacity"})) == doctest::Approx(0.5f));
+    // A HUD that could follow, at a value the player set: kept.
+    CHECK(std::stof(U.at({"TimingHud", "backgroundOpacity"})) == doctest::Approx(0.4f));
+    // A profile's 0.33 follows too, so it matches the base and is not written;
+    // the Map's 0.33 is a value the player set.
+    CHECK(U.count({"StandingsHud:Race", "backgroundOpacity"}) == 0u);
+    CHECK(std::stof(U.at({"MapHud:Race", "backgroundOpacity"})) == doctest::Approx(0.33f));
     host.shutdown();
 }

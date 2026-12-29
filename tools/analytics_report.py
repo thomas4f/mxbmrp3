@@ -2618,7 +2618,7 @@ def _crash_tables(r, cr, KGC):
 def _coverage(r, started, snap, dev_installs=0, dev_events=0,
               unidentified=0, unidentified_events=0, unidentified_machines=0):
     r.w("## About this data", "")
-    r.w("The plugin only sends anonymous, aggregate telemetry (no personal data - see the "
+    r.w("The plugin only sends anonymous usage pings (no personal data - see the "
         "privacy note in the main README). Reporting began in **1.26** (a few stray older "
         "builds send only a basic launch event) and expanded through **1.27**, so older "
         "versions report fewer fields. Percentages are always taken over the installs that "

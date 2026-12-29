@@ -139,6 +139,14 @@ mkdir -p "${BUILD}"
 ${CCACHE} "${CXX}" "${CXXFLAGS[@]}" "${INCS[@]}" -c "${HERE}/harness/integration_main.cpp" -o "${MAIN_OBJ}" \
     || { echo "ERROR: harness main (integration_main.cpp) failed to compile"; exit 1; }
 
+# The SDK's sample writer (sdk/example/), a plugin of its own that
+# outside_example_test loads beside the test DLL. Built as plugin authors
+# would build it: one file, PiBoSo's header and ours.
+"${CXX}" -std=c++17 -O1 -Wall -Wextra -Werror -shared "${LDFLAGS[@]}" \
+    -I"${ROOT}/mxbmrp3/vendor/piboso" -I"${ROOT}/sdk" \
+    "${ROOT}/sdk/example/outside_riders_example.cpp" -o "${BUILD}/mxbmrp3_outside_example.dlo" \
+    || { echo "ERROR: the SDK sample writer (sdk/example/) failed to build"; exit 1; }
+
 # Compile (ccache-cached) then link, so an unchanged test is a cache hit. The
 # exe is deleted first, so a failed build cannot leave last run's binary behind
 # for the run loop to execute; the compiler output goes to <name>.build.log,

@@ -5,6 +5,7 @@
 #include "plugin_manager.h"
 #include "first_send_gate.h"
 #include "html_ui_bridge.h"
+#include "outside_riders_reader.h"
 #include "plugin_constants.h"
 #include "plugin_data.h"
 #include "plugin_utils.h"
@@ -289,6 +290,7 @@ void PluginManager::shutdown() {
     DEBUG_INFO("PluginManager shutdown");
     // First: HTML-UI must not call into the settings while they are torn down.
     HtmlUiBridge::detach();
+    OutsideRiders::detach();
     // Overlays opened mid-session (an overlay's hotkey) load after the first
     // frame's module list; name them while the log is still open.
     EnvironmentReport::logLateModules();
@@ -797,6 +799,17 @@ void PluginManager::handleRaceClassification(Unified::RaceClassificationData* ps
     SCOPED_TIMER_THRESHOLD("Plugin::handleRaceClassification", 100);
     // Skip logging (high-frequency event)
 
+    // Another plugin's riders: the handlers see ONE field, theirs merged with
+    // the game's own row for the player (core/outside_riders.h has why)
+    int merged = 0;
+    if (Unified::RaceClassificationEntry* rows =
+            OutsideRiders::mergeClassification(pasRaceClassificationEntry, iNumEntries, merged)) {
+        Unified::RaceClassificationData cls = *psRaceClassification;
+        cls.numEntries = merged;
+        Handlers::handleRaceClassification(&cls, rows, merged);
+        return;
+    }
+
     Handlers::handleRaceClassification(
         psRaceClassification,
         pasRaceClassificationEntry,
@@ -821,8 +834,18 @@ void PluginManager::handleRaceTrackPosition(int iNumVehicles, Unified::TrackPosi
     // SCOPED_TIMER_THRESHOLD("Plugin::handleRaceTrackPosition", 500);  // Commented out - too noisy for debugging
     // Skip logging (high-frequency event - runs at vehicle update rate)
 
+    // Another plugin's riders: Map, Radar and the gap bar see them with the
+    // game's; the handler keeps the stats and the spotter to the game's own
+    int merged = 0;
+    if (Unified::TrackPositionData* rows =
+            OutsideRiders::mergeTrackPositions(pasRaceTrackPosition, iNumVehicles, merged)) {
+        const int game = (pasRaceTrackPosition && iNumVehicles > 0) ? iNumVehicles : 0;
+        Handlers::handleRaceTrackPosition(merged, rows, game);
+        return;
+    }
+
     // Null check and bounds validation live in the handler
-    Handlers::handleRaceTrackPosition(iNumVehicles, pasRaceTrackPosition);
+    Handlers::handleRaceTrackPosition(iNumVehicles, pasRaceTrackPosition, iNumVehicles);
 }
 
 void PluginManager::handleRaceVehicleData(Unified::RaceVehicleData* psRaceVehicleData) {

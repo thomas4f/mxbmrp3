@@ -225,12 +225,6 @@ MapHud::TrackRibbonKey MapHud::makeRibbonKey(const RotationCache& rotation, cons
     ribbonKey.showTitle = m_bShowTitle;
     ribbonKey.outlineColor = outlineColor;
     ribbonKey.fillColor = fillColor;
-    ribbonKey.lapDelta = lapDeltaDraws() && refreshDeltaRate();
-    if (ribbonKey.lapDelta) {
-        ribbonKey.deltaStamp = m_deltaStamp;
-        ribbonKey.gainColor = this->getColor(ColorSlot::POSITIVE);
-        ribbonKey.lossColor = this->getColor(ColorSlot::NEGATIVE);
-    }
     ribbonKey.tilt = m_tiltMode;
     ribbonKey.heightColor = heightColorDraws();
     if (ribbonKey.heightColor) ribbonKey.highColor = trackHeightHighColor(fillColor, this->getColor(ColorSlot::MUTED));
@@ -270,7 +264,7 @@ size_t MapHud::addTrackRibbon(const RotationCache& rotation, const MapClip& clip
             // black on black with the outline off). They hang from the
             // outline's edge where there is one, else from the fill's.
             const float wallWidth = m_bShowOutline ? effectiveOutlineMultiplier() : 1.0f;
-            prepareWorldRibbon(ribbonKey.lapDelta);
+            prepareWorldRibbon();
             renderReliefSides(rotation, ribbonKey.wallColor, wallWidth, clip.left, clip.top, clip.right, clip.bottom);
         }
 #if defined(MXBMRP3_TEST_BUILD)
@@ -278,12 +272,12 @@ size_t MapHud::addTrackRibbon(const RotationCache& rotation, const MapClip& clip
 #endif
         if (m_bShowOutline) {
             renderTrack(rotation, ribbonKey.outlineColor, effectiveOutlineMultiplier(),
-                        clip.left, clip.top, clip.right, clip.bottom, ribbonKey.lapDelta);  // White outline
+                        clip.left, clip.top, clip.right, clip.bottom);  // White outline
         }
         // Everything under the fill: the walls and the outline.
         m_ribbonOutlineQuads = m_quads.size() - quadsBeforeTrack;
         renderTrack(rotation, ribbonKey.fillColor, 1.0f,
-                    clip.left, clip.top, clip.right, clip.bottom, ribbonKey.lapDelta, /*tint=*/true);  // Black fill
+                    clip.left, clip.top, clip.right, clip.bottom, /*tint=*/true);  // Black fill
         m_ribbonQuads.assign(m_quads.begin() + quadsBeforeTrack, m_quads.end());
         m_ribbonKey = ribbonKey;
         m_ribbonCacheValid = true;
